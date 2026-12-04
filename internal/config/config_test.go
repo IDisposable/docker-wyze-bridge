@@ -182,3 +182,16 @@ func TestLoadLanIPRecheck(t *testing.T) {
 		t.Errorf("LAN_IP_RECHECK=30s parsed as %v", cfg.LanIPRecheck)
 	}
 }
+
+func TestMQTTEnabledFalseWinsOverHost(t *testing.T) {
+	t.Setenv("MQTT_HOST", "core-mosquitto")
+	t.Setenv("MQTT_ENABLED", "false")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error: %v", err)
+	}
+	if cfg.MQTTEnabled {
+		t.Error("MQTT_ENABLED=false should keep MQTT off even when MQTT_HOST is set")
+	}
+}
