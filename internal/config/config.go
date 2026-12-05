@@ -4,6 +4,7 @@ package config
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -264,8 +265,10 @@ func Load() (*Config, error) {
 		cfg.BridgePassword = parts[0]
 	}
 
-	// MQTT_HOST presence implies MQTT_ENABLED
-	if cfg.MQTTHost != "" {
+	// MQTT_HOST presence implies MQTT_ENABLED, unless MQTT_ENABLED was set
+	// explicitly: the HA add-on fills MQTT_HOST from the Supervisor's MQTT
+	// service, and an explicit MQTT_ENABLED=false must still turn MQTT off.
+	if os.Getenv("MQTT_ENABLED") == "" && cfg.MQTTHost != "" {
 		cfg.MQTTEnabled = true
 	}
 
