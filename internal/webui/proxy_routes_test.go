@@ -24,9 +24,10 @@ import (
 type fakeGo2RTC struct {
 	srv *httptest.Server
 
-	mu     sync.Mutex
-	reqs   []fakeReq
-	wsMode int // 0 = accept the upgrade; otherwise the status to refuse with
+	mu        sync.Mutex
+	reqs      []fakeReq
+	wsMode    int // 0 = accept the upgrade; otherwise the status to refuse with
+	hlsStatus int // 0 = serve HLS; otherwise the status to refuse HLS with
 }
 
 type fakeReq struct {
@@ -46,10 +47,14 @@ func newFakeGo2RTC(t *testing.T) *fakeGo2RTC {
 func (f *fakeGo2RTC) serve(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	f.reqs = append(f.reqs, fakeReq{r.Method, r.RequestURI, r.Header.Values("Authorization")})
-	wsMode := f.wsMode
+	wsMode, hlsStatus := f.wsMode, f.hlsStatus
 	f.mu.Unlock()
 
 	switch {
+	case hlsStatus != 0 && (r.URL.Path == "/api/stream.m3u8" || strings.HasPrefix(r.URL.Path, "/api/hls/")):
+		// What go2rtc's own sign-in check answers.
+		w.Header().Set("Www-Authenticate", `Basic realm="go2rtc"`)
+		http.Error(w, "Unauthorized", hlsStatus)
 	case r.URL.Path == "/api/stream.m3u8":
 		w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
 		io.WriteString(w, "#EXTM3U\nhls/playlist.m3u8?id=abc\n")
@@ -180,6 +185,8 @@ func TestProxyRoutes_StatusCodes(t *testing.T) {
 		{"POST", "/hls/front.m3u8", http.StatusMethodNotAllowed},
 		{"PUT", "/hls/hls/segment.ts?id=abc", http.StatusMethodNotAllowed},
 		{"DELETE", "/hls/playlist.m3u8?id=abc", http.StatusMethodNotAllowed},
+		{"POST", "/ws?src=front", http.StatusMethodNotAllowed},
+		{"PUT", "/ws?src=front", http.StatusMethodNotAllowed},
 		{"OPTIONS", "/hls/front.m3u8", http.StatusNoContent},
 		{"OPTIONS", "/hls/config", http.StatusNoContent},
 	}
@@ -220,6 +227,7 @@ func TestProxyRoutes_AllowedReachGo2RTC(t *testing.T) {
 		{"GET", "/hls/segment.m4s?id=abc", "/api/hls/segment.m4s?id=abc"},
 		// A camera named "playlist": the camera without id=, the media file with it.
 		{"GET", "/hls/playlist.m3u8", "/api/stream.m3u8?src=playlist"},
+		{"GET", "/hls/playlist.m3u8?id=", "/api/stream.m3u8?src=playlist"},
 		// Snapshot of a known camera.
 		{"GET", "/api/snapshot/front", "/api/frame.jpeg?src=front"},
 	}
@@ -357,5 +365,63 @@ func TestWSProxy_UpgradeRelaysBothWays(t *testing.T) {
 	got := fake.requests()
 	if len(got) != 1 || got[0].URI != "/api/ws?src=front" || len(got[0].Auth) != 0 {
 		t.Errorf("go2rtc saw %+v, want one /api/ws?src=front with no Authorization", got)
+	}
+}
+
+// TestProxyRoutes_Upstream401NotPassedOn: if go2rtc refuses the
+// bridge's own request, the browser gets a 502 and no sign-in prompt.
+// A passed-on 401 would make the browser ask for a "go2rtc" password
+// the proxy then drops, in a loop.
+func TestProxyRoutes_Upstream401NotPassedOn(t *testing.T) {
+	srv, fake := proxyTestServer(t)
+	fake.hlsStatus = http.StatusUnauthorized
+	h := srv.handler()
+	for _, target := range []string{"/hls/front.m3u8", "/hls/hls/segment.ts?id=abc"} {
+		w := serveVia(h, "GET", target, nil)
+		if w.Code != http.StatusBadGateway {
+			t.Errorf("GET %s = %d, want 502", target, w.Code)
+		}
+		if got := w.Header().Get("Www-Authenticate"); got != "" {
+			t.Errorf("GET %s passed on Www-Authenticate %q", target, got)
+		}
+	}
+}
+
+// TestWSProxy_HTTPSUpstreamRefused: the WS relay speaks plain HTTP to
+// go2rtc. With an https:// GO2RTC_URL it must refuse rather than send
+// the request (and go2rtc's API creds) unencrypted to the TLS port.
+func TestWSProxy_HTTPSUpstreamRefused(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	dialled := make(chan struct{}, 1)
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		c.Close()
+		dialled <- struct{}{}
+	}()
+
+	srv, _ := proxyTestServer(t)
+	srv.SetGo2RTCAPI(go2rtcmgr.NewAPIClient("https://"+ln.Addr().String(), zerolog.Nop()))
+	conn := dialBridge(t, srv)
+	if _, err := io.WriteString(conn, wsRequest); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	if err != nil {
+		t.Fatalf("reading bridge answer: %v", err)
+	}
+	if resp.StatusCode != http.StatusBadGateway {
+		t.Errorf("browser got %d, want 502", resp.StatusCode)
+	}
+	select {
+	case <-dialled:
+		t.Error("the bridge opened a plain connection to the https upstream")
+	case <-time.After(200 * time.Millisecond):
 	}
 }

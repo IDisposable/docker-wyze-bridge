@@ -3,6 +3,7 @@ package webui
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -52,8 +53,8 @@ var hlsMasterQueryKeys = []string{"mp4", "video", "audio"}
 // "/hls/", so it asks for /hls/playlist.m3u8; both forms are accepted.
 //
 // {cam} must be a known camera. A camera named "playlist" collides
-// with the media playlist: /hls/playlist.m3u8 is the camera when the
-// request carries no id= query parameter, the media file when it does.
+// with the media playlist: /hls/playlist.m3u8 is the media file when
+// the request carries a session id (id=...), the camera otherwise.
 func (s *Server) handleHLSProxy(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
@@ -71,7 +72,7 @@ func (s *Server) handleHLSProxy(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	switch {
 	case strings.HasSuffix(path, ".m3u8") && !strings.Contains(path, "/") &&
-		!(hlsMediaFiles[path] && q.Has("id")) &&
+		!(hlsMediaFiles[path] && q.Get("id") != "") &&
 		s.camMgr.GetCamera(strings.TrimSuffix(path, ".m3u8")) != nil:
 		// Entry point: /hls/{cam}.m3u8 → /api/stream.m3u8?src={cam}
 		pass := url.Values{"src": {strings.TrimSuffix(path, ".m3u8")}}
@@ -129,8 +130,12 @@ func (s *Server) proxyGet(w http.ResponseWriter, r *http.Request, go2rtc *go2rtc
 	}
 
 	// Use httputil.ReverseProxy for proper streaming + header handling.
+	// Rewrite rather than Director: headers the browser names in its
+	// Connection header are dropped before Rewrite runs, not after, so
+	// "Connection: Authorization" can't strip the creds set here.
 	proxy := &httputil.ReverseProxy{
-		Director: func(req *http.Request) {
+		Rewrite: func(pr *httputil.ProxyRequest) {
+			req := pr.Out
 			req.URL.Scheme = u.Scheme
 			req.URL.Host = u.Host
 			req.URL.Path = u.Path
@@ -141,9 +146,17 @@ func (s *Server) proxyGet(w http.ResponseWriter, r *http.Request, go2rtc *go2rtc
 			// doesn't need to worry about CORS headers of its own.
 			req.Header.Del("Origin")
 			req.Header.Del("Referer")
+			req.Header["X-Forwarded-For"] = pr.In.Header["X-Forwarded-For"]
+			pr.SetXForwarded()
 			setUpstreamAuth(req.Header, go2rtc)
 		},
 		ModifyResponse: func(resp *http.Response) error {
+			// A 401 here is go2rtc refusing the bridge's own request.
+			// Passed on, its WWW-Authenticate makes the browser prompt
+			// for a go2rtc password that this proxy then drops.
+			if resp.StatusCode == http.StatusUnauthorized {
+				return errors.New("go2rtc refused the bridge's API credentials (401)")
+			}
 			// Our own CORS middleware will set Access-Control-* on the way
 			// out. Strip any upstream CORS headers to avoid duplication.
 			resp.Header.Del("Access-Control-Allow-Origin")
@@ -176,6 +189,11 @@ const wsUpgradeTimeout = 10 * time.Second
 // closes both sides, so a refused upgrade never leaves the browser
 // holding a raw connection to go2rtc's API.
 func (s *Server) handleWSProxy(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", "GET")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
 	src := r.URL.Query().Get("src")
 	if src == "" {
 		http.Error(w, "src query required", http.StatusBadRequest)
@@ -192,8 +210,19 @@ func (s *Server) handleWSProxy(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bridge still starting; go2rtc not yet ready", http.StatusServiceUnavailable)
 		return
 	}
-	upstreamHost := strings.TrimPrefix(go2rtc.BaseURL(), "http://")
-	upstreamHost = strings.TrimPrefix(upstreamHost, "https://")
+	// This relay writes plain HTTP to go2rtc. With an https://
+	// GO2RTC_URL that never worked, and it would now put go2rtc's API
+	// creds on the wire unencrypted, so refuse before dialing.
+	base, err := url.Parse(go2rtc.BaseURL())
+	if err != nil || base.Scheme != "http" || base.Host == "" {
+		s.log.Warn().Str("cam", src).Msg("WS proxy: live view through the bridge needs an http:// GO2RTC_URL")
+		http.Error(w, "websocket relay needs an http:// go2rtc URL", http.StatusBadGateway)
+		return
+	}
+	upstreamHost := base.Host
+	if base.Port() == "" {
+		upstreamHost = net.JoinHostPort(base.Hostname(), "80")
+	}
 
 	hijacker, ok := w.(http.Hijacker)
 	if !ok {
