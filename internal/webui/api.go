@@ -404,6 +404,13 @@ func (s *Server) handleSnapshot(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "camera name required")
 		return
 	}
+	// Known cameras only: go2rtc's frame call creates and starts a
+	// stream from whatever source it's given, so an unchecked name
+	// ("rtsp://...", "exec:...") must never reach it.
+	if s.camMgr.GetCamera(name) == nil {
+		writeJSONError(w, http.StatusNotFound, "camera not found")
+		return
+	}
 
 	go2rtc := s.go2rtc()
 	if go2rtc == nil {
