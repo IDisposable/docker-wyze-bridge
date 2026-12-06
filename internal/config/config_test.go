@@ -182,3 +182,26 @@ func TestLoadLanIPRecheck(t *testing.T) {
 		t.Errorf("LAN_IP_RECHECK=30s parsed as %v", cfg.LanIPRecheck)
 	}
 }
+
+func TestLoadGo2RTCAPIAuth(t *testing.T) {
+	// Kept exactly as given: a leading space or ':' is part of the password.
+	t.Setenv("GO2RTC_API_USERNAME", "admin")
+	t.Setenv("GO2RTC_API_PASSWORD", ` pa:ss#wo'rd"x`)
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error: %v", err)
+	}
+	if cfg.Go2RTCAPIUsername != "admin" || cfg.Go2RTCAPIPassword != ` pa:ss#wo'rd"x` {
+		t.Errorf("go2rtc API auth = %q/%q", cfg.Go2RTCAPIUsername, cfg.Go2RTCAPIPassword)
+	}
+
+	t.Setenv("GO2RTC_API_USERNAME", "")
+	t.Setenv("GO2RTC_API_PASSWORD", "")
+	cfg, err = Load()
+	if err != nil {
+		t.Fatalf("Load() error: %v", err)
+	}
+	if cfg.Go2RTCAPIUsername != "" || cfg.Go2RTCAPIPassword != "" {
+		t.Errorf("unset go2rtc API auth = %q/%q, want empty", cfg.Go2RTCAPIUsername, cfg.Go2RTCAPIPassword)
+	}
+}

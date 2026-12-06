@@ -3,7 +3,7 @@
 set -euo pipefail
 
 # HA add-on options (nested under wyze/bridge/camera/snapshot/record/
-# mqtt/filter/location/webhooks/gwell/debug) → flat env vars for the Go
+# mqtt/filter/location/webhooks/gwell/go2rtc/debug) → flat env vars for the Go
 # bridge. Bashio's jq-backed bashio::config accepts dotted keys.
 
 # Export the value at <key> to <env_var> if the user populated it.
@@ -43,6 +43,12 @@ export_opt 'bridge.password'    BRIDGE_PASSWORD
 export_opt 'bridge.api_token'   BRIDGE_API_TOKEN
 export_opt 'bridge.stream_auth' STREAM_AUTH
 export_opt 'bridge.go2rtc_url'  GO2RTC_URL
+
+# ── go2rtc API sign-in ──────────────────────────────────────────────────────
+# Both set = HTTP Basic auth on go2rtc's API (port 1984); the bridge sends
+# the same creds itself. Blank or absent = not exported, sign-in off.
+export_opt 'go2rtc.api_username' GO2RTC_API_USERNAME
+export_opt 'go2rtc.api_password' GO2RTC_API_PASSWORD
 
 # ── Camera defaults ─────────────────────────────────────────────────────────
 export_opt 'camera.quality' QUALITY

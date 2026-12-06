@@ -61,6 +61,7 @@ options:
     manual_ips: []
   models:
     overrides: []
+  go2rtc: {}
   debug: {}
 schema:
   wyze:
@@ -137,6 +138,9 @@ schema:
         is_webrtc: bool?
         is_pan: bool?
         is_doorbell: bool?
+  go2rtc:
+    api_username: str?
+    api_password: password?
   debug:
     log_level: list(trace|debug|info|warn|error)?
     force_iotc_detail: bool?

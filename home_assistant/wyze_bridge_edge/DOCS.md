@@ -92,6 +92,12 @@ Under the **bridge** section:
 - **api_token** — bearer token for REST API requests specifically. Independent of `auth` and the username/password pair.
 - **stream_auth** — `user:pass` applied to RTSP/WebRTC stream consumers via go2rtc.
 
+## go2rtc API Sign-in
+
+Under the **go2rtc** section, set **api_username** and **api_password** to require HTTP Basic auth on go2rtc's API and web UI (port 1984). Without them, anything that can reach port 1984 can change go2rtc's streams and config or restart it. Sign-in turns on only when both are set; with just one, the add-on logs an error and leaves it off.
+
+The bridge sends these credentials itself, so the bridge UI, its players and its HLS links on 5080 keep working. Anything pointing at 1984 directly — the MQTT `hls_url` attribute and the WebRTC link the bridge UI copies — needs the credentials once sign-in is on. RTSP on 8554 is covered only by **bridge.stream_auth**. go2rtc lets requests from the same machine (loopback) through without a password. The username can't contain `:` and neither value can contain `${`; the add-on refuses to start with either.
+
 ## Ports
 
 | Port | Protocol | Purpose |

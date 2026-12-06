@@ -225,6 +225,20 @@ configuration:
       `is_doorbell` are UI metadata. See DEVELOPER.md "Adding a
       camera model" for the routing matrix.
 
+  go2rtc:
+    name: go2rtc API Sign-in
+    description: >-
+      Require a username and password on go2rtc's own API and web UI
+      (port 1984). Set both to turn it on; the bridge sends them itself,
+      so its pages and players keep working. Links that point at 1984
+      directly (MQTT hls_url, the copied WebRTC link) then need them too.
+  go2rtc.api_username:
+    name: go2rtc API Username
+    description: Username for go2rtc's API. Sign-in is on only when both fields are set.
+  go2rtc.api_password:
+    name: go2rtc API Password
+    description: Password for go2rtc's API. Sign-in is on only when both fields are set.
+
   debug:
     name: Debugging
     description: Log verbosity and protocol tracing.

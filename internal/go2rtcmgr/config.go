@@ -1,6 +1,7 @@
 package go2rtcmgr
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -27,6 +28,11 @@ type LogConfig struct {
 type APIConfig struct {
 	Listen string `yaml:"listen"`
 	Origin string `yaml:"origin"`
+	// Username/Password enable HTTP Basic auth on go2rtc's API. Empty =
+	// unauthenticated (go2rtc's default). The bridge sends the same
+	// creds on its own API calls and through its HLS/WS proxies.
+	Username string `yaml:"username,omitempty"`
+	Password string `yaml:"password,omitempty"`
 }
 
 // RTSPConfig controls the go2rtc RTSP server.
@@ -77,6 +83,10 @@ type ConfigBuilder struct {
 	wbIP       string
 	streams    []StreamEntry
 	streamAuth []StreamAuthEntry
+
+	// go2rtc API Basic auth. Empty = no auth (default).
+	apiUsername string
+	apiPassword string
 }
 
 // NewConfigBuilder creates a new builder for go2rtc config.
@@ -87,6 +97,45 @@ func NewConfigBuilder(logLevel, stunServer, wbIP string) *ConfigBuilder {
 		wbIP:       wbIP,
 	}
 }
+
+// SetAPIAuth enables HTTP Basic auth on go2rtc's API endpoints.
+// Both fields must be non-empty to take effect; an empty pair is a no-op
+// so the operator can leave the env vars unset without accidentally
+// enabling auth with blank credentials.
+func (b *ConfigBuilder) SetAPIAuth(username, password string) {
+	if username == "" || password == "" {
+		return
+	}
+	b.apiUsername = username
+	b.apiPassword = password
+}
+
+// ValidateAPIAuth refuses API credentials that can't work as typed.
+// HTTP Basic auth splits "user:pass" at the first colon, so a username
+// with one never matches. go2rtc expands ${NAME} and ${NAME:default}
+// in go2rtc.yaml before parsing it, so a credential containing "${"
+// could load as something else, or break the file, which go2rtc then
+// skips and starts with no sign-in at all. That second check applies
+// only when the bridge writes go2rtc.yaml (writesConfig), not with an
+// external GO2RTC_URL. Half-set credentials are not an error here:
+// sign-in is simply off (see SetAPIAuth).
+func ValidateAPIAuth(username, password string, writesConfig bool) error {
+	if username == "" || password == "" {
+		return nil
+	}
+	if strings.Contains(username, ":") {
+		return errors.New("GO2RTC_API_USERNAME can't contain ':' (HTTP Basic auth splits user:password at the first colon)")
+	}
+	if writesConfig && (strings.Contains(username, "${") || strings.Contains(password, "${")) {
+		return errors.New("GO2RTC_API_USERNAME and GO2RTC_API_PASSWORD can't contain \"${\" (go2rtc reads ${...} in its config as a variable)")
+	}
+	return nil
+}
+
+// APIUsername / APIPassword expose the resolved API auth so main.go can
+// mint an APIClient that speaks the same credentials to go2rtc.
+func (b *ConfigBuilder) APIUsername() string { return b.apiUsername }
+func (b *ConfigBuilder) APIPassword() string { return b.apiPassword }
 
 // AddStream adds a camera stream to the config.
 func (b *ConfigBuilder) AddStream(entry StreamEntry) {
@@ -146,8 +195,10 @@ func (b *ConfigBuilder) Build() *Go2RTCConfig {
 	cfg := &Go2RTCConfig{
 		Log: LogConfig{Level: b.logLevel},
 		API: APIConfig{
-			Listen: ":1984",
-			Origin: "*", // needed for bridge WebUI on :5080 to use WebRTC player
+			Listen:   ":1984",
+			Origin:   "*", // needed for bridge WebUI on :5080 to use WebRTC player
+			Username: b.apiUsername,
+			Password: b.apiPassword,
 		},
 		RTSP: RTSPConfig{Listen: ":8554"},
 		WebRTC: WebRTCConfig{
@@ -206,7 +257,9 @@ func (b *ConfigBuilder) Build() *Go2RTCConfig {
 	return cfg
 }
 
-// WriteConfig writes the go2rtc YAML config file.
+// WriteConfig writes the go2rtc YAML config file. The file can hold the
+// API password, so it is made 0600 before the new content goes in,
+// including when an older 0644 file was there.
 func (b *ConfigBuilder) WriteConfig(path string) error {
 	cfg := b.Build()
 
@@ -234,5 +287,42 @@ func (b *ConfigBuilder) WriteConfig(path string) error {
 		data = append(data, []byte(extra.String())...)
 	}
 
-	return os.WriteFile(path, data, 0644)
+	return writeFilePrivate(path, data)
+}
+
+// writeFilePrivate writes data to path, mode 0600. The mode is set
+// before the content is written, so an older 0644 file is never
+// readable by others while it holds the password. The file is
+// rewritten in place, as os.WriteFile did, so a symlinked config, a
+// single-file bind mount and a config directory the bridge can't
+// write to all keep working. Chmod is best effort: storage without
+// Unix permissions (SMB, ACL-only datasets) refuses it, and that must
+// not stop the bridge from starting; the caller checks the result
+// when the file holds a password (see ReadableByOthers).
+func writeFilePrivate(path string, data []byte) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE, 0600)
+	if err != nil {
+		return fmt.Errorf("write config: %w", err)
+	}
+	_ = f.Chmod(0600)
+	if err := f.Truncate(0); err != nil {
+		f.Close()
+		return fmt.Errorf("write config: %w", err)
+	}
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return fmt.Errorf("write config: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("write config: %w", err)
+	}
+	return nil
+}
+
+// ReadableByOthers reports whether path's mode lets anyone but its
+// owner read it. Used after WriteConfig to warn when storage refused
+// the chmod and the file holds the API password.
+func ReadableByOthers(path string) bool {
+	st, err := os.Stat(path)
+	return err == nil && st.Mode().Perm()&0044 != 0
 }

@@ -33,6 +33,11 @@ type APIClient struct {
 	// alongside every other camera's at startup and on reconnects; one
 	// at a time costs a few milliseconds per camera.
 	mu sync.Mutex
+
+	// HTTP Basic auth sent on every request when both are set; see
+	// SetBasicAuth.
+	authUsername string
+	authPassword string
 }
 
 // Unreachable reports an API call that failed because go2rtc itself
@@ -194,6 +199,38 @@ func NewAPIClient(baseURL string, log zerolog.Logger) *APIClient {
 	}
 }
 
+// SetBasicAuth attaches HTTP Basic auth credentials to every request
+// issued by this client. Empty username or password disables auth
+// (both fields must be set for auth to be sent). Call before the
+// client is shared.
+func (c *APIClient) SetBasicAuth(username, password string) {
+	c.authUsername = username
+	c.authPassword = password
+}
+
+// hasAuth reports whether Basic auth is configured.
+func (c *APIClient) hasAuth() bool {
+	return c.authUsername != "" && c.authPassword != ""
+}
+
+// applyAuth attaches Basic auth to a request when configured. Called
+// from every method that constructs a request against the go2rtc API.
+func (c *APIClient) applyAuth(req *http.Request) {
+	if c.hasAuth() {
+		req.SetBasicAuth(c.authUsername, c.authPassword)
+	}
+}
+
+// BasicAuthCreds returns the configured username/password so the WebUI
+// proxy layer (HLS reverse proxy + WS byte-copy) can forward the same
+// credentials to go2rtc. Empty strings mean auth is off.
+func (c *APIClient) BasicAuthCreds() (username, password string) {
+	if !c.hasAuth() {
+		return "", ""
+	}
+	return c.authUsername, c.authPassword
+}
+
 // BaseURL returns the go2rtc base URL (e.g. "http://127.0.0.1:1984").
 // Exposed so callers can proxy additional endpoints not covered by
 // this client's method surface (HLS segments, etc).
@@ -209,6 +246,7 @@ func (c *APIClient) ListStreams(ctx context.Context) (map[string]*StreamInfo, er
 	if err != nil {
 		return nil, err
 	}
+	c.applyAuth(req)
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
@@ -252,6 +290,7 @@ func (c *APIClient) AddStream(ctx context.Context, name, streamURL string) error
 	if err != nil {
 		return err
 	}
+	c.applyAuth(req)
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
@@ -282,6 +321,7 @@ func (c *APIClient) DeleteStream(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
+	c.applyAuth(req)
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
@@ -308,6 +348,7 @@ func (c *APIClient) GetStreamInfo(ctx context.Context, name string) (*StreamInfo
 	if err != nil {
 		return nil, err
 	}
+	c.applyAuth(req)
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
@@ -351,6 +392,7 @@ func (c *APIClient) GetSnapshot(ctx context.Context, name string) ([]byte, error
 	if err != nil {
 		return nil, err
 	}
+	c.applyAuth(req)
 
 	// No fixed timeout here: go2rtc dials the camera for the frame
 	// and takes however long the dial takes to succeed or fail, which

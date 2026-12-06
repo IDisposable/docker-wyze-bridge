@@ -822,6 +822,10 @@ BRIDGE_API_TOKEN              string   Bearer token for REST API
 # ── Stream Auth ──────────────────────────────────────────────────────────────
 STREAM_AUTH         string   "user:pass@cam1,cam2|user2:pass2"
 
+# ── go2rtc API Auth ──────────────────────────────────────────────────────────
+GO2RTC_API_USERNAME string   Basic auth on go2rtc's API (1984); on only when
+GO2RTC_API_PASSWORD string   both are set. Also sent to an external GO2RTC_URL
+
 # ── MQTT ─────────────────────────────────────────────────────────────────────
 MQTT_ENABLED        bool     default false
 MQTT_HOST           string   broker hostname/IP
