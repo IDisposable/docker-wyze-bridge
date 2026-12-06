@@ -211,12 +211,9 @@ func (s *Server) StartTime() time.Time {
 
 // Start begins serving HTTP.
 func (s *Server) Start() error {
-	mux := http.NewServeMux()
-	s.registerRoutes(mux)
-
 	s.srv = &http.Server{
 		Addr:         fmt.Sprintf(":%d", s.cfg.BridgePort),
-		Handler:      s.corsMiddleware(s.logMiddleware(mux)),
+		Handler:      s.handler(),
 		ReadTimeout:  30 * time.Second,
 		WriteTimeout: 60 * time.Second,
 		IdleTimeout:  120 * time.Second,
@@ -224,6 +221,13 @@ func (s *Server) Start() error {
 
 	s.log.Info().Int("port", s.cfg.BridgePort).Msg("WebUI server starting")
 	return s.srv.ListenAndServe()
+}
+
+// handler is the server's full request path: CORS, logging, routes.
+func (s *Server) handler() http.Handler {
+	mux := http.NewServeMux()
+	s.registerRoutes(mux)
+	return s.corsMiddleware(s.logMiddleware(mux))
 }
 
 // Shutdown gracefully stops the server.
