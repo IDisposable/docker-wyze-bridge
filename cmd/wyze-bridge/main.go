@@ -836,6 +836,10 @@ func shutdownBridge(webServer *webui.Server, mqttClient *mqtt.Client, gwellProxy
 }
 
 func setupGo2RTC(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, go2rtcLog zerolog.Logger) (*go2rtcmgr.APIClient, *go2rtcmgr.Manager) {
+	if err := go2rtcmgr.ValidateAPIAuth(cfg.Go2RTCAPIUsername, cfg.Go2RTCAPIPassword); err != nil {
+		log.Fatal().Err(err).Msg("go2rtc API sign-in settings")
+	}
+
 	// Two go2rtc modes:
 	if cfg.Go2RTCURL != "" {
 		// External (GO2RTC_URL set) — talk to an existing instance
@@ -863,6 +867,7 @@ func setupGo2RTC(ctx context.Context, cfg *config.Config, camMgr *camera.Manager
 		// GO2RTC_API_USERNAME/PASSWORD apply to external mode too when
 		// the operator's shared go2rtc is Basic-auth-protected.
 		go2rtcAPI.SetBasicAuth(cfg.Go2RTCAPIUsername, cfg.Go2RTCAPIPassword)
+		warnGo2RTCAPIAuth(log.Logger, cfg.Go2RTCAPIUsername, cfg.Go2RTCAPIPassword, true)
 		// Probe once to fail fast if the URL is unreachable.
 		probeCtx, probeCancel := context.WithTimeout(ctx, 5*time.Second)
 		defer probeCancel()
@@ -893,7 +898,7 @@ func setupGo2RTC(ctx context.Context, cfg *config.Config, camMgr *camera.Manager
 	}
 	configBuilder := go2rtcmgr.NewConfigBuilder(logLevel, cfg.STUNServer, cfg.BridgeIP)
 	configBuilder.SetAPIAuth(cfg.Go2RTCAPIUsername, cfg.Go2RTCAPIPassword)
-	warnGo2RTCAPIAuth(log.Logger, cfg.Go2RTCAPIUsername, cfg.Go2RTCAPIPassword)
+	warnGo2RTCAPIAuth(log.Logger, cfg.Go2RTCAPIUsername, cfg.Go2RTCAPIPassword, false)
 
 	if cfg.StreamAuth != "" {
 		entries := go2rtcmgr.ParseStreamAuth(cfg.StreamAuth)
@@ -942,15 +947,20 @@ func setupGo2RTC(ctx context.Context, cfg *config.Config, camMgr *camera.Manager
 // has an API sign-in. Without one, anyone who can reach port 1984 can
 // rewrite go2rtc's config and restart or stop it. Half-set settings
 // get an error-level line, since the operator meant to turn it on.
-func warnGo2RTCAPIAuth(l zerolog.Logger, username, password string) {
+// With an external go2rtc (GO2RTC_URL) its sign-in is the operator's
+// business, so only the half-set case is called out.
+func warnGo2RTCAPIAuth(l zerolog.Logger, username, password string, external bool) {
 	switch {
+	case username != "" && password != "":
+		l.Info().Msg("go2rtc API sign-in on (GO2RTC_API_USERNAME / GO2RTC_API_PASSWORD)")
+	case external && (username != "" || password != ""):
+		l.Error().Msg("only one of GO2RTC_API_USERNAME and GO2RTC_API_PASSWORD is set: no credentials are sent to GO2RTC_URL until both are set")
+	case external:
 	case username == "" && password == "":
 		l.Warn().Msg("go2rtc API on port 1984 has no sign-in: anyone who can reach it can change go2rtc's config and streams, or restart it. " +
 			"Set GO2RTC_API_USERNAME and GO2RTC_API_PASSWORD to require one.")
-	case username == "" || password == "":
-		l.Error().Msg("only one of GO2RTC_API_USERNAME and GO2RTC_API_PASSWORD is set: go2rtc API sign-in stays OFF on port 1984 until both are set")
 	default:
-		l.Info().Msg("go2rtc API sign-in on (GO2RTC_API_USERNAME / GO2RTC_API_PASSWORD)")
+		l.Error().Msg("only one of GO2RTC_API_USERNAME and GO2RTC_API_PASSWORD is set: go2rtc API sign-in stays OFF on port 1984 until both are set")
 	}
 }
 

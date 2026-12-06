@@ -610,7 +610,11 @@ Once sign-in is on:
   point there.
 - RTSP on port 8554 is not covered; that is `STREAM_AUTH`'s job.
 - go2rtc lets clients on the same machine (loopback) in without a
-  password unless go2rtc's own `local_auth` option is set.
+  password. The bridge's own go2rtc has no setting for that; on an
+  external go2rtc it is go2rtc's `local_auth` option.
+- The username can't contain `:`, and neither value can contain `${`
+  (go2rtc reads `${...}` in its config as a variable). The bridge
+  refuses to start with either.
 
 ## Ports
 

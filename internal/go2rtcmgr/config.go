@@ -1,9 +1,9 @@
 package go2rtcmgr
 
 import (
+	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -108,6 +108,26 @@ func (b *ConfigBuilder) SetAPIAuth(username, password string) {
 	}
 	b.apiUsername = username
 	b.apiPassword = password
+}
+
+// ValidateAPIAuth refuses API credentials that can't work as typed.
+// HTTP Basic auth splits "user:pass" at the first colon, so a username
+// with one never matches. go2rtc expands ${NAME} and ${NAME:default}
+// in go2rtc.yaml before parsing it, so a credential containing "${"
+// could load as something else, or break the file, which go2rtc then
+// skips and starts with no sign-in at all. Half-set credentials are
+// not an error here: sign-in is simply off (see SetAPIAuth).
+func ValidateAPIAuth(username, password string) error {
+	if username == "" || password == "" {
+		return nil
+	}
+	if strings.Contains(username, ":") {
+		return errors.New("GO2RTC_API_USERNAME can't contain ':' (HTTP Basic auth splits user:password at the first colon)")
+	}
+	if strings.Contains(username, "${") || strings.Contains(password, "${") {
+		return errors.New("GO2RTC_API_USERNAME and GO2RTC_API_PASSWORD can't contain \"${\" (go2rtc reads ${...} in its config as a variable)")
+	}
+	return nil
 }
 
 // APIUsername / APIPassword expose the resolved API auth so main.go can
@@ -236,10 +256,8 @@ func (b *ConfigBuilder) Build() *Go2RTCConfig {
 }
 
 // WriteConfig writes the go2rtc YAML config file. The file can hold the
-// API password, so it is written to a 0600 temp file in the same
-// directory and renamed over the target: the result is 0600 even when
-// an older 0644 file was there, and no world-readable file ever holds
-// the password.
+// API password, so it is made 0600 before the new content goes in,
+// including when an older 0644 file was there.
 func (b *ConfigBuilder) WriteConfig(path string) error {
 	cfg := b.Build()
 
@@ -270,36 +288,29 @@ func (b *ConfigBuilder) WriteConfig(path string) error {
 	return writeFilePrivate(path, data)
 }
 
-// writeFilePrivate replaces path with data via a 0600 temp file and a
-// rename, so readers see the old file or the new one, never a partial
-// write, and the new file is never readable by others.
+// writeFilePrivate writes data to path, mode 0600. The mode is set
+// before the content is written, so an older 0644 file is never
+// readable by others while it holds the password. The file is
+// rewritten in place, as os.WriteFile did, so a symlinked config, a
+// single-file bind mount and a config directory the bridge can't
+// write to all keep working. Chmod is best effort: storage without
+// Unix permissions (SMB, ACL-only datasets) refuses it, and that must
+// not stop the bridge from starting.
 func writeFilePrivate(path string, data []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE, 0600)
 	if err != nil {
 		return fmt.Errorf("write config: %w", err)
 	}
-	tmpName := tmp.Name()
-	fail := func(err error) error {
-		tmp.Close()
-		os.Remove(tmpName)
+	_ = f.Chmod(0600)
+	if err := f.Truncate(0); err != nil {
+		f.Close()
 		return fmt.Errorf("write config: %w", err)
 	}
-	// CreateTemp opens 0600; Chmod pins it whatever the platform did.
-	if err := tmp.Chmod(0600); err != nil {
-		return fail(err)
-	}
-	if _, err := tmp.Write(data); err != nil {
-		return fail(err)
-	}
-	if err := tmp.Sync(); err != nil {
-		return fail(err)
-	}
-	if err := tmp.Close(); err != nil {
-		os.Remove(tmpName)
+	if _, err := f.Write(data); err != nil {
+		f.Close()
 		return fmt.Errorf("write config: %w", err)
 	}
-	if err := os.Rename(tmpName, path); err != nil {
-		os.Remove(tmpName)
+	if err := f.Close(); err != nil {
 		return fmt.Errorf("write config: %w", err)
 	}
 	return nil

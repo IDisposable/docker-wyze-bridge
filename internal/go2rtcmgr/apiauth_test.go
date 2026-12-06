@@ -80,14 +80,42 @@ func TestConfigBuilder_APIAuthOnlyWhenBothSet(t *testing.T) {
 
 func TestConfigBuilder_APIPasswordRoundTrip(t *testing.T) {
 	b := goldenBuilder()
-	b.SetAPIAuth("ad:min #1", awkwardPassword)
+	b.SetAPIAuth("admin #1", awkwardPassword)
 	_, data := writeAndRead(t, b)
 	var cfg Go2RTCConfig
 	if err := yaml.Unmarshal(data, &cfg); err != nil {
 		t.Fatalf("YAML does not parse: %v\n%s", err, data)
 	}
-	if cfg.API.Username != "ad:min #1" || cfg.API.Password != awkwardPassword {
-		t.Errorf("round trip = %q/%q, want %q/%q", cfg.API.Username, cfg.API.Password, "ad:min #1", awkwardPassword)
+	if cfg.API.Username != "admin #1" || cfg.API.Password != awkwardPassword {
+		t.Errorf("round trip = %q/%q, want %q/%q", cfg.API.Username, cfg.API.Password, "admin #1", awkwardPassword)
+	}
+}
+
+// TestValidateAPIAuth: credentials that can't work as typed are
+// refused. A colon in the username never matches (Basic auth splits at
+// the first colon); "${" is a variable to go2rtc's config loader.
+func TestValidateAPIAuth(t *testing.T) {
+	for _, c := range []struct {
+		user, pass string
+		ok         bool
+	}{
+		{"", "", true},
+		{"admin", "", true},  // half set: sign-in is off, nothing to refuse
+		{"ad:min", "", true}, // same
+		{"admin", awkwardPassword, true},
+		{"admin #1", "p$ss{word}", true},
+		{"ad:min", "secret", false},
+		{"admin", "ab${HOME}cd", false},
+		{"admin", "ab${x:y}cd", false},
+		{"${USER}", "secret", false},
+	} {
+		err := ValidateAPIAuth(c.user, c.pass)
+		if (err == nil) != c.ok {
+			t.Errorf("ValidateAPIAuth(%q, %q) = %v, want ok=%v", c.user, c.pass, err, c.ok)
+		}
+		if err != nil && strings.Contains(err.Error(), c.pass) {
+			t.Errorf("ValidateAPIAuth(%q, %q): error repeats the password: %v", c.user, c.pass, err)
+		}
 	}
 }
 
@@ -101,7 +129,7 @@ func TestWriteConfig_Private(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := goldenBuilder()
-	b.SetAPIAuth("admin", "secret")
+	b.SetAPIAuth("admin", "apisecret")
 	if err := b.WriteConfig(p); err != nil {
 		t.Fatal(err)
 	}
@@ -112,8 +140,10 @@ func TestWriteConfig_Private(t *testing.T) {
 	if st.Mode().Perm() != 0600 {
 		t.Errorf("mode after overwriting a 0644 file = %v, want 0600", st.Mode().Perm())
 	}
-	if data, _ := os.ReadFile(p); !strings.Contains(string(data), "password: secret") {
-		t.Errorf("file not replaced:\n%s", data)
+	data, _ := os.ReadFile(p)
+	var cfg Go2RTCConfig
+	if err := yaml.Unmarshal(data, &cfg); err != nil || cfg.API.Password != "apisecret" {
+		t.Errorf("file not replaced (%v):\n%s", err, data)
 	}
 	entries, _ := os.ReadDir(dir)
 	if len(entries) != 1 {
@@ -125,18 +155,69 @@ func TestWriteConfig_Private(t *testing.T) {
 	}
 }
 
+// TestWriteConfig_InPlace: the config is rewritten where it is, as
+// before API auth existed, so layouts that can't take a rename keep
+// working: a symlinked config stays a symlink, and a writable file in
+// a directory the bridge can't write to (or a single-file bind mount)
+// is still updated.
+func TestWriteConfig_InPlace(t *testing.T) {
+	t.Run("symlink", func(t *testing.T) {
+		real := filepath.Join(t.TempDir(), "real.yaml")
+		if err := os.WriteFile(real, []byte("old: true\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		link := filepath.Join(t.TempDir(), "go2rtc.yaml")
+		if err := os.Symlink(real, link); err != nil {
+			t.Skip("no symlinks here:", err)
+		}
+		if err := goldenBuilder().WriteConfig(link); err != nil {
+			t.Fatal(err)
+		}
+		if st, err := os.Lstat(link); err != nil || st.Mode()&os.ModeSymlink == 0 {
+			t.Errorf("config path is no longer a symlink: %v %v", st, err)
+		}
+		if data, _ := os.ReadFile(real); string(data) != todayYAML {
+			t.Errorf("symlink target not updated:\n%s", data)
+		}
+	})
+	t.Run("read-only directory", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("root ignores directory permissions")
+		}
+		dir := t.TempDir()
+		p := filepath.Join(dir, "go2rtc.yaml")
+		if err := os.WriteFile(p, []byte("old: true\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(dir, 0555); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { os.Chmod(dir, 0755) })
+		if err := goldenBuilder().WriteConfig(p); err != nil {
+			t.Fatalf("WriteConfig with a read-only directory: %v", err)
+		}
+		if data, _ := os.ReadFile(p); string(data) != todayYAML {
+			t.Errorf("file not updated:\n%s", data)
+		}
+		if st, _ := os.Stat(p); st.Mode().Perm() != 0600 {
+			t.Errorf("mode = %v, want 0600", st.Mode().Perm())
+		}
+	})
+}
+
 // authRecorder is a go2rtc stand-in that answers every API call the
 // client makes and records the Authorization header each one carried.
 type authRecorder struct {
 	mu   sync.Mutex
-	seen map[string][]string // "METHOD /path" → Authorization values
+	seen map[string][][]string // "METHOD /path?query" → Authorization values of each request
 }
 
 func newAuthRecorder(t *testing.T) (*authRecorder, string) {
-	a := &authRecorder{seen: map[string][]string{}}
+	a := &authRecorder{seen: map[string][][]string{}}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		a.mu.Lock()
-		a.seen[r.Method+" "+r.URL.Path+"?"+r.URL.RawQuery] = r.Header.Values("Authorization")
+		key := r.Method + " " + r.URL.Path + "?" + r.URL.RawQuery
+		a.seen[key] = append(a.seen[key], r.Header.Values("Authorization"))
 		a.mu.Unlock()
 		switch {
 		case r.URL.Path == "/api/streams" && r.Method == "GET" && r.URL.Query().Has("src"):
@@ -194,13 +275,15 @@ func TestAPIClient_BasicAuthOnEveryRequest(t *testing.T) {
 		t.Errorf("saw %d distinct calls %v, want %d", len(rec.seen), rec.seen, len(wantCalls))
 	}
 	for _, call := range wantCalls {
-		got, ok := rec.seen[call]
+		reqs, ok := rec.seen[call]
 		if !ok {
 			t.Errorf("%s: never made", call)
 			continue
 		}
-		if len(got) != 1 || got[0] != want {
-			t.Errorf("%s: Authorization %q, want exactly %q", call, got, want)
+		for _, got := range reqs {
+			if len(got) != 1 || got[0] != want {
+				t.Errorf("%s: Authorization %q, want exactly %q", call, got, want)
+			}
 		}
 	}
 	if u, p := c.BasicAuthCreds(); u != "admin" || p != awkwardPassword {
@@ -215,8 +298,14 @@ func TestAPIClient_NoAuthWhenUnsetOrHalfSet(t *testing.T) {
 		c.SetBasicAuth(creds[0], creds[1])
 		exerciseClient(t, c)
 		for _, call := range wantCalls {
-			if got := rec.seen[call]; len(got) != 0 {
-				t.Errorf("creds %q: %s sent Authorization %q, want none", creds, call, got)
+			reqs, ok := rec.seen[call]
+			if !ok {
+				t.Errorf("creds %q: %s never made", creds, call)
+			}
+			for _, got := range reqs {
+				if len(got) != 0 {
+					t.Errorf("creds %q: %s sent Authorization %q, want none", creds, call, got)
+				}
 			}
 		}
 		if u, p := c.BasicAuthCreds(); u != "" || p != "" {

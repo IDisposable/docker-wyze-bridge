@@ -12,16 +12,21 @@ import (
 func TestWarnGo2RTCAPIAuth(t *testing.T) {
 	cases := []struct {
 		name, user, pass string
+		external         bool   // GO2RTC_URL mode
 		wantLevel        string // the one warn-or-louder line expected, "" for none
 	}{
-		{"neither set", "", "", "warn"},
-		{"username only", "admin", "", "error"},
-		{"password only", "", "secret", "error"},
-		{"both set", "admin", "secret", ""},
+		{"neither set", "", "", false, "warn"},
+		{"username only", "admin", "", false, "error"},
+		{"password only", "", "secret", false, "error"},
+		{"both set", "admin", "secret", false, ""},
+		{"external, neither set", "", "", true, ""},
+		{"external, username only", "admin", "", true, "error"},
+		{"external, password only", "", "secret", true, "error"},
+		{"external, both set", "admin", "secret", true, ""},
 	}
 	for _, c := range cases {
 		var buf bytes.Buffer
-		warnGo2RTCAPIAuth(zerolog.New(&buf), c.user, c.pass)
+		warnGo2RTCAPIAuth(zerolog.New(&buf), c.user, c.pass, c.external)
 		var loud []map[string]string
 		for _, line := range strings.Split(strings.TrimSpace(buf.String()), "\n") {
 			if line == "" {
@@ -45,12 +50,16 @@ func TestWarnGo2RTCAPIAuth(t *testing.T) {
 			t.Fatalf("%s: got %v, want exactly one %s line", c.name, loud, c.wantLevel)
 		}
 		msg := loud[0]["message"]
-		for _, want := range []string{"1984", "GO2RTC_API_USERNAME", "GO2RTC_API_PASSWORD"} {
+		where := "1984"
+		if c.external {
+			where = "GO2RTC_URL"
+		}
+		for _, want := range []string{where, "GO2RTC_API_USERNAME", "GO2RTC_API_PASSWORD"} {
 			if !strings.Contains(msg, want) {
 				t.Errorf("%s: message %q lacks %q", c.name, msg, want)
 			}
 		}
-		if c.wantLevel == "error" && !strings.Contains(msg, "OFF") {
+		if c.wantLevel == "error" && !c.external && !strings.Contains(msg, "OFF") {
 			t.Errorf("%s: message %q doesn't say sign-in stays off", c.name, msg)
 		}
 	}

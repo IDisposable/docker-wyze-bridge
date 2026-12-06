@@ -34,6 +34,9 @@ func TestProxyAuth_HLSSendsExactlyGo2RTCCreds(t *testing.T) {
 		nil,
 		{"Authorization": {"Basic YnJvd3NlcjpzZWNyZXQ="}},
 		{"Authorization": {"Basic YnJvd3NlcjpzZWNyZXQ=", "Bearer second"}},
+		// Naming Authorization as hop-by-hop must not strip go2rtc's creds.
+		{"Connection": {"Authorization"}},
+		{"Connection": {"keep-alive, Authorization"}, "Authorization": {"Bearer browser"}},
 	} {
 		for _, target := range []string{"/hls/front.m3u8", "/hls/hls/playlist.m3u8?id=abc", "/hls/segment.ts?id=abc"} {
 			fake.reset()
