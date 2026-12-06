@@ -836,7 +836,7 @@ func shutdownBridge(webServer *webui.Server, mqttClient *mqtt.Client, gwellProxy
 }
 
 func setupGo2RTC(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, go2rtcLog zerolog.Logger) (*go2rtcmgr.APIClient, *go2rtcmgr.Manager) {
-	if err := go2rtcmgr.ValidateAPIAuth(cfg.Go2RTCAPIUsername, cfg.Go2RTCAPIPassword); err != nil {
+	if err := go2rtcmgr.ValidateAPIAuth(cfg.Go2RTCAPIUsername, cfg.Go2RTCAPIPassword, cfg.Go2RTCURL == ""); err != nil {
 		log.Fatal().Err(err).Msg("go2rtc API sign-in settings")
 	}
 
@@ -922,6 +922,9 @@ func setupGo2RTC(ctx context.Context, cfg *config.Config, camMgr *camera.Manager
 	go2rtcConfigPath := cfg.StateDir + "/go2rtc.yaml"
 	if err := configBuilder.WriteConfig(go2rtcConfigPath); err != nil {
 		log.Fatal().Err(err).Msg("write go2rtc config")
+	}
+	if configBuilder.APIPassword() != "" && go2rtcmgr.ReadableByOthers(go2rtcConfigPath) {
+		log.Warn().Str("path", go2rtcConfigPath).Msg("go2rtc.yaml holds the go2rtc API password and other users on this host can read it: the storage refused chmod 0600")
 	}
 
 	go2rtcBinary := findGo2RTCBinary()

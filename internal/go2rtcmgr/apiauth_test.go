@@ -96,22 +96,25 @@ func TestConfigBuilder_APIPasswordRoundTrip(t *testing.T) {
 // the first colon); "${" is a variable to go2rtc's config loader.
 func TestValidateAPIAuth(t *testing.T) {
 	for _, c := range []struct {
-		user, pass string
-		ok         bool
+		user, pass   string
+		writesConfig bool // false = external GO2RTC_URL, no go2rtc.yaml written
+		ok           bool
 	}{
-		{"", "", true},
-		{"admin", "", true},  // half set: sign-in is off, nothing to refuse
-		{"ad:min", "", true}, // same
-		{"admin", awkwardPassword, true},
-		{"admin #1", "p$ss{word}", true},
-		{"ad:min", "secret", false},
-		{"admin", "ab${HOME}cd", false},
-		{"admin", "ab${x:y}cd", false},
-		{"${USER}", "secret", false},
+		{"", "", true, true},
+		{"admin", "", true, true},  // half set: sign-in is off, nothing to refuse
+		{"ad:min", "", true, true}, // same
+		{"admin", awkwardPassword, true, true},
+		{"admin #1", "p$ss{word}", true, true},
+		{"ad:min", "secret", true, false},
+		{"ad:min", "secret", false, false},
+		{"admin", "ab${HOME}cd", true, false},
+		{"admin", "ab${x:y}cd", true, false},
+		{"${USER}", "secret", true, false},
+		{"admin", "ab${HOME}cd", false, true}, // never written to a go2rtc.yaml
 	} {
-		err := ValidateAPIAuth(c.user, c.pass)
+		err := ValidateAPIAuth(c.user, c.pass, c.writesConfig)
 		if (err == nil) != c.ok {
-			t.Errorf("ValidateAPIAuth(%q, %q) = %v, want ok=%v", c.user, c.pass, err, c.ok)
+			t.Errorf("ValidateAPIAuth(%q, %q, %v) = %v, want ok=%v", c.user, c.pass, c.writesConfig, err, c.ok)
 		}
 		if err != nil && strings.Contains(err.Error(), c.pass) {
 			t.Errorf("ValidateAPIAuth(%q, %q): error repeats the password: %v", c.user, c.pass, err)
@@ -140,6 +143,13 @@ func TestWriteConfig_Private(t *testing.T) {
 	if st.Mode().Perm() != 0600 {
 		t.Errorf("mode after overwriting a 0644 file = %v, want 0600", st.Mode().Perm())
 	}
+	if ReadableByOthers(p) {
+		t.Error("ReadableByOthers = true for a 0600 file")
+	}
+	if os.Chmod(p, 0640); !ReadableByOthers(p) {
+		t.Error("ReadableByOthers = false for a 0640 file")
+	}
+	os.Chmod(p, 0600)
 	data, _ := os.ReadFile(p)
 	var cfg Go2RTCConfig
 	if err := yaml.Unmarshal(data, &cfg); err != nil || cfg.API.Password != "apisecret" {

@@ -115,16 +115,18 @@ func (b *ConfigBuilder) SetAPIAuth(username, password string) {
 // with one never matches. go2rtc expands ${NAME} and ${NAME:default}
 // in go2rtc.yaml before parsing it, so a credential containing "${"
 // could load as something else, or break the file, which go2rtc then
-// skips and starts with no sign-in at all. Half-set credentials are
-// not an error here: sign-in is simply off (see SetAPIAuth).
-func ValidateAPIAuth(username, password string) error {
+// skips and starts with no sign-in at all. That second check applies
+// only when the bridge writes go2rtc.yaml (writesConfig), not with an
+// external GO2RTC_URL. Half-set credentials are not an error here:
+// sign-in is simply off (see SetAPIAuth).
+func ValidateAPIAuth(username, password string, writesConfig bool) error {
 	if username == "" || password == "" {
 		return nil
 	}
 	if strings.Contains(username, ":") {
 		return errors.New("GO2RTC_API_USERNAME can't contain ':' (HTTP Basic auth splits user:password at the first colon)")
 	}
-	if strings.Contains(username, "${") || strings.Contains(password, "${") {
+	if writesConfig && (strings.Contains(username, "${") || strings.Contains(password, "${")) {
 		return errors.New("GO2RTC_API_USERNAME and GO2RTC_API_PASSWORD can't contain \"${\" (go2rtc reads ${...} in its config as a variable)")
 	}
 	return nil
@@ -295,7 +297,8 @@ func (b *ConfigBuilder) WriteConfig(path string) error {
 // single-file bind mount and a config directory the bridge can't
 // write to all keep working. Chmod is best effort: storage without
 // Unix permissions (SMB, ACL-only datasets) refuses it, and that must
-// not stop the bridge from starting.
+// not stop the bridge from starting; the caller checks the result
+// when the file holds a password (see ReadableByOthers).
 func writeFilePrivate(path string, data []byte) error {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE, 0600)
 	if err != nil {
@@ -314,4 +317,12 @@ func writeFilePrivate(path string, data []byte) error {
 		return fmt.Errorf("write config: %w", err)
 	}
 	return nil
+}
+
+// ReadableByOthers reports whether path's mode lets anyone but its
+// owner read it. Used after WriteConfig to warn when storage refused
+// the chmod and the file holds the API password.
+func ReadableByOthers(path string) bool {
+	st, err := os.Stat(path)
+	return err == nil && st.Mode().Perm()&0044 != 0
 }

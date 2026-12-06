@@ -597,8 +597,9 @@ Sign-in turns on only when both are set; with just one, the bridge logs
 an error and leaves it off. In the Home Assistant add-on these are
 `go2rtc.api_username` and `go2rtc.api_password`.
 
-The bridge writes them into `go2rtc.yaml` (kept at mode 0600) and sends
-them on its own calls to go2rtc and through its proxies, so the WebUI,
+The bridge writes them into `go2rtc.yaml` (set to mode 0600; the bridge
+warns if the storage refuses that) and sends them on its own calls to
+go2rtc and through its proxies, so the WebUI,
 its players and its `/hls/` links on port 5080 work as before. With
 `GO2RTC_URL` (an external go2rtc), the same two settings are the
 credentials the bridge sends to it.
