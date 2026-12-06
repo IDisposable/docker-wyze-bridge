@@ -578,6 +578,39 @@ Supported tokens:
   WebUI + REST API.
 - `STREAM_AUTH=viewer:secret` — RTSP / HLS / WebRTC streams require
   these credentials. Per-camera auth is not supported in this rewrite.
+- `GO2RTC_API_USERNAME` + `GO2RTC_API_PASSWORD` — go2rtc's own API and
+  web UI on port 1984 require these. See below.
+
+#### go2rtc API sign-in (port 1984)
+
+By default go2rtc's API on port 1984 has no sign-in, and anything that
+can reach that port can change go2rtc's streams and config, or restart
+or stop it. The bridge logs a warning at startup when it runs go2rtc
+this way. To require HTTP Basic auth there, set both:
+
+```yaml
+- GO2RTC_API_USERNAME=admin
+- GO2RTC_API_PASSWORD=a-long-random-password
+```
+
+Sign-in turns on only when both are set; with just one, the bridge logs
+an error and leaves it off. In the Home Assistant add-on these are
+`go2rtc.api_username` and `go2rtc.api_password`.
+
+The bridge writes them into `go2rtc.yaml` (kept at mode 0600) and sends
+them on its own calls to go2rtc and through its proxies, so the WebUI,
+its players and its `/hls/` links on port 5080 work as before. With
+`GO2RTC_URL` (an external go2rtc), the same two settings are the
+credentials the bridge sends to it.
+
+Once sign-in is on:
+
+- Anything pointing at port 1984 directly needs the credentials: the
+  MQTT `hls_url` attribute and the WebRTC link the WebUI copies both
+  point there.
+- RTSP on port 8554 is not covered; that is `STREAM_AUTH`'s job.
+- go2rtc lets clients on the same machine (loopback) in without a
+  password unless go2rtc's own `local_auth` option is set.
 
 ## Ports
 

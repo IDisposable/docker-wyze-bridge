@@ -64,6 +64,15 @@ services:
             # configure recording; manage those upstream.
             # - GO2RTC_URL=http://frigate:1984
 
+            # ── go2rtc API sign-in (port 1984) ───────────────────
+            # Both set = HTTP Basic auth on go2rtc's API + web UI.
+            # The bridge sends them itself, so its UI keeps working;
+            # direct :1984 links (MQTT hls_url, copied WebRTC link)
+            # then need them. Also sent to an external GO2RTC_URL.
+            # Doesn't cover RTSP 8554 (see STREAM_AUTH).
+            # - GO2RTC_API_USERNAME=admin
+            # - GO2RTC_API_PASSWORD=
+
             # ── MQTT (optional) ──────────────────────────────────
             # Any of the below MQTT_* implies MQTT_ENABLED=true.
             # - MQTT_ENABLED=true

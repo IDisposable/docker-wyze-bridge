@@ -27,6 +27,11 @@ type Manager struct {
 	ready      chan struct{}
 	mu         sync.Mutex
 	cancel     context.CancelFunc
+
+	// Basic auth for the health check; see SetBasicAuth.
+	authUsername string
+	authPassword string
+
 	// onWarning sees every WRN/ERR line go2rtc prints, after the
 	// timestamp/level prefix is stripped. go2rtc never reports a failed
 	// dial through its API — the only place "wyze: connect failed:
@@ -96,6 +101,14 @@ func NewManager(binaryPath, configPath string, log zerolog.Logger) *Manager {
 		restartStable: 5 * time.Minute,
 		readyTimeout:  15 * time.Second,
 	}
+}
+
+// SetBasicAuth attaches Basic auth credentials so IsHealthy can
+// authenticate against a go2rtc that's been password-protected via
+// GO2RTC_API_USERNAME / GO2RTC_API_PASSWORD. Call before Start.
+func (m *Manager) SetBasicAuth(username, password string) {
+	m.authUsername = username
+	m.authPassword = password
 }
 
 // APIURL returns the base URL for the go2rtc API.
@@ -323,6 +336,9 @@ func (m *Manager) IsHealthy(ctx context.Context) bool {
 	req, err := http.NewRequestWithContext(ctx, "GET", m.apiURL+"/api/streams", nil)
 	if err != nil {
 		return false
+	}
+	if m.authUsername != "" && m.authPassword != "" {
+		req.SetBasicAuth(m.authUsername, m.authPassword)
 	}
 	client := &http.Client{Timeout: 2 * time.Second}
 	resp, err := client.Do(req)

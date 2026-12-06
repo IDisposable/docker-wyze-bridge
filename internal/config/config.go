@@ -38,6 +38,13 @@ type Config struct {
 	// recording; the user manages that upstream.
 	Go2RTCURL string
 
+	// go2rtc API sign-in (GO2RTC_API_USERNAME / GO2RTC_API_PASSWORD).
+	// Both set = HTTP Basic auth on go2rtc's API (port 1984), and the
+	// bridge sends the same creds on its own calls and proxies. Either
+	// empty = no sign-in. Also sent to an external GO2RTC_URL.
+	Go2RTCAPIUsername string
+	Go2RTCAPIPassword string
+
 	// MQTT
 	MQTTEnabled        bool
 	MQTTHost           string
@@ -168,6 +175,9 @@ func Load() (*Config, error) {
 
 		// External go2rtc (empty = spawn our own)
 		Go2RTCURL: env("GO2RTC_URL", ""),
+
+		Go2RTCAPIUsername: env("GO2RTC_API_USERNAME", ""),
+		Go2RTCAPIPassword: env("GO2RTC_API_PASSWORD", ""),
 
 		// MQTT
 		MQTTEnabled:        envBool("MQTT_ENABLED", false),

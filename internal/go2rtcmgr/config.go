@@ -3,6 +3,7 @@ package go2rtcmgr
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -27,6 +28,11 @@ type LogConfig struct {
 type APIConfig struct {
 	Listen string `yaml:"listen"`
 	Origin string `yaml:"origin"`
+	// Username/Password enable HTTP Basic auth on go2rtc's API. Empty =
+	// unauthenticated (go2rtc's default). The bridge sends the same
+	// creds on its own API calls and through its HLS/WS proxies.
+	Username string `yaml:"username,omitempty"`
+	Password string `yaml:"password,omitempty"`
 }
 
 // RTSPConfig controls the go2rtc RTSP server.
@@ -77,6 +83,10 @@ type ConfigBuilder struct {
 	wbIP       string
 	streams    []StreamEntry
 	streamAuth []StreamAuthEntry
+
+	// go2rtc API Basic auth. Empty = no auth (default).
+	apiUsername string
+	apiPassword string
 }
 
 // NewConfigBuilder creates a new builder for go2rtc config.
@@ -87,6 +97,23 @@ func NewConfigBuilder(logLevel, stunServer, wbIP string) *ConfigBuilder {
 		wbIP:       wbIP,
 	}
 }
+
+// SetAPIAuth enables HTTP Basic auth on go2rtc's API endpoints.
+// Both fields must be non-empty to take effect; an empty pair is a no-op
+// so the operator can leave the env vars unset without accidentally
+// enabling auth with blank credentials.
+func (b *ConfigBuilder) SetAPIAuth(username, password string) {
+	if username == "" || password == "" {
+		return
+	}
+	b.apiUsername = username
+	b.apiPassword = password
+}
+
+// APIUsername / APIPassword expose the resolved API auth so main.go can
+// mint an APIClient that speaks the same credentials to go2rtc.
+func (b *ConfigBuilder) APIUsername() string { return b.apiUsername }
+func (b *ConfigBuilder) APIPassword() string { return b.apiPassword }
 
 // AddStream adds a camera stream to the config.
 func (b *ConfigBuilder) AddStream(entry StreamEntry) {
@@ -146,8 +173,10 @@ func (b *ConfigBuilder) Build() *Go2RTCConfig {
 	cfg := &Go2RTCConfig{
 		Log: LogConfig{Level: b.logLevel},
 		API: APIConfig{
-			Listen: ":1984",
-			Origin: "*", // needed for bridge WebUI on :5080 to use WebRTC player
+			Listen:   ":1984",
+			Origin:   "*", // needed for bridge WebUI on :5080 to use WebRTC player
+			Username: b.apiUsername,
+			Password: b.apiPassword,
 		},
 		RTSP: RTSPConfig{Listen: ":8554"},
 		WebRTC: WebRTCConfig{
@@ -206,7 +235,11 @@ func (b *ConfigBuilder) Build() *Go2RTCConfig {
 	return cfg
 }
 
-// WriteConfig writes the go2rtc YAML config file.
+// WriteConfig writes the go2rtc YAML config file. The file can hold the
+// API password, so it is written to a 0600 temp file in the same
+// directory and renamed over the target: the result is 0600 even when
+// an older 0644 file was there, and no world-readable file ever holds
+// the password.
 func (b *ConfigBuilder) WriteConfig(path string) error {
 	cfg := b.Build()
 
@@ -234,5 +267,40 @@ func (b *ConfigBuilder) WriteConfig(path string) error {
 		data = append(data, []byte(extra.String())...)
 	}
 
-	return os.WriteFile(path, data, 0644)
+	return writeFilePrivate(path, data)
+}
+
+// writeFilePrivate replaces path with data via a 0600 temp file and a
+// rename, so readers see the old file or the new one, never a partial
+// write, and the new file is never readable by others.
+func writeFilePrivate(path string, data []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
+	if err != nil {
+		return fmt.Errorf("write config: %w", err)
+	}
+	tmpName := tmp.Name()
+	fail := func(err error) error {
+		tmp.Close()
+		os.Remove(tmpName)
+		return fmt.Errorf("write config: %w", err)
+	}
+	// CreateTemp opens 0600; Chmod pins it whatever the platform did.
+	if err := tmp.Chmod(0600); err != nil {
+		return fail(err)
+	}
+	if _, err := tmp.Write(data); err != nil {
+		return fail(err)
+	}
+	if err := tmp.Sync(); err != nil {
+		return fail(err)
+	}
+	if err := tmp.Close(); err != nil {
+		os.Remove(tmpName)
+		return fmt.Errorf("write config: %w", err)
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		os.Remove(tmpName)
+		return fmt.Errorf("write config: %w", err)
+	}
+	return nil
 }

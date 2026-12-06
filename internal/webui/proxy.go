@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
 )
 
 // hlsMediaFiles are the go2rtc HLS session files the proxy forwards.
@@ -96,20 +98,30 @@ func (s *Server) handleHLSProxy(w http.ResponseWriter, r *http.Request) {
 	if upstreamQuery != "" {
 		target += "?" + upstreamQuery
 	}
-	s.proxyGet(w, r, target)
+	s.proxyGet(w, r, go2rtc, target)
 }
 
 // setUpstreamAuth makes sure the browser's own Authorization header
 // (the bridge's sign-in, or anything a page chose to send) never
-// reaches go2rtc.
-func (s *Server) setUpstreamAuth(h http.Header) {
+// reaches go2rtc: it is replaced by go2rtc's API creds when
+// GO2RTC_API_USERNAME/PASSWORD are set, and removed when not. The
+// browser sees a same-origin URL under the bridge, so the creds are
+// minted here rather than surfaced to the client.
+func setUpstreamAuth(h http.Header, go2rtc *go2rtcmgr.APIClient) {
 	h.Del("Authorization")
+	if go2rtc == nil {
+		return
+	}
+	if user, pass := go2rtc.BasicAuthCreds(); user != "" && pass != "" {
+		r := http.Request{Header: h}
+		r.SetBasicAuth(user, pass)
+	}
 }
 
 // proxyGet forwards a GET request to an upstream URL and streams the
 // response body to the client, preserving Content-Type and related
 // media headers. Used for HLS playlists and segments.
-func (s *Server) proxyGet(w http.ResponseWriter, r *http.Request, upstream string) {
+func (s *Server) proxyGet(w http.ResponseWriter, r *http.Request, go2rtc *go2rtcmgr.APIClient, upstream string) {
 	u, err := url.Parse(upstream)
 	if err != nil {
 		http.Error(w, "bad upstream url", http.StatusInternalServerError)
@@ -129,7 +141,7 @@ func (s *Server) proxyGet(w http.ResponseWriter, r *http.Request, upstream strin
 			// doesn't need to worry about CORS headers of its own.
 			req.Header.Del("Origin")
 			req.Header.Del("Referer")
-			s.setUpstreamAuth(req.Header)
+			setUpstreamAuth(req.Header, go2rtc)
 		},
 		ModifyResponse: func(resp *http.Response) error {
 			// Our own CORS middleware will set Access-Control-* on the way
@@ -209,7 +221,7 @@ func (s *Server) handleWSProxy(w http.ResponseWriter, r *http.Request) {
 	req.TransferEncoding = nil
 	req.Close = false
 	req.Header.Del("Origin")
-	s.setUpstreamAuth(req.Header)
+	setUpstreamAuth(req.Header, go2rtc)
 
 	_ = upstream.SetDeadline(time.Now().Add(wsUpgradeTimeout))
 	if err := req.Write(upstream); err != nil {
