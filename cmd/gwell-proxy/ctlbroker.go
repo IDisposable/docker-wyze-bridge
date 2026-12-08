@@ -63,8 +63,8 @@ package main
 // for its retry (the request holds it as a user in between) unless the
 // session was retired meanwhile; then the retry runs on the fresh
 // session. An unused session is closed after ctlIdleClose with no job
-// (20 s: a button click's parallel sets, their ~15 s of confirm reads
-// and the status get that follows share one session).
+// (20 s: a caller's parallel sets, their ~15 s of confirm reads and a
+// status get sent soon after share one session).
 //
 // Timeouts: spacing wait up to ctlHandshakeGap (more only if video
 // handshakes keep coming), token fetch ctlTokenTimeout (and the request
