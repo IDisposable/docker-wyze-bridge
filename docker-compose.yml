@@ -164,7 +164,6 @@ services:
             # - GWELL_ENABLED=true                # master switch
             # - GWELL_BINARY=                     # path override; default = bundled sidecar
             # - GWELL_RTSP_PORT=8564              # loopback RTSP sink
-            # - GWELL_CONTROL_PORT=18564          # loopback control API
             # - GWELL_LOG_LEVEL=                  # empty = inherit from LOG_LEVEL
             # - GWELL_FFMPEG_LOGLEVEL=warning
             # - GWELL_DUMP_DIR=                   # /debug: capture raw P2P frames

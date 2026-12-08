@@ -58,7 +58,12 @@ const (
 // account do InitInfoMsg simultaneously — frames leak between sessions,
 // causing "bad count" decryption failures. Only one camera should be in
 // the connect→certify→initInfo→subscribe→calling phase at a time.
-var connectMu sync.Mutex
+// Control sessions take it too, for their handshake only (ctlbroker.go).
+var connectMu = newConnLock()
+
+// controlBroker owns the night-vision control session (ctlbroker.go).
+// Set in main before any camera goroutine starts.
+var controlBroker *ctlBroker
 
 // tokenCache persists credentials across restarts.
 type tokenCache struct {
@@ -205,6 +210,19 @@ func main() {
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGTERM, syscall.SIGINT)
 
+	// Night-vision control socket. Cameras are pre-registered by stream
+	// name so `list` shows them as down before their sessions start. The
+	// server starts here, synchronously, before any camera goroutine:
+	// it sets the process-wide umask while binding.
+	reg := newRegistry()
+	for _, camID := range cameraIDs {
+		preRegister(reg, client.GetDeviceInfo, camID, preRegisterTries, time.Second)
+	}
+	controlBroker = newCtlBroker(
+		newCtlOpener(shimToken(client), connectMu, ctlLockWait, dialControlSession),
+		defaultBrokerTiming, log.Printf)
+	ctlSrv := startControlServer(reg, os.Getenv("STATE_DIR"), log.Printf)
+
 	// Start per-camera goroutines with stagger
 	var wg sync.WaitGroup
 	stopCh := make(chan struct{})
@@ -218,7 +236,7 @@ func main() {
 		wg.Add(1)
 		go func(cameraID string) {
 			defer wg.Done()
-			runCamera(client, cameraID, *rtspHost, *rtspPort, *dumpDir, *ffmpegLogLevel, *deadmanTimeout, stopCh)
+			runCamera(client, reg, cameraID, *rtspHost, *rtspPort, *dumpDir, *ffmpegLogLevel, *deadmanTimeout, stopCh)
 		}(camID)
 	}
 
@@ -244,9 +262,33 @@ func main() {
 	// Wait for signal
 	sig := <-sigCh
 	log.Printf("[main] Received signal %v, shutting down...", sig)
+	ctlSrv.stop()            // in-flight control requests reply session-lost/shutdown
+	controlBroker.shutdown() // then the control session closes (bounded)
 	close(stopCh)
 	wg.Wait()
 	log.Println("[main] Shutdown complete")
+}
+
+// preRegisterTries bounds the start-up retry of a camera's shim lookup.
+// A camera missing from the registry drops out of 'list', so control
+// clients cannot see it. Worst case adds
+// (tries-1) x wait to start-up, and only when the loopback shim fails.
+const preRegisterTries = 3
+
+// preRegister registers cameraID's stream name, retrying the loopback shim
+// lookup. On final failure streamCamera registers it once its own lookup
+// succeeds.
+func preRegister(reg *registry, info func(string) (*shimDeviceInfo, error), cameraID string, tries int, wait time.Duration) bool {
+	for i := 0; i < tries; i++ {
+		if i > 0 {
+			time.Sleep(wait)
+		}
+		if d, err := info(cameraID); err == nil && d != nil && d.StreamName != "" {
+			reg.add(d.StreamName)
+			return true
+		}
+	}
+	return false
 }
 
 // refreshDiscovery fetches a fresh token and runs device discovery.
@@ -308,7 +350,7 @@ func getSharedState() (*gwell.AccessToken, string, []gwell.DeviceInfo) {
 }
 
 // runCamera is the reconnect loop for a single camera.
-func runCamera(client *wyzeShimClient, cameraID string,
+func runCamera(client *wyzeShimClient, reg *registry, cameraID string,
 	rtspHost string, rtspPort int, dumpDir string, ffmpegLogLevel string, deadmanTimeout time.Duration, stopCh chan struct{}) {
 
 	for {
@@ -334,7 +376,7 @@ func runCamera(client *wyzeShimClient, cameraID string,
 			}
 		}
 
-		err = streamCamera(client, cameraID, rtspHost, rtspPort, dumpDir, ffmpegLogLevel, deadmanTimeout, stopCh)
+		err = streamCamera(client, reg, cameraID, rtspHost, rtspPort, dumpDir, ffmpegLogLevel, deadmanTimeout, stopCh)
 		if err != nil {
 			log.Printf("[%s] Stream error: %v", cameraID, err)
 			log.Printf("[%s] reconnect reason: stream_error", cameraID)
@@ -354,7 +396,7 @@ func runCamera(client *wyzeShimClient, cameraID string,
 
 // streamCamera runs a single streaming session for one camera.
 // It acquires connectMu to serialize the P2P handshake phase.
-func streamCamera(client *wyzeShimClient, cameraID string,
+func streamCamera(client *wyzeShimClient, reg *registry, cameraID string,
 	rtspHost string, rtspPort int, dumpDir string, ffmpegLogLevel string, deadmanTimeout time.Duration, stopCh chan struct{}) error {
 
 	// Get device info for stream name and LAN IP
@@ -425,6 +467,9 @@ func streamCamera(client *wyzeShimClient, cameraID string,
 	log.Printf("[%s] Waiting for connect lock...", cameraID)
 	connectMu.Lock()
 	log.Printf("[%s] Acquired connect lock, starting P2P session", cameraID)
+	// This session will be the account's newest; the control session (if
+	// any) stops answering, so retire it now.
+	controlBroker.streamStarting()
 
 	token, serverAddr, devices := getSharedState()
 
@@ -436,6 +481,12 @@ func streamCamera(client *wyzeShimClient, cameraID string,
 		H264Writer:  tracker,
 		Devices:     devices,
 	})
+	// Control is registered by stream name. It runs on a dedicated control
+	// session (ctlbroker.go), never on this one, and replies
+	// not-streaming/connecting until this session is streaming.
+	ctl := &camControl{stream: sess, broker: controlBroker, camID: cameraID}
+	reg.setSession(info.StreamName, ctl)
+	defer reg.clearSession(info.StreamName, ctl)
 
 	// Run the session — it will go through connect, certify, initInfo,
 	// subscribe, calling, and then enter streamLoop. We release the
