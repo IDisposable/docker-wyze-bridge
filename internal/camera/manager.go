@@ -221,6 +221,7 @@ func (m *Manager) Discover(ctx context.Context) error {
 	// Track which existing cameras are still present
 	seen := make(map[string]bool)
 	var added []*Camera
+	var gone []*Camera
 
 	for _, info := range filtered {
 		name := registryName(info)
@@ -257,11 +258,24 @@ func (m *Manager) Discover(ctx context.Context) error {
 	for name, cam := range m.cameras {
 		if !seen[name] && cam.GetState() != StateOffline {
 			m.changeState(cam, StateOffline)
+			gone = append(gone, cam)
 			m.log.Warn().Str("cam", name).Msg("camera no longer in discovery, marking offline")
 		}
 	}
 
 	m.mu.Unlock()
+
+	// Cameras that left the account or fell out of scope also lose their warm
+	// TUTK control channel, dwell stop included: that channel belongs to the
+	// camera, not to the go2rtc stream, and leaving it would keep a hole-punch
+	// timer pointed at an address that no longer answers. Done after the unlock
+	// because retiring a DTLS session is a network call.
+	for _, cam := range gone {
+		m.dropPTZChannel(cam)
+	}
+	for _, cam := range excluded {
+		m.dropPTZChannel(cam)
+	}
 
 	// Observers run outside the lock: they enumerate Cameras().
 	for _, cam := range renamed {
@@ -705,6 +719,24 @@ func (m *Manager) StopStream(ctx context.Context, name string) {
 		_ = go2rtc.DeleteStream(ctx, name)
 	}
 	m.changeState(cam, StateOffline)
+}
+
+// dropPTZChannel retires a camera's warm TUTK control channel along with the
+// auto-stop dwell pending on it. Only the cameras-are-gone paths call it: a
+// stream restart keeps the channel, because dropping it there would also cancel
+// a dwell that is still the only thing standing between a half-finished jog and
+// the camera's own end stop.
+func (m *Manager) dropPTZChannel(cam *Camera) {
+	if cam == nil {
+		return
+	}
+	mac := cam.GetInfo().MAC
+	if mac == "" {
+		return
+	}
+	if m.api.DropPTZSession(mac) {
+		m.log.Debug().Str("cam", cam.Name()).Msg("retired PTZ control channel")
+	}
 }
 
 func (m *Manager) changeState(cam *Camera, newState State) {

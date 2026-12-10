@@ -11,6 +11,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -95,6 +96,13 @@ type Client struct {
 	WyzeURL       string      // base URL for wyze app endpoints (default: DefaultWyzeAPI)
 	CloudURL      string      // base URL for cloud endpoints (default: DefaultCloudAPI)
 	NewWyzeURL    string      // base URL for "v4" app endpoints incl. get_streams (default: DefaultNewWyzeAPI)
+
+	// ptzMu guards the per-camera TUTK PTZ control sessions and the auto-stop
+	// observer. It never wraps a session's own mutex, so it is never held across
+	// network I/O.
+	ptzMu          sync.Mutex
+	ptzSessionsMap map[string]*ptzSession
+	onPTZAutoStop  func(PTZAutoStop) // optional; fires on a stop the bridge sent by itself
 }
 
 // SetAuthObserver attaches callbacks for auth lifecycle events.

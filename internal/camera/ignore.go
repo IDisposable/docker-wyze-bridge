@@ -120,6 +120,7 @@ func (m *Manager) Ignore(ctx context.Context, name string) (wyzeapi.IgnoredCamer
 		_ = go2rtc.DeleteStream(ctx, name)
 	}
 	m.changeState(cam, StateOffline)
+	m.dropPTZChannel(cam)
 
 	m.mu.Lock()
 	m.ignored[mac] = entry

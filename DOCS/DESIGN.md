@@ -203,7 +203,34 @@ const (
 )
 ```
 
-Pan/tilt, cruise points, and other commands require the TUTK command channel (K1xxxx messages), which go2rtc does not expose via API. These are explicitly out of scope for Phases 1-3.
+PTZ commands use their own native TUTK control connection because go2rtc does not expose its stream's command channel. One connection is held per camera and reused; it is not redialled per command. They are enabled only for registry Pan models using DTLS over TUTK; Gwell and WebRTC cameras (including Cam Pan Duo) are not eligible. REST clients POST `{"direction":"left"}` (or another supported direction) to `/api/cameras/{name}/ptz`; the WebUI sends a direction while a button is held and `stop` on release. It also sends stop immediately on release, retries one failed stop request, sends a final stop if the move request was still pending, and requests stop when the page loses focus or is hidden. A failed stop is shown next to the controls; if the camera continues moving, disconnect power rather than relying on another software command. These safeguards cannot guarantee a camera will honor a stop command.
+
+That connection is held open per camera rather than redialled per command, which
+is what the earlier per-action dial got wrong: opening a fresh TUTK session is a
+five-second hole-punching flood aimed at a camera that is already serving its own
+video stream, and it routinely timed out before a single PTZ frame was written —
+the failure mode that left the Pan camera running into its end stop with no stop
+ever delivered. `PTZ_SESSION_HOLD` is how long an idle connection stays reusable
+(default 3s, clamped to 30s; `0` restores one short session per action), and a
+reused connection older than 45s is retired and redialled. Both settings accept a
+Go duration (`1500ms`, `2s`) or bare seconds (`1.5`).
+
+Every movement also arms a bounded auto-stop, `PTZ_AUTO_STOP` (default 1.5s,
+clamped to 4s; `0` disables it), which writes the stop over that live connection
+when no release arrived — a lost pointer-up in the WebUI, a Home Assistant tap
+that never sends one, or a client that simply disconnected. An explicit STOP
+cancels the pending dwell, so an operator's stop is never followed by a stale
+automatic one, and the automatic stop never re-arms itself. When that stop is not
+acknowledged the bridge publishes the result on MQTT `command/status` with
+`source: "auto_stop"`; an auto-stop the camera acknowledged is silent. The WebUI
+names the dwell on the pad ("Pan / tilt (hold, auto-stops after 1.5s") and warns there is no release after a failed stop. The
+dwell bounds how far one press can travel; it is a safety net, not proof. No stop
+— requested or automatic, warm or redialled — has been confirmed to physically
+stop real cameras, so a camera that keeps moving still means disconnecting power.
+
+The camera detail page also reads cruise points from `GET /api/cameras/{name}/cruise-points` and supports saving the current position to sequential slots 1–4 and moving to configured slots via POST to that endpoint. Saving an existing slot preserves its supported dwell time; an out-of-range stored dwell time is reset to the 10-second default, as is the dwell time for a new slot. Arbitrary coordinate or dwell-time editing and automatic cruise scanning are not exposed. Home Assistant gets PTZ direction + STOP buttons and cruise-point save/goto/refresh entities through MQTT discovery, announced only for cameras that pass that same capability gate, with the retained cruise-point list surfaced as a sensor; Home Assistant buttons are taps rather than holds, so a direction keeps moving until `stop` arrives or the `PTZ_AUTO_STOP` dwell expires. See `DOCS/MQTT_SPEC.md` → *TUTK Pan PTZ + cruise-point entities*. Camera status JSON exposes the PTZ capability gate as `supports_ptz`.
+
+For diagnosing TUTK discovery timeouts, enable the commented `PTZ_TUTK_DISCOVERY_DEBUG=true` environment entry in `docker-compose.yml` and run `docker compose up -d --build wyze-bridge`. Each PTZ request then receives a diagnostic ID, returned with errors and included in TUTK discovery start/outcome logs. Discovery packet classifications are counted and summarized once per attempt rather than logged per packet. CC51-like summaries include packet length, magic validity, command, declared payload length, and direction/status when present; non-CC51 summaries include packet length and decoded IOTC command. No raw bytes, camera identity, addresses, ports, or credentials are logged. Remove the environment entry after one diagnostic attempt and recreate the container. This instrumentation is applied to the pinned go2rtc v1.9.14 module by the Docker build.
 
 ### 5.2 go2rtc Manager (`internal/go2rtcmgr/`)
 
@@ -469,6 +496,8 @@ Published on startup and on camera add/remove to `{dtopic}/...`:
 ```
 
 **Select entity** for quality (`hd`/`sd`), **switch entity** for audio, **select entity** for night vision — matching current bridge HA entities for backward compatibility.
+
+**Gated PTZ/cruise entities** (`discovery.go`): when `CameraInfo.SupportsPTZ()` holds (registry Pan model on DTLS TUTK, not Gwell, not a WebRTC streamer) and the camera is not forced to WebRTC, `PublishDiscovery` additionally announces `button` entities for `up`/`down`/`left`/`right`/`stop` (command topic `{topic}/{cam}/set/rotary_action`), a cruise-point refresh (`{topic}/{cam}/cruise_points/get`), per-slot save and goto buttons for slots 1-4 (`{topic}/{cam}/set/cruise_point` with a JSON payload), and a `sensor` reading the retained `{topic}/{cam}/cruise_points` array. One table (`ptzEntitySpecs`) drives both announce and retract, so `RemoveDiscovery` and `RetractPTZDiscovery` (called from main.go's `OnProtocolFallback` hook when a TUTK camera is promoted to WebRTC mid-run) clear exactly what was announced and Home Assistant never keeps movement buttons that can only fail. Payloads, unique IDs, and the tap-vs-hold caveat live in `DOCS/MQTT_SPEC.md`.
 
 ### 5.5 WebUI (`internal/webui/`)
 
@@ -847,6 +876,10 @@ LAN_IP_RESOLVE      bool     verify LAN IPs by MAC over ARP before go2rtc dials,
 LAN_IP_SWEEP        bool     allow the last-resort ARP sweep of the local subnet, default true
 LAN_IP_RECHECK      string   re-verify streaming cameras this often, "0" disables, default "2m"
 
+# ── PTZ control (TUTK Pan cameras; see 5.1.4) ────────────────────────────────
+PTZ_AUTO_STOP       string   stop a movement this long after it if no stop arrived; seconds ("1.5") or Go duration, default "1.5s", max "4s", "0" disables
+PTZ_SESSION_HOLD    string   keep a camera's live TUTK control connection reusable this long between commands; seconds or Go duration, default "3s", max "30s", "0" closes it after every command
+
 # ── Recording ────────────────────────────────────────────────────────────────
 RECORD_ALL          bool     enable recording for all cameras
 RECORD_PATH         string   dir template, default "/media/recordings/{cam_name}/%Y/%m/%d"
@@ -876,6 +909,7 @@ STATE_DIR           string   state/config dir, default "/config"
 
 # ── Debugging ────────────────────────────────────────────────────────────────
 LOG_LEVEL           string   "trace"|"debug"|"info"|"warn"|"error", default "info"
+PTZ_TUTK_DISCOVERY_DEBUG bool  false; log safe TUTK discovery packet classifications for PTZ diagnostics
 FORCE_IOTC_DETAIL   bool     verbose TUTK tracing (sets go2rtc debug + our trace)
 ```
 
