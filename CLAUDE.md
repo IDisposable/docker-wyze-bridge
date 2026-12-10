@@ -47,7 +47,10 @@ Docker Container
 ├── wyze-bridge (Go binary — our code, port 5080)
 ├── go2rtc      (managed sidecar — ports 1984, 8554, 8888, 8889, 8189/udp)
 └── gwell-proxy (optional sidecar — only spawned when an OG-family
-                 Gwell camera is discovered; loopback RTSP + control API)
+                 Gwell camera is discovered; loopback RTSP + unix control
+                 socket $STATE_DIR/gwell-control.sock, mode 0600, no TCP
+                 listener; one JSON request line and one JSON reply line
+                 per connection)
 ```
 
 go2rtc handles all TUTK cameras and all WebRTC (doorbell-lineage) cameras. For OG-family Gwell cameras (LAN-direct UDP P2P), the `gwell-proxy` sidecar (vendored from `github.com/wlatic/hacky-wyze-gwell`) handles the handshake and republishes as a loopback RTSP stream feeding go2rtc like any other source. Our Go binary orchestrates: Wyze API auth, camera discovery, go2rtc config generation, the `/internal/wyze/webrtc/<cam>` shim that feeds go2rtc's `#format=wyze` source, MQTT, WebUI, snapshots, recording config, and state persistence.
@@ -99,7 +102,7 @@ All env vars documented in `DOCS/DESIGN.md` section 5.8. Key ones:
 - `FORCE_IOTC_DETAIL` — verbose go2rtc + bridge logging
 - `WEBHOOK_URLS` — comma-separated URLs for state change notifications
 - `GWELL_ENABLED` — master switch for Gwell protocol proxy (default `true`)
-- `GWELL_BINARY` / `GWELL_RTSP_PORT` (`8564`) / `GWELL_CONTROL_PORT` (`18564`) / `GWELL_LOG_LEVEL` — gwell-proxy sidecar knobs (only relevant for OG-family cameras)
+- `GWELL_BINARY` / `GWELL_RTSP_PORT` (`8564`) / `GWELL_LOG_LEVEL` — gwell-proxy sidecar knobs (only relevant for OG-family cameras)
 
 ## Dependencies
 

@@ -168,6 +168,15 @@ type Session struct {
 	// Lifecycle
 	state  SessionState
 	closed int32
+
+	// streaming is set when the main stream loop starts and cleared on
+	// Close; safe to read from any goroutine.
+	streaming atomic.Bool
+
+	// logf replaces log.Printf in connect, certify and initInfo when set
+	// (the night-vision control session passes a quiet one: those lines
+	// carry session and device IDs).
+	logf func(format string, args ...any)
 }
 
 // NewSession creates a new P2P session for a camera.
@@ -182,6 +191,17 @@ func NewSession(cfg SessionConfig) *Session {
 		prefix: fmt.Sprintf("[%s]", name),
 		sqnum:  1,
 	}
+}
+
+// Streaming reports whether the session is in its main stream loop.
+func (s *Session) Streaming() bool { return s != nil && s.streaming.Load() }
+
+func (s *Session) printf(format string, args ...any) {
+	if s.logf != nil {
+		s.logf(format, args...)
+		return
+	}
+	log.Printf(format, args...)
 }
 
 // DiscoveryResult holds the output from device discovery.
@@ -224,6 +244,7 @@ func (s *Session) Close() error {
 		return nil
 	}
 	s.state = StateClosed
+	s.streaming.Store(false)
 	if s.pc != nil {
 		s.pc.Close()
 	}
@@ -300,7 +321,7 @@ func (s *Session) connect() error {
 		}
 	} else {
 		servers := DiscoverServersOrFallback()
-		log.Printf("%s discovered %d P2P servers", s.prefix, len(servers))
+		s.printf("%s discovered %d P2P servers", s.prefix, len(servers))
 		for _, srv := range servers {
 			addr := srv.Addr()
 			c, dialErr := net.DialTimeout("udp", addr, 2*time.Second)
@@ -328,7 +349,7 @@ func (s *Session) connect() error {
 
 	s.conn = conn
 	s.serverAddr = serverAddr
-	log.Printf("%s connected to P2P server %s", s.prefix, serverAddr)
+	s.printf("%s connected to P2P server %s", s.prefix, serverAddr)
 	return nil
 }
 
@@ -338,7 +359,7 @@ func (s *Session) certify() error {
 	buf := make([]byte, 8192)
 
 	certifyReq, randomKey := BuildCertifyReq(token, s.nextSqnum())
-	log.Printf("%s sending CertifyReq (%d bytes)", s.prefix, len(certifyReq))
+	s.printf("%s sending CertifyReq (%d bytes)", s.prefix, len(certifyReq))
 
 	s.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
 	s.conn.Write(certifyReq)
@@ -368,7 +389,7 @@ func (s *Session) certify() error {
 				if parseErr == nil {
 					s.certResult = result
 					s.state = StateCertified
-					log.Printf("%s CertifyResp OK: sessionID=0x%016X", s.prefix, result.SessionID)
+					s.printf("%s CertifyResp OK: sessionID=0x%016X", s.prefix, result.SessionID)
 					return nil
 				}
 			}
@@ -388,7 +409,7 @@ func (s *Session) certify() error {
 					RandomKey:  randomKey,
 				}
 				s.state = StateCertified
-				log.Printf("%s CertifyResp OK (fallback): sessionID=0x%016X", s.prefix, sessionID)
+				s.printf("%s CertifyResp OK (fallback): sessionID=0x%016X", s.prefix, sessionID)
 				return nil
 			}
 		}
@@ -403,7 +424,7 @@ func (s *Session) initInfo() error {
 	buf := make([]byte, 8192)
 
 	initMsg := BuildInitInfoMsg(token, result.SessionID, s.nextSqnum(), result.SessionKey, s.pwdKey)
-	log.Printf("%s sending InitInfoMsg (%d bytes)", s.prefix, len(initMsg))
+	s.printf("%s sending InitInfoMsg (%d bytes)", s.prefix, len(initMsg))
 
 	s.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
 	s.conn.Write(initMsg)
@@ -412,7 +433,7 @@ func (s *Session) initInfo() error {
 		s.conn.SetReadDeadline(time.Now().Add(3 * time.Second))
 		n, err := s.conn.Read(buf)
 		if err != nil {
-			log.Printf("%s initInfo resp[%d]: read error: %v", s.prefix, i, err)
+			s.printf("%s initInfo resp[%d]: read error: %v", s.prefix, i, err)
 			break
 		}
 
@@ -421,23 +442,23 @@ func (s *Session) initInfo() error {
 			// Packet belongs to another session sharing this server endpoint; silently skip.
 			continue
 		}
-		log.Printf("%s initInfo resp[%d]: %d bytes, raw[0:2]=0x%02X%02X", s.prefix, i, n, buf[0], buf[1])
-		log.Printf("%s initInfo resp[%d]: decrypted sub=0x%02X proto=0x%02X (%s)", s.prefix, i, decrypted[1], decrypted[0], mode)
+		s.printf("%s initInfo resp[%d]: %d bytes, raw[0:2]=0x%02X%02X", s.prefix, i, n, buf[0], buf[1])
+		s.printf("%s initInfo resp[%d]: decrypted sub=0x%02X proto=0x%02X (%s)", s.prefix, i, decrypted[1], decrypted[0], mode)
 
 		// Parse routing session ID from 0x0D
 		if decrypted[1] == SubTypeSessionResp && n >= 36 && s.routingSessionID == 0 {
 			s.routingSessionID = binary.LittleEndian.Uint64(decrypted[28:36])
-			log.Printf("%s routing sessionID=0x%016X", s.prefix, s.routingSessionID)
+			s.printf("%s routing sessionID=0x%016X", s.prefix, s.routingSessionID)
 		}
 
 		// Parse device list from 0xA7
 		if decrypted[1] == 0xA7 && n > 24 {
-			devs := ParseInitInfoResp(decrypted[24:n])
+			devs := parseInitInfoResp(decrypted[24:n], s.printf)
 			if len(devs) > 0 {
 				s.devices = devs
-				log.Printf("%s found %d devices", s.prefix, len(devs))
+				s.printf("%s found %d devices", s.prefix, len(devs))
 				for _, d := range devs {
-					log.Printf("%s   device: %q TID=0x%016X", s.prefix, d.Name, d.TID)
+					s.printf("%s   device: %q TID=0x%016X", s.prefix, d.Name, d.TID)
 				}
 			}
 			// else: foreign-session 0xA7 that passed TryDecrypt but has garbage payload;
@@ -464,7 +485,7 @@ func (s *Session) initInfo() error {
 			}
 		}
 	}
-	log.Printf("%s target device: %q TID=0x%016X", s.prefix, s.targetDev.Name, s.targetDev.TID)
+	s.printf("%s target device: %q TID=0x%016X", s.prefix, s.targetDev.Name, s.targetDev.TID)
 	return nil
 }
 
@@ -1503,6 +1524,7 @@ func (s *Session) streamLoop() error {
 
 	// Main stream loop
 	s.state = StateStreaming
+	s.streaming.Store(!s.isClosed())
 	log.Printf("%s streaming started", s.prefix)
 
 	lastHeartbeat := time.Now()

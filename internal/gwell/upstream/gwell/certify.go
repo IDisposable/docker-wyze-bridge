@@ -595,6 +595,12 @@ type DeviceInfo struct {
 //	  [10:12] device_attr (uint16 LE, device attribute — NOT name length)
 //	  [12:44] device name (32 bytes, null-padded)
 func ParseInitInfoResp(payload []byte) []DeviceInfo {
+	return parseInitInfoResp(payload, log.Printf)
+}
+
+// parseInitInfoResp is ParseInitInfoResp with the per-device log line
+// sent to logf.
+func parseInitInfoResp(payload []byte, logf func(string, ...any)) []DeviceInfo {
 	if len(payload) < 8 {
 		return nil
 	}
@@ -634,7 +640,7 @@ func ParseInitInfoResp(payload []byte) []DeviceInfo {
 		}
 		off += nameFieldLen
 
-		log.Printf("[InitInfoResp] device %d: %q TID=0x%016X", i, name, tid)
+		logf("[InitInfoResp] device %d: %q TID=0x%016X", i, name, tid)
 		devices = append(devices, DeviceInfo{TID: tid, Name: name})
 	}
 	return devices

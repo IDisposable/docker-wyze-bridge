@@ -123,7 +123,6 @@ type Config struct {
 	GwellEnabled        bool
 	GwellBinary         string
 	GwellRTSPPort       int
-	GwellControlPort    int
 	GwellLogLevel       string
 	GwellFFmpegLogLevel string // ffmpeg -loglevel inside gwell-proxy (quiet/panic/fatal/error/warning/info/verbose/debug/trace)
 	GwellDumpDir        string // if non-empty, gwell-proxy tees raw H.264 to this dir for offline ffprobe
@@ -258,7 +257,6 @@ func Load() (*Config, error) {
 		GwellEnabled:        envBool("GWELL_ENABLED", true),
 		GwellBinary:         env("GWELL_BINARY", ""),
 		GwellRTSPPort:       envInt("GWELL_RTSP_PORT", 8564),
-		GwellControlPort:    envInt("GWELL_CONTROL_PORT", 18564),
 		GwellLogLevel:       env("GWELL_LOG_LEVEL", ""),
 		GwellFFmpegLogLevel: env("GWELL_FFMPEG_LOGLEVEL", "warning"),
 		GwellDumpDir:        env("GWELL_DUMP_DIR", ""),
