@@ -39,6 +39,7 @@ const (
 	PTZStageAuthExchange   = "auth_exchange"
 	PTZStageActionWrite    = "action_write"
 	PTZStageAckReceived    = "ack_received"
+	PTZStageAutoStop       = "auto_stop"
 	PTZStageResult         = "result"
 )
 
@@ -59,9 +60,18 @@ const (
 	PTZDetailUnsupportedModel   = "unsupported_model"
 	PTZDetailNoLANIP            = "no_lan_ip"
 	PTZDetailMissingCredentials = "missing_tutk_credentials"
-	PTZResultNotSent            = "not_sent"
-	PTZResultUnknownDelivery    = "unknown_delivery"
-	PTZResultFailed             = "failed"
+
+	// PTZDetailReused marks p2p_connection, dtls_session and auth_exchange as
+	// satisfied by the live control connection held from the previous operation
+	// instead of a fresh dial. The auto_stop details record which route the
+	// bounded dwell took: the warm connection the movement was sent on, or a
+	// redial because that connection was already gone.
+	PTZDetailReused          = "reused_connection"
+	PTZDetailAutoStopWarm    = "auto_stop_warm"
+	PTZDetailAutoStopRedial  = "auto_stop_redial"
+	PTZResultNotSent         = "not_sent"
+	PTZResultUnknownDelivery = "unknown_delivery"
+	PTZResultFailed          = "failed"
 )
 
 // Ack classifications. `ack_len` is the length of what the camera sent back:
@@ -206,6 +216,28 @@ func (t *ptzTrace) stage(stage string, ok bool, detail string, started time.Time
 		AttemptNo: t.attemptNo,
 		ElapsedMS: time.Since(started).Milliseconds(),
 	})
+}
+
+// reused records that a stage was satisfied by the control connection held open
+// from the previous action instead of a fresh P2P discovery + DTLS handshake. It
+// is the difference between a release that cost one frame and one that cost a
+// five-second hole-punching flood, which is what the STOP failures were.
+func (t *ptzTrace) reused(stage string, started time.Time) {
+	t.stage(stage, true, PTZDetailReused, started)
+}
+
+// newPTZAutoStopTrace starts the records for a stop the bridge sent by itself. It
+// reuses the attempt id of the movement it is cleaning up so the WebUI shows one
+// continuous timeline for a press instead of replacing the press with the timer
+// that followed it; with no movement to attach to it gets its own id.
+func newPTZAutoStopTrace(cam CameraInfo, movement *ptzTrace) *ptzTrace {
+	attempt := ""
+	if movement != nil {
+		attempt = movement.attempt
+	}
+	tr := newPTZTrace(cam, "stop", attempt)
+	tr.command = "auto_stop:" + ptzCommandLabel(ptzMoveAction)
+	return tr
 }
 
 func (t *ptzTrace) ack(stage string, ok bool, detail, class string, ack []byte, started time.Time) {

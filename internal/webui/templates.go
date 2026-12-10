@@ -200,6 +200,7 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 		"LanResolver": s.lanResolverLabel(),
 		"PinnedIP":    snap.PinnedIP,
 		"SupportsPTZ": snap.Info.SupportsPTZ() && !snap.ForceWebRTC,
+		"PTZHold":     ptzHoldLabel(),
 	}
 
 	tmpl, err := template.New("camera").Funcs(templateFuncs).Parse(cameraHTML)
@@ -230,6 +231,20 @@ func videoLabel(video string) string {
 	default:
 		return ""
 	}
+}
+
+// ptzHoldLabel is the caption above the pan/tilt buttons. The buttons are
+// hold-to-move, but a held press is now bounded: the bridge releases the camera
+// itself once the PTZ_AUTO_STOP dwell elapses, so a lost pointer-up can no
+// longer drive a Pan camera into its end stop. Naming the dwell in the caption
+// keeps the UI honest about how long a press can run, and says what the
+// operator gets if they never release.
+func ptzHoldLabel() string {
+	dwell := wyzeapi.PTZAutoStopDwell()
+	if dwell <= 0 {
+		return "Pan / tilt (hold)"
+	}
+	return fmt.Sprintf("Pan / tilt (hold, auto-stops after %s)", dwell)
 }
 
 // stateClass is the CSS class for the state badge: the state name,
@@ -532,7 +547,7 @@ const cameraHTML = `<!DOCTYPE html>
                 <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="night_vision" data-value="on">On</button>
                 <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="night_vision" data-value="off">Off</button>
                 {{if .SupportsPTZ}}
-                <span class="control-label">Pan / tilt (hold)</span>
+                <span class="control-label">{{.PTZHold}}</span>
                 <div class="ptz-controls" role="group" aria-label="Pan and tilt controls">
                     <button type="button" class="ptz-btn" data-cam="{{.Name}}" data-direction="up" aria-label="Tilt up">↑</button>
                     <button type="button" class="ptz-btn" data-cam="{{.Name}}" data-direction="left" aria-label="Pan left">←</button>

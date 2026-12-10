@@ -35,6 +35,11 @@ const (
 
 	ptzStopDiscoveryRetries    = 1
 	ptzStopDiscoveryRetryDelay = 200 * time.Millisecond
+	// ptzActionTimeout bounds how long a single protocol frame waits for its reply.
+	// go2rtc retransmits the frame once a second while waiting, so a timeout means
+	// the action was pushed at least ptzActionTimeout seconds and the camera may be
+	// moving: the caller must assume the worst and arm the auto-stop.
+	ptzActionTimeout = 5 * time.Second
 )
 
 var ptzDiagnosticSequence atomic.Uint64
@@ -97,7 +102,7 @@ func ParsePTZDirection(direction string) (horizontal, vertical byte, err error) 
 	}
 }
 
-// MovePTZ sends a directional action over a short-lived TUTK control connection.
+// MovePTZ sends a directional action over the camera's live TUTK control connection.
 func (c *Client) MovePTZ(cam CameraInfo, direction string) error {
 	return c.MovePTZAttempt(cam, direction, "")
 }
@@ -105,31 +110,30 @@ func (c *Client) MovePTZ(cam CameraInfo, direction string) error {
 // MovePTZAttempt is MovePTZ with an explicit attempt id for the opt-in transport
 // trace (PTZ_TRACE). Callers that want to tie one Home Assistant or WebUI press to
 // its stage records pass their own id; ids never contain camera identifiers.
+//
+// A movement arms the bounded auto-stop (PTZ_AUTO_STOP) as soon as the action has
+// reached the camera, and the control connection is held open across the dwell so
+// the stop rides the same channel. That is what makes a lost release recoverable:
+// the release is the one frame the camera can drop with nothing left to retry it.
 func (c *Client) MovePTZAttempt(cam CameraInfo, direction, attemptID string) error {
 	horizontal, vertical, err := ParsePTZDirection(direction)
 	if err != nil {
 		return &PTZError{Delivery: PTZDeliveryNotSent, Err: err}
 	}
 	trace := newPTZTrace(cam, direction, attemptID)
-	// STOP is the recovery action, so it gets the bounded discovery retry;
-	// movements never do (see ptzStopDiscoveryRetries).
-	retryDiscovery := strings.EqualFold(strings.TrimSpace(direction), "stop")
-	err = withPTZControlOptions(cam, retryDiscovery, trace, func(conn ptzConn) error {
-		payload := []byte{horizontal, vertical, 5}
-		started := time.Now()
-		ack, writeErr := conn.WriteAndWaitIOCtrl(encodePTZMessage(ptzMoveAction, payload), matchesPTZMessage(ptzMoveResult), 5*time.Second)
-		if writeErr != nil {
-			// A response timeout still means the action frame was written:
-			// go2rtc retransmits it while waiting. So the write stage stays ok
-			// and only the ack stage records the miss. This is the datum that
-			// separates "camera never got the STOP" from "camera acked it".
-			trace.stage(PTZStageActionWrite, isPTZResponseTimeout(writeErr), ptzActionDetail(writeErr), started)
-			trace.ack(PTZStageAckReceived, false, PTZDetailAbsent, classifyPTZAck(ack, ptzMoveResult), ack, started)
-			return fmt.Errorf("send PTZ action: %w", writeErr)
-		}
-		trace.stage(PTZStageActionWrite, true, PTZDetailOK, started)
-		trace.ack(PTZStageAckReceived, true, PTZDetailOK, classifyPTZAck(ack, ptzMoveResult), ack, started)
-		return nil
+	stop := horizontal == 0 && vertical == 0
+	opts := &ptzControlOptions{
+		trace:   trace,
+		command: ptzMoveAction,
+		// STOP is the recovery action, so it gets the bounded discovery retry;
+		// movements never do (see ptzStopDiscoveryRetries).
+		retryDiscovery: stop,
+		isStop:         stop,
+		autoStop:       !stop,
+		hold:           c.ptzSessionHold(),
+	}
+	err = c.ptzControl(cam, opts, func(conn ptzConn) error {
+		return sendPTZMove(conn, horizontal, vertical, opts, trace)
 	})
 	trace.result(err)
 	return err
@@ -138,8 +142,8 @@ func (c *Client) MovePTZAttempt(cam CameraInfo, direction, attemptID string) err
 // GetCruisePoints reads the camera's configured cruise positions.
 func (c *Client) GetCruisePoints(cam CameraInfo) ([]CruisePoint, error) {
 	var points []CruisePoint
-	err := withPTZControl(cam, func(conn ptzConn) error {
-		message, err := conn.WriteAndWaitIOCtrl(encodePTZMessage(ptzGetCruise, nil), matchesPTZMessage(ptzCruise), 5*time.Second)
+	err := c.ptzControl(cam, &ptzControlOptions{hold: c.ptzSessionHold()}, func(conn ptzConn) error {
+		message, err := conn.WriteAndWaitIOCtrl(encodePTZMessage(ptzGetCruise, nil), matchesPTZMessage(ptzCruise), ptzActionTimeout)
 		if err != nil {
 			return fmt.Errorf("get PTZ cruise points: %w", err)
 		}
@@ -159,8 +163,8 @@ func (c *Client) SaveCruisePoint(cam CameraInfo, slot int) error {
 	if slot < 1 || slot > MaxCruisePoints {
 		return fmt.Errorf("cruise point must be between 1 and %d", MaxCruisePoints)
 	}
-	return withPTZControl(cam, func(conn ptzConn) error {
-		positionMessage, err := conn.WriteAndWaitIOCtrl(encodePTZMessage(ptzGetPosition, ptzTimestamp()), matchesPTZMessage(ptzPosition), 5*time.Second)
+	return c.ptzControl(cam, &ptzControlOptions{hold: c.ptzSessionHold()}, func(conn ptzConn) error {
+		positionMessage, err := conn.WriteAndWaitIOCtrl(encodePTZMessage(ptzGetPosition, ptzTimestamp()), matchesPTZMessage(ptzPosition), ptzActionTimeout)
 		if err != nil {
 			return fmt.Errorf("get current PTZ position: %w", err)
 		}
@@ -173,7 +177,7 @@ func (c *Client) SaveCruisePoint(cam CameraInfo, slot int) error {
 			return err
 		}
 
-		pointsMessage, err := conn.WriteAndWaitIOCtrl(encodePTZMessage(ptzGetCruise, nil), matchesPTZMessage(ptzCruise), 5*time.Second)
+		pointsMessage, err := conn.WriteAndWaitIOCtrl(encodePTZMessage(ptzGetCruise, nil), matchesPTZMessage(ptzCruise), ptzActionTimeout)
 		if err != nil {
 			return fmt.Errorf("get PTZ cruise points: %w", err)
 		}
@@ -200,7 +204,7 @@ func (c *Client) SaveCruisePoint(cam CameraInfo, slot int) error {
 		if err := validateCruisePoints([]CruisePoint{point}); err != nil {
 			return err
 		}
-		if _, err := conn.WriteAndWaitIOCtrl(encodePTZMessage(ptzSetCruise, encodeCruisePoints(points)), matchesPTZMessage(ptzSetCruiseAck), 5*time.Second); err != nil {
+		if _, err := conn.WriteAndWaitIOCtrl(encodePTZMessage(ptzSetCruise, encodeCruisePoints(points)), matchesPTZMessage(ptzSetCruiseAck), ptzActionTimeout); err != nil {
 			return fmt.Errorf("save PTZ cruise point: %w", err)
 		}
 		return nil
@@ -212,8 +216,8 @@ func (c *Client) GoToCruisePoint(cam CameraInfo, slot int) error {
 	if slot < 1 || slot > MaxCruisePoints {
 		return fmt.Errorf("cruise point must be between 1 and %d", MaxCruisePoints)
 	}
-	return withPTZControl(cam, func(conn ptzConn) error {
-		message, err := conn.WriteAndWaitIOCtrl(encodePTZMessage(ptzGetCruise, nil), matchesPTZMessage(ptzCruise), 5*time.Second)
+	return c.ptzControl(cam, &ptzControlOptions{hold: c.ptzSessionHold()}, func(conn ptzConn) error {
+		message, err := conn.WriteAndWaitIOCtrl(encodePTZMessage(ptzGetCruise, nil), matchesPTZMessage(ptzCruise), ptzActionTimeout)
 		if err != nil {
 			return fmt.Errorf("get PTZ cruise points: %w", err)
 		}
@@ -228,7 +232,7 @@ func (c *Client) GoToCruisePoint(cam CameraInfo, slot int) error {
 		if slot > len(points) {
 			return fmt.Errorf("cruise point %d is not configured", slot)
 		}
-		if _, err := conn.WriteAndWaitIOCtrl(encodePTZMessage(ptzSetPosition, encodePTZPosition(points[slot-1])), matchesPTZMessage(ptzPositionAck), 5*time.Second); err != nil {
+		if _, err := conn.WriteAndWaitIOCtrl(encodePTZMessage(ptzSetPosition, encodePTZPosition(points[slot-1])), matchesPTZMessage(ptzPositionAck), ptzActionTimeout); err != nil {
 			return fmt.Errorf("move to PTZ cruise point %d: %w", slot, err)
 		}
 		return nil
@@ -256,17 +260,65 @@ var ptzDial = func(cam CameraInfo, diagnosticID string) (ptzConn, error) {
 	return tutkdtls.DialDTLS(cam.LanIP, 0, cam.P2PID, authKey, cam.ENR, false)
 }
 
-func withPTZControl(cam CameraInfo, action func(conn ptzConn) error) error {
-	return withPTZControlOptions(cam, false, nil, action)
+// ptzControlOptions describes one PTZ operation and what may happen to the
+// camera's live control connection afterwards.
+type ptzControlOptions struct {
+	trace   *ptzTrace
+	command uint16
+
+	// retryDiscovery is the one bounded hole-punch retry (ptzStopDiscoveryRetries)
+	// that only a stop may take. A movement never gets it: a second attempt would
+	// be a second, unbounded push on the camera.
+	retryDiscovery bool
+	// isStop marks an explicit stop from an operator. It cancels any pending dwell,
+	// so the operator's intent always wins over the timer.
+	isStop bool
+	// isAutoStop marks the dwell timer's own stop, which must not be mistaken for
+	// an operator stop.
+	isAutoStop bool
+	// autoStop asks for the bounded dwell to be armed when this action reaches the
+	// camera, so one press can never run the camera indefinitely.
+	autoStop bool
+	// hold is how long the connection stays reusable after the action.
+	hold time.Duration
+
+	// sent records that an action frame actually reached the camera (written, or
+	// retransmitted by go2rtc while waiting for the reply). It is what separates
+	// "the camera may be moving: hold the connection and stop it" from "nothing
+	// happened: tear the connection down".
+	sent bool
+	// armed records that the dwell is already scheduled; arming also stretched the
+	// pin window past the dwell.
+	armed bool
+
+	diagnosticID string
 }
 
-// withPTZControlOptions opens a control connection, authenticates it, runs the
-// action, and closes it. trace may be nil; when enabled it records each stage so
-// a STOP can be told apart from a STOP that reached the camera but had no effect.
-// The connection is always short-lived and go2rtc sends no AV logout, so every
-// attempt takes a camera-side session slot that only the camera's own timeout
-// frees.
-func withPTZControlOptions(cam CameraInfo, retryDiscovery bool, trace *ptzTrace, action func(conn ptzConn) error) error {
+// ptzAction is the protocol work performed once a control connection is live.
+type ptzAction func(conn ptzConn) error
+
+// ptzControl runs one PTZ operation for a camera, reusing the live control
+// connection when it is inside its hold window and dialling a fresh one otherwise.
+// Operations are serialised per camera, which the transport requires: go2rtc
+// matches replies on one shared channel per connection, so two operations in
+// flight would steal each other's replies.
+func (c *Client) ptzControl(cam CameraInfo, opts *ptzControlOptions, action ptzAction) error {
+	if opts == nil {
+		opts = &ptzControlOptions{}
+	}
+	if err := ptzGateError(cam, opts.trace); err != nil {
+		return err
+	}
+	session := c.ptzSessionFor(cam.MAC)
+	session.mu.Lock()
+	defer session.mu.Unlock()
+	return c.ptzControlLocked(session, cam, opts, action)
+}
+
+// ptzGateError rejects cameras that cannot take a TUTK PTZ command before any
+// connection work is attempted. The gate is recorded in the trace so a missing
+// LAN IP or credential shows up as the reason instead of an empty timeline.
+func ptzGateError(cam CameraInfo, trace *ptzTrace) error {
 	if !cam.SupportsPTZ() {
 		trace.gate(PTZDetailUnsupportedModel)
 		return &PTZError{Delivery: PTZDeliveryNotSent, Err: fmt.Errorf("camera model %s does not support TUTK PTZ", cam.Model)}
@@ -279,6 +331,130 @@ func withPTZControlOptions(cam CameraInfo, retryDiscovery bool, trace *ptzTrace,
 		trace.gate(PTZDetailMissingCredentials)
 		return &PTZError{Delivery: PTZDeliveryNotSent, Err: fmt.Errorf("camera %s is missing TUTK credentials for PTZ", cam.Name)}
 	}
+	return nil
+}
+
+// ptzControlLocked is ptzControl with the camera's session lock already held. The
+// dwell timer runs under that same lock, so a stop can never interleave between a
+// movement and the arming of its dwell.
+func (c *Client) ptzControlLocked(session *ptzSession, cam CameraInfo, opts *ptzControlOptions, action ptzAction) error {
+	if opts.isStop {
+		// An explicit stop wins over a pending dwell. Bumping the generation also
+		// cancels a dwell timer that had already fired and is queued behind this
+		// operation on the session lock, so an operator's STOP cannot be followed
+		// moments later by a stale auto-stop.
+		session.disarm()
+	}
+
+	if conn, warm := session.live(time.Now()); warm {
+		// Reuse skips hole-punching, the DTLS handshake and auth entirely. This is
+		// the fix: the release of a hold no longer depends on fresh hole-punching
+		// getting through a camera that is busy serving its own stream. The stages
+		// are still recorded, as reused, so a trace distinguishes a fast release
+		// from one that had to dial.
+		started := time.Now()
+		opts.trace.reused(PTZStageP2PConnection, started)
+		opts.trace.reused(PTZStageDTLSSession, started)
+		opts.trace.reused(PTZStageAuthExchange, started)
+
+		err := action(conn)
+		c.ptzArmLocked(session, cam, opts)
+		if opts.armed || err == nil || opts.sent {
+			// Either the reply came back, or the frame reached the camera and only
+			// the reply is missing. The channel is healthy; redialling would add a
+			// hole-punching flood and change nothing.
+			return c.ptzSettleLocked(session, opts, err)
+		}
+		// Nothing was written over this connection, so it is stale (the camera freed
+		// its slot, or the network moved). Drop it and give a stop its one retry.
+		session.close()
+		if !opts.retryDiscovery {
+			return c.ptzSettleLocked(session, opts, err)
+		}
+	}
+	// A fresh dial settles the session the same way: the connection it leaves behind
+	// is either pinned for the release that follows or closed. The dwell is armed
+	// here as well, otherwise the very first press of a session - the common case -
+	// would run the camera with nothing scheduled to stop it.
+	dialErr := c.ptzDialLocked(session, cam, opts, action)
+	c.ptzArmLocked(session, cam, opts)
+	return c.ptzSettleLocked(session, opts, dialErr)
+}
+
+// ptzSettleLocked leaves the session in a defined state after an attempt: pinned
+// for reuse when an action reached the camera, closed otherwise. go2rtc sends no
+// AV logout, so closing here is what frees the camera-side session slot that
+// otherwise lingers until the camera's own timeout.
+func (c *Client) ptzSettleLocked(session *ptzSession, opts *ptzControlOptions, actionErr error) error {
+	err := actionErr
+	if err != nil {
+		var ptzErr *PTZError
+		if !errors.As(err, &ptzErr) {
+			err = &PTZError{Delivery: PTZDeliveryUnknown, Err: opts.withDiagnostics(err)}
+		}
+	}
+	switch {
+	case opts.armed:
+		// arm already pinned the connection past the dwell, which is what lets the
+		// stop ride the same connection instead of needing fresh hole-punching.
+	case opts.hold > 0 && opts.sent:
+		session.pin(opts.hold, time.Now())
+	default:
+		session.close()
+	}
+	return err
+}
+
+// ptzArmLocked arms the bounded dwell for a movement that reached the camera: the
+// camera will be stopped after PTZ_AUTO_STOP even if the release is lost. The pin
+// window is stretched past the dwell in the same step so the timer is guaranteed
+// to find a live connection rather than losing a race with the idle close.
+func (c *Client) ptzArmLocked(session *ptzSession, cam CameraInfo, opts *ptzControlOptions) {
+	if !opts.autoStop || !opts.sent || session.conn == nil {
+		return
+	}
+	dwell := c.ptzAutoStop()
+	if dwell <= 0 {
+		return
+	}
+	session.arm(cam, dwell, opts.trace, time.Now())
+	opts.armed = true
+}
+
+// withDiagnostics tags an error with the hole-punching diagnostics id when
+// PTZ_TUTK_DISCOVERY_DEBUG is enabled.
+func (o *ptzControlOptions) withDiagnostics(err error) error {
+	if err == nil || o.diagnosticID == "" {
+		return err
+	}
+	return fmt.Errorf("PTZ diagnostic_id=%s: %w", o.diagnosticID, err)
+}
+
+// sendPTZMove writes one K11002 action and records the stages. A write that timed
+// out still counts as sent: go2rtc retransmits the frame while it waits, so the
+// camera very likely holds the action and may be moving.
+func sendPTZMove(conn ptzConn, horizontal, vertical byte, opts *ptzControlOptions, trace *ptzTrace) error {
+	started := time.Now()
+	message, err := conn.WriteAndWaitIOCtrl(encodePTZMessage(ptzMoveAction, []byte{horizontal, vertical, 5}), matchesPTZMessage(ptzMoveResult), ptzActionTimeout)
+	trace.stage(PTZStageActionWrite, err == nil || isPTZResponseTimeout(err), ptzActionDetail(err), started)
+	if err != nil {
+		opts.sent = isPTZResponseTimeout(err)
+		trace.ack(PTZStageAckReceived, false, PTZDetailAbsent, classifyPTZAck(message, ptzMoveResult), message, started)
+		return fmt.Errorf("send PTZ action: %w", err)
+	}
+	opts.sent = true
+	trace.ack(PTZStageAckReceived, true, PTZDetailOK, classifyPTZAck(message, ptzMoveResult), message, started)
+	return nil
+}
+
+// ptzDialLocked dials a fresh control connection and leaves it in the session,
+// authenticated and ready for the next operation, so a release does not have to
+// open a second P2P channel (which would take another camera-side slot and could
+// land on a different port than the last one). trace may be nil. Every dial
+// failure closes the session: a half-open connection cannot be reused, and leaving
+// it registered would hide the next attempt.
+func (c *Client) ptzDialLocked(session *ptzSession, cam CameraInfo, opts *ptzControlOptions, action ptzAction) error {
+	retryDiscovery, trace := opts.retryDiscovery, opts.trace
 
 	debug := os.Getenv("PTZ_TUTK_DISCOVERY_DEBUG") == "true"
 	diagnosticID := ""
@@ -321,9 +497,9 @@ func withPTZControlOptions(cam CameraInfo, retryDiscovery bool, trace *ptzTrace,
 			Err:      withDiagnosticID(fmt.Errorf("connect for PTZ: %w", err)),
 		}
 	}
-	defer conn.Close()
 	if err := conn.AVClientStart(5 * time.Second); err != nil {
 		trace.stage(PTZStageDTLSSession, false, PTZDetailChannelStart, dialStart)
+		_ = conn.Close()
 		return &PTZError{
 			Delivery: PTZDeliveryNotSent,
 			Err:      withDiagnosticID(fmt.Errorf("start TUTK control channel: %w", err)),
@@ -332,13 +508,19 @@ func withPTZControlOptions(cam CameraInfo, retryDiscovery bool, trace *ptzTrace,
 	trace.stage(PTZStageDTLSSession, true, PTZDetailOK, dialStart)
 	if err := authenticatePTZ(conn, cam.ENR); err != nil {
 		trace.stage(PTZStageAuthExchange, false, ptzAuthDetail(err), dialStart)
+		_ = conn.Close()
 		return &PTZError{Delivery: PTZDeliveryNotSent, Err: withDiagnosticID(err)}
 	}
 	trace.stage(PTZStageAuthExchange, true, PTZDetailOK, dialStart)
-	if err := action(conn); err != nil {
-		return &PTZError{Delivery: PTZDeliveryUnknown, Err: withDiagnosticID(err)}
-	}
-	return nil
+
+	// The connection is not closed here: it is handed to the session so the release
+	// of a hold, and the auto-stop, can reuse it instead of hole-punching again.
+	// ptzSettleLocked decides whether it ends up pinned or closed.
+	session.conn = conn
+	session.created = time.Now()
+	opts.diagnosticID = diagnosticID
+
+	return action(conn)
 }
 
 func dialPTZWithDiscoveryRetry(dial func() (ptzConn, error), retryDiscovery bool) (ptzConn, error) {

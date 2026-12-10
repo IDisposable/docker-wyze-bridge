@@ -108,6 +108,32 @@ func NewClient(ctx context.Context, cfg Config, camMgr *camera.Manager, api *wyz
 	})
 
 	c.paho = paho.NewClient(opts)
+
+	// A movement that never got a release is stopped by the bridge itself once the
+	// auto-stop dwell expires. That stop has no MQTT request behind it, so it would
+	// otherwise be invisible: republish it on the same command/status topic with
+	// source=auto_stop, which is also how an operator tells a dwell stop from a
+	// release and spots a dwell stop the camera never acknowledged.
+	api.SetPTZAutoStopObserver(func(event wyzeapi.PTZAutoStop) {
+		result := mqttCommandResult{
+			Command:   "rotary_action",
+			Direction: "stop",
+			Source:    ptzSourceAutoStop,
+			Status:    "ok",
+			Delivery:  string(event.Delivery),
+		}
+		if event.Err != nil {
+			result.Status, result.Error = "error", event.Err.Error()
+		}
+		c.log.Info().
+			Str("cam", event.CameraName).
+			Str("attempt", event.Attempt).
+			Dur("dwell", event.Dwell).
+			Str("delivery", string(event.Delivery)).
+			Msg("PTZ auto-stop")
+		c.publishCommandResult(event.CameraName, result)
+	})
+
 	return c
 }
 

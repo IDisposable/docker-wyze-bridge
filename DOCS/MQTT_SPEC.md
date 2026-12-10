@@ -161,8 +161,15 @@ Sends a GET query to the camera and publishes the result to the corresponding st
 PTZ and cruise-point commands are implemented only for cameras whose model
 supports TUTK PTZ and which are not forced to WebRTC; Gwell and WebRTC paths
 are not used. Publish one of `up`, `down`, `left`, `right`, or `stop` to
-`{topic}/{cam}/set/rotary_action`. Movement has no automatic timeout, so send
-an explicit `stop`. Commands for the same camera are serialized. If a STOP
+`{topic}/{cam}/set/rotary_action`. Send an explicit `stop`: it is still the
+command that ends a hold, and it cancels the bridge's own safety net. That
+safety net is `PTZ_AUTO_STOP` (default `1.5s`, maximum `4s`, `0` disables it) —
+a movement still running when the dwell expires is stopped by the bridge itself,
+over the same live TUTK control connection the movement used. The bridge keeps
+that connection open per camera for `PTZ_SESSION_HOLD` (default `3s`, maximum
+`30s`, `0` closes it as soon as a command finishes) so a stop, or the next
+command, does not pay for fresh P2P discovery. Both take a Go duration (`1500ms`)
+or bare seconds (`1.5`). Commands for the same camera are serialized. If a STOP
 arrives while an earlier PTZ command is in flight, it is attempted immediately
 and queued once more after earlier commands to reduce the chance of a late
 movement command leaving the camera moving. If the queue is full, not-yet-started
@@ -170,8 +177,10 @@ commands are cancelled so the final STOP can be queued. A successful response
 means the camera acknowledged the protocol command; it does not confirm
 mechanical movement. A STOP whose initial TUTK discovery times out before the
 action is sent is retried once, 200 ms apart; other connection or authentication
-failures are not retried. See *TUTK Pan PTZ + cruise-point entities* below for
-what Home Assistant's tap-only buttons change about this.
+failures are not retried. When the bridge stops a movement by itself, an
+undelivered result is published the same way with `"source":"auto_stop"`; an
+auto-stop the camera acknowledged is silent. See *TUTK Pan PTZ + cruise-point
+entities* below for what Home Assistant's tap-only buttons change about this.
 
 For example, with the default `{topic}`:
 
@@ -191,6 +200,16 @@ when the bridge knows the action was not sent, or `unknown` when the action may
 have reached the camera but no acknowledgement was received. When STOP overlaps
 an in-flight command, two status events may be published: one for the immediate
 attempt and one for the queued final attempt.
+
+A bridge-initiated auto-stop adds a `source` field, and it is only published
+when the stop did not land: `"source":"auto_stop"` with `delivery` `not_sent` or
+`unknown` means the `PTZ_AUTO_STOP` dwell expired, the bridge tried to stop the
+movement on its own, and the camera did not acknowledge. A stop delivered over the
+still-open warm connection is silent because it was acknowledged. If the hold
+lapsed or the connection aged out, the bridge redials to deliver the stop, and a
+fresh discovery is exactly the path that can time out — which is why an auto-stop
+event can appear at all. Treat it as "the camera is probably still moving" and
+publish an explicit `stop`.
 
 Publish any payload to `{topic}/{cam}/cruise_points/get` to read the current
 list. The retained `{topic}/{cam}/cruise_points` state is a JSON array with
@@ -287,9 +306,12 @@ STOP`, `Pan V3 Cruise Save 1`, …), and each button carries an icon
 **Home Assistant buttons are tap commands, not hold-to-move.** HA's `button`
 entity fires once per press and has no release event, so there is no "press and
 hold" like the WebUI's PTZ pad. A direction tap starts a movement that keeps
-going until a `stop` arrives — the bridge adds no automatic movement timeout.
-Keep `_ptz_stop` reachable (its own row or a large card next to the direction
-buttons), and prefer one tap per nudge over holding/repeating a direction.
+going until a `stop` arrives. `PTZ_AUTO_STOP` (default `1.5s`, `0` disables) is a
+backstop for a movement whose client vanished, not the intended control path: an
+auto-stop the bridge could not deliver shows up on `command/status` with
+`"source":"auto_stop"`. Keep `_ptz_stop` reachable (its own row or a large card
+next to the direction buttons), and prefer one tap per nudge over
+holding/repeating a direction.
 
 **STOP is best-effort; a physical stop is not guaranteed.** A `_ptz_stop` tap
 publishes exactly the `stop` payload any other client would, and the outcome
@@ -306,9 +328,18 @@ retried once, 200 ms apart; other connect or authentication failures are not
 retried. If a direction command is still queued when STOP arrives, STOP is
 attempted immediately and re-queued last so a final stop runs after the earlier
 commands; if the per-camera queue (8 commands) is full, not-yet-started
-movements are cancelled to make room for it. None of this can guarantee the
-camera stops: if it keeps moving, disconnect its power rather than trusting
-another software command.
+movements are cancelled to make room for it. An explicit STOP also cancels any
+pending `PTZ_AUTO_STOP` dwell, so a stop you asked for is never followed by a
+stale automatic one.
+
+Both stop paths share one live TUTK control connection per camera
+(`PTZ_SESSION_HOLD`, default `3s`, `0` closes it after every command) instead of
+dialling a new one per command; a fresh P2P discovery against a camera that is
+already serving its stream is what used to time out before a stop could be sent.
+None of this can guarantee a physical stop: `acknowledged` means the camera
+answered the command, not that the motors stopped, and no stop — yours or the
+bridge's — has been confirmed to physically stop these cameras. If it keeps
+moving, disconnect its power rather than trusting another software command.
 
 The cruise-point entities mirror the command topics documented above
 (`set/cruise_point`, `cruise_points/get`, `cruise_points`): `_cruise_refresh`

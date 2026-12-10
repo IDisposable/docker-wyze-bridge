@@ -269,9 +269,9 @@
                             });
                         }
                         btn.classList.add('failed');
-                        btn.title = 'Stop request failed. Disconnect camera power if it keeps moving.';
+                        btn.title = 'Stop request failed. The camera self-stops at its hold limit; disconnect its power if it keeps moving.';
                         if (stopStatus) {
-                            stopStatus.textContent = 'Stop request failed. Disconnect camera power if it keeps moving.';
+                            stopStatus.textContent = 'Stop request failed. The camera self-stops at its hold limit; disconnect power if it keeps moving.';
                             stopStatus.classList.add('failed');
                         }
                     }

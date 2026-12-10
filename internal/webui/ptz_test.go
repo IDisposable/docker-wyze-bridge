@@ -132,8 +132,8 @@ func TestRenderCamera_PTZControlsAreGated(t *testing.T) {
 	if !strings.Contains(w.Body.String(), `data-direction="up"`) {
 		t.Fatal("PTZ controls are missing for a supported Pan camera")
 	}
-	if !strings.Contains(w.Body.String(), "Pan / tilt (hold)") {
-		t.Fatal("PTZ controls are missing the hold-to-move label")
+	if !strings.Contains(w.Body.String(), "Pan / tilt (hold, auto-stops after 1.5s)") {
+		t.Fatal("PTZ controls are missing the bounded hold-to-move label")
 	}
 	if !strings.Contains(w.Body.String(), `class="ptz-status" aria-live="assertive"`) {
 		t.Fatal("PTZ controls are missing an accessible stop-failure status")
@@ -147,5 +147,35 @@ func TestRenderCamera_PTZControlsAreGated(t *testing.T) {
 	srv.handleCameraPage(w, httptest.NewRequest(http.MethodGet, "/camera/kitchen", nil))
 	if strings.Contains(w.Body.String(), `class="ptz-btn"`) || strings.Contains(w.Body.String(), `data-cruise-cam=`) {
 		t.Fatal("PTZ or cruise point controls rendered for a camera forced onto WebRTC")
+	}
+}
+
+// TestRenderCamera_PTZHoldLabelTracksTheDwell keeps the caption aligned with the
+// behaviour: a held press is released by the bridge once PTZ_AUTO_STOP elapses,
+// so the UI has to say how long a press can run instead of implying an
+// unbounded hold.
+func TestRenderCamera_PTZHoldLabelTracksTheDwell(t *testing.T) {
+	srv, _ := testServer(t)
+	cam := injectStreamingCamera(srv, "pantry")
+	info := cam.GetInfo()
+	info.Model = "HL_PAN3"
+	info.DTLS = true
+	cam.UpdateInfo(info)
+	body := func() string {
+		w := httptest.NewRecorder()
+		srv.handleCameraPage(w, httptest.NewRequest(http.MethodGet, "/camera/pantry", nil))
+		return w.Body.String()
+	}
+
+	t.Setenv("PTZ_AUTO_STOP", "750ms")
+	if !strings.Contains(body(), "Pan / tilt (hold, auto-stops after 750ms)") {
+		t.Fatal("the caption does not name the configured PTZ_AUTO_STOP dwell")
+	}
+
+	// Zero disables the safety net, so the caption must stop promising a
+	// self-release the bridge will not perform.
+	t.Setenv("PTZ_AUTO_STOP", "0")
+	if !strings.Contains(body(), "Pan / tilt (hold)</span>") {
+		t.Fatal("a disabled dwell still advertises an auto-stop the bridge will not send")
 	}
 }

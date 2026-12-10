@@ -14,6 +14,10 @@ import (
 
 const ptzCommandQueueSize = 8
 
+// ptzSourceAutoStop marks a command/status result the bridge published for a
+// stop it decided on itself (the auto-stop dwell), not one it was asked for.
+const ptzSourceAutoStop = "auto_stop"
+
 type mqttCommandResult struct {
 	Command   string `json:"command"`
 	Status    string `json:"status"`
@@ -21,6 +25,7 @@ type mqttCommandResult struct {
 	Delivery  string `json:"delivery,omitempty"`
 	Action    string `json:"action,omitempty"`
 	Slot      int    `json:"slot,omitempty"`
+	Source    string `json:"source,omitempty"`
 	Error     string `json:"error,omitempty"`
 }
 
@@ -144,7 +149,11 @@ func (c *Client) applyPTZAction(camName string, cam *camera.Camera, direction st
 
 	task := ptzCommand{
 		result: result,
-		run:    func() error { return c.wyzeAPI.MovePTZ(info, direction) },
+		// The attempt id ties this press's frames, its trace lines and any
+		// auto-stop the dwell produces into one history entry.
+		run: func() error {
+			return c.wyzeAPI.MovePTZAttempt(info, direction, wyzeapi.PTZTraceAttemptID("mqtt-"+direction))
+		},
 	}
 	busy, accepted := c.enqueuePTZCommand(camName, task)
 	if direction == "stop" && busy {
