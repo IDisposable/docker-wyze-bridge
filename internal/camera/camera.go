@@ -52,9 +52,19 @@ type Camera struct {
 	// the camera flips to forceWebRTC. See DOCS/TUTK_WEBRTC_FALLBACK_DESIGN.md.
 	tutkFailStreak int
 	// forceWebRTC overrides the model registry's routing default and
-	// pins this camera to the WebRTC path. Sticky for the process
-	// lifetime; a restart re-probes TUTK from scratch.
+	// pins this camera to the WebRTC path. Set by runtime TUTK→WebRTC
+	// auto-fallback and cleared again if promoted WebRTC fails without
+	// ever delivering video.
 	forceWebRTC bool
+	// protocolChangedAt records when forceWebRTC last flipped (TUTK↔WebRTC)
+	// so pre-switch dial errors don't immediately tear down the new path
+	// and so we know whether promoted WebRTC has ever delivered video.
+	protocolChangedAt time.Time
+	// promotedWebRTCFailStreak counts consecutive real WebRTC failures
+	// after a runtime TUTK→WebRTC promotion before any live video has
+	// arrived on WebRTC. Once it hits promotedWebRTCDemoteThreshold the
+	// camera demotes back to TUTK.
+	promotedWebRTCFailStreak int
 	// lanIP overrides Info.LanIP once the LAN resolver has verified
 	// the camera answers at a different address than the Wyze cloud
 	// reports (the cloud lags DHCP changes by hours). Empty means the
@@ -133,6 +143,7 @@ func (c *Camera) SetState(s State) {
 		c.ConnectedAt = time.Now()
 		c.ErrorCount = 0
 		c.tutkFailStreak = 0
+		c.promotedWebRTCFailStreak = 0
 	} else {
 		c.resetFlow()
 	}
@@ -185,13 +196,30 @@ func (c *Camera) ForceWebRTC() bool {
 // SetForceWebRTC pins (or unpins) this camera to the WebRTC path.
 // Idempotent; returns true when the flag actually changed.
 func (c *Camera) SetForceWebRTC(on bool) bool {
+	return c.setForceWebRTCAt(on, time.Now())
+}
+
+// setForceWebRTCAt updates forceWebRTC and stamps protocolChangedAt
+// with the caller-supplied timestamp (used by health/retry logic so
+// simulated clocks stay deterministic in tests).
+func (c *Camera) setForceWebRTCAt(on bool, at time.Time) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.forceWebRTC == on {
 		return false
 	}
 	c.forceWebRTC = on
+	c.protocolChangedAt = at
+	c.promotedWebRTCFailStreak = 0
 	return true
+}
+
+// PromotedWebRTCFailStreak returns the consecutive failure count on a
+// runtime-promoted WebRTC stream prior to first video.
+func (c *Camera) PromotedWebRTCFailStreak() int {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.promotedWebRTCFailStreak
 }
 
 // BackoffDuration returns the current backoff duration based on error count.
