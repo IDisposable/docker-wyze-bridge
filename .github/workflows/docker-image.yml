@@ -226,7 +226,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       packages: write
-      contents: write # needs to commit the bumped edge config.yaml back to main
+      contents: read
     env:
       GHCR_IMAGE: ${{ needs.build.outputs.ghcr_image }}
       HA_ADDON_IMAGE_EDGE: ${{ needs.build.outputs.addon_image_edge }}
@@ -302,14 +302,20 @@ jobs:
         # throwaway clone so we don't touch the dev checkout the build
         # ran against. HA reads config.yaml off the default branch
         # (main) — without this sync, edge users never see new versions.
+        # Pushes with the MAIN_DEPLOY_KEY deploy key, which the main
+        # ruleset lets bypass its required checks.
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEPLOY_KEY: ${{ secrets.MAIN_DEPLOY_KEY }}
           NEW_VERSION: ${{ steps.edge_version.outputs.version }}
         run: |
           set -euo pipefail
+          key=$(mktemp)
+          printf '%s\n' "$DEPLOY_KEY" > "$key"
+          chmod 600 "$key"
+          export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
           work=$(mktemp -d)
           git clone --branch main --depth 1 \
-            "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$work"
+            "git@github.com:${GITHUB_REPOSITORY}.git" "$work"
           cd "$work"
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -347,11 +353,14 @@ jobs:
     # on their next add-on refresh.
     if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
     permissions:
-      contents: write
+      contents: read
     steps:
+      # The deploy key stays configured for git-auto-commit's push; the
+      # main ruleset lets it bypass the required checks.
       - uses: actions/checkout@v4
         with:
           ref: main
+          ssh-key: ${{ secrets.MAIN_DEPLOY_KEY }}
 
       - name: Update stable add-on version
         id: bump
