@@ -12,6 +12,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -73,16 +74,30 @@ func (c *wyzeShimClient) GetDeviceInfo(deviceID string) (*shimDeviceInfo, error)
 // wyze-mars-service.wyzecam.com/plugin/mars/v2/regist_gw_user/<id> on
 // our behalf so this proxy doesn't need to know about Wpk HMAC signing.
 func (c *wyzeShimClient) GetCameraToken(deviceID string) (*shimAccessCredential, error) {
+	return c.GetCameraTokenCtx(context.Background(), deviceID)
+}
+
+// GetCameraTokenCtx is GetCameraToken bounded by ctx as well as by the
+// client's timeout.
+func (c *wyzeShimClient) GetCameraTokenCtx(ctx context.Context, deviceID string) (*shimAccessCredential, error) {
 	var out shimAccessCredential
 	q := "?deviceId=" + url.QueryEscape(deviceID)
-	if err := c.getJSON("/Camera/CameraToken"+q, &out); err != nil {
+	if err := c.getJSONCtx(ctx, "/Camera/CameraToken"+q, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil
 }
 
 func (c *wyzeShimClient) getJSON(path string, out interface{}) error {
-	resp, err := c.httpClient.Get(c.baseURL + path)
+	return c.getJSONCtx(context.Background(), path, out)
+}
+
+func (c *wyzeShimClient) getJSONCtx(ctx context.Context, path string, out interface{}) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+path, nil)
+	if err != nil {
+		return fmt.Errorf("shim GET %s: %w", path, err)
+	}
+	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return fmt.Errorf("shim GET %s: %w", path, err)
 	}
