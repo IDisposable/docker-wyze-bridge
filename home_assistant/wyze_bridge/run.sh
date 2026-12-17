@@ -99,6 +99,7 @@ export_opt 'location.longitude' LONGITUDE
 # ── Webhooks + Gwell + Debug ────────────────────────────────────────────────
 export_array '.webhooks.urls'        WEBHOOK_URLS
 export_opt 'gwell.enabled'           GWELL_ENABLED
+export_opt 'gwell.deadman_timeout'   GWELL_DEADMAN_TIMEOUT
 export_opt 'debug.log_level'         LOG_LEVEL
 export_opt 'debug.force_iotc_detail' FORCE_IOTC_DETAIL
 

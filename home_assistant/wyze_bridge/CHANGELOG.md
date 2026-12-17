@@ -82,6 +82,14 @@ ports, its API auth, and the stream set it serves.
 	`60`, `60s`, `5m`, and `1d` all work. `60s` used to be ignored,
 	which left snapshots off.
 - WebUI RTSP links use the configured RTSP port.
+- **Gwell docs give the correct default** ([#186](https://github.com/IDisposable/docker-wyze-bridge/issues/186)):
+	`gwell.enabled` is `true`. The docs list the stream path for each
+	Gwell model.
+- **Cam Pan Duo (`GW_DUO`) is in the camera table** ([#187](https://github.com/IDisposable/docker-wyze-bridge/issues/187)):
+	WebRTC, confirmed on FW 1.0.0.154.
+- **New option `gwell.deadman_timeout`** ([#154](https://github.com/IDisposable/docker-wyze-bridge/issues/154)):
+	sets `GWELL_DEADMAN_TIMEOUT`, the time with no video before
+	gwell-proxy reconnects a camera. Default `2m`.
 
 **Build**
 

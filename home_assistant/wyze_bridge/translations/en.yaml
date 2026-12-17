@@ -207,6 +207,11 @@ configuration:
   gwell.enabled:
     name: Enable Gwell Proxy
     description: Toggle Gwell/IoTVideo P2P support for GW_* camera models
+  gwell.deadman_timeout:
+    name: Gwell Stall Timeout
+    description: >-
+      Time with no video before gwell-proxy reconnects a camera, for
+      example 45s or 2m. Default 2m.
   gwell.manual_ips:
     name: Manual LAN IPs
     description: >-

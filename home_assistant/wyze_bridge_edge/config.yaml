@@ -129,6 +129,7 @@ schema:
       - url?
   gwell:
     enabled: bool?
+    deadman_timeout: 'match(^\d+[smh]?$)?'
     manual_ips:
       - mac: str?
         lan_ip: str?

@@ -87,7 +87,7 @@ configure the path, the bridge routes based on the model.
 - **WebRTC (KVS)** — go2rtc's native `#format=wyze` handler dials
   Wyze's `wyze-mars-webcsrv.wyzecam.com` signaling server itself and
   speaks AWS-KVS WebRTC. Used by doorbells, OG cameras,
-  Pan v4, and Floodlight Pro.
+  Pan v4, Pan Duo, and Floodlight Pro.
 
 | Camera | Wyze ID | Path | Status |
 | ------ | ------- | ---- | ------ |
@@ -104,6 +104,7 @@ configure the path, the bridge routes based on the model.
 | Wyze Cam Pan V3 | `HL_PAN3` | TUTK | Mostly working |
 | Wyze Cam Pan Pro (2K) | `HL_PANP` | TUTK | Should work |
 | Wyze Cam Pan v4 | `HL_PAN4` | WebRTC | Expected (cloud sends no TUTK uid) |
+| Wyze Cam Pan Duo | `GW_DUO` | WebRTC | Confirmed on FW 1.0.0.154 |
 | Wyze Cam Outdoor | `WVOD1` | TUTK via base station | Edge only: needs the go2rtc fork |
 | Wyze Cam Outdoor V2 | `HL_WCO2` | TUTK | Should work |
 | Wyze Cam Doorbell V1 | `WYZEDB3` | TUTK | Needs support in go2rtc |

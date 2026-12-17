@@ -34,6 +34,17 @@ to go2rtc **1.11.0**: the edge add-on builds the
 	([#148](https://github.com/IDisposable/docker-wyze-bridge/issues/148)).
 - PTZ commands send the field names both fork decoders accept.
 
+**Fixes**
+
+- **Gwell docs give the correct default** ([#186](https://github.com/IDisposable/docker-wyze-bridge/issues/186)):
+	`gwell.enabled` is `true`. The docs list the stream path for each
+	Gwell model.
+- **Cam Pan Duo (`GW_DUO`) is in the camera table** ([#187](https://github.com/IDisposable/docker-wyze-bridge/issues/187)):
+	WebRTC, confirmed on FW 1.0.0.154.
+- **New option `gwell.deadman_timeout`** ([#154](https://github.com/IDisposable/docker-wyze-bridge/issues/154)):
+	sets `GWELL_DEADMAN_TIMEOUT`, the time with no video before
+	gwell-proxy reconnects a camera. Default `2m`.
+
 **Build**
 
 - go2rtc is compiled from `GO2RTC_REPO` at `GO2RTC_REF` (build
