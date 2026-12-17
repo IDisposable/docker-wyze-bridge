@@ -1,6 +1,6 @@
 FROM mcr.microsoft.com/devcontainers/base:bookworm
 
-ARG GO2RTC_VERSION=1.9.14
+ARG GO2RTC_VERSION=1.11.0
 
 # ffmpeg is required by go2rtc's JPEG snapshot endpoint (/api/frame.jpeg).
 # The bridge itself never calls ffmpeg — go2rtc uses it only to decode
