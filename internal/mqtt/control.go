@@ -1,0 +1,258 @@
+package mqtt
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
+)
+
+// cameraControl is the go2rtc fork surface used by MQTT. *wyzectl.Client
+// implements it. Commands need a live TUTK producer. WebRTC and Gwell
+// cameras do not have one.
+type cameraControl interface {
+	SetSpotlight(ctx context.Context, cam string, on bool) error
+	SetSiren(ctx context.Context, cam string, on bool) error
+	TakePhoto(ctx context.Context, cam string) error
+	RotateByAction(ctx context.Context, cam string, dir wyzectl.RotationDirection, speed uint8) error
+	RotateByDegree(ctx context.Context, cam string, hDeg, vDeg int16, speed uint8) error
+	SetPTZPosition(ctx context.Context, cam string, vertical uint8, horizontal uint16) error
+	ResetRotation(ctx context.Context, cam string) error
+	SetPanCruise(ctx context.Context, cam string, on bool) error
+	SetMotionTracking(ctx context.Context, cam string, on bool) error
+}
+
+// SetCameraControl attaches the go2rtc control client. sirenEnabled
+// gates set/alarm. Default is off.
+func (c *Client) SetCameraControl(ctl cameraControl, sirenEnabled bool) {
+	c.ctl = ctl
+	c.sirenEnabled = sirenEnabled
+}
+
+func (c *Client) applyTutkSet(camName string, cam *camera.Camera, property, raw string) {
+	if c.ctl == nil {
+		c.log.Warn().Str("cam", camName).Str("property", property).Msg("camera control client is not configured")
+		return
+	}
+	info := cam.GetInfo()
+	if cam.ForceWebRTC() || info.IsWebRTCStreamer() || info.IsGwell() {
+		c.log.Warn().Str("cam", camName).Str("property", property).Msg("command needs a live TUTK session")
+		return
+	}
+
+	ctx := c.rootCtx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
+	var err error
+	switch property {
+	case "spotlight":
+		on, ok := parseOnOff(raw)
+		if !ok {
+			c.rejectPayload(camName, property, raw)
+			return
+		}
+		err = c.ctl.SetSpotlight(ctx, camName, on)
+		if err == nil {
+			c.publish(fmt.Sprintf("%s/%s/spotlight", c.topic, camName), onOffWord(on), true)
+		}
+	case "alarm", "siren":
+		if !c.sirenEnabled {
+			c.log.Warn().Str("cam", camName).Msg("set/alarm ignored; set SIREN_ENABLED=true to allow it")
+			return
+		}
+		on, ok := parseOnOff(raw)
+		if !ok {
+			c.rejectPayload(camName, property, raw)
+			return
+		}
+		err = c.ctl.SetSiren(ctx, camName, on)
+		if err == nil {
+			c.publish(fmt.Sprintf("%s/%s/alarm", c.topic, camName), onOffWord(on), true)
+		}
+	case "take_photo":
+		err = c.ctl.TakePhoto(ctx, camName)
+	case "pan_cruise":
+		if !info.IsPanCam() {
+			c.log.Warn().Str("cam", camName).Msg("pan_cruise is only for pan cameras")
+			return
+		}
+		on, ok := parseOnOff(raw)
+		if !ok {
+			c.rejectPayload(camName, property, raw)
+			return
+		}
+		err = c.ctl.SetPanCruise(ctx, camName, on)
+		if err == nil {
+			c.publish(fmt.Sprintf("%s/%s/pan_cruise", c.topic, camName), onOffWord(on), true)
+		}
+	case "motion_tracking":
+		if !info.IsPanCam() {
+			c.log.Warn().Str("cam", camName).Msg("motion_tracking is only for pan cameras")
+			return
+		}
+		on, ok := parseOnOff(raw)
+		if !ok {
+			c.rejectPayload(camName, property, raw)
+			return
+		}
+		err = c.ctl.SetMotionTracking(ctx, camName, on)
+		if err == nil {
+			c.publish(fmt.Sprintf("%s/%s/motion_tracking", c.topic, camName), onOffWord(on), true)
+		}
+	case "rotary_action":
+		if !info.IsPanCam() {
+			c.log.Warn().Str("cam", camName).Msg("rotary_action is only for pan cameras")
+			return
+		}
+		dir, speed, ok := parseRotaryAction(raw)
+		if !ok {
+			c.rejectPayload(camName, property, raw)
+			return
+		}
+		err = c.ctl.RotateByAction(ctx, camName, dir, speed)
+	case "rotary_degree":
+		if !info.IsPanCam() {
+			c.log.Warn().Str("cam", camName).Msg("rotary_degree is only for pan cameras")
+			return
+		}
+		if dir, speed, ok := parseRotaryAction(raw); ok && !strings.Contains(raw, ",") {
+			err = c.ctl.RotateByAction(ctx, camName, dir, speed)
+			break
+		}
+		h, v, speed, ok := parseRotaryDegree(raw)
+		if !ok {
+			c.rejectPayload(camName, property, raw)
+			return
+		}
+		err = c.ctl.RotateByDegree(ctx, camName, h, v, speed)
+	case "ptz_position":
+		if !info.IsPanCam() {
+			c.log.Warn().Str("cam", camName).Msg("ptz_position is only for pan cameras")
+			return
+		}
+		vertical, horizontal, ok := parsePTZPosition(raw)
+		if !ok {
+			c.rejectPayload(camName, property, raw)
+			return
+		}
+		err = c.ctl.SetPTZPosition(ctx, camName, vertical, horizontal)
+	case "reset_rotation":
+		if !info.IsPanCam() {
+			c.log.Warn().Str("cam", camName).Msg("reset_rotation is only for pan cameras")
+			return
+		}
+		err = c.ctl.ResetRotation(ctx, camName)
+	default:
+		return
+	}
+	c.logControlErr(camName, property, err)
+}
+
+func (c *Client) rejectPayload(camName, property, raw string) {
+	c.log.Warn().Str("cam", camName).Str("property", property).Str("value", raw).Msg("invalid MQTT control payload")
+}
+
+func (c *Client) logControlErr(camName, property string, err error) {
+	if err == nil {
+		c.log.Debug().Str("cam", camName).Str("property", property).Msg("TUTK control sent")
+		return
+	}
+	ev := c.log.Warn().Str("cam", camName).Str("property", property).Err(err)
+	switch {
+	case err == wyzectl.ErrCameraOffline:
+		ev.Msg("camera has no live TUTK session")
+	case err == wyzectl.ErrControlNotSupported:
+		ev.Msg("go2rtc build has no this control endpoint")
+	default:
+		c.log.Error().Str("cam", camName).Str("property", property).Err(err).Msg("TUTK control failed")
+	}
+}
+
+func onOffWord(on bool) string {
+	if on {
+		return "on"
+	}
+	return "off"
+}
+
+func parseOnOff(raw string) (bool, bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "1", "on", "true":
+		return true, true
+	case "0", "2", "off", "false":
+		return false, true
+	default:
+		return false, false
+	}
+}
+
+func parseRotaryAction(raw string) (wyzectl.RotationDirection, uint8, bool) {
+	parts := strings.Split(strings.ToLower(strings.TrimSpace(raw)), ",")
+	if len(parts) == 0 || parts[0] == "" {
+		return 0, 0, false
+	}
+	var dir wyzectl.RotationDirection
+	switch strings.TrimSpace(parts[0]) {
+	case "1", "left":
+		dir = wyzectl.RotationLeft
+	case "2", "right":
+		dir = wyzectl.RotationRight
+	case "3", "up":
+		dir = wyzectl.RotationUp
+	case "4", "down":
+		dir = wyzectl.RotationDown
+	default:
+		return 0, 0, false
+	}
+	speed := uint8(50)
+	if len(parts) > 1 {
+		n, err := strconv.Atoi(strings.TrimSpace(parts[1]))
+		if err != nil || n < 0 || n > 255 {
+			return 0, 0, false
+		}
+		speed = uint8(n)
+	}
+	return dir, speed, true
+}
+
+func parseRotaryDegree(raw string) (int16, int16, uint8, bool) {
+	parts := strings.Split(strings.TrimSpace(raw), ",")
+	if len(parts) < 2 || len(parts) > 3 {
+		return 0, 0, 0, false
+	}
+	h, err1 := strconv.Atoi(strings.TrimSpace(parts[0]))
+	v, err2 := strconv.Atoi(strings.TrimSpace(parts[1]))
+	if err1 != nil || err2 != nil {
+		return 0, 0, 0, false
+	}
+	if h < -32768 || h > 32767 || v < -32768 || v > 32767 {
+		return 0, 0, 0, false
+	}
+	speed := uint8(50)
+	if len(parts) == 3 {
+		n, err := strconv.Atoi(strings.TrimSpace(parts[2]))
+		if err != nil || n < 0 || n > 255 {
+			return 0, 0, 0, false
+		}
+		speed = uint8(n)
+	}
+	return int16(h), int16(v), speed, true
+}
+
+func parsePTZPosition(raw string) (uint8, uint16, bool) {
+	parts := strings.Split(strings.TrimSpace(raw), ",")
+	if len(parts) != 2 {
+		return 0, 0, false
+	}
+	v, err1 := strconv.Atoi(strings.TrimSpace(parts[0]))
+	h, err2 := strconv.Atoi(strings.TrimSpace(parts[1]))
+	if err1 != nil || err2 != nil || v < 0 || v > 255 || h < 0 || h > 65535 {
+		return 0, 0, false
+	}
+	return uint8(v), uint16(h), true
+}

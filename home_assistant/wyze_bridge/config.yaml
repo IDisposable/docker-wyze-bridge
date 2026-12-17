@@ -49,6 +49,7 @@ options:
   camera:
     quality: hd
     audio: true
+    siren_enabled: false
     options: []
   snapshot: {}
   record: {}
@@ -81,6 +82,7 @@ schema:
   camera:
     quality: list(hd|sd)?
     audio: bool?
+    siren_enabled: bool?
     options:
       - cam_name: str?
         quality: list(hd|sd)?

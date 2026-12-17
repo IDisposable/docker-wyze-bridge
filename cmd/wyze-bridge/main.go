@@ -25,6 +25,7 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/webhooks"
 	"github.com/IDisposable/docker-wyze-bridge/internal/webui"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
 )
 
 // Version is set at build time via ldflags.
@@ -420,6 +421,19 @@ func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, 
 	}
 	mqttLog := log.With().Str("c", "mqtt").Logger()
 	mqttClient := mqtt.NewClient(ctx, mqttCfg, camMgr, apiClient, cfg.BridgeIP, mqttLog)
+	// Attach before Connect. The connect handler publishes HA discovery
+	// and that publish reads the siren gate.
+	ctlBase := cfg.Go2RTCURL
+	if ctlBase == "" {
+		port := cfg.Go2RTCAPIPort
+		if port == 0 {
+			port = 1984
+		}
+		ctlBase = fmt.Sprintf("http://127.0.0.1:%d", port)
+	}
+	ctl := wyzectl.NewClient(ctlBase, mqttLog)
+	ctl.SetBasicAuth(cfg.Go2RTCAPIUsername, cfg.Go2RTCAPIPassword)
+	mqttClient.SetCameraControl(ctl, cfg.SirenEnabled)
 
 	if err := mqttClient.Connect(); err != nil {
 		log.Error().Err(err).Msg("MQTT connect failed (non-fatal)")

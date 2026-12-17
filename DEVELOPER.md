@@ -39,24 +39,7 @@ If you prefer developing outside a container, you need:
 
 ### 1. Get go2rtc
 
-Download from [github.com/AlexxIT/go2rtc/releases](https://github.com/AlexxIT/go2rtc/releases/tag/v1.9.14) and place in the repo root:
-
-```bash
-# Linux/macOS (amd64)
-curl -fsSL https://github.com/AlexxIT/go2rtc/releases/download/v1.9.14/go2rtc_linux_amd64 -o go2rtc
-chmod +x go2rtc
-
-# macOS (Apple Silicon)
-curl -fsSL https://github.com/AlexxIT/go2rtc/releases/download/v1.9.14/go2rtc_darwin_arm64 -o go2rtc
-chmod +x go2rtc
-
-# Windows (PowerShell)
-Invoke-WebRequest -Uri "https://github.com/AlexxIT/go2rtc/releases/download/v1.9.14/go2rtc_win64.zip" -OutFile go2rtc.zip
-Expand-Archive go2rtc.zip -DestinationPath .
-Remove-Item go2rtc.zip
-```
-
-The bridge will find `./go2rtc` (or `./go2rtc.exe`) automatically.
+`cycle.sh` builds [IDisposable/go2rtc](https://github.com/IDisposable/go2rtc) at the `GO2RTC_REF` commit in `docker/Dockerfile` and writes `./go2rtc`. The bridge finds that file automatically. MQTT pan, spotlight, photo, and siren commands need this fork. Upstream AlexxIT 1.9.14 can still stream. Those commands then return "endpoint not found".
 
 ### 2. Create your env file
 

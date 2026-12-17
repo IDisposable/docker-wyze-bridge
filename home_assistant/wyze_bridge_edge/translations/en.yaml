@@ -64,6 +64,11 @@ configuration:
   camera.audio:
     name: Enable Audio
     description: Enable audio streaming by default
+  camera.siren_enabled:
+    name: Allow Siren
+    description: >-
+      Off by default. When on, MQTT set/alarm can fire the camera
+      siren. That command also flashes the status LED.
   camera.options:
     name: Per-Camera Overrides
     description: >-

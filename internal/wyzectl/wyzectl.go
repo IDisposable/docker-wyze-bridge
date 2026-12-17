@@ -248,10 +248,14 @@ func (c *Client) RotateByAction(ctx context.Context, cam string, dir RotationDir
 	if dir > RotationDown {
 		return fmt.Errorf("wyzectl: rotate_action direction %d outside [0, 4]", dir)
 	}
-	return c.postJSON(ctx, cam, "rotate_action", map[string]byte{
-		"direction": byte(dir),
-		"speed":     speed,
-	})
+	// Dir is the field the fork's handler reads (no json tag).
+	// direction is the name this client has always sent. Both go out
+	// so either decoder accepts the body.
+	return c.postJSON(ctx, cam, "rotate_action", struct {
+		Direction byte `json:"direction"`
+		Dir       byte `json:"Dir"`
+		Speed     byte `json:"speed"`
+	}{Direction: byte(dir), Dir: byte(dir), Speed: speed})
 }
 
 // RotateByDegree moves the pan/tilt motor by relative degrees.
@@ -301,10 +305,14 @@ func (c *Client) SetPTZPosition(ctx context.Context, cam string, vertical uint8,
 	if horizontal > 359 {
 		return fmt.Errorf("wyzectl: ptz_position horizontal %d outside [0, 359]", horizontal)
 	}
-	return c.postJSON(ctx, cam, "ptz_position", map[string]interface{}{
-		"v": vertical,
-		"h": horizontal,
-	})
+	// v/h are this client's names. Vertical/Horizontal are the fields
+	// the fork handler reads today.
+	return c.postJSON(ctx, cam, "ptz_position", struct {
+		V          uint8  `json:"v"`
+		H          uint16 `json:"h"`
+		Vertical   uint8  `json:"Vertical"`
+		Horizontal uint16 `json:"Horizontal"`
+	}{V: vertical, H: horizontal, Vertical: vertical, Horizontal: horizontal})
 }
 
 // GetPTZPosition reads the motor's current absolute position
@@ -343,6 +351,19 @@ func (c *Client) GetPTZPosition(ctx context.Context, cam string) (PTZPosition, e
 // sweep before settling, which takes ~20s.
 func (c *Client) ResetRotation(ctx context.Context, cam string) error {
 	return c.postJSON(ctx, cam, "reset_rotation", nil)
+}
+
+// SetPanCruise turns the pan camera cruise loop on or off.
+// K11016. The current fork build returns 404 until that endpoint
+// is published.
+func (c *Client) SetPanCruise(ctx context.Context, cam string, on bool) error {
+	return c.postJSON(ctx, cam, "pan_cruise", map[string]bool{"on": on})
+}
+
+// SetMotionTracking turns pan-cam motion tracking on or off.
+// K11022. Same publish gap as SetPanCruise.
+func (c *Client) SetMotionTracking(ctx context.Context, cam string, on bool) error {
+	return c.postJSON(ctx, cam, "motion_tracking", map[string]bool{"on": on})
 }
 
 // postJSON marshals body (or sends empty), POSTs to

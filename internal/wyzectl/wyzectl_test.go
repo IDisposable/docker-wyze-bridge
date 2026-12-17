@@ -84,10 +84,10 @@ func TestClient_MethodRouting(t *testing.T) {
 			"/api/wyze/take_photo", ""},
 		{"rotate_action left @ 50",
 			func(c *Client) error { return c.RotateByAction(context.Background(), "cam", RotationLeft, 50) },
-			"/api/wyze/rotate_action", `{"direction":1,"speed":50}`},
+			"/api/wyze/rotate_action", `{"direction":1,"Dir":1,"speed":50}`},
 		{"rotate_action stop",
 			func(c *Client) error { return c.RotateByAction(context.Background(), "cam", RotationStop, 5) },
-			"/api/wyze/rotate_action", `{"direction":0,"speed":5}`},
+			"/api/wyze/rotate_action", `{"direction":0,"Dir":0,"speed":5}`},
 		{"reset_rotation",
 			func(c *Client) error { return c.ResetRotation(context.Background(), "cam") },
 			"/api/wyze/reset_rotation", ""},
@@ -180,8 +180,10 @@ func TestClient_SetPTZPosition_ClampsRange(t *testing.T) {
 	}
 	// Verify {"h":175,"v":20} — timestamp is injected by the fork's HTTP
 	// handler, not by us.
-	if !strings.Contains((*got)[0].body, `"v":20`) || !strings.Contains((*got)[0].body, `"h":175`) {
-		t.Errorf("body = %q", (*got)[0].body)
+	body := (*got)[0].body
+	if !strings.Contains(body, `"v":20`) || !strings.Contains(body, `"h":175`) ||
+		!strings.Contains(body, `"Vertical":20`) || !strings.Contains(body, `"Horizontal":175`) {
+		t.Errorf("body = %q", body)
 	}
 }
 
@@ -274,8 +276,8 @@ func TestClient_EmptyCameraName_Rejected(t *testing.T) {
 
 func TestParseNightVisionMode(t *testing.T) {
 	cases := []struct {
-		in    string
-		want  NightVisionMode
+		in     string
+		want   NightVisionMode
 		wantOK bool
 	}{
 		{"on", NightVisionOn, true},
@@ -303,9 +305,9 @@ func TestParseNightVisionMode(t *testing.T) {
 
 func TestNightVisionMode_String(t *testing.T) {
 	cases := map[NightVisionMode]string{
-		NightVisionOn:   "on",
-		NightVisionOff:  "off",
-		NightVisionAuto: "auto",
+		NightVisionOn:       "on",
+		NightVisionOff:      "off",
+		NightVisionAuto:     "auto",
 		NightVisionMode(99): "unknown",
 	}
 	for m, want := range cases {

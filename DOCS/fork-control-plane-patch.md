@@ -1,15 +1,16 @@
 # go2rtc fork PR: Wyze control plane
 
 Target: [`IDisposable/go2rtc`](https://github.com/IDisposable/go2rtc)
-branch `edge`, existing commit `b230afe wyze: device control K-commands`
-that ships partial control scaffolding.
+branch `edge`, commit `2045fd8`. That commit has the corrected
+K-codes and the `POST /api/wyze/<command>` handlers. The bridge
+image builds that commit.
 
-**Both the K-code table and the HTTP surface need work.** The current
-fork's `pkg/wyze/control.go` uses opcodes reverse-engineered from
-public sources; multi-source cross-check (2026-07-06 research pass,
-five parallel angles) found **all 7 opcodes wrong** and the HTTP
-endpoints (needed for the bridge to invoke commands) haven't been
-added yet.
+Still missing on that commit: `pan_cruise` (K11016) and
+`motion_tracking` (K11022). The bridge already calls those paths.
+They return 404 until the fork adds the two handlers. The rotate
+and PTZ JSON bodies now include both the bridge names (`direction`,
+`v`, `h`) and the untagged Go names the fork reads (`Dir`,
+`Vertical`, `Horizontal`).
 
 Companion bridge code: [`internal/wyzectl/`](../internal/wyzectl/)
 already implemented against the *correct* endpoint names and expects

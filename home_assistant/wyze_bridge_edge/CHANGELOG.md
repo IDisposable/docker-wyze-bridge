@@ -32,6 +32,15 @@ go2rtc's ports, its API auth, and the stream set it serves.
 Internal WebUI URL generation (RTSP-copy button, WebRTC copy) now
 uses the configured ports instead of hard-coded 8554 / 1984.
 
+- **TUTK camera control over MQTT** and the image now builds
+	`IDisposable/go2rtc` at `GO2RTC_REF` instead of downloading
+	AlexxIT 1.9.14. New topics: `set/spotlight`, `set/alarm`
+	(`SIREN_ENABLED=true`), `set/take_photo`, and pan
+	`set/pan_cruise`, `set/motion_tracking`, `set/rotary_action`,
+	`set/rotary_degree`, `set/ptz_position`, `set/reset_rotation`.
+	Each command needs a live TUTK session. `pan_cruise` and
+	`motion_tracking` 404 until the fork publishes those two routes.
+
 - **HA add-on includes gwell-proxy** ([#138](https://github.com/IDisposable/docker-wyze-bridge/issues/138)):
 	the stable image and the edge image copy `/usr/local/bin/gwell-proxy`
 	from the CI image. Without that file, Window Cam (`GW_WC`) and any

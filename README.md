@@ -10,7 +10,7 @@ special firmware, no cloud dependency for streaming (TUTK + OG cameras
 stay entirely on-LAN; doorbell-lineage cameras use Wyze's own WebRTC
 signaling but the media still flows directly to you).
 
-Built in **pure Go** on top of [go2rtc](https://github.com/AlexxIT/go2rtc).
+Built in **pure Go** on top of [go2rtc](https://github.com/IDisposable/go2rtc) (our fork of AlexxIT/go2rtc).
 No Python, no binary SDKs, no C code beyond the `ffmpeg` used for
 snapshot extraction and MP4 recording. Docker image ~65 MB.
 
@@ -572,7 +572,7 @@ This fork builds on work from several upstream projects:
 - `wlatic/hacky-wyze-gwell`
 - `idisposable/docker-wyze-bridge`
 
-The `go2rtc` sidecar uses [github.com/AlexxIT/go2rtc](https://github.com/AlexxIT/go2rtc), which is licensed under MIT.
+The `go2rtc` sidecar is [github.com/IDisposable/go2rtc](https://github.com/IDisposable/go2rtc), a fork of AlexxIT/go2rtc. Both are MIT.
 The `gwell` sidecar uses a vendored copy of the Go protocol packages from [github.com/wlatic/hacky-wyze-gwell](https://github.com/wlatic/hacky-wyze-gwell), which is licensed under MIT.
 
  See [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).

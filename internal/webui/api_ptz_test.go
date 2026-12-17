@@ -76,10 +76,10 @@ func TestPTZ_MoveAndStop(t *testing.T) {
 	if len(*calls) != 2 {
 		t.Fatalf("calls = %+v", *calls)
 	}
-	if c := (*calls)[0]; c.path != "/api/wyze/rotate_action" || c.src != "pan" || c.body != `{"direction":1,"speed":7}` {
+	if c := (*calls)[0]; c.path != "/api/wyze/rotate_action" || c.src != "pan" || c.body != `{"direction":1,"Dir":1,"speed":7}` {
 		t.Errorf("move call = %+v", c)
 	}
-	if c := (*calls)[1]; c.body != `{"direction":0,"speed":5}` {
+	if c := (*calls)[1]; c.body != `{"direction":0,"Dir":0,"speed":5}` {
 		t.Errorf("stop call = %+v", c)
 	}
 }

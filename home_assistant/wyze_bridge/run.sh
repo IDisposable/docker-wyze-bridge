@@ -45,8 +45,9 @@ export_opt 'bridge.stream_auth' STREAM_AUTH
 export_opt 'bridge.go2rtc_url'  GO2RTC_URL
 
 # ── Camera defaults ─────────────────────────────────────────────────────────
-export_opt 'camera.quality' QUALITY
-export_opt 'camera.audio'   AUDIO
+export_opt 'camera.quality'       QUALITY
+export_opt 'camera.audio'         AUDIO
+export_opt 'camera.siren_enabled' SIREN_ENABLED
 
 # ── MQTT — auto-detect Mosquitto addon if the user didn't set a host ───────
 if bashio::services.available "mqtt"; then

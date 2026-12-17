@@ -1,17 +1,20 @@
-# ── Stage 1: Fetch go2rtc binary + video-rtc.js ─────────────────────────────
-FROM alpine:3.21 AS go2rtc-fetch
-ARG GO2RTC_VERSION=1.9.15
-ARG TARGETARCH
-RUN apk add --no-cache curl ca-certificates && \
-    ARCH=${TARGETARCH}; \
-    if [ "$ARCH" = "arm" ]; then ARCH="arm"; fi; \
-    curl -fsSL \
-      "https://github.com/AlexxIT/go2rtc/releases/download/v${GO2RTC_VERSION}/go2rtc_linux_${ARCH}" \
-      -o /go2rtc && \
-    chmod +x /go2rtc && \
-    curl -fsSL \
-      "https://github.com/AlexxIT/go2rtc/raw/v${GO2RTC_VERSION}/www/video-rtc.js" \
-      -o /video-rtc.js
+# Stage 1: build the IDisposable/go2rtc fork. GO2RTC_REF is the
+# commit cycle.sh builds for local dev. The fork adds /api/wyze
+# control on top of the AlexxIT streaming sources.
+FROM golang:1.26.4-alpine AS go2rtc-build
+ARG TARGETARCH=amd64
+ARG GO2RTC_REF=2045fd8837d863b7af48eecfe8536f5d7398d604
+ARG GO2RTC_REPO=https://github.com/IDisposable/go2rtc.git
+RUN apk add --no-cache git ca-certificates
+WORKDIR /src
+RUN git init \
+ && git remote add origin "${GO2RTC_REPO}" \
+ && git fetch --depth 1 origin "${GO2RTC_REF}" \
+ && git checkout --detach FETCH_HEAD
+RUN set -eu; \
+    if [ "$TARGETARCH" = "arm" ]; then export GOARM=7; fi; \
+    CGO_ENABLED=0 GOOS=linux GOARCH="$TARGETARCH" \
+      go build -ldflags="-s -w" -o /out/go2rtc .
 
 # ── Stage 2: Build Go binary ──────────────────────────────────────────────────
 FROM golang:1.26.4-alpine AS builder
@@ -21,7 +24,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 # Replace placeholder video-rtc.js with real one before embedding
-COPY --from=go2rtc-fetch /video-rtc.js ./internal/webui/static/video-rtc.js
+COPY --from=go2rtc-build /src/www/video-rtc.js ./internal/webui/static/video-rtc.js
 ARG VERSION=dev
 RUN CGO_ENABLED=0 GOOS=linux \
     go build -ldflags="-s -w -X main.Version=${VERSION}" \
@@ -52,7 +55,7 @@ RUN apk add --no-cache ca-certificates tzdata ffmpeg && \
 
 COPY --from=builder      /wyze-bridge   /usr/local/bin/wyze-bridge
 COPY --from=builder      /gwell-proxy   /usr/local/bin/gwell-proxy
-COPY --from=go2rtc-fetch /go2rtc        /usr/local/bin/go2rtc
+COPY --from=go2rtc-build /out/go2rtc    /usr/local/bin/go2rtc
 
 EXPOSE 5080
 EXPOSE 1984

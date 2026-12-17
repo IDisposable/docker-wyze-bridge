@@ -78,6 +78,12 @@ func (c *Client) handleSetCommand(_ paho.Client, msg paho.Message) {
 		fallthrough
 	case "irled", "status_light", "motion_detection", "motion_tagging", "hor_flip", "ver_flip", "bitrate", "fps":
 		c.applyCloudSetProperty(camName, cam, property, value)
+	case "spotlight", "alarm", "siren", "take_photo",
+		"pan_cruise", "motion_tracking",
+		"rotary_action", "rotary_degree", "ptz_position", "reset_rotation":
+		prop := property
+		val := value
+		go c.applyTutkSet(camName, cam, prop, val)
 	}
 }
 

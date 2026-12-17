@@ -23,39 +23,29 @@ export SNAPSHOT_PATH="${SNAPSHOT_PATH:-$DEFAULT_SNAPSHOT_PATH}"
 export RECORD_PATH="${RECORD_PATH:-$DEFAULT_RECORD_PATH}"
 mkdir -p "$STATE_DIR" "$ROOT/local/snapshots" "$ROOT/local/recordings"
 
-# Fetch go2rtc binary to the repo root on first run. Version is read from
-# docker/Dockerfile so container and local dev stay in lockstep — that
-# ARG is the single source of truth. findGo2RTCBinary() in
-# cmd/wyze-bridge/main.go checks ./go2rtc[.exe] before falling back to
-# PATH, so this drops in without any env var.
-GO2RTC_VERSION="$(sed -n 's/^ARG GO2RTC_VERSION=\(.*\)$/\1/p' "$ROOT/docker/Dockerfile" | head -1)"
-if [ -z "$GO2RTC_VERSION" ]; then
-    echo "cycle.sh: could not extract GO2RTC_VERSION from docker/Dockerfile" >&2
+# Build the IDisposable/go2rtc fork into the repo root on first run.
+# GO2RTC_REF in docker/Dockerfile is the commit the image builds.
+# findGo2RTCBinary() checks ./go2rtc[.exe] before PATH.
+GO2RTC_REF="$(sed -n 's/^ARG GO2RTC_REF=\(.*\)$/\1/p' "$ROOT/docker/Dockerfile" | head -1)"
+GO2RTC_REPO="$(sed -n 's/^ARG GO2RTC_REPO=\(.*\)$/\1/p' "$ROOT/docker/Dockerfile" | head -1)"
+if [ -z "$GO2RTC_REF" ] || [ -z "$GO2RTC_REPO" ]; then
+    echo "cycle.sh: could not read GO2RTC_REF / GO2RTC_REPO from docker/Dockerfile" >&2
     exit 1
 fi
 case "$(uname -s)" in
-    MINGW*|MSYS*|CYGWIN*) GO2RTC_ASSET="go2rtc_win64.exe"; GO2RTC_BIN="$ROOT/go2rtc.exe" ;;
-    Linux)
-        case "$(uname -m)" in
-            x86_64)         GO2RTC_ASSET="go2rtc_linux_amd64" ;;
-            aarch64|arm64)  GO2RTC_ASSET="go2rtc_linux_arm64" ;;
-            armv7l)         GO2RTC_ASSET="go2rtc_linux_arm" ;;
-            *)              echo "cycle.sh: unsupported Linux arch $(uname -m)"; exit 1 ;;
-        esac
-        GO2RTC_BIN="$ROOT/go2rtc" ;;
-    Darwin)
-        case "$(uname -m)" in
-            x86_64) GO2RTC_ASSET="go2rtc_mac_amd64" ;;
-            arm64)  GO2RTC_ASSET="go2rtc_mac_arm64" ;;
-        esac
-        GO2RTC_BIN="$ROOT/go2rtc" ;;
+    MINGW*|MSYS*|CYGWIN*) GO2RTC_BIN="$ROOT/go2rtc.exe" ;;
+    Linux|Darwin)         GO2RTC_BIN="$ROOT/go2rtc" ;;
     *) echo "cycle.sh: unsupported OS $(uname -s)"; exit 1 ;;
 esac
 if [ ! -f "$GO2RTC_BIN" ]; then
-    echo "Downloading go2rtc v${GO2RTC_VERSION} (${GO2RTC_ASSET})..."
-    curl -fsSL \
-      "https://github.com/AlexxIT/go2rtc/releases/download/v${GO2RTC_VERSION}/${GO2RTC_ASSET}" \
-      -o "$GO2RTC_BIN"
+    echo "Building go2rtc ${GO2RTC_REF}..."
+    GO2RTC_SRC="$(mktemp -d)"
+    git -C "$GO2RTC_SRC" init
+    git -C "$GO2RTC_SRC" remote add origin "$GO2RTC_REPO"
+    git -C "$GO2RTC_SRC" fetch --depth 1 origin "$GO2RTC_REF"
+    git -C "$GO2RTC_SRC" checkout --detach FETCH_HEAD
+    ( cd "$GO2RTC_SRC" && CGO_ENABLED=0 go build -ldflags="-s -w" -o "$GO2RTC_BIN" . )
+    rm -rf "$GO2RTC_SRC"
     chmod +x "$GO2RTC_BIN"
 fi
 

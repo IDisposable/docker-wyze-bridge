@@ -70,6 +70,9 @@ type Config struct {
 	Quality     string
 	Audio       bool
 	OfflineTime int
+	// SirenEnabled gates MQTT set/alarm. The siren is loud and also
+	// flashes the status LED. Default off.
+	SirenEnabled bool
 
 	// TUTKFallbackThreshold is the consecutive-TUTK-failure count at
 	// which a camera is auto-promoted to the WebRTC path. Motivated
@@ -202,6 +205,7 @@ func Load() (*Config, error) {
 		// Camera Defaults
 		Quality:               env("QUALITY", "hd"),
 		Audio:                 envBool("AUDIO", true),
+		SirenEnabled:          envBool("SIREN_ENABLED", false),
 		OfflineTime:           envInt("OFFLINE_TIME", 30),
 		TUTKFallbackThreshold: envInt("TUTK_FALLBACK_THRESHOLD", 5),
 

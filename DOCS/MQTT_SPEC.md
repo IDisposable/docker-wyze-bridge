@@ -356,11 +356,11 @@ for reasonable command cadence.
 
 | Area | Status |
 |---|---|
-| Phase 2: fork PR (opcodes + HTTP endpoints) | In progress |
+| Phase 2: fork opcodes + HTTP endpoints | On `IDisposable/go2rtc` `2045fd8`. `pan_cruise` and `motion_tracking` are not in that commit. |
 | Phase 2: `internal/wyzectl/` HTTP client | Implemented |
-| Phase 2: MQTT `set/<control>` subscribers | Not started |
-| Phase 2: HA discovery for Phase 2 controls | Not started |
-| Phase 2: `SIREN_ENABLED` safety env | Not started |
+| Phase 2: MQTT `set/<control>` subscribers | Implemented. Needs a live TUTK session. |
+| Phase 2: HA discovery for Phase 2 controls | Implemented for spotlight, siren, take photo, pan cruise, motion tracking, reset rotation |
+| Phase 2: `SIREN_ENABLED` safety env | Implemented. Default false. |
 | Phase 2.1: SSE readback subscription | Deferred |
 | Property state from live TUTK polling (`param_info`, `K10050`) | Deferred |
 | Motion event parity (`{cam}/motion`) from camera alarm stream | Deferred |

@@ -97,6 +97,9 @@ services:
             # - MQTT_PASSWORD=
             # - MQTT_TOPIC=wyzebridge             # base topic prefix
             # - MQTT_DISCOVERY_TOPIC=homeassistant # HA discovery prefix
+            # Siren MQTT (set/alarm) stays off until you opt in.
+            # The command also flashes the status LED.
+            # - SIREN_ENABLED=false
 
             # ── Camera filtering ─────────────────────────────────
             # Comma-separated. Default = allow-list mode (only
