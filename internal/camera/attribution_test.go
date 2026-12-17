@@ -61,6 +61,40 @@ func TestRecordError_CountsConnectFailuresOnly(t *testing.T) {
 	}
 }
 
+func TestConnectError(t *testing.T) {
+	dialErrors := []string{
+		"wyze: connect failed: discovery timeout",
+		"wyze: K10001 failed: timeout waiting for response",
+		"webrtc: no answer",
+		"dial tcp 127.0.0.1:5080: connection refused",
+		"read udp 192.168.2.110:32761: i/o timeout",
+		"websocket: bad handshake",
+		"http: 502 Bad Gateway",
+		"http: 502 bad gateway",
+		"http: 503 Service Unavailable",
+		"503 service unavailable",
+		"WYZE: K10001 FAILED: TIMEOUT WAITING FOR RESPONSE",
+		"get_streams: Wyze cloud HTTP 500",
+	}
+	for _, msg := range dialErrors {
+		if !ConnectError(msg) {
+			t.Errorf("ConnectError(%q) = false, want true", msg)
+		}
+	}
+
+	nonDialErrors := []string{
+		"websocket: close 1006 (abnormal closure): unexpected EOF",
+		"av login failed",
+		"codecs not matched: video:H264 => video:JPEG",
+		"whatever",
+	}
+	for _, msg := range nonDialErrors {
+		if ConnectError(msg) {
+			t.Errorf("ConnectError(%q) = true, want false", msg)
+		}
+	}
+}
+
 func TestObserveFlow_VideoClearsErrorCount(t *testing.T) {
 	// Video arriving means the camera is fine now, whatever the count
 	// says; lastError is history and stays.

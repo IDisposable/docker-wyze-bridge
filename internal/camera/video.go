@@ -260,22 +260,24 @@ func (c *Camera) freshConnectError(now time.Time) bool {
 	return now.Sub(c.lastErrorAt) < errorFreshFor
 }
 
-// restartIfFrozen replaces a TUTK stream whose connection to the camera
-// is up but has carried nothing for two polls while someone waits on
-// it. go2rtc keeps such a session open indefinitely: a V3 that drops
-// off Wi-Fi mid-stream leaves a producer with a remote address and
-// frozen byte counters, every new viewer joins that same dead producer,
-// and only Restart Stream brings the picture back. This does the same,
-// at most once per frozenRestartGap.
+// restartIfFrozen replaces a TUTK or WebRTC stream whose connection to
+// the camera is up but has carried nothing for two polls while someone
+// waits on it. go2rtc keeps such a session open indefinitely: a V3 that
+// drops off Wi-Fi mid-stream, or a WebRTC/KVS camera whose SDP negotiated
+// a video track that stopped delivering (or never delivered) bytes,
+// leaves a producer with a remote address and frozen byte counters.
+// Every new viewer joins that same dead producer, and only Restart Stream
+// brings the picture back. This does the same, at most once per
+// frozenRestartGap.
 //
-// A stream that is pulled but not yet connected is left alone: go2rtc
-// is still dialing it, and replacing streams mid-dial is churn the
-// cameras don't need.
+// Publish-only Gwell P2P slots are left alone (gwell-proxy supervises
+// its own publisher), and a stream that is pulled but not yet connected
+// is left alone so go2rtc isn't interrupted mid-dial.
 func (m *Manager) restartIfFrozen(cam *Camera, cur Video, connected bool, consumers int, now time.Time) {
 	if cur != VideoNoVideo || !connected || consumers == 0 {
 		return
 	}
-	if _, protocol := m.streamSourceFor(cam); protocol != "tutk" {
+	if _, protocol := m.streamSourceFor(cam); protocol != "tutk" && protocol != "webrtc" {
 		return
 	}
 	m.restartStream(cam, "connected but silent", now, frozenRestartGap)
@@ -368,12 +370,22 @@ func consumerSideError(msg string) bool {
 }
 
 // ConnectError reports a go2rtc error that means the dial to the
-// camera itself failed. Those count against the camera; anything else
-// is recorded and left at that.
+// camera itself failed (TUTK discovery/K10001 timeouts, or WebRTC/KVS
+// signaling and bootstrap failures). Those count against the camera;
+// mid-stream drops such as websocket close 1006 are recorded and left
+// at that.
 func ConnectError(msg string) bool {
-	return strings.Contains(msg, "connect failed") ||
-		strings.Contains(msg, "discovery timeout") ||
-		strings.Contains(msg, "no answer")
+	lower := strings.ToLower(msg)
+	return strings.Contains(lower, "connect failed") ||
+		strings.Contains(lower, "discovery timeout") ||
+		strings.Contains(lower, "no answer") ||
+		strings.Contains(lower, "timeout waiting for response") ||
+		strings.Contains(lower, "i/o timeout") ||
+		strings.Contains(lower, "connection refused") ||
+		strings.Contains(lower, "bad handshake") ||
+		strings.Contains(lower, "get_streams") ||
+		strings.Contains(lower, "502 bad gateway") ||
+		strings.Contains(lower, "503 service unavailable")
 }
 
 // sourceWordRE splits a producer source into the words a stream name

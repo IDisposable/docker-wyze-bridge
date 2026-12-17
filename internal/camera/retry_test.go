@@ -70,6 +70,24 @@ func TestRetryIfStalled_UnhealedConnectErrorRestarts(t *testing.T) {
 	}
 }
 
+func TestRetryIfStalled_K10001TimeoutRestartsAndMarksUnhealthy(t *testing.T) {
+	mgr, cam, puts := newRetryMgr(t)
+	now := time.Now()
+	cam.recordError("wyze: K10001 failed: timeout waiting for response", now)
+
+	if cam.StreamOk() {
+		t.Error("stream_ok still true after K10001 timeout")
+	}
+	mgr.retryIfStalled(cam, false, 0, now)
+
+	if streak, _, restart := cam.retryState(); streak != 1 || restart.IsZero() {
+		t.Errorf("streak=%d lastRestart=%v, want one restart", streak, restart)
+	}
+	if n := puts(); n != 1 {
+		t.Errorf("go2rtc PUTs = %d, want 1", n)
+	}
+}
+
 func TestRetryIfStalled_IdleCameraLeftAlone(t *testing.T) {
 	// Most of the fleet sits idle with no consumers. go2rtc dials when
 	// somebody asks, so that is not a fault and must never be restarted;

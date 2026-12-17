@@ -668,18 +668,21 @@ func (m *Manager) reconnectErrored(ctx context.Context) {
 	wg.Wait()
 }
 
-// RestartStream forces a camera reconnect.
+// RestartStream forces a camera reconnect. Replaces the stream in
+// go2rtc via PUT (skipping DeleteStream to avoid go2rtc's unlocked
+// DELETE map race; see registerStream) and notifies OnStreamRestart
+// listeners so active player sockets reconnect to the new stream.
 func (m *Manager) RestartStream(ctx context.Context, name string) {
 	cam := m.GetCamera(name)
 	if cam == nil {
 		return
 	}
 
-	if go2rtc := m.go2rtcClient(); go2rtc != nil {
-		_ = go2rtc.DeleteStream(ctx, name)
-	}
 	m.changeState(cam, StateOffline)
 	m.connectCamera(ctx, cam)
+	if cam.GetState() == StateStreaming && m.onStreamRestart != nil {
+		m.onStreamRestart(cam, "manual restart")
+	}
 }
 
 // StartStream ensures a camera stream is active.

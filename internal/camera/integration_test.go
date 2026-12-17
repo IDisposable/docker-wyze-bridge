@@ -241,6 +241,88 @@ func TestManager_RestartStream(t *testing.T) {
 	}
 }
 
+func TestManager_RestartStream_UsesPUTAndNotifiesOnStreamRestart(t *testing.T) {
+	// RestartStream must replace the go2rtc stream via PUT (never
+	// calling DELETE, which races go2rtc's unlocked stream map) and
+	// fire OnStreamRestart so open player sockets reconnect promptly.
+	var methods []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		methods = append(methods, r.Method)
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(srv.Close)
+
+	cfg := &config.Config{Quality: "hd", Audio: true, CamOverrides: map[string]config.CamOverride{}, RefreshInterval: time.Hour}
+	mgr := NewManager(cfg, wyzeapi.NewClient(wyzeapi.Credentials{}, "test", zerolog.Nop()), go2rtcmgr.NewAPIClient(srv.URL, zerolog.Nop()), zerolog.Nop())
+
+	cam := NewCamera(wyzeapi.CameraInfo{
+		Name:  "restart_cam",
+		LanIP: "10.0.0.1",
+		P2PID: "UID12345",
+		ENR:   "enr",
+		MAC:   "AABB",
+		Model: "HL_CAM4",
+		DTLS:  true,
+	}, "hd", true, false)
+	cam.SetState(StateStreaming)
+	mgr.cameras[cam.Name()] = cam
+
+	var restarted []string
+	mgr.OnStreamRestart(func(c *Camera, reason string) {
+		restarted = append(restarted, c.Name()+":"+reason)
+	})
+
+	mgr.RestartStream(context.Background(), "restart_cam")
+
+	if len(methods) != 1 || methods[0] != http.MethodPut {
+		t.Errorf("go2rtc HTTP methods = %v, want [PUT]", methods)
+	}
+	if len(restarted) != 1 || restarted[0] != "restart_cam:manual restart" {
+		t.Errorf("OnStreamRestart calls = %v, want [restart_cam:manual restart]", restarted)
+	}
+}
+
+func TestManager_RestartStream_FailedPUTDoesNotNotifyOnStreamRestart(t *testing.T) {
+	// If go2rtc rejects the PUT, the camera moves to StateError and
+	// OnStreamRestart must not fire (and DELETE must never be called).
+	var methods []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		methods = append(methods, r.Method)
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(srv.Close)
+
+	cfg := &config.Config{Quality: "hd", Audio: true, CamOverrides: map[string]config.CamOverride{}, RefreshInterval: time.Hour}
+	mgr := NewManager(cfg, wyzeapi.NewClient(wyzeapi.Credentials{}, "test", zerolog.Nop()), go2rtcmgr.NewAPIClient(srv.URL, zerolog.Nop()), zerolog.Nop())
+
+	cam := NewCamera(wyzeapi.CameraInfo{
+		Name:  "restart_cam",
+		LanIP: "10.0.0.1",
+		P2PID: "UID12345",
+		ENR:   "enr",
+		MAC:   "AABB",
+		Model: "HL_CAM4",
+		DTLS:  true,
+	}, "hd", true, false)
+	cam.SetState(StateStreaming)
+	mgr.cameras[cam.Name()] = cam
+
+	called := false
+	mgr.OnStreamRestart(func(c *Camera, reason string) { called = true })
+
+	mgr.RestartStream(context.Background(), "restart_cam")
+
+	if cam.GetState() != StateError {
+		t.Errorf("state after failed PUT = %v, want StateError", cam.GetState())
+	}
+	if len(methods) != 1 || methods[0] != http.MethodPut {
+		t.Errorf("go2rtc HTTP methods = %v, want [PUT]", methods)
+	}
+	if called {
+		t.Error("OnStreamRestart fired even though PUT failed")
+	}
+}
+
 func TestManager_RestartStream_NonExistent(t *testing.T) {
 	mgr, _ := newTestManager(t)
 	// Should not panic
