@@ -151,8 +151,13 @@ func (c *Client) GetCameraList() ([]CameraInfo, error) {
 		default:
 			missing = cam.P2PID == "" || cam.LanIP == "" || cam.ENR == "" || cam.MAC == "" || cam.Model == ""
 		}
+		key := missingP2PKey(cam)
 		if missing {
-			c.log.Warn().
+			ev := c.log.Debug()
+			if c.markMissingP2P(key) {
+				ev = c.log.Warn()
+			}
+			ev.
 				Str("nickname", cam.Nickname).
 				Str("model", cam.Model).
 				Str("product_type", productType).
@@ -163,6 +168,7 @@ func (c *Client) GetCameraList() ([]CameraInfo, error) {
 				Msg("skipping device with missing P2P params")
 			continue
 		}
+		c.clearMissingP2P(key)
 
 		cameras = append(cameras, cam)
 	}
@@ -177,6 +183,35 @@ func (c *Client) GetCameraList() ([]CameraInfo, error) {
 
 	c.log.Info().Int("count", len(cameras)).Msg("cameras discovered")
 	return cameras, nil
+}
+
+func missingP2PKey(cam CameraInfo) string {
+	if cam.MAC != "" {
+		return cam.MAC
+	}
+	return cam.Model + "|" + cam.Nickname
+}
+
+// markMissingP2P records a device as having missing P2P params and reports
+// whether this is the first time (since startup or its last valid discovery)
+// so periodic discovery refreshes do not spam the log at warn level.
+func (c *Client) markMissingP2P(key string) bool {
+	c.missingP2PMu.Lock()
+	defer c.missingP2PMu.Unlock()
+	if c.warnedMissingP2P == nil {
+		c.warnedMissingP2P = make(map[string]struct{})
+	}
+	if _, seen := c.warnedMissingP2P[key]; seen {
+		return false
+	}
+	c.warnedMissingP2P[key] = struct{}{}
+	return true
+}
+
+func (c *Client) clearMissingP2P(key string) {
+	c.missingP2PMu.Lock()
+	delete(c.warnedMissingP2P, key)
+	c.missingP2PMu.Unlock()
 }
 
 // DisambiguateNames makes every CameraInfo.Name unique. The registry,

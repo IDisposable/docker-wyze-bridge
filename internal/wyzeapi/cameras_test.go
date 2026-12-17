@@ -1,10 +1,13 @@
 package wyzeapi
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/rs/zerolog"
 )
@@ -391,5 +394,84 @@ func TestSetNamedProperty_Validation(t *testing.T) {
 	}
 	if _, err := c.SetNamedProperty(cam, "hor_flip", "sideways"); err == nil {
 		t.Error("invalid value should fail before any network call")
+	}
+}
+
+func TestClient_GetCameraList_MissingP2PWarnsOnceThenDebug(t *testing.T) {
+	includeIP := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ip := ""
+		if includeIP {
+			ip = "10.0.0.55"
+		}
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
+			"code": "1",
+			"data": map[string]interface{}{
+				"device_list": []interface{}{
+					map[string]interface{}{
+						"product_type":  "Camera",
+						"product_model": "ME_WCO3",
+						"mac":           "AABBCCDDEE01",
+						"nickname":      "Bird Feeder Cam",
+						"enr":           "enr_val",
+						"device_params": map[string]interface{}{
+							"p2p_id": "ME_WCO3_AABBCCDDEE01",
+							"ip":     ip,
+						},
+					},
+				},
+			},
+		})
+	}))
+	defer srv.Close()
+
+	var logBuf bytes.Buffer
+	log := zerolog.New(&logBuf).Level(zerolog.DebugLevel)
+	c := NewClient(Credentials{Email: "a@b.com", Password: "p", APIID: "i", APIKey: "k"}, "test", log)
+	c.httpClient = srv.Client()
+	c.WyzeURL = srv.URL
+	c.SetAuth(&AuthState{
+		AccessToken: "tok",
+		PhoneID:     "ph",
+		ExpiresAt:   time.Now().Add(time.Hour),
+	})
+
+	// 1st discovery: missing LAN IP -> logged once at warn level.
+	if cams, err := c.GetCameraList(); err != nil || len(cams) != 0 {
+		t.Fatalf("call 1: cams=%d err=%v", len(cams), err)
+	}
+	if !strings.Contains(logBuf.String(), `"level":"warn"`) ||
+		!strings.Contains(logBuf.String(), `"skipping device with missing P2P params"`) {
+		t.Fatalf("call 1: expected warn log, got:\n%s", logBuf.String())
+	}
+
+	// 2nd discovery: same device still missing LAN IP -> downgraded to debug.
+	logBuf.Reset()
+	if cams, err := c.GetCameraList(); err != nil || len(cams) != 0 {
+		t.Fatalf("call 2: cams=%d err=%v", len(cams), err)
+	}
+	if strings.Contains(logBuf.String(), `"level":"warn"`) {
+		t.Fatalf("call 2: expected no warn log on repeat refresh, got:\n%s", logBuf.String())
+	}
+	if !strings.Contains(logBuf.String(), `"level":"debug"`) ||
+		!strings.Contains(logBuf.String(), `"skipping device with missing P2P params"`) {
+		t.Fatalf("call 2: expected debug log on repeat refresh, got:\n%s", logBuf.String())
+	}
+
+	// 3rd discovery: device comes online with LAN IP -> clears warned state.
+	includeIP = true
+	logBuf.Reset()
+	if cams, err := c.GetCameraList(); err != nil || len(cams) != 1 {
+		t.Fatalf("call 3: cams=%d err=%v", len(cams), err)
+	}
+
+	// 4th discovery: device loses LAN IP again -> warns once again.
+	includeIP = false
+	logBuf.Reset()
+	if cams, err := c.GetCameraList(); err != nil || len(cams) != 0 {
+		t.Fatalf("call 4: cams=%d err=%v", len(cams), err)
+	}
+	if !strings.Contains(logBuf.String(), `"level":"warn"`) {
+		t.Fatalf("call 4: expected warn log after recovery+regression, got:\n%s", logBuf.String())
 	}
 }

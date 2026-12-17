@@ -88,10 +88,12 @@ type Client struct {
 	log           zerolog.Logger
 	httpClient    *http.Client
 	creds         Credentials
-	authMu        sync.RWMutex // guards auth pointer; never held across HTTP calls
-	refreshMu     sync.Mutex   // serializes EnsureAuth / 2001 reauth so callers coalesce
-	auth          *AuthState
-	bridgeVer     string
+	authMu           sync.RWMutex // guards auth pointer; never held across HTTP calls
+	refreshMu        sync.Mutex   // serializes EnsureAuth / 2001 reauth so callers coalesce
+	auth             *AuthState
+	missingP2PMu     sync.Mutex
+	warnedMissingP2P map[string]struct{}
+	bridgeVer        string
 	metrics       *apiMetrics
 	onAuthFailure func(error) // optional; fires when EnsureAuth exhausts retries
 	onAuthRecover func()      // optional; fires when EnsureAuth succeeds after a prior failure
