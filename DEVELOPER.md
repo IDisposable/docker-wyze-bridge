@@ -262,6 +262,12 @@ suspect — flip the flags and re-test. The model logic is in
 
 Two long-lived branches, two add-on channels.
 
+`dev` is the GitHub default branch, so PRs target it. `main` takes
+only the release PR from `dev`: the **PR base** check
+(`.github/workflows/pr-base.yml`) fails any other PR into `main`, and
+branch protection makes that check required. A fix that's urgent for
+stable still lands on `dev` first and ships in a release PR.
+
 | Branch | HA add-on | Image tag | Who pushes |
 |--------|-----------|-----------|------------|
 | `dev`  | Wyze Bridge (Edge) | `-homeassistant-edge:{version}` where `{version}` is `X.Y.Z-edge.YYYYMMDD.HHMM` | developer merges land here |

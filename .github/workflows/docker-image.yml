@@ -102,12 +102,14 @@ jobs:
           fi
 
       # dev pushes (the :edge image and edge add-on), PRs into dev and
-      # vX.Y.Z-edge tags build the go2rtc fork's edge branch. Everything
-      # else uses the upstream release pinned in docker/Dockerfile.
+      # vX.Y.Z-edge / vX.Y.Z-beta.N tags build the go2rtc fork's edge
+      # branch. Everything else uses the upstream release pinned in
+      # docker/Dockerfile.
       - name: Select go2rtc source
         id: go2rtc
         run: |
-          if [[ "$GITHUB_REF" == refs/heads/dev || "$GITHUB_BASE_REF" == dev || "$GITHUB_REF" == refs/tags/v*-edge* ]]; then
+          if [[ "$GITHUB_REF" == refs/heads/dev || "$GITHUB_BASE_REF" == dev ||
+                "$GITHUB_REF" == refs/tags/v*-edge* || "$GITHUB_REF" == refs/tags/v*-beta* ]]; then
             echo "args<<EOF" >> "$GITHUB_OUTPUT"
             echo "GO2RTC_REPO=https://github.com/IDisposable/go2rtc.git" >> "$GITHUB_OUTPUT"
             echo "GO2RTC_REF=edge" >> "$GITHUB_OUTPUT"
