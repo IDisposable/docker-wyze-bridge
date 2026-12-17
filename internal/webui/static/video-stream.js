@@ -64,6 +64,9 @@
 // for its first picture with no error is left alone for up to
 // DIAL_MAX_MS: a dozing V3 can take 40 seconds to answer, and
 // restarting it at 20 cancelled the dial that was about to work.
+// NOTE: docker/Dockerfile overwrites video-rtc.js with upstream go2rtc's
+// vanilla copy at build time, so video-stream.js must only import VideoRTC
+// from ./video-rtc.js and keep all bridge-side fixes in this subclass.
 import { VideoRTC } from './video-rtc.js';
 
 const STAGGER_MS = 400;        // gap between players starting
@@ -78,9 +81,57 @@ const HOLE_LAND = 0.5;         // land this far short of the newest data
 const HOLE_CHECK_MS = 250;     // how often buffered players are checked
 const RATE_MIN = 0.8;          // slowest a buffered player plays to refill
 const RATE_MAX = 1.25;         // fastest it plays to catch up (go2rtc: up to 5x)
+const MSE_BUF_INIT = 2 * 1024 * 1024;
+const MSE_BUF_MAX = 8 * 1024 * 1024;
 
-const nativeRate = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'playbackRate');
-const nativeTime = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime');
+const nativeRate = typeof HTMLMediaElement !== 'undefined'
+    ? Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'playbackRate')
+    : null;
+const nativeTime = typeof HTMLMediaElement !== 'undefined'
+    ? Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime')
+    : null;
+
+// rewriteHlsPlaylist rewrites go2rtc's relative media-playlist URI
+// ("hls/playlist.m3u8?id=...") to an absolute URL derived from wsURL.
+// Direct go2rtc endpoints end in /api/ws and serve under /api/hls/;
+// wyze-bridge's reverse proxy exposes /ws and forwards /hls/<path> to
+// /api/<path>, so playlists live under /hls/hls/.
+export function rewriteHlsPlaylist(wsURL, playlist) {
+    const wsIdx = wsURL.indexOf('/ws');
+    if (wsIdx < 0) return playlist;
+    const base = 'http' + wsURL.substring(2, wsIdx);
+    const prefix = base.endsWith('/api') ? base + '/hls/' : base + '/hls/hls/';
+    return playlist.replace(/(^|\n)hls\//g, '$1' + prefix);
+}
+
+// fallbackModeOnDecodeError drops MSE from a comma-separated mode list
+// after MEDIA_ERR_DECODE (code 3), falling back to webrtc,hls,mjpeg when
+// MSE was the only configured mode.
+export function fallbackModeOnDecodeError(mode) {
+    const remaining = (mode || '')
+        .split(',')
+        .map(m => m.trim())
+        .filter(m => m && m !== 'mse');
+    return remaining.length ? remaining.join(',') : 'webrtc,hls,mjpeg';
+}
+
+// isSafariBrowser identifies macOS Safari and iOS/iPadOS WebKit browsers,
+// whose MSE/ManagedMediaSource decoder rejects Wyze H.264/AAC fMP4 streams
+// with MEDIA_ERR_DECODE (code 3).
+export function isSafariBrowser(ua = '') {
+    if (!/AppleWebKit/i.test(ua)) return false;
+    if (/iP(hone|ad|od)/i.test(ua)) return true;
+    return /Safari/i.test(ua) && !/Chrome|Chromium|Edg|OPR|Android/i.test(ua);
+}
+
+// resolveMode returns the effective VideoRTC mode string for an element.
+// Non-Safari browsers keep the attribute value (or null to use VideoRTC's
+// default); Safari/WebKit drops MSE so grid and detail views prefer WebRTC
+// with native HLS fallback instead of looping on MEDIA_ERR_DECODE.
+export function resolveMode(attrMode, ua = '') {
+    if (!isSafariBrowser(ua)) return attrMode || null;
+    return fallbackModeOnDecodeError(attrMode || 'webrtc,mse,hls,mjpeg');
+}
 
 // bufferRate maps the rate video-rtc asks for (seconds buffered ahead)
 // to one aiming for `target` seconds instead.
@@ -159,19 +210,25 @@ function queueRestart(el, soft = false) {
     if (!restartTimer) restartTimer = setTimeout(runRestartQueue, 0);
 }
 
-if (!customElements.get('video-rtc')) {
+if (typeof customElements !== 'undefined' && !customElements.get('video-rtc')) {
     customElements.define('video-rtc', class extends VideoRTC {
         static get observedAttributes() { return ['src']; }
+
+        applyEffectiveMode() {
+            const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+            const resolved = resolveMode(this.getAttribute('mode'), ua);
+            if (resolved) this.mode = resolved;
+        }
 
         attributeChangedCallback(name, oldValue, newValue) {
             if (name !== 'src' || !newValue || newValue === oldValue) return;
             const wait = startSlot();
             const apply = () => {
                 // mode="mse" (the grid sets it) asks go2rtc for one MSE
-                // consumer instead of WebRTC and MSE racing each other:
-                // half the dials, no ICE per tile. The detail page keeps
-                // video-rtc's default for its lower latency.
-                if (this.hasAttribute('mode')) this.mode = this.getAttribute('mode');
+                // consumer instead of WebRTC and MSE racing each other on
+                // non-Safari browsers. Safari/WebKit drops MSE via resolveMode
+                // to avoid MEDIA_ERR_DECODE loops.
+                this.applyEffectiveMode();
                 this.src = newValue;
                 this.markProgress();
             };
@@ -179,17 +236,155 @@ if (!customElements.get('video-rtc')) {
         }
 
         oninit() {
+            this.applyEffectiveMode();
             super.oninit();
+            this.video.addEventListener('error', () => {
+                const err = this.video.error;
+                // Drop MSE on MEDIA_ERR_DECODE (code 3) so the reconnect
+                // falls back to WebRTC/HLS instead of looping forever.
+                if (err && err.code === 3 && this.mseCodecs) {
+                    this.mode = fallbackModeOnDecodeError(this.mode);
+                }
+            });
             if (this.hasAttribute('muted')) {
                 this.video.muted = true;
             }
             const target = parseFloat(this.getAttribute('buffer'));
-            if (target > 0) {
+            if (target > 0 && this.mode.includes('mse')) {
                 keepBuffer(this.video, target);
                 this.buffered_ = true;
             }
             this.stallMs = STALL_MS;
+            this.firstDialAt = 0;
             this.markProgress();
+        }
+
+        // ondisconnect: avoids `video.src = ''`, which makes Safari/WebKit
+        // resolve "" to the document URL and asynchronously emit
+        // MEDIA_ERR_SRC_NOT_SUPPORTED (code 4) into the next reconnect.
+        ondisconnect() {
+            this.wsState = WebSocket.CLOSED;
+            if (this.ws) {
+                this.ws.close();
+                this.ws = null;
+            }
+            this.pcState = WebSocket.CLOSED;
+            if (this.pc) {
+                this.pc.getSenders().forEach(sender => {
+                    if (sender.track) sender.track.stop();
+                });
+                this.pc.close();
+                this.pc = null;
+            }
+            if (this.video) {
+                this.video.removeAttribute('src');
+                this.video.srcObject = null;
+                this.video.load();
+            }
+        }
+
+        // onmse: guards ms.readyState and grows the MSE staging buffer up
+        // to MSE_BUF_MAX instead of throwing an uncaught RangeError when a
+        // 2K decode stall exceeds video-rtc.js's fixed 2 MB Uint8Array.
+        onmse() {
+            let ms;
+            if ('ManagedMediaSource' in window) {
+                const MediaSource = window.ManagedMediaSource;
+                ms = new MediaSource();
+                ms.addEventListener('sourceopen', () => {
+                    this.send({type: 'mse', value: this.codecs(MediaSource.isTypeSupported)});
+                }, {once: true});
+                this.video.disableRemotePlayback = true;
+                this.video.srcObject = ms;
+            } else {
+                ms = new MediaSource();
+                ms.addEventListener('sourceopen', () => {
+                    URL.revokeObjectURL(this.video.src);
+                    this.send({type: 'mse', value: this.codecs(MediaSource.isTypeSupported)});
+                }, {once: true});
+                this.video.src = URL.createObjectURL(ms);
+                this.video.srcObject = null;
+            }
+
+            this.play();
+            this.mseCodecs = '';
+
+            this.onmessage['mse'] = msg => {
+                if (msg.type !== 'mse') return;
+                if (ms.readyState !== 'open') return;
+
+                this.mseCodecs = msg.value;
+
+                const sb = ms.addSourceBuffer(msg.value);
+                sb.mode = 'segments';
+                sb.addEventListener('updateend', () => {
+                    if (!sb.updating && bufLen > 0) {
+                        try {
+                            const data = buf.slice(0, bufLen);
+                            sb.appendBuffer(data);
+                            bufLen = 0;
+                        } catch (e) {
+                            // console.debug(e);
+                        }
+                    }
+
+                    if (!sb.updating && sb.buffered && sb.buffered.length) {
+                        const end = sb.buffered.end(sb.buffered.length - 1);
+                        const start = end - 5;
+                        const start0 = sb.buffered.start(0);
+                        if (start > start0) {
+                            sb.remove(start0, start);
+                            ms.setLiveSeekableRange(start, end);
+                        }
+                        if (this.video.currentTime < start) {
+                            this.video.currentTime = start;
+                        }
+                        const gap = end - this.video.currentTime;
+                        this.video.playbackRate = gap > 0.1 ? gap : 0.1;
+                    }
+                });
+
+                let buf = new Uint8Array(MSE_BUF_INIT);
+                let bufLen = 0;
+
+                this.ondata = data => {
+                    if (sb.updating || bufLen > 0) {
+                        const b = new Uint8Array(data);
+                        const need = bufLen + b.byteLength;
+                        if (need > buf.byteLength) {
+                            if (need > MSE_BUF_MAX) {
+                                // Decoder fell too far behind; reset cleanly instead of throwing RangeError.
+                                bufLen = 0;
+                                if (this.ws) this.ws.close();
+                                return;
+                            }
+                            const next = new Uint8Array(Math.min(MSE_BUF_MAX, Math.max(need, buf.byteLength * 2)));
+                            next.set(buf.subarray(0, bufLen));
+                            buf = next;
+                        }
+                        buf.set(b, bufLen);
+                        bufLen = need;
+                    } else {
+                        try {
+                            sb.appendBuffer(data);
+                        } catch (e) {
+                            // console.debug(e);
+                        }
+                    }
+                };
+            };
+        }
+
+        // onhls: rewrites relative hls/ URIs to /hls/hls/ when proxied
+        // through wyze-bridge (and /api/hls/ when pointed at go2rtc directly).
+        onhls() {
+            this.onmessage['hls'] = msg => {
+                if (msg.type !== 'hls') return;
+                const playlist = rewriteHlsPlaylist(this.wsURL, msg.value);
+                this.video.src = 'data:application/vnd.apple.mpegurl;base64,' + btoa(playlist);
+                this.play();
+            };
+            this.send({type: 'hls', value: this.codecs(type => this.video.canPlayType(type))});
         }
 
         // markProgress records "the picture is fine as of now".
@@ -199,11 +394,15 @@ if (!customElements.get('video-rtc')) {
         }
 
         // onconnect: every new socket starts a fresh dial, initial,
-        // restarted or reconnected by video-rtc itself.
+        // restarted or reconnected by video-rtc itself. Preserve
+        // firstDialAt across automatic reconnects so repeated silent
+        // drops can't starve DIAL_MAX_MS forever.
         onconnect() {
             const started = super.onconnect();
             if (started) {
-                this.connectAt = Date.now();
+                const now = Date.now();
+                this.connectAt = now;
+                if (!this.firstDialAt) this.firstDialAt = now;
                 this.played = false;
                 this.dialErrorAt = 0;
             }
@@ -223,10 +422,11 @@ if (!customElements.get('video-rtc')) {
         // stalled reports a player that needs a restart: it played and
         // then its picture stopped for stallMs, or it never played and
         // go2rtc said the dial failed stallMs ago, or it has waited
-        // DIAL_MAX_MS for a first picture with no word at all. Players in
+        // DIAL_MAX_MS since firstDialAt for a first picture. Players in
         // a background tab are left to video-rtc's own handling.
         stalled(now) {
             if (!this.video || !this.isConnected || document.hidden) {
+                this.firstDialAt = 0;
                 this.markProgress();
                 return false;
             }
@@ -235,12 +435,14 @@ if (!customElements.get('video-rtc')) {
                 this.lastT = t;
                 this.lastMove = now;
                 this.played = true;
+                this.firstDialAt = 0;
                 this.stallMs = STALL_MS; // healthy again: reset the backoff
                 return false;
             }
             if (this.played) return now - this.lastMove >= this.stallMs;
             if (this.dialErrorAt) return now - this.dialErrorAt >= this.stallMs;
-            return !!this.connectAt && now - this.connectAt >= DIAL_MAX_MS;
+            const dialStart = this.firstDialAt || this.connectAt;
+            return !!dialStart && now - dialStart >= DIAL_MAX_MS;
         }
 
         // onclose: the socket closed without us asking. video-rtc
@@ -262,6 +464,7 @@ if (!customElements.get('video-rtc')) {
                 clearTimeout(this.reconnectTID);
                 this.reconnectTID = 0;
             }
+            this.firstDialAt = 0;
             this.ondisconnect();
             this.onconnect();
             this.markProgress();
