@@ -520,7 +520,7 @@ GET  /cams.m3u8                  Backward-compat alias for /api/streams
 GET  /stream/{name}.m3u8         Backward-compat alias
 
 GET  /api/health                 {"status":"ok"|"degraded","version":..,"uptime":..,"config_errors":N,"issues":[...]}
-GET  /api/version                {"version":"x.y.z","go2rtc_version":"1.9.14"}
+GET  /api/version                {"version":"x.y.z","go2rtc_version":"1.11.0"}
 GET  /api/metrics                Full MetricsSnapshot JSON (same data backing /metrics)
 
 GET  /metrics                    HTML dashboard — issues / cameras / API / storage / events

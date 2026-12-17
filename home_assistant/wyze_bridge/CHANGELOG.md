@@ -1,5 +1,95 @@
 # Changelog
 
+## 5.0.0
+
+go2rtc moves from 1.9.14 to **1.11.0**, built from source on Go
+1.27.5, and the 4.6 work that only shipped as betas lands here. Stable
+images build upstream AlexxIT go2rtc `v1.11.0`. The edge add-on builds
+the [IDisposable/go2rtc](https://github.com/IDisposable/go2rtc) fork
+instead; items marked *edge only* need the fork and do nothing (or
+return 501) on stable.
+
+**Camera page**
+
+- **Pan/tilt pad** ([#135](https://github.com/IDisposable/docker-wyze-bridge/issues/135)):
+	a d-pad on the detail page for TUTK pan cameras. A tap steps 15°,
+	holding moves until release, and the arrow keys do the same.
+	`GET`/`POST /api/cameras/{name}/ptz`. *Edge only.*
+- **Voice messages**: **Record** (browser mic, needs https or
+	localhost) or **Send file** plays a clip of up to 60 s through a
+	TUTK camera's speaker. `POST /api/cameras/{name}/speak`. Playback
+	runs at the right speed only with the fork's 16 kHz backchannel
+	fix.
+- **Alerts**: Wyze cloud motion and sound events are mirrored with
+	their snapshots and clips to `ALERTS_PATH` (`/media/alerts`),
+	polled every `ALERTS_INTERVAL` (`1m`) and kept for `ALERTS_KEEP`
+	(`7d`). New `/alerts` page, grouped by day with a per-camera
+	filter.
+
+**Cameras**
+
+- **Wyze Cam Outdoor v1 (`WVOD1`)** streams through its base station:
+	the bridge hands go2rtc the base station's IP, `main_device_dtls`,
+	and the parent MAC and ENR. *Edge only.*
+- **Bulb Cam (`HL_BC`)** uses TUTK and passes `model=HL_BC`, which
+	turns on go2rtc's AV retransmission. *Edge only.* Not yet
+	confirmed on hardware ([#148](https://github.com/IDisposable/docker-wyze-bridge/issues/148)).
+- **Pan v4 defaults to WebRTC** ([#147](https://github.com/IDisposable/docker-wyze-bridge/issues/147)):
+	`HL_PAN4` is a WebRTC streamer in the model registry and a pan
+	camera. No `MODEL_OVERRIDES` line is required.
+- **TUTK camera control over MQTT**: `set/spotlight`, `set/alarm`
+	(`SIREN_ENABLED=true`, add-on **camera → Allow Siren**),
+	`set/take_photo`, and for pans `set/pan_cruise`,
+	`set/motion_tracking`, `set/rotary_action`, `set/rotary_degree`,
+	`set/ptz_position`, `set/reset_rotation`. Each command needs a
+	live TUTK session. *Edge only.*
+
+**go2rtc customization** — give the operator control over go2rtc's
+ports, its API auth, and the stream set it serves.
+
+- **Basic auth on go2rtc's `/api/*`** ([#123](https://github.com/IDisposable/docker-wyze-bridge/issues/123)):
+	set `GO2RTC_API_USERNAME` + `GO2RTC_API_PASSWORD` and the
+	bridge configures go2rtc's `api.username/password`, forwards
+	Basic auth on every internal API call, and proxies the same
+	credentials through the WebUI's HLS + WebSocket paths so
+	browsers don't see a login prompt.
+- **Port overrides** ([#108](https://github.com/IDisposable/docker-wyze-bridge/issues/108)):
+	`GO2RTC_API_PORT` / `GO2RTC_RTSP_PORT` / `GO2RTC_WEBRTC_PORT`
+	move go2rtc off `:1984` / `:8554` / `:8889` when something
+	else on the host wants them (e.g. Frigate on `:1984`).
+- **Extra streams pass-through** ([#106](https://github.com/IDisposable/docker-wyze-bridge/issues/106)):
+	`GO2RTC_EXTRA_STREAMS=name=source[,name=source]` registers
+	additional streams alongside the Wyze cameras — RTSP, ONVIF,
+	`ffmpeg:`, anything go2rtc understands. Camera names always
+	win on collision.
+- **Verbatim YAML escape hatch**: `GO2RTC_EXTRA_YAML` is appended
+	to the managed config after a visible marker for anything the
+	typed knobs above don't cover.
+- HA add-on: new **go2rtc** options section wraps the same
+	surface — `api_port`, `api_username`, `api_password`,
+	`rtsp_port`, `webrtc_port`, `extra_streams`, `extra_yaml`.
+
+**Fixes**
+
+- **HA add-on includes gwell-proxy** ([#138](https://github.com/IDisposable/docker-wyze-bridge/issues/138)):
+	Window Cam (`GW_WC`) and any model flipped back to Gwell P2P no
+	longer log `gwell-proxy binary not found`.
+- **Expired Wyze access token forces a new login** ([#143](https://github.com/IDisposable/docker-wyze-bridge/issues/143)):
+	cloud code `2001` while the saved token still looks fresh now
+	drops that token, logs in again, retries the call once, and
+	writes the new token to the state file.
+- **`SNAPSHOT_INTERVAL` accepts durations** ([#128](https://github.com/IDisposable/docker-wyze-bridge/issues/128)):
+	`60`, `60s`, `5m`, and `1d` all work. `60s` used to be ignored,
+	which left snapshots off.
+- WebUI RTSP links use the configured RTSP port.
+
+**Build**
+
+- go2rtc is compiled from `GO2RTC_REPO` at `GO2RTC_REF` (build
+	args). A weekly workflow opens a PR when upstream tags a new
+	go2rtc release.
+- Go 1.27.5.
+
 ## 4.7.0
 
 Cameras that moved on the LAN, a WebUI that tells the truth about
@@ -100,67 +190,6 @@ change the bridge kept dialing the old address while the card said
 	instead of collapsing into one entry.
 - `camera_added` / `camera_removed` SSE events now actually fire, and
 	a camera dropped after a rename retracts its MQTT entities.
-
-## 4.6.0
-
-**go2rtc customization** — three long-standing issues that all
-wanted a piece of the same knob: give the operator control over
-go2rtc's ports, its API auth, and the stream set it serves.
-
-- **Basic auth on go2rtc's `/api/*`** ([#123](https://github.com/IDisposable/docker-wyze-bridge/issues/123)):
-	set `GO2RTC_API_USERNAME` + `GO2RTC_API_PASSWORD` and the
-	bridge configures go2rtc's `api.username/password`, forwards
-	Basic auth on every internal API call, and proxies the same
-	credentials through the WebUI's HLS + WebSocket paths so
-	browsers don't see a login prompt.
-- **Port overrides** ([#108](https://github.com/IDisposable/docker-wyze-bridge/issues/108)):
-	`GO2RTC_API_PORT` / `GO2RTC_RTSP_PORT` / `GO2RTC_WEBRTC_PORT`
-	move go2rtc off `:1984` / `:8554` / `:8889` when something
-	else on the host wants them (e.g. Frigate on `:1984`).
-- **Extra streams pass-through** ([#106](https://github.com/IDisposable/docker-wyze-bridge/issues/106)):
-	`GO2RTC_EXTRA_STREAMS=name=source[,name=source]` registers
-	additional streams alongside the Wyze cameras — RTSP, ONVIF,
-	`ffmpeg:`, anything go2rtc understands. Camera names always
-	win on collision.
-- **Verbatim YAML escape hatch**: `GO2RTC_EXTRA_YAML` is appended
-	to the managed config after a visible marker for anything the
-	typed knobs above don't cover (custom `publish:` / `hass:` /
-	ONVIF discovery blocks, etc.).
-- HA add-on: new **go2rtc** options section wraps the same
-	surface — `api_port`, `api_username`, `api_password`,
-	`rtsp_port`, `webrtc_port`, `extra_streams`, `extra_yaml`.
-
-Internal WebUI URL generation (RTSP-copy button, WebRTC copy) now
-uses the configured ports instead of hard-coded 8554 / 1984.
-
-- **TUTK camera control over MQTT** and the image now builds
-	`IDisposable/go2rtc` at `GO2RTC_REF` instead of downloading
-	AlexxIT 1.9.14. New topics: `set/spotlight`, `set/alarm`
-	(`SIREN_ENABLED=true`), `set/take_photo`, and pan
-	`set/pan_cruise`, `set/motion_tracking`, `set/rotary_action`,
-	`set/rotary_degree`, `set/ptz_position`, `set/reset_rotation`.
-	Each command needs a live TUTK session. `pan_cruise` and
-	`motion_tracking` 404 until the fork publishes those two routes.
-
-- **HA add-on includes gwell-proxy** ([#138](https://github.com/IDisposable/docker-wyze-bridge/issues/138)):
-	the stable image and the edge image copy `/usr/local/bin/gwell-proxy`
-	from the CI image. Without that file, Window Cam (`GW_WC`) and any
-	model flipped back to Gwell P2P log `gwell-proxy binary not found`
-	and send no video.
-- **WebRTC ICE servers use `urls`** ([#150](https://github.com/IDisposable/docker-wyze-bridge/issues/150)):
-	the KVS shim sent each ICE server as `url`. go2rtc reads `urls`,
-	so the list was empty and WebRTC cameras gathered host candidates
-	only. Remote cameras then failed with no media.
-- **Bulb Cam and Pan v4 default to WebRTC** ([#148](https://github.com/IDisposable/docker-wyze-bridge/issues/148), [#147](https://github.com/IDisposable/docker-wyze-bridge/issues/147)):
-	`HL_BC` and `HL_PAN4` are WebRTC streamers in the model registry.
-	Pan v4 is also a pan camera. No `MODEL_OVERRIDES` line is required.
-- **Expired Wyze access token forces a new login** ([#143](https://github.com/IDisposable/docker-wyze-bridge/issues/143)):
-	cloud code `2001` while the saved token still looks fresh now
-	drops that token, logs in again, retries the call once, and
-	writes the new token to the state file.
-- **`SNAPSHOT_INTERVAL` accepts durations** ([#128](https://github.com/IDisposable/docker-wyze-bridge/issues/128)):
-	`60`, `60s`, `5m`, and `1d` all work. `60s` used to be ignored,
-	which left snapshots off.
 
 ## 4.5.0
 

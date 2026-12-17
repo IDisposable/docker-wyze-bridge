@@ -39,7 +39,7 @@ If you prefer developing outside a container, you need:
 
 ### 1. Get go2rtc
 
-`cycle.sh` builds [IDisposable/go2rtc](https://github.com/IDisposable/go2rtc) at the `GO2RTC_REF` commit in `docker/Dockerfile` and writes `./go2rtc`. The bridge finds that file automatically. MQTT pan, spotlight, photo, and siren commands need this fork. Upstream AlexxIT 1.9.14 can still stream. Those commands then return "endpoint not found".
+`cycle.sh` builds the head of [IDisposable/go2rtc](https://github.com/IDisposable/go2rtc)'s `edge` branch and writes `./go2rtc`, rebuilding when the branch moves. Set `GO2RTC_REPO` / `GO2RTC_REF` to build something else. The bridge finds that file automatically. The PTZ pad and MQTT pan, spotlight, photo, and siren commands need this fork. Upstream AlexxIT go2rtc can still stream. Those commands then return "endpoint not found".
 
 ### 2. Create your env file
 

@@ -1,5 +1,46 @@
 # Changelog
 
+## 5.0.0-edge
+
+Edge catches up with stable **4.7.0** (LAN IP resolver, Settings
+page, honest video status, go2rtc supervision; see below) and moves
+to go2rtc **1.11.0**: the edge add-on builds the
+[IDisposable/go2rtc](https://github.com/IDisposable/go2rtc) fork's
+`edge` branch, on Go 1.27.5.
+
+**Camera page**
+
+- **Pan/tilt pad** ([#135](https://github.com/IDisposable/docker-wyze-bridge/issues/135)):
+	a d-pad on the detail page for TUTK pan cameras. A tap steps 15°,
+	holding moves until release, and the arrow keys do the same.
+	`GET`/`POST /api/cameras/{name}/ptz`.
+- **Voice messages**: **Record** (browser mic, needs https or
+	localhost) or **Send file** plays a clip of up to 60 s through a
+	TUTK camera's speaker. `POST /api/cameras/{name}/speak`.
+- **Alerts**: Wyze cloud motion and sound events are mirrored with
+	their snapshots and clips to `ALERTS_PATH` (`/media/alerts`),
+	polled every `ALERTS_INTERVAL` (`1m`) and kept for `ALERTS_KEEP`
+	(`7d`). New `/alerts` page, grouped by day with a per-camera
+	filter.
+
+**Cameras**
+
+- **Wyze Cam Outdoor v1 (`WVOD1`)** streams through its base station:
+	the bridge hands go2rtc the base station's IP, `main_device_dtls`,
+	and the parent MAC and ENR.
+- **Bulb Cam (`HL_BC`)** goes back to TUTK and passes `model=HL_BC`,
+	which turns on the fork's AV retransmission. The WebRTC routing in
+	4.6.0-edge never streamed. Not yet confirmed on hardware
+	([#148](https://github.com/IDisposable/docker-wyze-bridge/issues/148)).
+- PTZ commands send the field names both fork decoders accept.
+
+**Build**
+
+- go2rtc is compiled from `GO2RTC_REPO` at `GO2RTC_REF` (build
+	args). Edge builds track the fork's `edge` branch head; stable
+	builds pin upstream `v1.11.0`.
+- Go 1.27.5.
+
 ## 4.7.0-edge
 
 Cameras that moved on the LAN, a WebUI that tells the truth about
