@@ -1,23 +1,21 @@
-# Stage 1: build the IDisposable/go2rtc fork. GO2RTC_REF is the
-# commit cycle.sh builds for local dev. The fork adds /api/wyze
-# control on top of the AlexxIT streaming sources.
-FROM golang:1.26.4-alpine AS go2rtc-build
+# Stage 1: build the IDisposable/go2rtc fork, which adds /api/wyze
+# control on top of the AlexxIT streaming sources. GO2RTC_REF is a
+# branch, tag or commit; cycle.sh builds the same one for local dev.
+# ADD resolves a branch to its head on every build, so a new commit
+# on the branch invalidates the cache.
+FROM golang:1.27.5-alpine AS go2rtc-build
 ARG TARGETARCH=amd64
-ARG GO2RTC_REF=2045fd8837d863b7af48eecfe8536f5d7398d604
+ARG GO2RTC_REF=edge
 ARG GO2RTC_REPO=https://github.com/IDisposable/go2rtc.git
-RUN apk add --no-cache git ca-certificates
 WORKDIR /src
-RUN git init \
- && git remote add origin "${GO2RTC_REPO}" \
- && git fetch --depth 1 origin "${GO2RTC_REF}" \
- && git checkout --detach FETCH_HEAD
+ADD ${GO2RTC_REPO}#${GO2RTC_REF} /src
 RUN set -eu; \
     if [ "$TARGETARCH" = "arm" ]; then export GOARM=7; fi; \
     CGO_ENABLED=0 GOOS=linux GOARCH="$TARGETARCH" \
       go build -ldflags="-s -w" -o /out/go2rtc .
 
 # ── Stage 2: Build Go binary ──────────────────────────────────────────────────
-FROM golang:1.26.4-alpine AS builder
+FROM golang:1.27.5-alpine AS builder
 RUN apk add --no-cache git ca-certificates
 WORKDIR /src
 COPY go.mod go.sum ./

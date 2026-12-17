@@ -11,7 +11,7 @@ The easiest way to develop is with the included devcontainer. It provides Go, go
 1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and the [Dev Containers](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers) VS Code extension
 2. Copy `.env.dev.example` to `.env.dev` and fill in your Wyze credentials
 3. Open the repo in VS Code, then **Reopen in Container** when prompted (or Ctrl+Shift+P → "Dev Containers: Reopen in Container")
-4. The container builds with Go 1.26.2, go2rtc, gopls, and golangci-lint pre-installed
+4. The container builds with Go 1.27.5, go2rtc, gopls, and golangci-lint pre-installed
 
 ### Network requirements
 
@@ -32,7 +32,7 @@ The WebUI is at http://localhost:5080 (ports are auto-forwarded).
 
 If you prefer developing outside a container, you need:
 
-- **Go 1.26.2+** — [go.dev/dl](https://go.dev/dl/)
+- **Go 1.27.5+** — [go.dev/dl](https://go.dev/dl/)
 - **go2rtc binary** — handles the actual camera streaming
 - **Wyze account** with API credentials from [developer-api-console.wyze.com](https://developer-api-console.wyze.com/#/apikey/view)
 - Cameras on the **same LAN** as your dev machine

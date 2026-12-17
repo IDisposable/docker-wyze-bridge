@@ -31,6 +31,8 @@ test_env.list
 /local/
 go2rtc
 go2rtc.exe
+go2rtc.ref
+go2rtc.exe.ref
 coverage.out
 coverage.html
 
