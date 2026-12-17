@@ -3,6 +3,7 @@ package webui
 import (
 	"net/http"
 	"net/http/httptest"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -89,5 +90,17 @@ func TestRenderIndexAndDetail_VideoBadge(t *testing.T) {
 	}
 	if w.Code != http.StatusOK {
 		t.Errorf("detail status = %d", w.Code)
+	}
+}
+
+func TestVideoPlayerJS(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed; skipping JS player unit tests")
+	}
+	cmd := exec.Command(node, "--test", "video_player_test.mjs")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("node --test video_player_test.mjs failed: %v\n%s", err, out)
 	}
 }

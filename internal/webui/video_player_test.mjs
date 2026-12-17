@@ -1,0 +1,414 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+// Unref background watchdog intervals registered at module load so
+// `node --test` exits promptly once all assertions complete.
+const realSetInterval = globalThis.setInterval;
+globalThis.setInterval = (...args) => {
+    const id = realSetInterval(...args);
+    if (id && typeof id.unref === 'function') id.unref();
+    return id;
+};
+
+// Minimal DOM/browser stubs so video-rtc.js and video-stream.js can be
+// imported and exercised directly in Node without a headless browser.
+class FakeElement {
+    constructor() {
+        this._attrs = new Map();
+        this._listeners = new Map();
+        this.children = [];
+        this.style = {};
+        this.isConnected = true;
+    }
+    setAttribute(k, v) { this._attrs.set(k, String(v)); }
+    getAttribute(k) { return this._attrs.has(k) ? this._attrs.get(k) : null; }
+    hasAttribute(k) { return this._attrs.has(k); }
+    removeAttribute(k) { this._attrs.delete(k); }
+    appendChild(child) { this.children.push(child); return child; }
+    addEventListener(type, fn) {
+        const list = this._listeners.get(type) || [];
+        list.push(fn);
+        this._listeners.set(type, list);
+    }
+    dispatchEvent(type, ev = {}) {
+        for (const fn of (this._listeners.get(type) || [])) fn(ev);
+    }
+}
+
+class FakeVideo extends FakeElement {
+    constructor() {
+        super();
+        this._src = null;
+        this.srcAssigns = [];
+        this.srcRemoved = 0;
+        this.loadCalls = 0;
+        this.srcObject = null;
+        this.error = null;
+        this.currentTime = 0;
+        this.paused = false;
+        this.readyState = 0;
+        this.networkState = 0;
+    }
+    get src() { return this._src ?? ''; }
+    set src(v) {
+        this.srcAssigns.push(v);
+        this._src = v;
+        this.setAttribute('src', v);
+    }
+    removeAttribute(k) {
+        if (k === 'src') {
+            this.srcRemoved++;
+            this._src = null;
+        }
+        super.removeAttribute(k);
+    }
+    load() { this.loadCalls++; }
+    play() { return Promise.resolve(); }
+    canPlayType() { return 'maybe'; }
+}
+
+const definedElements = new Map();
+globalThis.HTMLElement = FakeElement;
+globalThis.WebSocket = class FakeWebSocket {
+    static CONNECTING = 0;
+    static OPEN = 1;
+    static CLOSING = 2;
+    static CLOSED = 3;
+    constructor(url) {
+        this.url = url;
+        this.closed = false;
+        this.sent = [];
+        this._listeners = new Map();
+    }
+    addEventListener(type, fn) {
+        const list = this._listeners.get(type) || [];
+        list.push(fn);
+        this._listeners.set(type, list);
+    }
+    send(v) { this.sent.push(v); }
+    close() { this.closed = true; }
+};
+globalThis.window = {
+    navigator: { userAgent: 'Mozilla/5.0 Chrome/124.0.0.0 Safari/537.36' },
+};
+globalThis.document = {
+    hidden: false,
+    createElement(tag) {
+        if (tag === 'video') return new FakeVideo();
+        return new FakeElement();
+    },
+    addEventListener() {},
+    querySelectorAll() { return []; },
+};
+globalThis.customElements = {
+    get(name) { return definedElements.get(name); },
+    define(name, cls) { definedElements.set(name, cls); },
+};
+
+const {
+    rewriteHlsPlaylist,
+    fallbackModeOnDecodeError,
+    isSafariBrowser,
+    resolveMode,
+    bufferRate,
+    seekTarget,
+    holeSkip,
+} = await import('./static/video-stream.js');
+
+const StreamEl = definedElements.get('video-rtc');
+
+test('video-stream.js only imports VideoRTC from vanilla video-rtc.js', () => {
+    // docker/Dockerfile overwrites video-rtc.js with upstream go2rtc's copy
+    // at build time, so video-stream.js must never depend on custom exports.
+    const src = fs.readFileSync(new URL('./static/video-stream.js', import.meta.url), 'utf8');
+    const imports = [...src.matchAll(/import\s+\{([^}]+)\}\s+from\s+['"]\.\/video-rtc\.js['"]/g)];
+    assert.equal(imports.length, 1);
+    assert.equal(imports[0][1].trim(), 'VideoRTC');
+});
+
+test('rewriteHlsPlaylist handles bridge root, HTTPS, ingress subpath, and direct go2rtc', () => {
+    const master = '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nhls/playlist.m3u8?id=abc\n';
+
+    assert.equal(
+        rewriteHlsPlaylist('ws://192.168.60.13/ws?src=garage', master),
+        '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nhttp://192.168.60.13/hls/hls/playlist.m3u8?id=abc\n',
+    );
+    assert.equal(
+        rewriteHlsPlaylist('wss://bridge.example.com/ws?src=garage', master),
+        '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nhttps://bridge.example.com/hls/hls/playlist.m3u8?id=abc\n',
+    );
+    assert.equal(
+        rewriteHlsPlaylist('wss://ha.local/api/hassio_ingress/xyz/ws?src=garage', master),
+        '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nhttps://ha.local/api/hassio_ingress/xyz/hls/hls/playlist.m3u8?id=abc\n',
+    );
+    assert.equal(
+        rewriteHlsPlaylist('ws://127.0.0.1:1984/api/ws?src=garage', master),
+        '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nhttp://127.0.0.1:1984/api/hls/playlist.m3u8?id=abc\n',
+    );
+    assert.equal(
+        rewriteHlsPlaylist('ws://127.0.0.1:1984/other', master),
+        master,
+    );
+});
+
+test('fallbackModeOnDecodeError drops mse and falls back cleanly', () => {
+    assert.equal(fallbackModeOnDecodeError('mse'), 'webrtc,hls,mjpeg');
+    assert.equal(fallbackModeOnDecodeError('webrtc,mse,hls,mjpeg'), 'webrtc,hls,mjpeg');
+    assert.equal(fallbackModeOnDecodeError('mse,hls'), 'hls');
+    assert.equal(fallbackModeOnDecodeError(''), 'webrtc,hls,mjpeg');
+});
+
+test('isSafariBrowser and resolveMode detect Safari/iOS WebKit without breaking Chrome/Firefox/Edge', () => {
+    const macSafari = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15';
+    const ipadSafari = 'Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
+    const iosChrome = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/125.0.6422.80 Mobile/15E148 Safari/604.1';
+    const macChrome = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36';
+    const winEdge = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36 Edg/125.0.0.0';
+    const firefox = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14.5; rv:126.0) Gecko/20100101 Firefox/126.0';
+    const androidChrome = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36';
+
+    for (const ua of [macSafari, ipadSafari, iosChrome]) {
+        assert.equal(isSafariBrowser(ua), true, `expected Safari/WebKit for ${ua}`);
+        assert.equal(resolveMode('mse', ua), 'webrtc,hls,mjpeg');
+        assert.equal(resolveMode(null, ua), 'webrtc,hls,mjpeg');
+    }
+    for (const ua of [macChrome, winEdge, firefox, androidChrome]) {
+        assert.equal(isSafariBrowser(ua), false, `expected non-Safari for ${ua}`);
+        assert.equal(resolveMode('mse', ua), 'mse');
+        assert.equal(resolveMode(null, ua), null);
+    }
+});
+
+test('video-rtc subclass ondisconnect uses removeAttribute(src) + load() instead of src=""', () => {
+    const el = new StreamEl();
+    el.oninit();
+    el.video.src = 'blob:http://localhost/123';
+    el.video.srcAssigns.length = 0;
+
+    el.ondisconnect();
+
+    assert.deepEqual(el.video.srcAssigns, [], 'must not assign video.src = ""');
+    assert.equal(el.video.srcRemoved, 1);
+    assert.equal(el.video.srcObject, null);
+    assert.equal(el.video.loadCalls, 1);
+
+    // Safe when called before oninit().
+    const uninit = new StreamEl();
+    assert.doesNotThrow(() => uninit.ondisconnect());
+});
+
+test('video-rtc subclass onhls rewrites bridge-proxied playlists to /hls/hls/', () => {
+    const el = new StreamEl();
+    el.oninit();
+    el.wsURL = 'ws://192.168.60.13/ws?src=garage';
+    el.ws = new globalThis.WebSocket(el.wsURL);
+    el.onmessage = {};
+
+    el.onhls();
+    el.onmessage['hls']({
+        type: 'hls',
+        value: '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nhls/playlist.m3u8?id=abc\n',
+    });
+
+    assert.ok(el.video.src.startsWith('data:application/vnd.apple.mpegurl;base64,'));
+    const decoded = atob(el.video.src.split(',')[1]);
+    assert.ok(decoded.includes('http://192.168.60.13/hls/hls/playlist.m3u8?id=abc'), decoded);
+});
+
+test('video-rtc subclass video error handler falls back from MSE on MEDIA_ERR_DECODE (code 3)', () => {
+    const el = new StreamEl();
+    el.mode = 'mse';
+    el.oninit();
+    el.mseCodecs = 'video/mp4; codecs="avc1.640029,mp4a.40.2"';
+    el.ws = new globalThis.WebSocket('ws://localhost/ws?src=cam');
+
+    // Non-decode error (code 2) keeps mode intact and closes ws.
+    el.video.error = { code: 2, message: 'network' };
+    el.video.dispatchEvent('error');
+    assert.equal(el.mode, 'mse');
+    assert.equal(el.ws.closed, true);
+
+    // Decode error (code 3) strips MSE so next reconnect uses WebRTC/HLS.
+    el.ws = new globalThis.WebSocket('ws://localhost/ws?src=cam');
+    el.video.error = { code: 3, message: 'Media failed to decode' };
+    el.video.dispatchEvent('error');
+    assert.equal(el.mode, 'webrtc,hls,mjpeg');
+    assert.equal(el.ws.closed, true);
+});
+
+test('video-rtc subclass MSE staging buffer grows beyond 2MB and resets cleanly past 8MB cap', () => {
+    const appended = [];
+    let activeSB = null;
+    class FakeSourceBuffer {
+        constructor() {
+            this.updating = false;
+            this.mode = '';
+            this.buffered = { length: 0 };
+            this._listeners = new Map();
+        }
+        addEventListener(type, fn) {
+            const list = this._listeners.get(type) || [];
+            list.push(fn);
+            this._listeners.set(type, list);
+        }
+        appendBuffer(data) {
+            appended.push(data.byteLength);
+        }
+        fireUpdateEnd() {
+            for (const fn of (this._listeners.get('updateend') || [])) fn();
+        }
+    }
+    class FakeMediaSource {
+        static isTypeSupported() { return true; }
+        constructor() {
+            this.readyState = 'open';
+            this._listeners = new Map();
+        }
+        addEventListener(type, fn) {
+            const list = this._listeners.get(type) || [];
+            list.push(fn);
+            this._listeners.set(type, list);
+        }
+        addSourceBuffer() {
+            activeSB = new FakeSourceBuffer();
+            return activeSB;
+        }
+    }
+
+    const prevMS = globalThis.MediaSource;
+    const prevURL = globalThis.URL;
+    globalThis.MediaSource = FakeMediaSource;
+    globalThis.URL = { createObjectURL: () => 'blob:fake', revokeObjectURL: () => {} };
+    try {
+        const el = new StreamEl();
+        el.oninit();
+        el.ws = new globalThis.WebSocket('ws://localhost/ws?src=cam');
+        el.onmessage = {};
+        el.onmse();
+        el.onmessage['mse']({ type: 'mse', value: 'video/mp4; codecs="avc1.640029"' });
+
+        // Simulate decoder busy while 3 MB arrives (exceeds old fixed 2 MB buffer).
+        activeSB.updating = true;
+        const oneMB = new Uint8Array(1024 * 1024).buffer;
+        assert.doesNotThrow(() => {
+            el.ondata(oneMB);
+            el.ondata(oneMB);
+            el.ondata(oneMB);
+        });
+        activeSB.updating = false;
+        activeSB.fireUpdateEnd();
+        assert.deepEqual(appended, [3 * 1024 * 1024]);
+
+        // Now push >8 MB while stuck updating: must reset and close WS without throwing.
+        activeSB.updating = true;
+        assert.doesNotThrow(() => {
+            for (let i = 0; i < 9; i++) el.ondata(oneMB);
+        });
+        assert.equal(el.ws.closed, true);
+
+        // If MediaSource is already closed when the mse reply arrives, ignore safely.
+        let closedAdded = false;
+        class ClosedMediaSource extends FakeMediaSource {
+            constructor() { super(); this.readyState = 'closed'; }
+            addSourceBuffer() { closedAdded = true; return super.addSourceBuffer(); }
+        }
+        globalThis.MediaSource = ClosedMediaSource;
+        const elClosed = new StreamEl();
+        elClosed.oninit();
+        elClosed.ws = new globalThis.WebSocket('ws://localhost/ws?src=cam');
+        elClosed.onmessage = {};
+        elClosed.onmse();
+        assert.doesNotThrow(() => {
+            elClosed.onmessage['mse']({ type: 'mse', value: 'video/mp4; codecs="avc1.640029"' });
+        });
+        assert.equal(closedAdded, false);
+    } finally {
+        globalThis.MediaSource = prevMS;
+        globalThis.URL = prevURL;
+    }
+});
+
+test('video-stream on Safari drops MSE and skips MSE-only keepBuffer', () => {
+    const StreamEl = definedElements.get('video-rtc');
+    const prevNav = globalThis.navigator;
+    const safariUA = 'Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
+    Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { userAgent: safariUA },
+    });
+    try {
+        const el = new StreamEl();
+        el.setAttribute('mode', 'mse');
+        el.setAttribute('buffer', '2.5');
+        el.setAttribute('muted', '');
+        el.oninit();
+        assert.equal(el.mode, 'webrtc,hls,mjpeg');
+        assert.equal(Boolean(el.buffered_), false);
+        assert.equal(el.video.muted, true);
+    } finally {
+        Object.defineProperty(globalThis, 'navigator', {
+            configurable: true,
+            value: prevNav,
+        });
+    }
+});
+
+test('video-stream watchdog preserves firstDialAt across auto-reconnects so DIAL_MAX_MS fires', () => {
+    const StreamEl = definedElements.get('video-rtc');
+    assert.ok(StreamEl, 'video-rtc custom element should be registered');
+
+    const el = new StreamEl();
+    el.oninit();
+    el.wsURL = 'ws://localhost/ws?src=cam';
+
+    const realNow = Date.now;
+    let fakeNow = 1_000_000;
+    Date.now = () => fakeNow;
+    try {
+        // Initial connect at t=0.
+        assert.equal(el.onconnect(), true);
+        assert.equal(el.firstDialAt, 1_000_000);
+
+        // Simulate 5 auto-reconnects every 15s (75s total) with no frames.
+        for (let i = 1; i <= 5; i++) {
+            fakeNow += 15_000;
+            el.ws = null;
+            assert.equal(el.onconnect(), true);
+            assert.equal(el.firstDialAt, 1_000_000, 'firstDialAt must not reset on auto-reconnect');
+            assert.equal(el.stalled(fakeNow), false);
+        }
+
+        // At t=90s (DIAL_MAX_MS), watchdog must fire despite recent reconnects.
+        fakeNow = 1_000_000 + 90_000;
+        assert.equal(el.stalled(fakeNow), true);
+
+        // Explicit restart() resets firstDialAt for the fresh attempt.
+        el.restart(false);
+        assert.equal(el.firstDialAt, fakeNow);
+        assert.equal(el.stalled(fakeNow + 10_000), false);
+
+        // Once video advances, firstDialAt clears and player is healthy.
+        el.video.currentTime = 1.25;
+        assert.equal(el.stalled(fakeNow + 15_000), false);
+        assert.equal(el.firstDialAt, 0);
+        assert.equal(el.played, true);
+
+        // Backgrounded tab clears firstDialAt and never triggers stall.
+        el.played = false;
+        el.firstDialAt = fakeNow;
+        globalThis.document.hidden = true;
+        assert.equal(el.stalled(fakeNow + 200_000), false);
+        assert.equal(el.firstDialAt, 0);
+        globalThis.document.hidden = false;
+    } finally {
+        Date.now = realNow;
+    }
+});
+
+test('video-stream buffer helpers remain intact', () => {
+    assert.equal(bufferRate(2.5, 2.5), 1);
+    assert.equal(seekTarget(0, 5, 10, 2.5), 7.5);
+    assert.equal(holeSkip(2, 1, 5, 800), 4.5);
+    assert.equal(holeSkip(2, 1, 5, 100), -1);
+});
