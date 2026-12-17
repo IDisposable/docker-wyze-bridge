@@ -4,14 +4,17 @@
 # ADD resolves a branch to its head on every build, so a new commit on
 # the branch invalidates the cache.
 FROM golang:1.27.5-alpine AS go2rtc-build
-ARG TARGETARCH=amd64
+# BuildKit sets TARGETARCH; the legacy builder and some GUI builds
+# (Portainer, NAS apps) don't, so fall back to the build host's arch.
+ARG TARGETARCH
 ARG GO2RTC_REPO=https://github.com/AlexxIT/go2rtc.git
 ARG GO2RTC_REF=v1.11.0
 WORKDIR /src
 ADD ${GO2RTC_REPO}#${GO2RTC_REF} /src
 RUN set -eu; \
-    if [ "$TARGETARCH" = "arm" ]; then export GOARM=7; fi; \
-    CGO_ENABLED=0 GOOS=linux GOARCH="$TARGETARCH" \
+    ARCH="${TARGETARCH:-$(go env GOARCH)}"; \
+    if [ "$ARCH" = "arm" ]; then export GOARM=7; fi; \
+    CGO_ENABLED=0 GOOS=linux GOARCH="$ARCH" \
       go build -ldflags="-s -w" -o /out/go2rtc .
 
 # ── Stage 2: Build Go binary ──────────────────────────────────────────────────

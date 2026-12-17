@@ -14,13 +14,13 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"github.com/IDisposable/docker-wyze-bridge/internal/alerts"
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/config"
 	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
-	"github.com/IDisposable/docker-wyze-bridge/internal/alerts"
 	"github.com/IDisposable/docker-wyze-bridge/internal/issues"
-	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
 )
 
 //go:embed static/*
@@ -35,6 +35,15 @@ type SnapshotRequester func(ctx context.Context, camName string)
 // Supplied by main.go via OnDiscoverRequest so the webui stays
 // decoupled from camera.Manager.
 type DiscoverRequester func(ctx context.Context)
+
+// PropertySetObserver hears about a camera property the WebUI set
+// (flip, night vision...) so main.go can mirror it to MQTT.
+type PropertySetObserver func(camName, property, value string)
+
+// OnPropertySet registers the observer for WebUI property changes.
+func (s *Server) OnPropertySet(fn PropertySetObserver) {
+	s.onPropertySet = fn
+}
 
 // Server is the WebUI HTTP server.
 //
@@ -53,7 +62,7 @@ type Server struct {
 	// endpoints. Built alongside go2rtcAPI so it shares URL + auth.
 	ptz atomic.Pointer[wyzectl.Client]
 	// alerts is the Wyze event mirror; nil hides the Alerts page.
-	alerts *alerts.Manager
+	alerts    *alerts.Manager
 	sseHub    *SSEHub
 	auth      *AuthMiddleware
 	srv       *http.Server
@@ -65,8 +74,18 @@ type Server struct {
 	onSnapReq     SnapshotRequester
 	onDiscoverReq DiscoverRequester
 	mars          MarsTokenMinter
-	kvs           KVSStreamProvider
-	issues        *issues.Registry // optional
+	cloud         CloudCommander
+	onPropertySet PropertySetObserver
+	lanResolver   LanResolverInfo
+	// layouts holds the dashboard tile order + lock; see layout.go.
+	layouts layoutStore
+	// sockets holds the open /ws proxy connections by camera; see proxy.go.
+	sockets wsSockets
+	// snapshots holds the one go2rtc frame request in flight per
+	// camera; see handleSnapshot.
+	snapshots snapshotCalls
+	kvs       KVSStreamProvider
+	issues    *issues.Registry // optional
 	// Metrics data sources — all optional so tests and partial-setup
 	// paths (bring-up before every subsystem wires in) stay legal.
 	recMgr   RecordingObserver
@@ -124,15 +143,37 @@ func (s *Server) Events() *EventLog {
 // callbacks) stay as Set* methods because they're constructed after
 // the server is already listening.
 type Options struct {
-	Config      *config.Config       // required
-	CameraMgr   *camera.Manager      // required
-	Version     string               // required
-	Log         zerolog.Logger       // required
-	RootCtx     context.Context      // optional; defaults to context.Background
-	Issues      *issues.Registry     // optional; nil-safe
-	Mars        MarsTokenMinter      // optional; nil → CameraToken endpoint returns 503
-	KVS         KVSStreamProvider    // optional; nil → KVS shim returns 503
-	AuthPhoneID func() string        // optional; nil → empty ClientId in KVS payload
+	Config      *config.Config    // required
+	CameraMgr   *camera.Manager   // required
+	Version     string            // required
+	Log         zerolog.Logger    // required
+	RootCtx     context.Context   // optional; defaults to context.Background
+	Issues      *issues.Registry  // optional; nil-safe
+	Mars        MarsTokenMinter   // optional; nil → CameraToken endpoint returns 503
+	KVS         KVSStreamProvider // optional; nil → KVS shim returns 503
+	AuthPhoneID func() string     // optional; nil → empty ClientId in KVS payload
+	Cloud       CloudCommander    // optional; nil → camera property/reboot endpoints return 503
+}
+
+// LanResolverInfo is what the detail page's Network box shows about
+// the LAN IP resolver: which engine it's running on. Satisfied by
+// *lanresolve.Resolver.
+type LanResolverInfo interface {
+	Engine() string
+}
+
+// SetLanResolver tells the detail page which resolver engine is
+// running. Not set (or LAN_IP_RESOLVE=false) renders as "off".
+func (s *Server) SetLanResolver(r LanResolverInfo) {
+	s.lanResolver = r
+}
+
+// CloudCommander is the slice of the Wyze API client the camera
+// controls need: set a property by friendly name, run an action.
+// Satisfied by *wyzeapi.Client; an interface so tests can fake it.
+type CloudCommander interface {
+	SetNamedProperty(cam wyzeapi.CameraInfo, property, raw string) (publishValue string, err error)
+	RunAction(cam wyzeapi.CameraInfo, action string) error
 }
 
 // NewServer constructs a Server from Options. go2rtc, metrics
@@ -149,6 +190,7 @@ func NewServer(opts Options) *Server {
 		rootCtx:     opts.RootCtx,
 		issues:      opts.Issues,
 		mars:        opts.Mars,
+		cloud:       opts.Cloud,
 		kvs:         opts.KVS,
 		authPhoneID: opts.AuthPhoneID,
 	}
@@ -304,6 +346,7 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/alerts", s.auth.Wrap(s.handleAlertsPage))
 	mux.HandleFunc("/alerts/media/", s.auth.Wrap(s.handleAlertMedia))
 	mux.HandleFunc("/api/alerts", s.auth.Wrap(s.handleAPIAlerts))
+	mux.HandleFunc("/settings", s.auth.Wrap(s.handleSettingsPage))
 
 	// Favicon (served from embedded icon.png, no auth required)
 	mux.HandleFunc("/favicon.ico", s.handleFavicon)
@@ -314,6 +357,11 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/cameras", s.auth.Wrap(s.handleAPICameras))
 	mux.HandleFunc("/api/cameras/", s.auth.Wrap(s.handleAPICameraAction))
 	mux.HandleFunc("/api/discover", s.auth.Wrap(s.handleAPIDiscover))
+	mux.HandleFunc("/api/ignored", s.auth.Wrap(s.handleAPIIgnored))
+	mux.HandleFunc("/api/ignored/", s.auth.Wrap(s.handleAPIIgnoredAction))
+	mux.HandleFunc("/api/layout", s.auth.Wrap(s.handleAPILayout))
+	mux.HandleFunc("/api/settings", s.auth.Wrap(s.handleAPISettings))
+	mux.HandleFunc("/api/excluded", s.auth.Wrap(s.handleAPIExcluded))
 	mux.HandleFunc("/api/snapshot/", s.auth.Wrap(s.handleSnapshot))
 	mux.HandleFunc("/api/streams", s.auth.Wrap(s.handleStreamsM3U8))
 	mux.HandleFunc("/api/streams/", s.auth.Wrap(s.handleStreamM3U8))

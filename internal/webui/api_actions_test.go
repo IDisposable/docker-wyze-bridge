@@ -266,6 +266,13 @@ func TestHandleShimKVSSignaling_HappyPath(t *testing.T) {
 	if second["username"] != "u" || second["credential"] != "p" {
 		t.Errorf("turn auth = %v", second)
 	}
+	// go2rtc only reads "urls"; anything else leaves pion with no STUN/TURN (#150)
+	for i, s := range servers {
+		m, _ := s.(map[string]interface{})
+		if _, ok := m["urls"].(string); !ok {
+			t.Errorf("servers[%d] has no \"urls\": %v", i, m)
+		}
+	}
 }
 
 func TestHandleShimKVSSignaling_NonWebRTCCameraRejected(t *testing.T) {
