@@ -282,3 +282,29 @@ func TestFixKVSSignalingURL(t *testing.T) {
 		t.Errorf("single-encoded URL changed:\n got=%q\nwant=%q", got, single)
 	}
 }
+
+func TestResolveBaseStation(t *testing.T) {
+	base := map[string]interface{}{
+		"mac": "aabbccddee00", "enr": "base-enr",
+		"device_params": map[string]interface{}{"ip": "192.168.1.124"},
+	}
+	byMAC := map[string]map[string]interface{}{"AABBCCDDEE00": base}
+
+	cam := CameraInfo{Model: "WVOD1", ParentMAC: "AABBCCDDEE00", ParentDTLS: true}
+	resolveBaseStation(&cam, byMAC)
+	if cam.LanIP != "192.168.1.124" || !cam.DTLS || cam.ParentENR != "base-enr" || cam.ParentMAC != "AABBCCDDEE00" {
+		t.Errorf("resolved = %+v", cam)
+	}
+
+	cam = CameraInfo{Model: "WVOD1", ParentMAC: "AABBCCDDEE00", ParentENR: "dev-enr"}
+	resolveBaseStation(&cam, byMAC)
+	if cam.ParentENR != "dev-enr" || cam.DTLS {
+		t.Errorf("parent_device_enr should win and dtls follow main_device_dtls: %+v", cam)
+	}
+
+	cam = CameraInfo{LanIP: "10.0.0.5", ParentMAC: "001122334455", ParentENR: "x", DTLS: true}
+	resolveBaseStation(&cam, byMAC)
+	if cam.LanIP != "10.0.0.5" || !cam.DTLS || cam.ParentMAC != "" || cam.ParentENR != "" {
+		t.Errorf("unknown parent should leave camera alone and clear parent: %+v", cam)
+	}
+}

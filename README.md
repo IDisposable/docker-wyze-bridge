@@ -86,7 +86,7 @@ configure the path, the bridge routes based on the model.
   camera's MAC) so gwell-proxy locks LAN-direct instead of relay.
 - **WebRTC (KVS)** — go2rtc's native `#format=wyze` handler dials
   Wyze's `wyze-mars-webcsrv.wyzecam.com` signaling server itself and
-  speaks AWS-KVS WebRTC. Used by doorbells, OG cameras, Bulb Cam,
+  speaks AWS-KVS WebRTC. Used by doorbells, OG cameras,
   Pan v4, and Floodlight Pro.
 
 | Camera | Wyze ID | Path | Status |
@@ -98,13 +98,13 @@ configure the path, the bridge routes based on the model.
 | Wyze Cam V4 (2K) | `HL_CAM4` | TUTK / WebRTC | Confirmed on FW <4.52; newer FW blocks TUTK, bridge auto-fallbacks to WebRTC (see below) |
 | Wyze Cam Floodlight | `WYZE_CAKP2JFUS` | TUTK | Should work |
 | Wyze Cam Floodlight V2 (2K) | `HL_CFL2` | TUTK | Should work |
-| Wyze Bulb Cam | `HL_BC` | WebRTC | Confirmed |
+| Wyze Bulb Cam | `HL_BC` | TUTK | Should work; `MODEL_OVERRIDES=HL_BC:is_webrtc=true` restores WebRTC |
 | Wyze Cam Pan | `WYZECP1_JEF` | TUTK | Should work |
 | Wyze Cam Pan V2 | `HL_PAN2` | TUTK | Should work |
 | Wyze Cam Pan V3 | `HL_PAN3` | TUTK | Mostly working |
 | Wyze Cam Pan Pro (2K) | `HL_PANP` | TUTK | Should work |
 | Wyze Cam Pan v4 | `HL_PAN4` | WebRTC | Expected (cloud sends no TUTK uid) |
-| Wyze Cam Outdoor | `WVOD1` | TUTK | Should work |
+| Wyze Cam Outdoor | `WVOD1` | TUTK via base station | Should work |
 | Wyze Cam Outdoor V2 | `HL_WCO2` | TUTK | Should work |
 | Wyze Cam Doorbell V1 | `WYZEDB3` | TUTK | Needs support in go2rtc |
 | Wyze Cam Doorbell V2 (2K) | `HL_DB2` | TUTK | Confirmed |

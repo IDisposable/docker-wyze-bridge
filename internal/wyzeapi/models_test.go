@@ -136,7 +136,7 @@ func TestCameraInfo_IsWebRTCStreamer(t *testing.T) {
 		{"OG 3X with empty IP is webrtc", "GW_GC2", "", true},
 		{"OG with 0.0.0.0 is webrtc", "GW_GC1", "0.0.0.0", true},
 		{"TUTK camera is not webrtc", "HL_CAM4", "10.0.0.5", false},
-		{"bulb cam is webrtc", "HL_BC", "10.0.0.8", true},
+		{"bulb cam is not webrtc", "HL_BC", "10.0.0.8", false},
 		{"pan v4 is webrtc", "HL_PAN4", "", true},
 	}
 	for _, tt := range tests {
@@ -262,7 +262,7 @@ func TestCameraInfo_IsPanCam(t *testing.T) {
 		t.Errorf("HL_PAN4 pan=%v webrtc=%v", pan4.IsPanCam(), pan4.IsWebRTCStreamer())
 	}
 	bulb := CameraInfo{Model: "HL_BC"}
-	if bulb.IsPanCam() || !bulb.IsWebRTCStreamer() {
+	if bulb.IsPanCam() || bulb.IsWebRTCStreamer() {
 		t.Errorf("HL_BC pan=%v webrtc=%v", bulb.IsPanCam(), bulb.IsWebRTCStreamer())
 	}
 }
@@ -276,5 +276,20 @@ func TestCameraInfo_IsDoorbell(t *testing.T) {
 	notDB := CameraInfo{Model: "HL_CAM4"}
 	if notDB.IsDoorbell() {
 		t.Error("HL_CAM4 should not be a doorbell")
+	}
+}
+
+func TestCameraInfo_StreamURL_BaseStation(t *testing.T) {
+	cam := CameraInfo{
+		LanIP: "192.168.1.124", P2PID: "UID", ENR: "cam+enr", MAC: "AABBCCDDEEFF",
+		Model: "WVOD1", DTLS: true, ParentMAC: "AABBCCDDEE00", ParentENR: "base/enr=",
+	}
+	got := cam.StreamURL("hd")
+	if !strings.HasSuffix(got, "&parent_mac=AABBCCDDEE00&parent_enr=base%2Fenr%3D") {
+		t.Errorf("StreamURL = %q", got)
+	}
+	cam.ParentMAC, cam.ParentENR = "", ""
+	if got := cam.StreamURL("hd"); strings.Contains(got, "parent_") {
+		t.Errorf("StreamURL without parent = %q", got)
 	}
 }

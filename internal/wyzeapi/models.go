@@ -40,8 +40,8 @@ var modelRegistry = map[string]ModelSpec{
 	// Pan v4: the cloud omits the TUTK uid, so TUTK cannot start.
 	"HL_PAN4": {Name: "Pan v4", IsWebRTCStreamer: true, IsPan: true},
 	"HL_CFL2": {Name: "Floodlight V2"},
-	// Bulb Cam: TUTK discovery does not complete. WebRTC does.
-	"HL_BC":   {Name: "Bulb Cam", IsWebRTCStreamer: true},
+	// Bulb Cam: the go2rtc fork enables AV retransmission for model=HL_BC.
+	"HL_BC":   {Name: "Bulb Cam"},
 	"WYZEDB3": {Name: "Doorbell", IsDoorbell: true},
 	"HL_DB2":  {Name: "Doorbell V2", IsDoorbell: true},
 	"GW_BE1":  {Name: "Doorbell Pro", IsGwell: true, IsWebRTCStreamer: true, IsDoorbell: true},
@@ -245,7 +245,7 @@ func (c CameraInfo) NormalizedName() string {
 
 // StreamURL generates a go2rtc wyze:// stream URL for this camera.
 func (c CameraInfo) StreamURL(quality string) string {
-	return fmt.Sprintf(
+	u := fmt.Sprintf(
 		"wyze://%s?uid=%s&enr=%s&mac=%s&model=%s&subtype=%s&dtls=%v",
 		c.LanIP,
 		c.P2PID,
@@ -255,6 +255,10 @@ func (c CameraInfo) StreamURL(quality string) string {
 		quality,
 		c.DTLS,
 	)
+	if c.ParentMAC != "" {
+		u += "&parent_mac=" + c.ParentMAC + "&parent_enr=" + url.QueryEscape(c.ParentENR)
+	}
+	return u
 }
 
 // Property IDs for Wyze cloud API commands.

@@ -51,6 +51,13 @@ func (c *Client) GetCameraList() ([]CameraInfo, error) {
 		return nil, fmt.Errorf("get_camera_list: missing device_list in response")
 	}
 
+	byMAC := make(map[string]map[string]interface{}, len(deviceList))
+	for _, item := range deviceList {
+		if dev, ok := item.(map[string]interface{}); ok {
+			byMAC[strings.ToUpper(getString(dev, "mac"))] = dev
+		}
+	}
+
 	var cameras []CameraInfo
 	for _, item := range deviceList {
 		dev, ok := item.(map[string]interface{})
@@ -102,6 +109,8 @@ func (c *Client) GetCameraList() ([]CameraInfo, error) {
 		if thumbs, ok := params["camera_thumbnails"].(map[string]interface{}); ok {
 			cam.Thumbnail = getString(thumbs, "thumbnails_url")
 		}
+
+		resolveBaseStation(&cam, byMAC)
 
 		// LAN-direct Gwell cameras (e.g. GW_DUO) get no LAN IP from the
 		// Wyze cloud. GWELL_LAN_IPS lets the operator pin them so the
@@ -214,6 +223,29 @@ func (c *Client) GetDeviceInfo(cam CameraInfo) ([]map[string]interface{}, error)
 // isSupportedProductType returns true for device types that use TUTK P2P
 // and can be streamed via go2rtc. We accept "Camera" and "Doorbell" —
 // doorbells like WYZEDB3 are TUTK-based and go2rtc already handles them.
+// resolveBaseStation points a camera that sits on its base station's
+// own Wi-Fi (Wyze Cam Outdoor v1 behind a WVODB1) at the base station:
+// it shares the camera's P2P UID and terminates DTLS. ParentMAC and
+// ParentENR stay set only when the base station is on the LAN, so
+// StreamURL emits parent_mac/parent_enr only for those cameras.
+func resolveBaseStation(cam *CameraInfo, byMAC map[string]map[string]interface{}) {
+	parent := byMAC[cam.ParentMAC]
+	var parentParams map[string]interface{}
+	if parent != nil {
+		parentParams, _ = parent["device_params"].(map[string]interface{})
+	}
+	parentIP := getString(parentParams, "ip")
+	if cam.ParentMAC == "" || parentIP == "" {
+		cam.ParentMAC, cam.ParentENR = "", ""
+		return
+	}
+	cam.LanIP = parentIP
+	cam.DTLS = cam.ParentDTLS
+	if cam.ParentENR == "" {
+		cam.ParentENR = getString(parent, "enr")
+	}
+}
+
 func isSupportedProductType(pt string) bool {
 	switch pt {
 	case "Camera", "Doorbell":
