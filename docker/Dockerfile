@@ -1,12 +1,12 @@
-# Stage 1: build the IDisposable/go2rtc fork, which adds /api/wyze
-# control on top of the AlexxIT streaming sources. GO2RTC_REF is a
-# branch, tag or commit; cycle.sh builds the same one for local dev.
-# ADD resolves a branch to its head on every build, so a new commit
-# on the branch invalidates the cache.
+# Stage 1: build go2rtc. Releases pin an upstream tag. Edge builds
+# (CI on dev, cycle.sh) pass the IDisposable/go2rtc fork's edge branch,
+# which adds /api/wyze control. GO2RTC_REF is a branch, tag or commit;
+# ADD resolves a branch to its head on every build, so a new commit on
+# the branch invalidates the cache.
 FROM golang:1.27.5-alpine AS go2rtc-build
 ARG TARGETARCH=amd64
-ARG GO2RTC_REF=edge
-ARG GO2RTC_REPO=https://github.com/IDisposable/go2rtc.git
+ARG GO2RTC_REPO=https://github.com/AlexxIT/go2rtc.git
+ARG GO2RTC_REF=v1.11.0
 WORKDIR /src
 ADD ${GO2RTC_REPO}#${GO2RTC_REF} /src
 RUN set -eu; \

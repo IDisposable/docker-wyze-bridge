@@ -23,15 +23,12 @@ export SNAPSHOT_PATH="${SNAPSHOT_PATH:-$DEFAULT_SNAPSHOT_PATH}"
 export RECORD_PATH="${RECORD_PATH:-$DEFAULT_RECORD_PATH}"
 mkdir -p "$STATE_DIR" "$ROOT/local/snapshots" "$ROOT/local/recordings"
 
-# Build the IDisposable/go2rtc fork into the repo root, the same
-# GO2RTC_REF the image builds. A branch is rebuilt when its head moves.
-# findGo2RTCBinary() checks ./go2rtc[.exe] before PATH.
-GO2RTC_REF="$(sed -n 's/^ARG GO2RTC_REF=\(.*\)$/\1/p' "$ROOT/docker/Dockerfile" | head -1)"
-GO2RTC_REPO="$(sed -n 's/^ARG GO2RTC_REPO=\(.*\)$/\1/p' "$ROOT/docker/Dockerfile" | head -1)"
-if [ -z "$GO2RTC_REF" ] || [ -z "$GO2RTC_REPO" ]; then
-    echo "cycle.sh: could not read GO2RTC_REF / GO2RTC_REPO from docker/Dockerfile" >&2
-    exit 1
-fi
+# Build go2rtc into the repo root: the fork's edge branch, as the edge
+# image does. Set GO2RTC_REPO/GO2RTC_REF to build another source, e.g.
+# the upstream release pinned in docker/Dockerfile. A branch is rebuilt
+# when its head moves. findGo2RTCBinary() checks ./go2rtc[.exe] before PATH.
+GO2RTC_REPO="${GO2RTC_REPO:-https://github.com/IDisposable/go2rtc.git}"
+GO2RTC_REF="${GO2RTC_REF:-edge}"
 case "$(uname -s)" in
     MINGW*|MSYS*|CYGWIN*) GO2RTC_BIN="$ROOT/go2rtc.exe" ;;
     Linux|Darwin)         GO2RTC_BIN="$ROOT/go2rtc" ;;

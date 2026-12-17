@@ -98,13 +98,13 @@ configure the path, the bridge routes based on the model.
 | Wyze Cam V4 (2K) | `HL_CAM4` | TUTK / WebRTC | Confirmed on FW <4.52; newer FW blocks TUTK, bridge auto-fallbacks to WebRTC (see below) |
 | Wyze Cam Floodlight | `WYZE_CAKP2JFUS` | TUTK | Should work |
 | Wyze Cam Floodlight V2 (2K) | `HL_CFL2` | TUTK | Should work |
-| Wyze Bulb Cam | `HL_BC` | TUTK | Should work; `MODEL_OVERRIDES=HL_BC:is_webrtc=true` restores WebRTC |
+| Wyze Bulb Cam | `HL_BC` | TUTK | Edge only: needs the go2rtc fork (AV retransmission) |
 | Wyze Cam Pan | `WYZECP1_JEF` | TUTK | Should work |
 | Wyze Cam Pan V2 | `HL_PAN2` | TUTK | Should work |
 | Wyze Cam Pan V3 | `HL_PAN3` | TUTK | Mostly working |
 | Wyze Cam Pan Pro (2K) | `HL_PANP` | TUTK | Should work |
 | Wyze Cam Pan v4 | `HL_PAN4` | WebRTC | Expected (cloud sends no TUTK uid) |
-| Wyze Cam Outdoor | `WVOD1` | TUTK via base station | Should work |
+| Wyze Cam Outdoor | `WVOD1` | TUTK via base station | Edge only: needs the go2rtc fork |
 | Wyze Cam Outdoor V2 | `HL_WCO2` | TUTK | Should work |
 | Wyze Cam Doorbell V1 | `WYZEDB3` | TUTK | Needs support in go2rtc |
 | Wyze Cam Doorbell V2 (2K) | `HL_DB2` | TUTK | Confirmed |
@@ -175,7 +175,7 @@ the same image under the same tags.
 | `latest` | Newest released stable version. Auto-advanced by CI when a new `v*.*.*` tag is pushed. | Default for most users. |
 | `4`, `4.5`, `4.5.0` | Semver-narrowed pins for the same release. `4.5` follows the newest 4.5.x patch, `4` follows the newest 4.x.y. | Pin the compatibility window you want. |
 | `main` | HEAD of the `main` branch. **May advance between tagged releases** because CI commits `[skip ci]` version-bumps to the edge add-on config on `main`. The bridge code itself matches `latest`; the extra commits are add-on metadata. | Only if you need something merged to `main` between tags. |
-| `edge` | HEAD of the `dev` branch. Bleeding-edge, may be unstable, refreshed by every dev push. Also published as `X.Y.Z-edge.YYYYMMDD.HHMM` per build. | Testing unreleased fixes; HA add-on's "Wyze Bridge (Edge)" pins to this. |
+| `edge` | HEAD of the `dev` branch. Bleeding-edge, may be unstable, refreshed by every dev push. Built with the [IDisposable/go2rtc](https://github.com/IDisposable/go2rtc/tree/edge) fork's `edge` branch; every other tag ships upstream go2rtc `v1.11.0`. Also published as `X.Y.Z-edge.YYYYMMDD.HHMM` per build. | Testing unreleased fixes; HA add-on's "Wyze Bridge (Edge)" pins to this. |
 | `sha-<40-char>` | Immutable per-commit pin. | Rollbacks, reproducible deployments. |
 
 ## Docker Compose

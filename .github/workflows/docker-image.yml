@@ -101,6 +101,19 @@ jobs:
             echo "version=dev-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           fi
 
+      # dev pushes (the :edge image and edge add-on) and PRs into dev
+      # build the go2rtc fork's edge branch. Everything else uses the
+      # upstream release pinned in docker/Dockerfile.
+      - name: Select go2rtc source
+        id: go2rtc
+        run: |
+          if [[ "$GITHUB_REF" == refs/heads/dev || "$GITHUB_BASE_REF" == dev ]]; then
+            echo "args<<EOF" >> "$GITHUB_OUTPUT"
+            echo "GO2RTC_REPO=https://github.com/IDisposable/go2rtc.git" >> "$GITHUB_OUTPUT"
+            echo "GO2RTC_REF=edge" >> "$GITHUB_OUTPUT"
+            echo "EOF" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build and push
         uses: docker/build-push-action@v6
         with:
@@ -110,6 +123,7 @@ jobs:
           platforms: linux/amd64,linux/arm64
           build-args: |
             VERSION=${{ steps.version.outputs.version }}
+            ${{ steps.go2rtc.outputs.args }}
           labels: |
             ${{ steps.meta.outputs.labels }}
             io.hass.name=Wyze Bridge
