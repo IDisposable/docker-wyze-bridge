@@ -9,6 +9,9 @@
 	Installs whose stamp ends in a time before 10:00 UTC (for
 	example `.0011`) are not valid SemVer, so Home Assistant cannot
 	compare them and shows no update.
+- Release builds now use the go2rtc fork too, pinned to a commit of
+	its `edge` branch. Features that needed the fork are no longer
+	edge only.
 - **OG streams over Gwell P2P**: `GW_GC1` uses gwell-proxy
 	LAN-direct by default. The OG does not answer a WebRTC offer, and
 	the cloud relay does not keep a stream up. A `models.overrides`

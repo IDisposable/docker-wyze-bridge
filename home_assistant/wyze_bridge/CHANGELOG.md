@@ -3,23 +3,22 @@
 ## 5.1.0
 
 go2rtc moves from 1.9.14 to **1.11.0**, built from source on Go
-1.27.5, and the 4.6 work that only shipped as betas lands here. Stable
-images build upstream AlexxIT go2rtc `v1.11.0`. The edge add-on builds
-the [IDisposable/go2rtc](https://github.com/IDisposable/go2rtc) fork
-instead; items marked *edge only* need the fork and do nothing (or
-return 501) on stable.
+1.27.5, and the 4.6 work that only shipped as betas lands here. All
+images now build the [IDisposable/go2rtc](https://github.com/IDisposable/go2rtc)
+fork: upstream `v1.11.0` plus the Wyze PTZ and camera control API, the
+16 kHz talk-back fix, AV retransmission for the Bulb Cam and other
+Wyze stream fixes. Releases pin a fork commit; edge follows the fork's
+`edge` branch.
 
 **Camera page**
 
 - **Pan/tilt pad** ([#135](https://github.com/IDisposable/docker-wyze-bridge/issues/135)):
 	a d-pad on the detail page for TUTK pan cameras. A tap steps 15°,
 	holding moves until release, and the arrow keys do the same.
-	`GET`/`POST /api/cameras/{name}/ptz`. *Edge only.*
+	`GET`/`POST /api/cameras/{name}/ptz`.
 - **Voice messages**: **Record** (browser mic, needs https or
 	localhost) or **Send file** plays a clip of up to 60 s through a
-	TUTK camera's speaker. `POST /api/cameras/{name}/speak`. Playback
-	runs at the right speed only with the fork's 16 kHz backchannel
-	fix.
+	TUTK camera's speaker. `POST /api/cameras/{name}/speak`.
 - **Alerts**: Wyze cloud motion and sound events are mirrored with
 	their snapshots and clips to `ALERTS_PATH` (`/media/alerts`),
 	polled every `ALERTS_INTERVAL` (`1m`) and kept for `ALERTS_KEEP`
@@ -30,9 +29,9 @@ return 501) on stable.
 
 - **Wyze Cam Outdoor v1 (`WVOD1`)** streams through its base station:
 	the bridge hands go2rtc the base station's IP, `main_device_dtls`,
-	and the parent MAC and ENR. *Edge only.*
+	and the parent MAC and ENR.
 - **Bulb Cam (`HL_BC`)** uses TUTK and passes `model=HL_BC`, which
-	turns on go2rtc's AV retransmission. *Edge only.* Not yet
+	turns on go2rtc's AV retransmission. Not yet
 	confirmed on hardware ([#148](https://github.com/IDisposable/docker-wyze-bridge/issues/148)).
 - **Pan v4 defaults to WebRTC** ([#147](https://github.com/IDisposable/docker-wyze-bridge/issues/147)):
 	`HL_PAN4` is a WebRTC streamer in the model registry and a pan
@@ -42,7 +41,7 @@ return 501) on stable.
 	`set/take_photo`, and for pans `set/pan_cruise`,
 	`set/motion_tracking`, `set/rotary_action`, `set/rotary_degree`,
 	`set/ptz_position`, `set/reset_rotation`. Each command needs a
-	live TUTK session. *Edge only.*
+	live TUTK session.
 - **OG streams over Gwell P2P**: `GW_GC1` uses gwell-proxy
 	LAN-direct by default (confirmed on FW 1.1.0.123). The OG does
 	not answer a WebRTC offer, and the cloud relay does not keep a

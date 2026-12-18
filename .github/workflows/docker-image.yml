@@ -102,9 +102,9 @@ jobs:
           fi
 
       # dev pushes (the :edge image and edge add-on), PRs into dev and
-      # vX.Y.Z-edge / vX.Y.Z-beta.N tags build the go2rtc fork's edge
-      # branch. Everything else uses the upstream release pinned in
-      # docker/Dockerfile.
+      # vX.Y.Z-edge / vX.Y.Z-beta.N tags build the head of the go2rtc
+      # fork's edge branch. Everything else uses the fork commit pinned
+      # in docker/Dockerfile.
       - name: Select go2rtc source
         id: go2rtc
         run: |
