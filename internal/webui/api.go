@@ -628,7 +628,7 @@ func (s *Server) handleStreamsM3U8(w http.ResponseWriter, r *http.Request) {
 	bridgeIP := s.displayHost(r)
 	for _, cam := range s.camMgr.Cameras() {
 		fmt.Fprintf(w, "#EXTINF:-1,%s\n", cam.GetInfo().Nickname)
-		fmt.Fprintf(w, "rtsp://%s:8554/%s\n", bridgeIP, cam.Name())
+		fmt.Fprintf(w, "rtsp://%s:%d/%s\n", bridgeIP, s.cfg.Go2RTCRTSPPort, cam.Name())
 	}
 }
 
@@ -650,7 +650,7 @@ func (s *Server) handleStreamM3U8(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintln(w, "#EXTM3U")
 	fmt.Fprintln(w, "#EXT-X-VERSION:3")
 	fmt.Fprintf(w, "#EXTINF:-1,%s\n", cam.GetInfo().Nickname)
-	fmt.Fprintf(w, "rtsp://%s:8554/%s\n", bridgeIP, cam.Name())
+	fmt.Fprintf(w, "rtsp://%s:%d/%s\n", bridgeIP, s.cfg.Go2RTCRTSPPort, cam.Name())
 }
 
 func writeJSON(w http.ResponseWriter, data interface{}) {

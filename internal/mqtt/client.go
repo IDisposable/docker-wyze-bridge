@@ -33,6 +33,8 @@ type Client struct {
 	ctl          cameraControl
 	sirenEnabled bool
 	bridgeIP     string
+	rtspPort     int
+	apiPort      int
 	rootCtx      context.Context
 	publishSem   chan struct{}
 	droppedPubs  atomic.Uint64
@@ -51,6 +53,9 @@ type Config struct {
 	Password       string
 	Topic          string
 	DiscoveryTopic string
+	// RTSPPort and APIPort are go2rtc's listeners, for the stream URLs.
+	RTSPPort int
+	APIPort  int
 }
 
 // NewClient creates a new MQTT client. ctx is the bridge's
@@ -64,6 +69,8 @@ func NewClient(ctx context.Context, cfg Config, camMgr *camera.Manager, api *wyz
 		camMgr:     camMgr,
 		wyzeAPI:    api,
 		bridgeIP:   bridgeIP,
+		rtspPort:   cfg.RTSPPort,
+		apiPort:    cfg.APIPort,
 		rootCtx:    ctx,
 		publishSem: make(chan struct{}, maxInflightPublishes),
 	}

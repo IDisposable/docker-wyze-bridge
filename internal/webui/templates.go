@@ -185,7 +185,7 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 		"IP":         snap.Info.LanIP,
 		"MAC":        snap.Info.MAC,
 		"FWVersion":  snap.Info.FWVersion,
-		"RTSPURL":    template.URL(fmt.Sprintf("rtsp://%s:8554/%s", bridgeIP, name)),
+		"RTSPURL":    template.URL(fmt.Sprintf("rtsp://%s:%d/%s", bridgeIP, s.cfg.Go2RTCRTSPPort, name)),
 		"HLSURL":     fmt.Sprintf("http://%s:%d/hls/%s.m3u8", bridgeIP, s.cfg.BridgePort, name),
 		"Go2RTCURL":  fmt.Sprintf("%s/ws?src=%s", basePath, name),
 		"BridgeIP":   bridgeIP,

@@ -49,17 +49,22 @@ func spawnGwellProxy(ctx context.Context, cfg *config.Config, log zerolog.Logger
 
 	shimURL := fmt.Sprintf("http://127.0.0.1:%d/internal/wyze", cfg.BridgePort)
 	// The proxy publishes RTSP to whatever go2rtc this bridge manages.
-	// In embedded mode that's go2rtc on loopback :8554; in external
-	// mode (GO2RTC_URL set) it's the remote host. We only run gwell-proxy
-	// in embedded mode for now — external mode means recording/auth are
-	// the remote's problem, and dragging a Gwell subprocess into that
-	// setup isn't clearly useful. Documented as a limitation.
+	// In embedded mode that's go2rtc on loopback at GO2RTC_RTSP_PORT; in
+	// external mode (GO2RTC_URL set) it's the remote host. We only run
+	// gwell-proxy in embedded mode for now — external mode means
+	// recording/auth are the remote's problem, and dragging a Gwell
+	// subprocess into that setup isn't clearly useful. Documented as a
+	// limitation.
 	rtspHost := "127.0.0.1"
-	rtspPort := 8554
+	rtspPort := cfg.Go2RTCRTSPPort
+	if rtspPort == 0 {
+		rtspPort = 8554
+	}
 	if cfg.Go2RTCURL != "" {
 		log.Warn().
 			Str("url", cfg.Go2RTCURL).
-			Msg("GO2RTC_URL is set; gwell-proxy will still publish to 127.0.0.1:8554 — configure the remote go2rtc to ingest if you need Gwell cameras there")
+			Int("rtsp_port", rtspPort).
+			Msg("GO2RTC_URL is set; gwell-proxy will still publish to loopback RTSP — configure the remote go2rtc to ingest if you need Gwell cameras there")
 	}
 
 	// Diagnostic knobs (GWELL_DUMP_DIR + GWELL_FFMPEG_LOGLEVEL). Both

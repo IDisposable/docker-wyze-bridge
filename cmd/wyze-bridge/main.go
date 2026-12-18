@@ -494,6 +494,8 @@ func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, 
 		Password:       cfg.MQTTPassword,
 		Topic:          cfg.MQTTTopic,
 		DiscoveryTopic: cfg.MQTTDiscoveryTopic,
+		RTSPPort:       cfg.Go2RTCRTSPPort,
+		APIPort:        cfg.Go2RTCAPIPort,
 	}
 	mqttLog := log.With().Str("c", "mqtt").Logger()
 	mqttClient := mqtt.NewClient(ctx, mqttCfg, camMgr, apiClient, cfg.BridgeIP, mqttLog)

@@ -40,10 +40,11 @@ func testServer(t *testing.T) (*Server, *go2rtcmgr.APIClient) {
 	t.Cleanup(go2rtcSrv.Close)
 
 	cfg := &config.Config{
-		BridgePort:   5080,
-		Quality:      "hd",
-		Audio:        true,
-		CamOverrides: make(map[string]config.CamOverride),
+		BridgePort:     5080,
+		Go2RTCRTSPPort: 8554,
+		Quality:        "hd",
+		Audio:          true,
+		CamOverrides:   make(map[string]config.CamOverride),
 	}
 
 	go2rtcAPI := go2rtcmgr.NewAPIClient(go2rtcSrv.URL, zerolog.Nop())
