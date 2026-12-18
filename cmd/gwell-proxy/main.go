@@ -439,7 +439,7 @@ func streamCamera(client *wyzeShimClient, cameraID string, pub *publisher,
 	log.Printf("[%s] Starting stream: %s (LAN IP: %s)", cameraID, streamPath, info.LanIP)
 
 	// Start (or reuse) the ffmpeg publisher
-	ffmpeg, err := pub.get(streamPath, rtspHost, rtspPort, ffmpegLogLevel)
+	ffmpeg, err := pub.get(streamPath, rtspHost, rtspPort, ffmpegLogLevel, publishFPS(cameraID))
 	if err != nil {
 		return false, fmt.Errorf("start ffmpeg: %w", err)
 	}
@@ -612,12 +612,12 @@ type publisher struct {
 	ff *stream.FFmpegPublisher
 }
 
-func (p *publisher) get(streamPath, rtspHost string, rtspPort int, logLevel string) (*stream.FFmpegPublisher, error) {
+func (p *publisher) get(streamPath, rtspHost string, rtspPort int, logLevel string, fps int) (*stream.FFmpegPublisher, error) {
 	if p.ff != nil && p.ff.Alive() {
 		return p.ff, nil
 	}
 	p.close()
-	ff, err := stream.StartFFmpegPublisher(streamPath, rtspHost, rtspPort, logLevel)
+	ff, err := stream.StartFFmpegPublisher(streamPath, rtspHost, rtspPort, logLevel, fps)
 	if err != nil {
 		return nil, err
 	}
@@ -630,4 +630,14 @@ func (p *publisher) close() {
 		p.ff.Close()
 		p.ff = nil
 	}
+}
+
+// publishFPS returns the frame rate ffmpeg stamps on a camera's stream.
+// The Window Cam sends 20 fps; at -r 15 every third frame gets a 1-tick
+// duration.
+func publishFPS(cameraID string) int {
+	if strings.HasPrefix(cameraID, "GW_WC") {
+		return 20
+	}
+	return 15
 }

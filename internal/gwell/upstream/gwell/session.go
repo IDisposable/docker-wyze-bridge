@@ -113,6 +113,7 @@ type SessionConfig struct {
 	ServerAddr  string       // P2P server address (auto-discovered if empty)
 	CameraLanIP string       // camera's LAN IP for direct connection
 	DeviceName  string       // target device name filter
+	Discovery   bool         // list devices only; no target device is required
 	H264Writer  io.Writer    // receives decoded H.264 data (optional)
 	Devices     []DeviceInfo // pre-populated device list (skips initInfo if set)
 
@@ -216,6 +217,7 @@ func DiscoverDevices(token *AccessToken) (*DiscoveryResult, error) {
 	s := NewSession(SessionConfig{
 		Token:      token,
 		DeviceName: "discovery",
+		Discovery:  true,
 	})
 	defer s.Close()
 
@@ -473,14 +475,26 @@ func (s *Session) initInfo() error {
 		return fmt.Errorf("no devices from InitInfoResp")
 	}
 
-	// Select target device
-	s.targetDev = s.devices[0]
-	if s.cfg.DeviceName != "" {
+	// Select target device. A camera that is not in the list (offline) must
+	// fail here: falling back to devices[0] would publish another camera's
+	// video to this camera's stream.
+	if s.cfg.DeviceName == "" || s.cfg.Discovery {
+		s.targetDev = s.devices[0]
+	} else {
+		found := false
 		for _, d := range s.devices {
 			if d.Name == s.cfg.DeviceName {
 				s.targetDev = d
+				found = true
 				break
 			}
+		}
+		if !found {
+			names := make([]string, 0, len(s.devices))
+			for _, d := range s.devices {
+				names = append(names, d.Name)
+			}
+			return fmt.Errorf("device %q not in InitInfoResp (offline?); present: %v", s.cfg.DeviceName, names)
 		}
 	}
 	log.Printf("%s target device: %q TID=0x%016X", s.prefix, s.targetDev.Name, s.targetDev.TID)

@@ -8,6 +8,12 @@
 - **WebRTC streams connect again** (#201): go2rtc skips the empty
 	frames that Amazon KVS signaling sends. Every WebRTC camera failed
 	with `unexpected end of JSON input`. Also in stable 5.1.1.
+- **Gwell P2P: offline cameras** (#157): one offline Gwell camera on
+	the account no longer stops the device list for all of them. A
+	camera that is not in the list now fails and retries; it no longer
+	shows the video of a different camera.
+- **Window Cam (`GW_WC`)**: gwell-proxy publishes at 20 fps, the
+	camera's native rate. Other Gwell cameras stay at 15 fps.
 
 ## 5.1.0-edge
 

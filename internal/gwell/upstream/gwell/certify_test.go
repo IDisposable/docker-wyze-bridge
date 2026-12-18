@@ -595,3 +595,26 @@ func TestBuildNetworkDetectProbePreSession(t *testing.T) {
 
 	t.Logf("NetworkDetectProbe (pre-session) OK: proto=0x%02X, w1=0x%08X w2=0x%08X", frame[0], w1, w2)
 }
+
+// The device count is 16-bit; [6:8] is a flags field that is 1 when a
+// device is offline. Read as uint32 the two gave 65539 and no devices.
+func TestParseInitInfoRespOfflineFlag(t *testing.T) {
+	payload := make([]byte, 8+3*44)
+	payload[4] = 3 // count
+	payload[6] = 1 // flags: a device is offline
+	names := []string{"GW_GC1_000000000001", "GW_WC_000000000002", "GW_DBD_000000000003"}
+	for i, n := range names {
+		off := 8 + i*44
+		payload[off] = byte(i + 1)
+		copy(payload[off+12:off+12+32], n)
+	}
+	devs := ParseInitInfoResp(payload)
+	if len(devs) != 3 {
+		t.Fatalf("got %d devices, want 3", len(devs))
+	}
+	for i, d := range devs {
+		if d.Name != names[i] || d.TID != uint64(i+1) {
+			t.Errorf("device %d: %+v", i, d)
+		}
+	}
+}
