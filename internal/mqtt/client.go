@@ -43,6 +43,9 @@ type Client struct {
 	onDiscover   func(ctx context.Context)                         // bridge-wide rediscovery trigger
 	mu           sync.Mutex
 	connected    bool
+	// camQueues holds one ordered command queue per camera (order.go).
+	queueMu   sync.Mutex
+	camQueues map[string]chan func()
 }
 
 // Config holds MQTT connection settings.

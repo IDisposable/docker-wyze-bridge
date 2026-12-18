@@ -59,17 +59,18 @@ func (c *Client) handleSetCommand(_ paho.Client, msg paho.Message) {
 		return
 	}
 
-	// Handle commands in goroutines so the MQTT message handler doesn't block
+	// Slow commands run on the camera's ordered queue so the MQTT message
+	// handler does not block and commands keep their arrival order.
 	switch property {
 	case "quality":
 		if value == "hd" || value == "sd" {
-			go func() {
+			c.runOrdered(camName, func() {
 				if _, err := c.camMgr.SetQuality(c.rootCtx, camName, value); err != nil {
 					c.log.Error().Err(err).Str("cam", camName).Msg("quality change failed")
 				} else {
 					c.publish(fmt.Sprintf("%s/%s/quality", c.topic, camName), value, true)
 				}
-			}()
+			})
 		}
 	case "audio":
 		cam.SetAudioOn(value == "true")
@@ -81,9 +82,7 @@ func (c *Client) handleSetCommand(_ paho.Client, msg paho.Message) {
 	case "spotlight", "alarm", "siren", "take_photo",
 		"pan_cruise", "motion_tracking",
 		"rotary_action", "rotary_degree", "ptz_position", "reset_rotation":
-		prop := property
-		val := value
-		go c.applyTutkSet(camName, cam, prop, val)
+		c.runOrdered(camName, func() { c.applyTutkSet(camName, cam, property, value) })
 	}
 }
 
@@ -105,13 +104,13 @@ func (c *Client) applyCloudSetProperty(camName string, cam *camera.Camera, prope
 	}
 
 	info := cam.GetInfo()
-	go func() {
+	c.runOrdered(camName, func() {
 		if err := c.wyzeAPI.SetProperty(info, pid, pvalue); err != nil {
 			c.log.Error().Err(err).Str("cam", camName).Str("property", property).Msg("MQTT property command failed")
 			return
 		}
 		c.publish(fmt.Sprintf("%s/%s/%s", c.topic, camName, property), publishValue, true)
-	}()
+	})
 }
 
 // handleStateCommand handles <topic>/<cam>/state/set commands.
