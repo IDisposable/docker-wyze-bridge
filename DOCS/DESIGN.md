@@ -398,7 +398,7 @@ type Client struct {
 }
 ```
 
-Uses `github.com/eclipse/paho.mqtt.golang`. Auto-reconnect with exponential backoff. On reconnect: re-publish all camera states, re-subscribe to command topics, re-publish bridge LWT online.
+Uses `github.com/eclipse/paho.mqtt.golang`. When the first connect fails (for example, the broker starts after the bridge), `Connect` tries again every 15s until it connects or the bridge stops, and logs each new error. After the first connect, paho's auto-reconnect with exponential backoff handles drops. On connect and reconnect: re-publish all camera states, re-subscribe to command topics, re-publish bridge LWT online.
 
 LWT: `{topic}/bridge/state` = `"offline"` on disconnect.
 

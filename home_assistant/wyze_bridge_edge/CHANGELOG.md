@@ -34,6 +34,9 @@
 	`audio: false` and `record: false` were ignored. They now apply.
 - **`/api/version`**: `go2rtc_version` and `go2rtc_revision` come from
 	the running go2rtc. The field said `1.9.14` in all builds.
+- **MQTT waits for the broker**: when the broker is not up at bridge
+	start, the bridge tries again every 15s. MQTT stayed off until the
+	next restart.
 - **Docker `HEALTHCHECK`**: the standalone image checks `/api/health`
 	every 30s. The add-on uses its Supervisor watchdog as before.
 

@@ -522,8 +522,7 @@ func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, 
 	mqttClient.SetCameraControl(ctl, cfg.SirenEnabled)
 
 	if err := mqttClient.Connect(); err != nil {
-		log.Error().Err(err).Msg("MQTT connect failed (non-fatal)")
-		return nil
+		log.Warn().Err(err).Msg("MQTT connect failed; retrying in the background")
 	}
 
 	return mqttClient

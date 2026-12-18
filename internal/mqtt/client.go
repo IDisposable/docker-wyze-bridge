@@ -43,6 +43,10 @@ type Client struct {
 	onDiscover   func(ctx context.Context)                         // bridge-wide rediscovery trigger
 	mu           sync.Mutex
 	connected    bool
+	// dial makes one broker connect attempt. retryEvery is the wait
+	// between attempts until the first connect succeeds.
+	dial       func() error
+	retryEvery time.Duration
 	// camQueues holds one ordered command queue per camera (order.go).
 	queueMu   sync.Mutex
 	camQueues map[string]chan func()
@@ -76,7 +80,9 @@ func NewClient(ctx context.Context, cfg Config, camMgr *camera.Manager, api *wyz
 		apiPort:    cfg.APIPort,
 		rootCtx:    ctx,
 		publishSem: make(chan struct{}, maxInflightPublishes),
+		retryEvery: connectRetryEvery,
 	}
+	c.dial = c.connectOnce
 
 	opts := paho.NewClientOptions()
 	opts.AddBroker(fmt.Sprintf("tcp://%s:%d", cfg.Host, cfg.Port))
@@ -120,14 +126,52 @@ func NewClient(ctx context.Context, cfg Config, camMgr *camera.Manager, api *wyz
 	return c
 }
 
-// Connect initiates the MQTT broker connection.
+// connectRetryEvery is the wait between first-connect attempts.
+const connectRetryEvery = 15 * time.Second
+
+// Connect connects to the broker. When the first attempt fails, it
+// returns that error and keeps trying in the background until a
+// connect succeeds or the root context ends. paho's auto-reconnect
+// covers drops after that. onConnect publishes state and discovery on
+// the attempt that succeeds.
 func (c *Client) Connect() error {
+	err := c.dial()
+	if err != nil {
+		go c.retryConnect(err)
+	}
+	return err
+}
+
+func (c *Client) connectOnce() error {
 	token := c.paho.Connect()
 	token.Wait()
 	if err := token.Error(); err != nil {
 		return fmt.Errorf("mqtt connect: %w", err)
 	}
 	return nil
+}
+
+// retryConnect logs a new error at once and a repeated one on retry
+// 1, 2, 4, 8 and so on.
+func (c *Client) retryConnect(last error) {
+	t := time.NewTicker(c.retryEvery)
+	defer t.Stop()
+	for n := uint64(1); ; n++ {
+		select {
+		case <-c.rootCtx.Done():
+			return
+		case <-t.C:
+		}
+		err := c.dial()
+		if err == nil {
+			c.log.Info().Uint64("attempts", n+1).Msg("MQTT connected after retry")
+			return
+		}
+		if err.Error() != last.Error() || n&(n-1) == 0 {
+			c.log.Warn().Err(err).Uint64("attempt", n+1).Dur("retry_in", c.retryEvery).Msg("MQTT connect failed")
+		}
+		last = err
+	}
 }
 
 // Disconnect gracefully disconnects from the MQTT broker.
