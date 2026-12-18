@@ -32,6 +32,8 @@
 	camera's `state` still says only that go2rtc accepted the stream.
 - **Per-camera audio and record off**: in `camera.options[]`,
 	`audio: false` and `record: false` were ignored. They now apply.
+- **`/api/version`**: `go2rtc_version` and `go2rtc_revision` come from
+	the running go2rtc. The field said `1.9.14` in all builds.
 
 ## 5.1.0-edge
 

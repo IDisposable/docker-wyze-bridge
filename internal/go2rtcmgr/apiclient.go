@@ -231,6 +231,37 @@ func (c *APIClient) BaseURL() string {
 	return c.baseURL
 }
 
+// Info is go2rtc's build information from GET /api.
+type Info struct {
+	Version  string `json:"version"`
+	Revision string `json:"revision"`
+}
+
+// GetInfo returns the version and VCS revision of the running go2rtc.
+func (c *APIClient) GetInfo(ctx context.Context) (*Info, error) {
+	req, err := http.NewRequestWithContext(ctx, "GET", c.baseURL+"/api", nil)
+	if err != nil {
+		return nil, err
+	}
+	c.applyAuth(req)
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("get info: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("get info: %d", resp.StatusCode)
+	}
+
+	var info Info
+	if err := json.NewDecoder(resp.Body).Decode(&info); err != nil {
+		return nil, fmt.Errorf("decode info: %w", err)
+	}
+	return &info, nil
+}
+
 // ListStreams returns all configured streams.
 func (c *APIClient) ListStreams(ctx context.Context) (map[string]*StreamInfo, error) {
 	c.mu.Lock()

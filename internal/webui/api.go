@@ -47,10 +47,16 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleVersion(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]interface{}{
-		"version":        s.version,
-		"go2rtc_version": "1.9.14",
-	})
+	body := map[string]interface{}{"version": s.version}
+	if api := s.go2rtc(); api != nil {
+		if info, err := api.GetInfo(r.Context()); err == nil {
+			body["go2rtc_version"] = info.Version
+			if info.Revision != "" {
+				body["go2rtc_revision"] = info.Revision
+			}
+		}
+	}
+	writeJSON(w, body)
 }
 
 func (s *Server) handleAPICameras(w http.ResponseWriter, r *http.Request) {
