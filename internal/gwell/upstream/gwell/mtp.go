@@ -115,7 +115,7 @@ func BuildMeterAckFromRequest(reqPayload []byte) []byte {
 func BuildMeterProbe(linkID uint32, srcID uint64, dstID uint64, round uint32) []byte {
 	probe := make([]byte, 68)
 	probe[0] = 0x00
-	probe[1] = 0x01 // meter request/probe
+	probe[1] = 0x01                                   // meter request/probe
 	binary.LittleEndian.PutUint16(probe[2:4], 0x0044) // length = 68
 	binary.LittleEndian.PutUint32(probe[4:8], linkID)
 	binary.LittleEndian.PutUint64(probe[12:20], srcID)
@@ -162,7 +162,7 @@ func BuildAVStreamCtlINITREQ(sessionID uint32, connType uint32, callAction uint3
 	binary.LittleEndian.PutUint16(buf[2:4], 0x004C)
 	binary.LittleEndian.PutUint32(buf[4:8], sessionID)
 	binary.LittleEndian.PutUint32(buf[8:12], 1)  // cmd = INITREQ
-	binary.LittleEndian.PutUint32(buf[12:16], 0)  // reason
+	binary.LittleEndian.PutUint32(buf[12:16], 0) // reason
 	binary.LittleEndian.PutUint32(buf[16:20], connType)
 	binary.LittleEndian.PutUint32(buf[20:24], callAction)
 	if len(avKey) >= 32 {

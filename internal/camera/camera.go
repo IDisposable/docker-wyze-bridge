@@ -12,7 +12,7 @@ import (
 type State int
 
 const (
-	StateOffline     State = iota
+	StateOffline State = iota
 	StateDiscovering
 	StateConnecting
 	StateStreaming
@@ -102,8 +102,8 @@ type Camera struct {
 	// dials shouldn't wait five minutes to come back after a go2rtc
 	// blip. The two are added up as error_count for the outside.
 	dialFailures int
-	lastRestart      time.Time // last stream restart by the health poll; see video.go
-	mu               sync.RWMutex
+	lastRestart  time.Time // last stream restart by the health poll; see video.go
+	mu           sync.RWMutex
 }
 
 // NewCamera creates a new Camera from discovered info with default settings.

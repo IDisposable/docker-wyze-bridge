@@ -36,9 +36,9 @@ func TestGetCameraList_IncludesDoorbells(t *testing.T) {
 			"nickname":      "Front Door",
 			"enr":           "enr1",
 			"device_params": map[string]interface{}{
-				"p2p_id": "UID01234567890123456",
-				"ip":     "10.0.0.1",
-				"dtls":   float64(1),
+				"p2p_id":            "UID01234567890123456",
+				"ip":                "10.0.0.1",
+				"dtls":              float64(1),
 				"camera_thumbnails": map[string]interface{}{},
 			},
 		},
@@ -49,9 +49,9 @@ func TestGetCameraList_IncludesDoorbells(t *testing.T) {
 			"nickname":      "Front Doorbell",
 			"enr":           "enr2",
 			"device_params": map[string]interface{}{
-				"p2p_id": "UID01234567890123457",
-				"ip":     "10.0.0.2",
-				"dtls":   float64(1),
+				"p2p_id":            "UID01234567890123457",
+				"ip":                "10.0.0.2",
+				"dtls":              float64(1),
 				"camera_thumbnails": map[string]interface{}{},
 			},
 		},
@@ -109,8 +109,8 @@ func TestGetCameraList_DoorbellMissingIP(t *testing.T) {
 			"nickname":      "Doorbell No IP",
 			"enr":           "enr2",
 			"device_params": map[string]interface{}{
-				"p2p_id": "UID01234567890123457",
-				"ip":     "", // empty IP
+				"p2p_id":            "UID01234567890123457",
+				"ip":                "", // empty IP
 				"camera_thumbnails": map[string]interface{}{},
 			},
 		},

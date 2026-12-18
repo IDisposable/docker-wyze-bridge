@@ -189,9 +189,9 @@ func DecryptFrame(frame []byte) {
 // the already-encrypted sqnum/chkval at frame[0x0C:0x14].
 //
 // Algorithm (from iv_gute_frm_encrypt_id disassembly):
-//   1. RC5 encrypt frame[4:12] (word1+word2) with password key
-//   2. frame[4:8]  ^= frame[0x0C:0x10]  (XOR with encrypted sqnum)
-//   3. frame[8:12] ^= frame[0x10:0x14]  (XOR with encrypted chkval)
+//  1. RC5 encrypt frame[4:12] (word1+word2) with password key
+//  2. frame[4:8]  ^= frame[0x0C:0x10]  (XOR with encrypted sqnum)
+//  3. frame[8:12] ^= frame[0x10:0x14]  (XOR with encrypted chkval)
 func EncryptID(frame []byte, pwdKey *RC5Key) {
 	if len(frame) < 0x14 || pwdKey == nil {
 		return
@@ -212,9 +212,9 @@ func EncryptID(frame []byte, pwdKey *RC5Key) {
 // Must be called BEFORE DecryptFrame (mode-1 decryption).
 //
 // Algorithm (reverse of EncryptID):
-//   1. frame[4:8]  ^= frame[0x0C:0x10]  (undo XOR with encrypted sqnum)
-//   2. frame[8:12] ^= frame[0x10:0x14]  (undo XOR with encrypted chkval)
-//   3. RC5 decrypt frame[4:12] (word1+word2) with password key
+//  1. frame[4:8]  ^= frame[0x0C:0x10]  (undo XOR with encrypted sqnum)
+//  2. frame[8:12] ^= frame[0x10:0x14]  (undo XOR with encrypted chkval)
+//  3. RC5 decrypt frame[4:12] (word1+word2) with password key
 func DecryptID(frame []byte, pwdKey *RC5Key) {
 	if len(frame) < 0x14 || pwdKey == nil {
 		return
@@ -232,9 +232,9 @@ func DecryptID(frame []byte, pwdKey *RC5Key) {
 }
 
 // EncryptFrameFull applies the complete GUTES encryption pipeline:
-//   1. Compute checksum (InitChkval)
-//   2. RC5 encrypt sqnum+chkval and payload (EncryptFrame, mode 1)
-//   3. Encrypt word1+word2 with password key (EncryptID)
+//  1. Compute checksum (InitChkval)
+//  2. RC5 encrypt sqnum+chkval and payload (EncryptFrame, mode 1)
+//  3. Encrypt word1+word2 with password key (EncryptID)
 func EncryptFrameFull(frame []byte, pwdKey *RC5Key) {
 	InitChkval(frame)
 	EncryptFrame(frame)
@@ -242,9 +242,9 @@ func EncryptFrameFull(frame []byte, pwdKey *RC5Key) {
 }
 
 // DecryptFrameFull applies the complete GUTES decryption pipeline:
-//   1. Decrypt word1+word2 with password key (DecryptID)
-//   2. RC5 decrypt sqnum+chkval and payload (DecryptFrame, mode 1)
-//   3. Verify checksum (unless opt_resp flag bit 21 is set)
+//  1. Decrypt word1+word2 with password key (DecryptID)
+//  2. RC5 decrypt sqnum+chkval and payload (DecryptFrame, mode 1)
+//  3. Verify checksum (unless opt_resp flag bit 21 is set)
 func DecryptFrameFull(frame []byte, pwdKey *RC5Key) bool {
 	DecryptID(frame, pwdKey)
 	DecryptFrame(frame)
@@ -279,10 +279,10 @@ func EncryptFrameMode2(frame []byte, sessionKey, pwdKey *RC5Key) {
 
 // DecryptFrameMode2 decrypts a GUTES frame encrypted with mode 2 (session key).
 // Exact reverse of EncryptFrameMode2:
-//   1. DecryptID with password key
-//   2. RC5 decrypt sqnum+chkval with session key
-//   3. RC5 decrypt payload with session key (8-byte blocks)
-//   4. Verify checksum (unless opt_resp flag is set at bit 21)
+//  1. DecryptID with password key
+//  2. RC5 decrypt sqnum+chkval with session key
+//  3. RC5 decrypt payload with session key (8-byte blocks)
+//  4. Verify checksum (unless opt_resp flag is set at bit 21)
 //
 // From iv_gute_frm_rc5_decrypt: when bit 21 of flags is set, checksum
 // verification is skipped. Stream data (0xB1) frames use this flag.

@@ -82,9 +82,9 @@ type ConfigBuilder struct {
 	logLevel       string
 	webrtcLogLevel string
 	stunServer     string
-	wbIP       string
-	streams    []StreamEntry
-	streamAuth []StreamAuthEntry
+	wbIP           string
+	streams        []StreamEntry
+	streamAuth     []StreamAuthEntry
 
 	// Listener ports (defaults populated by NewConfigBuilder).
 	apiPort    int

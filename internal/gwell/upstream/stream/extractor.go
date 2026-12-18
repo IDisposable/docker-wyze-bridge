@@ -10,12 +10,12 @@ type NALUnit struct {
 
 // NAL unit type constants.
 const (
-	NALTypeSlice = 1  // Non-IDR slice
-	NALTypeIDR   = 5  // IDR (keyframe)
-	NALTypeSEI   = 6  // Supplemental enhancement information
-	NALTypeSPS   = 7  // Sequence parameter set
-	NALTypePPS   = 8  // Picture parameter set
-	NALTypeAUD   = 9  // Access unit delimiter
+	NALTypeSlice = 1 // Non-IDR slice
+	NALTypeIDR   = 5 // IDR (keyframe)
+	NALTypeSEI   = 6 // Supplemental enhancement information
+	NALTypeSPS   = 7 // Sequence parameter set
+	NALTypePPS   = 8 // Picture parameter set
+	NALTypeAUD   = 9 // Access unit delimiter
 )
 
 // ExtractNALUnits finds H.264 NAL units in an Annex B byte stream.
@@ -34,7 +34,7 @@ func ExtractNALUnits(data []byte) []NALUnit {
 				starts = append(starts, i+3) // 3-byte start code
 			} else if data[i+2] == 0 && i+3 < len(data) && data[i+3] == 1 {
 				starts = append(starts, i+4) // 4-byte start code
-				i++ // skip extra zero
+				i++                          // skip extra zero
 			}
 		}
 	}

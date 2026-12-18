@@ -348,4 +348,3 @@ func expandStrftime(path string, t time.Time) string {
 		"%s", fmt.Sprintf("%d", t.Unix()),
 	).Replace(path)
 }
-

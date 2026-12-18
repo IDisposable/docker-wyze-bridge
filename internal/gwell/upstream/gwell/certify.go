@@ -150,7 +150,7 @@ func BuildCertifyReq(token *AccessToken, sqnum uint32) ([]byte, [32]byte) {
 	const totalSize = FrameHeaderSize + baseEncPayload + 16 + 80
 
 	frame := make([]byte, totalSize)
-	frame[0] = ProtoPlaintext // 0x7F
+	frame[0] = ProtoPlaintext     // 0x7F
 	frame[1] = SubTypeSessionInit // 0x0C
 	binary.LittleEndian.PutUint16(frame[2:4], uint16(totalSize))
 	binary.LittleEndian.PutUint32(frame[4:8], token.Word1())
@@ -183,8 +183,8 @@ func BuildCertifyReq(token *AccessToken, sqnum uint32) ([]byte, [32]byte) {
 
 	// Copy random key into frame, then encrypt with RC5-64
 	copy(frame[32:64], randomKey[:])
-	token.TokenKey.EncryptBlock16(frame[32:48])  // block 1: bytes 0-15
-	token.TokenKey.EncryptBlock16(frame[48:64])  // block 2: bytes 16-31
+	token.TokenKey.EncryptBlock16(frame[32:48]) // block 1: bytes 0-15
+	token.TokenKey.EncryptBlock16(frame[48:64]) // block 2: bytes 16-31
 
 	// Version field (MTU = 1032 from PCAP, or 0x408)
 	binary.LittleEndian.PutUint32(frame[64:68], 1032)
@@ -339,7 +339,7 @@ func getSignatureCheckval(data []byte) uint16 {
 func deriveAESKey(key []byte) [16]byte {
 	var hash1 uint32 = 0
 	var hash2 uint32 = 0x4e67c6a7 // same seed as GiotHashString
-	var hash3 uint32 = 0x1505      // djb2 seed
+	var hash3 uint32 = 0x1505     // djb2 seed
 	var hash4 uint32 = 0
 
 	for _, b := range key {
@@ -606,7 +606,7 @@ func ParseInitInfoResp(payload []byte) []DeviceInfo {
 		return nil
 	}
 
-	const nameFieldLen = 32 // Fixed 32-byte name field (null-padded)
+	const nameFieldLen = 32                   // Fixed 32-byte name field (null-padded)
 	const entryLen = 8 + 2 + 2 + nameFieldLen // 44 bytes per device entry
 
 	var devices []DeviceInfo
@@ -773,8 +773,8 @@ func BuildCallingMsg(token *AccessToken, routingSessionID uint64, sqnum uint32, 
 // This is explicitly set by giot_eif_send_network_detect and preserved by
 // iv_gutes_add_send_pkt (which only overrides if mode != 1).
 func BuildNetworkDetectProbe(token *AccessToken, routingSessionID uint64, sqnum uint32, dstID uint64, pwdKey *RC5Key, lanIP string, probeCount uint16, timeoutMs uint16) []byte {
-	const baseSize = 0x4C     // 76 bytes (P2P inner msg header)
-	const payloadSize = 0x84  // 132 bytes (network detect payload)
+	const baseSize = 0x4C                    // 76 bytes (P2P inner msg header)
+	const payloadSize = 0x84                 // 132 bytes (network detect payload)
 	const totalSize = baseSize + payloadSize // 0xD0 = 208 bytes
 
 	frame := make([]byte, totalSize)

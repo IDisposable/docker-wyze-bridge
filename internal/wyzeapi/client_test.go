@@ -83,9 +83,9 @@ func mockWyzeServer(t *testing.T) *httptest.Server {
 						"nickname":      "OG Cam",
 						"enr":           "og_enr",
 						"device_params": map[string]interface{}{
-							"p2p_id":   "OGUID123456789012",
-							"p2p_type": float64(4),
-							"ip":       "192.168.1.101",
+							"p2p_id":            "OGUID123456789012",
+							"p2p_type":          float64(4),
+							"ip":                "192.168.1.101",
 							"camera_thumbnails": map[string]interface{}{},
 						},
 					},
@@ -158,7 +158,6 @@ func newTestClient(t *testing.T, serverURL string) *Client {
 	c.httpClient = &http.Client{Timeout: 5 * time.Second}
 	return c
 }
-
 
 func TestClient_NewClient(t *testing.T) {
 	c := NewClient(Credentials{

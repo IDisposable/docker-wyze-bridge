@@ -49,11 +49,11 @@ func TestClient_GetCameraList(t *testing.T) {
 					map[string]interface{}{
 						"product_type":  "Camera",
 						"product_model": "HL_PAN3",
-						"mac":           "",       // Missing MAC → skip
+						"mac":           "", // Missing MAC → skip
 						"nickname":      "No MAC",
 						"device_params": map[string]interface{}{
-							"p2p_id":   "X",
-							"ip":       "10.0.0.2",
+							"p2p_id":            "X",
+							"ip":                "10.0.0.2",
 							"camera_thumbnails": map[string]interface{}{},
 						},
 					},

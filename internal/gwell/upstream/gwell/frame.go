@@ -49,7 +49,7 @@ import (
 
 // opt_flags bit positions (from iv_gute_frm_rc5_encrypt disassembly)
 const (
-	FlagOptEncryptShift = 16 // bits 16:17 = encryption mode (0=none, 1=RC5-8B, 2=RC5-16B, 3=certify)
+	FlagOptEncryptShift = 16      // bits 16:17 = encryption mode (0=none, 1=RC5-8B, 2=RC5-16B, 3=certify)
 	FlagHasSignature    = 1 << 22 // bit 22: frame has 0x50 (80) byte signature appended
 	FlagHasNTPTime      = 1 << 24 // bit 24: frame has 0x10 (16) byte NTP time appended
 )

@@ -95,9 +95,9 @@ func (c *Client) MarsRegisterGWUser(ctx context.Context, deviceID string) (acces
 	// HMAC doesn't care about order but verifiers testing against
 	// the Python reference will want matching bytes.
 	body, err := json.Marshal(struct {
-		Nonce       string `json:"nonce"`
-		TTLMinutes  int    `json:"ttl_minutes"`
-		UniqueID    string `json:"unique_id"`
+		Nonce      string `json:"nonce"`
+		TTLMinutes int    `json:"ttl_minutes"`
+		UniqueID   string `json:"unique_id"`
 	}{
 		Nonce:      nonce,
 		TTLMinutes: marsTTLMinutes,
