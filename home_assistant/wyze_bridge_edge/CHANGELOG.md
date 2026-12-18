@@ -34,6 +34,8 @@
 	`audio: false` and `record: false` were ignored. They now apply.
 - **`/api/version`**: `go2rtc_version` and `go2rtc_revision` come from
 	the running go2rtc. The field said `1.9.14` in all builds.
+- **Docker `HEALTHCHECK`**: the standalone image checks `/api/health`
+	every 30s. The add-on uses its Supervisor watchdog as before.
 
 ## 5.1.0-edge
 

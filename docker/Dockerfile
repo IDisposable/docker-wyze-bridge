@@ -68,4 +68,8 @@ EXPOSE 8189/udp
 
 VOLUME ["/config", "/media"]
 
+# /api/health needs no auth and answers 200 while the WebUI serves.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+    CMD wget -q -O /dev/null "http://127.0.0.1:${BRIDGE_PORT:-5080}/api/health" || exit 1
+
 ENTRYPOINT ["/usr/local/bin/wyze-bridge"]

@@ -385,6 +385,10 @@ services:
 
 Then `docker compose pull && docker compose up -d`.
 
+The image has a `HEALTHCHECK` on `/api/health` (every 30s, after a 60s
+start period). `docker ps` shows `unhealthy` when the WebUI stops
+answering. A tool such as autoheal can then restart the container.
+
 **Option B — build from source**. Clone the repo and use the shipped
 [`docker-compose.yml`](docker-compose.yml) — it's already wired to
 build the image locally from the current `docker/Dockerfile`:
