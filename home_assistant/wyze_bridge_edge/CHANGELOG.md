@@ -75,6 +75,26 @@
 	in again.
 - A device that Wyze lists with missing P2P params is logged at
 	warn once, then at debug at each discovery.
+- **`GO2RTC_RTSP_PORT` applies everywhere**: gwell-proxy, recording,
+	the camera page, `/api/streams` and the MQTT `stream_info` use the
+	configured port. MQTT `hls_url` uses `GO2RTC_API_PORT`.
+- **MQTT commands keep their order**: commands for one camera run in
+	the order they arrive, so a quick siren on then off ends off.
+- **Pan/tilt stops reliably**: the camera page sends PTZ commands one
+	at a time, so a stop cannot arrive before its move. Switching
+	windows during a press cancels the press.
+- **PTZ and voice show only for TUTK streams**: an OG, or a camera
+	that the fallback moved to WebRTC, no longer shows controls that
+	cannot work. Voice is hidden with an external go2rtc.
+- **Voice message fixes**: a double click on Record cannot start two
+	recordings, and "Send file" works from the keyboard.
+- **gwell-proxy no longer drops cameras that wait their turn**: the
+	stall timeout starts when the camera's session starts, not when
+	it starts to wait for the cameras before it.
+- **Outdoor v1 behind a base station**: the LAN resolver looks for
+	the base station, which owns the address.
+- The add-on log lists extra go2rtc streams by name only. Their
+	source URLs can hold passwords.
 
 **Debug**
 
