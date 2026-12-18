@@ -30,7 +30,7 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 | #183 | Closed. Releases pin the go2rtc fork, which is upstream `v1.11.0` plus the Wyze changes. |
 | #186, #187, #154, #138, #128, #123, #108, #106, #192 | Closed after `v5.1.0-beta.1`. |
 | #182, #178, #135, #129 | Closed. Release builds now use the go2rtc fork, with PTZ and the talk-back fix. |
-| #172, #148 | Bulb Cam on WebRTC with `WEBRTC_PROFILE` (reimplemented). The PR's `patches/` folder is not taken; AlexxIT/go2rtc#2324 goes into the fork. |
+| #172, #148 | Bulb Cam on WebRTC with `WEBRTC_PROFILE` (reimplemented). The PR's `patches/` folder is not taken; AlexxIT/go2rtc#2324 is already in the fork at the pinned commit. |
 | PR #200 review | All 12 Copilot comments fixed (f4aa1f3 to 9e8d4a9). |
 
 ## Open PRs
