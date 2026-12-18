@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -319,6 +320,74 @@ func TestManager_RestartsAfterCrash(t *testing.T) {
 		t.Error("restarted after Stop")
 	case <-time.After(200 * time.Millisecond):
 	}
+}
+
+func TestManager_KillsGo2RTCWithDeadAPI(t *testing.T) {
+	if _, err := os.Stat("/bin/sh"); err != nil {
+		t.Skip("needs /bin/sh")
+	}
+	script := t.TempDir() + "/go2rtc"
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nexec sleep 30\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var down atomic.Bool
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if down.Load() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.Write([]byte("{}"))
+	}))
+	defer api.Close()
+
+	var logs syncBuffer
+	m := NewManager(script, "/dev/null", 0, zerolog.New(&logs))
+	m.apiURL = api.URL
+	m.restartMin = 10 * time.Millisecond
+	m.apiCheckEvery = 10 * time.Millisecond
+	restarted := make(chan struct{}, 4)
+	m.OnRestart(func() { restarted <- struct{}{} })
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	m.mu.Lock()
+	m.cancel = cancel
+	err := m.spawnLocked(ctx) // Start minus the :1984 pre-flight
+	first := m.cmd
+	m.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.WaitReady(ctx, 2*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	go m.watchAPI(ctx)
+
+	down.Store(true)
+	deadline := time.Now().Add(5 * time.Second)
+	for !strings.Contains(logs.String(), "killing go2rtc") {
+		if time.Now().After(deadline) {
+			t.Fatalf("go2rtc not killed; log:\n%s", logs.String())
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if n := strings.Count(logs.String(), `"message":"go2rtc API not answering"`); n != m.apiFailLimit-1 {
+		t.Errorf("warned %d times before the kill, want %d", n, m.apiFailLimit-1)
+	}
+	down.Store(false)
+
+	select {
+	case <-restarted:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("go2rtc was not restarted; log:\n%s", logs.String())
+	}
+	m.mu.Lock()
+	second := m.cmd
+	m.mu.Unlock()
+	if second == nil || second == first {
+		t.Error("no new go2rtc process after the kill")
+	}
+	_ = m.Stop()
 }
 
 func TestManager_NextRestartDelay(t *testing.T) {

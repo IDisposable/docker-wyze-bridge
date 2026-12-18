@@ -37,6 +37,10 @@
 - **MQTT waits for the broker**: when the broker is not up at bridge
 	start, the bridge tries again every 15s. MQTT stayed off until the
 	next restart.
+- **go2rtc with a dead API restarts**: when go2rtc's API fails 3
+	checks in a row, 30s apart, the bridge kills go2rtc, starts it
+	again and adds the streams back. Before, only a go2rtc that exited
+	was restarted.
 - **Docker `HEALTHCHECK`**: the standalone image checks `/api/health`
 	every 30s. The add-on uses its Supervisor watchdog as before.
 

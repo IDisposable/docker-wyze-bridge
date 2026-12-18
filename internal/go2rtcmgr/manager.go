@@ -52,6 +52,12 @@ type Manager struct {
 	restartStable time.Duration
 	readyTimeout  time.Duration
 
+	// A go2rtc whose process runs but whose API fails apiFailLimit
+	// checks in a row, apiCheckEvery apart, is killed; the exit watcher
+	// then restarts it like a crash.
+	apiCheckEvery time.Duration
+	apiFailLimit  int
+
 	// crashLines counts down the lines after a "panic:" or "fatal
 	// error:" that are logged at error level. Those lines carry no
 	// level prefix, so they'd otherwise go to trace and the reason
@@ -112,6 +118,8 @@ func NewManager(binaryPath, configPath string, apiPort int, log zerolog.Logger) 
 		restartMax:    time.Minute,
 		restartStable: 5 * time.Minute,
 		readyTimeout:  15 * time.Second,
+		apiCheckEvery: 30 * time.Second,
+		apiFailLimit:  3,
 	}
 }
 
@@ -145,7 +153,51 @@ func (m *Manager) Start(ctx context.Context) error {
 		cancel()
 		return err
 	}
+	go m.watchAPI(ctx)
 	return nil
+}
+
+// watchAPI kills go2rtc when its process runs but its API stops
+// answering. It checks only a go2rtc that answered once (ready closed),
+// so a start or restart in progress is left to WaitReady.
+func (m *Manager) watchAPI(ctx context.Context) {
+	t := time.NewTicker(m.apiCheckEvery)
+	defer t.Stop()
+	fails := 0
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		m.mu.Lock()
+		cmd, ready := m.cmd, m.ready
+		m.mu.Unlock()
+		if cmd == nil || !isClosed(ready) || m.IsHealthy(ctx) {
+			fails = 0
+			continue
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		fails++
+		if fails < m.apiFailLimit {
+			m.log.Warn().Int("failed_checks", fails).Msg("go2rtc API not answering")
+			continue
+		}
+		m.log.Error().Int("failed_checks", fails).Msg("go2rtc API not answering; killing go2rtc")
+		_ = cmd.Process.Kill()
+		fails = 0
+	}
+}
+
+func isClosed(ch chan struct{}) bool {
+	select {
+	case <-ch:
+		return true
+	default:
+		return false
+	}
 }
 
 // spawnLocked starts one go2rtc process under ctx and watches it. The
