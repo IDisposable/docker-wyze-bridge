@@ -102,6 +102,22 @@
 	(`GWELL_RECONNECT_DELAY`) sets the wait before a reconnect, and
 	`gwell.keep_publisher` (`GWELL_KEEP_PUBLISHER`) keeps the go2rtc
 	stream open during a reconnect.
+- **OG video plays in Safari and Chrome on macOS** ([#174](https://github.com/IDisposable/docker-wyze-bridge/pull/174)):
+	gwell-proxy adds the H.264 emulation prevention bytes that OG
+	slices lack and drops units it cannot repair. Hardware decoders
+	no longer reject the stream.
+- **Frozen WebRTC streams recover** ([#197](https://github.com/IDisposable/docker-wyze-bridge/pull/197)):
+	the frozen-video check covers WebRTC as well as TUTK. More
+	connect errors count toward `TUTK_FALLBACK_THRESHOLD`. A manual
+	restart drops the old sockets.
+- **The TUTK fallback is reversible** ([#197](https://github.com/IDisposable/docker-wyze-bridge/pull/197)):
+	a camera that the fallback moved to WebRTC goes back to TUTK
+	after two WebRTC failures in a row.
+- **Live view in Safari** ([#199](https://github.com/IDisposable/docker-wyze-bridge/pull/199)):
+	on an MSE decode error the player uses WebRTC or HLS and does not
+	loop. The MSE buffer stays in limits, and the stall watchdog runs
+	during a long decode. HLS playlists through port 5080 point to
+	`/hls/hls/`.
 - **Outdoor v1 behind a base station**: the LAN resolver looks for
 	the base station, which owns the address.
 - The add-on log lists extra go2rtc streams by name only. Their
