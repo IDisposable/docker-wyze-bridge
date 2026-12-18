@@ -129,6 +129,9 @@ schema:
   gwell:
     enabled: bool?
     deadman_timeout: 'match(^\d+[smh]?$)?'
+    stall_timeout: 'match(^\d+[smh]?$)?'
+    reconnect_delay: 'match(^\d+[smh]?$)?'
+    keep_publisher: bool?
     manual_ips:
       - mac: str?
         lan_ip: str?

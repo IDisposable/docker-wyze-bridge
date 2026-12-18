@@ -91,6 +91,17 @@
 - **gwell-proxy no longer drops cameras that wait their turn**: the
 	stall timeout starts when the camera's session starts, not when
 	it starts to wait for the cameras before it.
+- **OG streams through a UDP relay do not stop after 20 s** ([#173](https://github.com/IDisposable/docker-wyze-bridge/pull/173)):
+	gwell-proxy sends its ACKs to the relay with the header the relay
+	needs to forward them. A failed handshake waits longer before the
+	next try, up to 1m. A reconnect after a stall uses the current
+	token. When the camera streams, the next camera starts its
+	handshake 2 s later, not after 15 s. New opt-in options:
+	`gwell.stall_timeout` (`GWELL_STALL_TIMEOUT`) ends a session that
+	stops sending video, `gwell.reconnect_delay`
+	(`GWELL_RECONNECT_DELAY`) sets the wait before a reconnect, and
+	`gwell.keep_publisher` (`GWELL_KEEP_PUBLISHER`) keeps the go2rtc
+	stream open during a reconnect.
 - **Outdoor v1 behind a base station**: the LAN resolver looks for
 	the base station, which owns the address.
 - The add-on log lists extra go2rtc streams by name only. Their

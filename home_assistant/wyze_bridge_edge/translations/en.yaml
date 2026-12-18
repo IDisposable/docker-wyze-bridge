@@ -214,6 +214,24 @@ configuration:
     description: >-
       Time with no video before gwell-proxy reconnects a camera, for
       example 45s or 2m. Default 30s.
+  gwell.stall_timeout:
+    name: Gwell Quick Stall Check
+    description: >-
+      Time with no video, after the stream starts, before gwell-proxy
+      ends the P2P session and connects again, for example 5s. A
+      stalled relay does not recover. Default off.
+  gwell.reconnect_delay:
+    name: Gwell Reconnect Delay
+    description: >-
+      Time to wait before gwell-proxy connects a camera again. The
+      delay doubles after each failed handshake, to a maximum of 1m.
+      Default 10s.
+  gwell.keep_publisher:
+    name: Keep Gwell Stream During Reconnect
+    description: >-
+      Keep the stream in go2rtc open while gwell-proxy connects a
+      camera again. Viewers see a short freeze, not a stream restart.
+      Default off.
   gwell.manual_ips:
     name: Manual LAN IPs
     description: >-
