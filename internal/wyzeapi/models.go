@@ -182,6 +182,15 @@ type CameraInfo struct {
 
 // ModelName returns the human-friendly model name, falling back to
 // the raw model code when the model isn't in the registry yet.
+// LanMAC is the MAC of the device that answers at LanIP: the base
+// station for a camera that streams through one, else the camera.
+func (c CameraInfo) LanMAC() string {
+	if c.ParentMAC != "" {
+		return c.ParentMAC
+	}
+	return c.MAC
+}
+
 func (c CameraInfo) ModelName() string {
 	if spec, ok := modelRegistry[c.Model]; ok {
 		return spec.Name

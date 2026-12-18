@@ -244,6 +244,24 @@ func TestConnectCamera_UsesResolvedIPInGo2RTCURL(t *testing.T) {
 	}
 }
 
+func TestConnectCamera_BaseStationCameraResolvesTheBaseStation(t *testing.T) {
+	// A camera that streams through its base station has the base
+	// station's address, so the resolver looks for the base station's MAC.
+	r := &scriptedResolver{result: lanresolve.Result{Verified: true, Source: "cloud"}}
+	mgr, _ := newLanIPTestManager(t, r)
+	cam := NewCamera(wyzeapi.CameraInfo{
+		Name: "yard", Model: "WVOD1", MAC: "2CAA8E000001", ParentMAC: "2CAA8E0000B5",
+		LanIP: "192.168.4.30", P2PID: "UID01234567890123456", ENR: "enr", ParentENR: "penr",
+	}, "hd", true, false)
+	mgr.cameras[cam.Name()] = cam
+
+	mgr.connectCamera(context.Background(), cam)
+
+	if calls := r.resolveCalls(); len(calls) != 1 || calls[0].MAC != "2CAA8E0000B5" {
+		t.Errorf("resolver target = %+v, want the base station MAC", calls)
+	}
+}
+
 func TestConnectCamera_UnverifiedKeepsCloudIP(t *testing.T) {
 	// If the resolver can't verify the camera, go2rtc gets the cloud's
 	// address untouched and no change is announced, so it's never worse

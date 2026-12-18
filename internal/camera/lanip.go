@@ -93,7 +93,7 @@ func (m *Manager) resolveLanIP(ctx context.Context, cam *Camera) bool {
 		// camera that doesn't answer at its pin isn't counted as absent
 		// — that's the operator's call, and the pin may be for a
 		// network ARP can't see.
-		if ok, err := r.Check(ctx, pin, info.MAC); err == nil && ok {
+		if ok, err := r.Check(ctx, pin, info.LanMAC()); err == nil && ok {
 			cam.noteLanVerified("pinned")
 		} else {
 			cam.noteLanMisses(0)
@@ -106,7 +106,7 @@ func (m *Manager) resolveLanIP(ctx context.Context, cam *Camera) bool {
 	}
 	res := r.Resolve(ctx, lanresolve.Target{
 		Name:    cam.Name(),
-		MAC:     info.MAC,
+		MAC:     info.LanMAC(),
 		CloudIP: cloud,
 		LastIP:  resolved,
 		NoSweep: cam.heardWithin(dozeWindow, time.Now()),
@@ -211,7 +211,7 @@ func (m *Manager) RecheckLanIPs(ctx context.Context) {
 
 func (m *Manager) recheckLanIP(ctx context.Context, r LANResolver, go2rtc *go2rtcmgr.APIClient, cam *Camera) {
 	info := cam.GetInfo()
-	ok, err := r.Check(ctx, info.LanIP, info.MAC)
+	ok, err := r.Check(ctx, info.LanIP, info.LanMAC())
 	if err != nil {
 		m.log.Debug().Err(err).Str("cam", cam.Name()).Str("ip", info.LanIP).Msg("lan ip recheck skipped")
 		return
