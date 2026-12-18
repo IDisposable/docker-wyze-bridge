@@ -1,9 +1,9 @@
 # Open issues and pull requests: triage
 
-**Snapshot:** 2026-12-18 (UTC), after `v5.1.0-beta.1`.
+**Snapshot:** 2026-12-18 (UTC), after the 5.1.0 merge (#200).
 
 **Repository:** [IDisposable/docker-wyze-bridge](https://github.com/IDisposable/docker-wyze-bridge)
-**Scope:** 45 open issues and 5 open PRs. #172 and #148 close at the next push.
+**Scope:** 45 open issues and 3 open PRs.
 
 This document sorts the backlog. It does not approve a merge. Check the current diff and tests before you take a change.
 
@@ -31,13 +31,12 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 | #186, #187, #154, #138, #128, #123, #108, #106, #192 | Closed after `v5.1.0-beta.1`. |
 | #182, #178, #135, #129 | Closed. Release builds now use the go2rtc fork, with PTZ and the talk-back fix. |
 | #172, #148 | Bulb Cam on WebRTC with `WEBRTC_PROFILE` (reimplemented). The PR's `patches/` folder is not taken; AlexxIT/go2rtc#2324 is already in the fork at the pinned commit. |
-| PR #200 review | All 12 Copilot comments fixed (f4aa1f3 to 9e8d4a9). |
+| #200 | Release 5.1.0 merged. All 12 Copilot comments fixed (f4aa1f3 to 9e8d4a9). |
 
 ## Open PRs
 
 | PR | Base | Author | Recommendation |
 |---|---|---|---|
-| [#200](https://github.com/IDisposable/docker-wyze-bridge/pull/200) | `main` | IDisposable | **Release PR.** Merge after the next beta. |
 | [#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161) | `dev` | t0nyz0 | **Retest after 5.1.0.** Pan v4 4K over Lake (Agora). Adds an FFmpeg transcode in the bridge for the H.264 preview, which the maintainer does not want. Related: #181. |
 | [#195](https://github.com/IDisposable/docker-wyze-bridge/pull/195) | `dev` | jaxzin | **Retest after 5.1.0.** GW_DUO night vision over a gwell-proxy control socket, with no bridge client. `GW_DUO` streams over WebRTC, and gwell-proxy starts only for Gwell P2P cameras (OG, Window Cam). |
 | [#167](https://github.com/IDisposable/docker-wyze-bridge/pull/167) | `dev` | KTheMan | **Wait for AlexxIT/go2rtc#2637.** microSD download through an external helper. Try #2637 in the go2rtc fork first. |

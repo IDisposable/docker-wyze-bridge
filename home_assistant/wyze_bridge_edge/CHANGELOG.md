@@ -1,5 +1,14 @@
 # Changelog
 
+## 5.2.0-edge
+
+**Updates**
+
+- Edge builds are numbered `5.2.0-edgeYYYYMMDDHHMM`.
+- **WebRTC streams connect again** (#201): go2rtc skips the empty
+	frames that Amazon KVS signaling sends. Every WebRTC camera failed
+	with `unexpected end of JSON input`. Also in stable 5.1.1.
+
 ## 5.1.0-edge
 
 **Updates**
