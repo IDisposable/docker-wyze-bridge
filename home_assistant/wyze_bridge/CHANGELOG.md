@@ -1,5 +1,16 @@
 # Changelog
 
+## 5.1.1
+
+- **WebRTC streams connect again** ([#201](https://github.com/IDisposable/docker-wyze-bridge/issues/201)):
+	go2rtc ended the KVS signaling session when Amazon sent an empty
+	frame, so every WebRTC camera failed with `unexpected end of JSON
+	input`. go2rtc now skips empty frames.
+- **Pan cruise and motion tracking over MQTT**: `set/pan_cruise` and
+	`set/motion_tracking` now reach the camera. The go2rtc build in
+	5.1.0 had no endpoint for them.
+- The go2rtc fork pin is now `394ef76`.
+
 ## 5.1.0
 
 go2rtc moves from 1.9.14 to **1.11.0**, built from source on Go
