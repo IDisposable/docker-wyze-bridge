@@ -1,10 +1,10 @@
 # Changelog
 
-## 5.0.1-edge
+## 5.1.0-edge
 
 **Updates**
 
-- Edge builds are numbered `5.0.1-edgeYYYYMMDDHHMM`. Home Assistant
+- Edge builds are numbered `5.1.0-edgeYYYYMMDDHHMM`. Home Assistant
 	did not offer the `X.Y.Z-edge.YYYYMMDD.HHMM` builds as updates.
 	Installs whose stamp ends in a time before 10:00 UTC (for
 	example `.0011`) are not valid SemVer, so Home Assistant cannot

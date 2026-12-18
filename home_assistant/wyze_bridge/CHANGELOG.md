@@ -1,6 +1,6 @@
 # Changelog
 
-## 5.0.0
+## 5.1.0
 
 go2rtc moves from 1.9.14 to **1.11.0**, built from source on Go
 1.27.5, and the 4.6 work that only shipped as betas lands here. Stable
