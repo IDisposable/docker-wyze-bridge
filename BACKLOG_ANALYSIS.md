@@ -1,9 +1,9 @@
 # Open issues and pull requests: triage
 
-**Snapshot:** 2026-12-18 (UTC), after the 5.1.0 merge (#200).
+**Snapshot:** 2026-12-18 (UTC), after the 5.1.1 release (#202), for the 5.2.0-edge push.
 
 **Repository:** [IDisposable/docker-wyze-bridge](https://github.com/IDisposable/docker-wyze-bridge)
-**Scope:** 45 open issues and 3 open PRs.
+**Scope:** 40 open issues and 3 open PRs, after the 5.2.0-edge push closes #157, #189 and #196.
 
 This document sorts the backlog. It does not approve a merge. Check the current diff and tests before you take a change.
 
@@ -32,6 +32,12 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 | #182, #178, #135, #129 | Closed. Release builds now use the go2rtc fork, with PTZ and the talk-back fix. |
 | #172, #148 | Bulb Cam on WebRTC with `WEBRTC_PROFILE` (reimplemented). The PR's `patches/` folder is not taken; AlexxIT/go2rtc#2324 is already in the fork at the pinned commit. |
 | #200 | Release 5.1.0 merged. All 12 Copilot comments fixed (f4aa1f3 to 9e8d4a9). |
+| #201, #202 | Release 5.1.1: go2rtc fork pin `394ef76`. The KVS client skips empty signaling frames (IDisposable/go2rtc@13b4d2c), and the fork has the pan cruise and motion tracking endpoints. |
+| #157 | 5.2.0-edge: gwell-proxy survives an offline camera in the device list, and the Window Cam publishes at 20 fps. |
+| #196 | 5.2.0-edge: requests from the Supervisor ingress address (`172.30.32.2`) skip bridge auth. |
+| #189 | 5.2.0-edge: MQTT `stream_ok` and `video` entities with the last go2rtc error. |
+| #34 | 5.2.0-edge: ONVIF server, one device per camera at `/onvif/<cam>/`, WS-Discovery, PTZ. Not tested on an NVR yet. |
+| #188 | 5.2.0-edge: the go2rtc probe no longer panics with `verbose=true` and no audio (IDisposable/go2rtc@5b895fe). The V1 stream is still open. |
 
 ## Open PRs
 
@@ -45,12 +51,10 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 
 | Issue | Next step |
 |---|---|
-| [#196](https://github.com/IDisposable/docker-wyze-bridge/issues/196) | HA ingress returns 401 with `bridge.auth` on. Reproduce. Do not trust an ingress header alone; check the Supervisor's ingress source address. |
-| [#189](https://github.com/IDisposable/docker-wyze-bridge/issues/189) | `/api/cameras` says `streaming` while go2rtc fails. Compare the state with the video status the dashboard uses. |
 | [#180](https://github.com/IDisposable/docker-wyze-bridge/issues/180) | V4 WebRTC stalls after close 1001. The #197 recovery is on `dev`; ask for a retest on the next beta. |
-| [#188](https://github.com/IDisposable/docker-wyze-bridge/issues/188) | Cam V2 is not DTLS. Change the README from "Should work" to not supported, unless go2rtc adds non-DTLS TUTK. |
+| [#188](https://github.com/IDisposable/docker-wyze-bridge/issues/188) | Cam V1 (`WYZEC1`) on 5.1.0: K-auth works with `hltype=0x100`, then the camera drops after K10052 SetResolution with no frames. Make `0x100` the default for non-DTLS cameras in the fork, then find out what K10052 does on the V1. |
 | [#179](https://github.com/IDisposable/docker-wyze-bridge/issues/179) | TUTK read ignores deadlines. The patch is for go2rtc; take it into the fork. |
-| [#163](https://github.com/IDisposable/docker-wyze-bridge/issues/163), [#157](https://github.com/IDisposable/docker-wyze-bridge/issues/157) | The #174 escaper is on `dev`; ask for a retest on the next beta. #157 also reports a 16-bit device count; split that into its own issue. |
+| [#163](https://github.com/IDisposable/docker-wyze-bridge/issues/163) | The #174 escaper is in 5.1.0; ask for a retest. |
 | [#149](https://github.com/IDisposable/docker-wyze-bridge/issues/149), [#190](https://github.com/IDisposable/docker-wyze-bridge/issues/190) | Window Cam freezes on the Gwell relay. The #173 fix is on `dev`; ask for a retest on the next beta, also with `gwell.stall_timeout`. |
 | [#124](https://github.com/IDisposable/docker-wyze-bridge/issues/124) | Ask the reporter to test Bulb Cam on 5.1.0 (WebRTC, `WEBRTC_PROFILE=2k`). |
 | [#147](https://github.com/IDisposable/docker-wyze-bridge/issues/147), [#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170) | WebRTC cameras with no frames. Ask for a retest on the edge add-on with `force_iotc_detail` and `log_level: trace`. |
@@ -82,7 +86,7 @@ Do not add a model without hardware evidence: discovery metadata, firmware and l
 
 | Issue | Next step |
 |---|---|
-| [#34](https://github.com/IDisposable/docker-wyze-bridge/issues/34) | ONVIF. Large; defer. |
+| [#34](https://github.com/IDisposable/docker-wyze-bridge/issues/34) | ONVIF is in 5.2.0-edge. Ask for an NVR test (UniFi Protect, Blue Iris), then close. |
 | [#81](https://github.com/IDisposable/docker-wyze-bridge/issues/81) | Power state sync. Ask which state source is correct. |
 | [#105](https://github.com/IDisposable/docker-wyze-bridge/issues/105) | Pan V3 cruise points. MQTT `pan_cruise` exists; cruise points do not. |
 | [#131](https://github.com/IDisposable/docker-wyze-bridge/issues/131) | Snapshot on an HA dashboard. Document the snapshot URL. |
