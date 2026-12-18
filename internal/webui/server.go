@@ -203,6 +203,9 @@ func NewServer(opts Options) *Server {
 		opts.Config.BridgePassword,
 		opts.Config.BridgeAPIToken,
 	)
+	if opts.Config.HAAddon {
+		s.auth.TrustHAIngress()
+	}
 	return s
 }
 

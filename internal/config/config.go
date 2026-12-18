@@ -28,6 +28,7 @@ type Config struct {
 	BridgePassword string
 	BridgeAPIToken string // bearer token for REST API
 	STUNServer     string
+	HAAddon        bool // runs as a Home Assistant add-on (SUPERVISOR_TOKEN is set)
 
 	// Stream Auth — go2rtc RTSP/WebRTC consumer credentials
 	StreamAuth string
@@ -193,6 +194,7 @@ func Load() (*Config, error) {
 		BridgePassword: env("BRIDGE_PASSWORD", ""),
 		BridgeAPIToken: env("BRIDGE_API_TOKEN", ""),
 		STUNServer:     env("STUN_SERVER", "stun:stun.l.google.com:19302"),
+		HAAddon:        os.Getenv("SUPERVISOR_TOKEN") != "",
 
 		// Stream Auth
 		StreamAuth: env("STREAM_AUTH", ""),

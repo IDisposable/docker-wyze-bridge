@@ -78,3 +78,39 @@ func TestAuthMiddleware_BearerToken(t *testing.T) {
 		t.Errorf("wrong bearer should be 401, got %d", w.Code)
 	}
 }
+
+func TestAuthMiddleware_HAIngress(t *testing.T) {
+	ok := func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }
+
+	tests := []struct {
+		name   string
+		trust  bool
+		remote string
+		header string
+		want   int
+	}{
+		{"ingress peer with header", true, "172.30.32.2:41234", "/api/hassio_ingress/abc", http.StatusOK},
+		{"ingress peer without header", true, "172.30.32.2:41234", "", http.StatusUnauthorized},
+		{"LAN client with header", true, "192.168.1.50:41234", "/api/hassio_ingress/abc", http.StatusUnauthorized},
+		{"other add-on with header", true, "172.30.33.4:41234", "/api/hassio_ingress/abc", http.StatusUnauthorized},
+		{"not an add-on", false, "172.30.32.2:41234", "/api/hassio_ingress/abc", http.StatusUnauthorized},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			auth := NewAuthMiddleware(true, "admin", "secret", "")
+			if tt.trust {
+				auth.TrustHAIngress()
+			}
+			req := httptest.NewRequest("GET", "/", nil)
+			req.RemoteAddr = tt.remote
+			if tt.header != "" {
+				req.Header.Set("X-Ingress-Path", tt.header)
+			}
+			w := httptest.NewRecorder()
+			auth.Wrap(ok)(w, req)
+			if w.Code != tt.want {
+				t.Errorf("got %d, want %d", w.Code, tt.want)
+			}
+		})
+	}
+}

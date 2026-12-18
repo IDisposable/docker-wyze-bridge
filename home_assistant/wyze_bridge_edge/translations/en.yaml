@@ -32,7 +32,9 @@ configuration:
       playback to work through ingress.
   bridge.auth:
     name: Enable WebUI Auth
-    description: Require HTTP Basic auth for the WebUI and REST API
+    description: >-
+      Require HTTP Basic auth for the WebUI and REST API on port 5080.
+      The sidebar panel does not ask for it.
   bridge.username:
     name: WebUI Username
     description: Username when Enable WebUI Auth is on

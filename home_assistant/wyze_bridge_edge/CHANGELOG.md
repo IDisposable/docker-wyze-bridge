@@ -14,6 +14,9 @@
 	shows the video of a different camera.
 - **Window Cam (`GW_WC`)**: gwell-proxy publishes at 20 fps, the
 	camera's native rate. Other Gwell cameras stay at 15 fps.
+- **Sidebar panel with `bridge.auth` on** (#196): requests from the
+	Supervisor ingress gateway no longer need the username and
+	password. Direct access on port 5080 still asks for them.
 
 ## 5.1.0-edge
 

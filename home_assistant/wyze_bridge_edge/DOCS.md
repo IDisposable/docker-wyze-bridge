@@ -95,7 +95,7 @@ Set it to `false` to skip these cameras. The OG 3X (GW_GC2) streams over WebRTC,
 
 Under the **bridge** section:
 
-- **auth** — when `true`, WebUI and REST API require HTTP Basic auth with `username` + `password`.
+- **auth** — when `true`, WebUI and REST API require HTTP Basic auth with `username` + `password`. The sidebar panel (ingress) does not ask for them: Home Assistant authenticates the user first. Direct access on port 5080 asks for them.
 - **api_token** — bearer token for REST API requests specifically. Independent of `auth` and the username/password pair.
 - **stream_auth** — `user:pass` applied to RTSP/WebRTC stream consumers via go2rtc. When **go2rtc.api_username** and **go2rtc.api_password** are empty, the go2rtc API on port 1984 also requires this user. Clients on the Home Assistant host (loopback) do not need it.
 

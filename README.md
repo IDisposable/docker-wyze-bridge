@@ -652,7 +652,8 @@ Supported tokens:
 ### Authentication
 
 - `BRIDGE_AUTH=true` + `BRIDGE_USERNAME` + `BRIDGE_PASSWORD` — gates the
-  WebUI + REST API.
+  WebUI + REST API. In the Home Assistant add-on, requests from the
+  Supervisor ingress gateway (`172.30.32.2`) do not need them.
 - `STREAM_AUTH=viewer:secret` — RTSP / HLS / WebRTC streams require
   these credentials. Per-camera auth is not supported in this rewrite.
   When `GO2RTC_API_USERNAME` / `GO2RTC_API_PASSWORD` are not set, the

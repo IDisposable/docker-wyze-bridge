@@ -556,6 +556,12 @@ type AuthMiddleware struct {
 
 All routes except `/api/health` are behind auth when `BRIDGE_AUTH=true`.
 
+When `SUPERVISOR_TOKEN` is set (Home Assistant add-on), a request that
+has `X-Ingress-Path` and whose TCP peer is the Supervisor ingress gateway
+`172.30.32.2` passes without credentials. The add-on uses
+`host_network`, so any LAN client can send the header; the peer address
+is the check.
+
 Default password: derived from the username part of `WYZE_EMAIL` (same as current bridge behavior — backward compatible).
 
 #### 5.5.5 Stream Authentication (`STREAM_AUTH`)
