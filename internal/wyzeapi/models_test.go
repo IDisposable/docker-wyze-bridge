@@ -135,7 +135,7 @@ func TestCameraInfo_IsWebRTCStreamer(t *testing.T) {
 		{"OG with 0.0.0.0 is not webrtc", "GW_GC1", "0.0.0.0", false},
 		{"OG 3X with empty IP is webrtc", "GW_GC2", "", true},
 		{"TUTK camera is not webrtc", "HL_CAM4", "10.0.0.5", false},
-		{"bulb cam is not webrtc", "HL_BC", "10.0.0.8", false},
+		{"bulb cam is webrtc", "HL_BC", "10.0.0.8", true},
 		{"pan v4 is webrtc", "HL_PAN4", "", true},
 	}
 	for _, tt := range tests {
@@ -261,7 +261,7 @@ func TestCameraInfo_IsPanCam(t *testing.T) {
 		t.Errorf("HL_PAN4 pan=%v webrtc=%v", pan4.IsPanCam(), pan4.IsWebRTCStreamer())
 	}
 	bulb := CameraInfo{Model: "HL_BC"}
-	if bulb.IsPanCam() || bulb.IsWebRTCStreamer() {
+	if bulb.IsPanCam() || !bulb.IsWebRTCStreamer() {
 		t.Errorf("HL_BC pan=%v webrtc=%v", bulb.IsPanCam(), bulb.IsWebRTCStreamer())
 	}
 }

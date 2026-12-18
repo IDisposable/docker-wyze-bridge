@@ -437,7 +437,12 @@ func (m *Manager) streamSourceFor(cam *Camera) (url, protocol string) {
 	info := cam.GetInfo()
 	switch {
 	case cam.ForceWebRTC() || info.IsWebRTCStreamer():
-		return fmt.Sprintf("webrtc:http://127.0.0.1:%d/internal/wyze/webrtc/%s#format=wyze", m.cfg.BridgePort, cam.Name()), "webrtc"
+		src := fmt.Sprintf("webrtc:http://127.0.0.1:%d/internal/wyze/webrtc/%s#format=wyze", m.cfg.BridgePort, cam.Name())
+		// go2rtc sends #profile= to the camera over the KVS data channel.
+		if p := m.cfg.CamWebRTCProfile(cam.Name()); p != "" && p != "none" {
+			src += "#profile=" + p
+		}
+		return src, "webrtc"
 	case info.IsGwell():
 		return "", "gwell"
 	default:

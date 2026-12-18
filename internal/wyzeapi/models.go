@@ -40,8 +40,10 @@ var modelRegistry = map[string]ModelSpec{
 	// Pan v4: the cloud omits the TUTK uid, so TUTK cannot start.
 	"HL_PAN4": {Name: "Pan v4", IsWebRTCStreamer: true, IsPan: true},
 	"HL_CFL2": {Name: "Floodlight V2"},
-	// Bulb Cam: the go2rtc fork enables AV retransmission for model=HL_BC.
-	"HL_BC":   {Name: "Bulb Cam"},
+	// Bulb Cam: TUTK discovery times out (IOTC_ER_TIMEOUT) and
+	// get_streams returns a mars-webcsrv URL. It sends 640x360 until a
+	// viewer asks for a higher profile (WEBRTC_PROFILE).
+	"HL_BC":   {Name: "Bulb Cam", IsWebRTCStreamer: true},
 	"WYZEDB3": {Name: "Doorbell", IsDoorbell: true},
 	"HL_DB2":  {Name: "Doorbell V2", IsDoorbell: true},
 	"GW_BE1":  {Name: "Doorbell Pro", IsGwell: true, IsWebRTCStreamer: true, IsDoorbell: true},

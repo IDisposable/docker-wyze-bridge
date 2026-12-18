@@ -83,6 +83,7 @@ schema:
     quality: list(hd|sd)?
     audio: bool?
     siren_enabled: bool?
+    webrtc_profile: str?
     lan_ip_resolve: bool?
     lan_ip_sweep: bool?
     lan_ip_recheck: 'match(^\d+[smhd]?$)?'
@@ -91,6 +92,7 @@ schema:
         quality: list(hd|sd)?
         audio: bool?
         record: bool?
+        webrtc_profile: str?
   snapshot:
     path: str?
     file_name: str?

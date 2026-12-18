@@ -6,8 +6,8 @@ go2rtc moves from 1.9.14 to **1.11.0**, built from source on Go
 1.27.5, and the 4.6 work that only shipped as betas lands here. All
 images now build the [IDisposable/go2rtc](https://github.com/IDisposable/go2rtc)
 fork: upstream `v1.11.0` plus the Wyze PTZ and camera control API, the
-16 kHz talk-back fix, AV retransmission for the Bulb Cam and other
-Wyze stream fixes. Releases pin a fork commit; edge follows the fork's
+16 kHz talk-back fix, WebRTC profile selection and other Wyze
+stream fixes. Releases pin a fork commit; edge follows the fork's
 `edge` branch.
 
 **Camera page**
@@ -30,9 +30,11 @@ Wyze stream fixes. Releases pin a fork commit; edge follows the fork's
 - **Wyze Cam Outdoor v1 (`WVOD1`)** streams through its base station:
 	the bridge hands go2rtc the base station's IP, `main_device_dtls`,
 	and the parent MAC and ENR.
-- **Bulb Cam (`HL_BC`)** uses TUTK and passes `model=HL_BC`, which
-	turns on go2rtc's AV retransmission. Not yet
-	confirmed on hardware ([#148](https://github.com/IDisposable/docker-wyze-bridge/issues/148)).
+- **Bulb Cam (`HL_BC`) streams over WebRTC** ([#172](https://github.com/IDisposable/docker-wyze-bridge/pull/172), [#148](https://github.com/IDisposable/docker-wyze-bridge/issues/148)):
+	confirmed on FW 21.1.7.1256. The camera sends 640x360 until a
+	viewer asks for more. New option `camera.webrtc_profile`
+	(`WEBRTC_PROFILE`, per camera `WEBRTC_PROFILE_<CAM>`): set `2k`
+	and go2rtc asks the camera for 2304x1296.
 - **Pan v4 defaults to WebRTC** ([#147](https://github.com/IDisposable/docker-wyze-bridge/issues/147)):
 	`HL_PAN4` is a WebRTC streamer in the model registry and a pan
 	camera. No `MODEL_OVERRIDES` line is required.

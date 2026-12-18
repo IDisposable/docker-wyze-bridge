@@ -46,7 +46,7 @@ configuration:
       WebUI auth above.
   bridge.stream_auth:
     name: Stream Auth
-    description: "Global RTSP/WebRTC consumer credentials (format: user:pass)"
+    description: "Global RTSP/WebRTC consumer credentials (format: user:pass). Also protects the go2rtc API when go2rtc.api_username is empty."
   bridge.go2rtc_url:
     name: External go2rtc URL
     description: >-
@@ -86,10 +86,16 @@ configuration:
     description: >-
       How often streaming cameras are re-verified, e.g. 2m or 90s.
       0 disables. Default 2m.
+  camera.webrtc_profile:
+    name: WebRTC Profile
+    description: >-
+      Profile that go2rtc asks a WebRTC camera for, for example 2k for
+      the Bulb Cam. The Bulb Cam sends 640x360 without it. Empty or
+      none asks for nothing.
   camera.options:
     name: Per-Camera Overrides
     description: >-
-      Override quality, audio, or record per camera. CAM_NAME is the
+      Override quality, audio, record or WebRTC profile per camera. CAM_NAME is the
       Wyze camera name in lowercase, with underscores for spaces.
 
   snapshot:

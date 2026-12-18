@@ -150,6 +150,11 @@ type Config struct {
 	// wyzeapi model registry at startup. See wyzeapi.ApplyModelOverrides.
 	ModelOverrides string
 
+	// WebRTCProfile is the profile go2rtc asks a WebRTC camera for over
+	// the KVS data channel, for example "2k". Empty or "none" asks for
+	// nothing.
+	WebRTCProfile string
+
 	// Per-camera overrides keyed by normalized camera name (UPPER_CASE)
 	CamOverrides map[string]CamOverride
 
@@ -159,10 +164,11 @@ type Config struct {
 
 // CamOverride holds per-camera setting overrides.
 type CamOverride struct {
-	Quality   *string
-	Audio     *bool
-	Record    *bool
-	RecordCmd *string // per-camera RECORD_CMD_<CAM> — overrides global
+	Quality       *string
+	Audio         *bool
+	Record        *bool
+	RecordCmd     *string // per-camera RECORD_CMD_<CAM> — overrides global
+	WebRTCProfile *string // per-camera WEBRTC_PROFILE_<CAM>
 }
 
 // Load reads configuration from environment variables, Docker secrets,
@@ -293,6 +299,7 @@ func Load() (*Config, error) {
 		GwellReconnectDelay: envDuration("GWELL_RECONNECT_DELAY", 0),
 		GwellKeepPublisher:  envBool("GWELL_KEEP_PUBLISHER", false),
 		ModelOverrides:      env("MODEL_OVERRIDES", ""),
+		WebRTCProfile:       env("WEBRTC_PROFILE", ""),
 
 		// Internals
 		CamOverrides:    make(map[string]CamOverride),
@@ -351,6 +358,15 @@ func (c *Config) CamRecord(camName string) bool {
 		return *ov.Record
 	}
 	return c.RecordAll
+}
+
+// CamWebRTCProfile returns the effective WebRTC profile for a camera.
+func (c *Config) CamWebRTCProfile(camName string) string {
+	key := normalizeCamName(camName)
+	if ov, ok := c.CamOverrides[key]; ok && ov.WebRTCProfile != nil {
+		return *ov.WebRTCProfile
+	}
+	return c.WebRTCProfile
 }
 
 func normalizeCamName(name string) string {

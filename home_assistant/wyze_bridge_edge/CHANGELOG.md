@@ -121,6 +121,11 @@
 	loop. The MSE buffer stays in limits, and the stall watchdog runs
 	during a long decode. HLS playlists through port 5080 point to
 	`/hls/hls/`.
+- **Bulb Cam (`HL_BC`) streams over WebRTC** ([#172](https://github.com/IDisposable/docker-wyze-bridge/pull/172), [#148](https://github.com/IDisposable/docker-wyze-bridge/issues/148)):
+	confirmed on FW 21.1.7.1256. The camera sends 640x360 until a
+	viewer asks for more. New option `camera.webrtc_profile`
+	(`WEBRTC_PROFILE`, per camera `WEBRTC_PROFILE_<CAM>`): set `2k`
+	and go2rtc asks the camera for 2304x1296.
 - **Outdoor v1 behind a base station**: the LAN resolver looks for
 	the base station, which owns the address.
 - The add-on log lists extra go2rtc streams by name only. Their

@@ -100,7 +100,7 @@ configure the path, the bridge routes based on the model.
 | Wyze Cam V4 (2K) | `HL_CAM4` | TUTK / WebRTC | Confirmed on FW <4.52; newer FW blocks TUTK, bridge auto-fallbacks to WebRTC (see below) |
 | Wyze Cam Floodlight | `WYZE_CAKP2JFUS` | TUTK | Should work |
 | Wyze Cam Floodlight V2 (2K) | `HL_CFL2` | TUTK | Should work |
-| Wyze Bulb Cam | `HL_BC` | TUTK | Not yet confirmed on hardware (#148); uses the fork's AV retransmission |
+| Wyze Bulb Cam | `HL_BC` | WebRTC | Confirmed on FW 21.1.7.1256; set `WEBRTC_PROFILE=2k` for 2K (see [Bulb Cam](#bulb-cam-hl_bc)) |
 | Wyze Cam Pan | `WYZECP1_JEF` | TUTK | Should work |
 | Wyze Cam Pan V2 | `HL_PAN2` | TUTK | Should work |
 | Wyze Cam Pan V3 | `HL_PAN3` | TUTK | Mostly working |
@@ -144,6 +144,17 @@ To pin a camera to WebRTC immediately (skipping the streak), set
 Registry → Model Overrides** → `model=HL_CAM4, is_webrtc=true`). To
 disable the auto-fallback entirely, set `TUTK_FALLBACK_THRESHOLD=0` —
 the chronic-error hint still points at the manual override.
+
+### Bulb Cam (`HL_BC`)
+
+The Bulb Cam streams over WebRTC, like the Doorbell Pro. TUTK
+discovery times out on current firmware. Over WebRTC the camera sends
+only 640x360 until a viewer asks for a higher profile. `QUALITY=hd`
+does not change this. Set `WEBRTC_PROFILE=2k`, or
+`WEBRTC_PROFILE_<CAM>=2k` for one camera (HA add-on:
+`camera.webrtc_profile`, or `webrtc_profile` in `camera.options`).
+go2rtc then asks the camera for 2304x1296. `none` or an empty value
+asks for nothing.
 
 ### Cameras whose LAN IP changed (`discovery timeout`)
 
@@ -445,6 +456,7 @@ Everything is controlled by environment variables. See
 | `WYZE_API_KEY` | yes | API Key from Wyze Developer Console |
 | `WYZE_TOTP_KEY` | optional | TOTP secret for accounts with 2FA enabled |
 | `BRIDGE_IP` | for WebRTC | Host IP that browsers reach the bridge at; injected as a WebRTC ICE candidate |
+| `WEBRTC_PROFILE` | no | Profile go2rtc asks a WebRTC camera for, for example `2k` for the Bulb Cam (see [Bulb Cam](#bulb-cam-hl_bc)). Per camera: `WEBRTC_PROFILE_<CAM>` |
 | `MQTT_HOST` | for MQTT | MQTT broker hostname (enables MQTT) |
 | `LOG_LEVEL` | no | `trace` / `debug` / `info` / `warn` / `error` (default `info`) |
 
@@ -456,6 +468,7 @@ Uppercase the normalized camera name, then prefix:
 QUALITY_FRONT_DOOR=sd      # hd (default) or sd
 AUDIO_BACKYARD=false       # audio off for this camera
 RECORD_GARAGE=true         # recording on for just this camera
+WEBRTC_PROFILE_BULB=2k     # WebRTC profile for this camera
 ```
 
 Quality can also be set per camera at runtime: the **Video quality**
