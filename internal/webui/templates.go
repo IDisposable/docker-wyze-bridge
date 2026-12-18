@@ -503,7 +503,8 @@ const cameraHTML = `<!DOCTYPE html>
                 <h3>Voice message <small class="speak-status" aria-live="polite"></small></h3>
                 <div class="speak-row">
                     <button type="button" class="speak-rec" title="Record, then press again to send">&#127908; Record</button>
-                    <label class="speak-upload" title="Send an audio file (max 60s)">&#128193; Send file<input type="file" accept="audio/*" hidden></label>
+                    <button type="button" class="speak-upload" title="Send an audio file (max 60s)">&#128193; Send file</button>
+                    <input type="file" class="speak-file" accept="audio/*" hidden>
                 </div>
             </div>
             {{end}}

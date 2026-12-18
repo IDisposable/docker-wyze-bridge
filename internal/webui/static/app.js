@@ -844,18 +844,27 @@
         var posEl = box.querySelector('.ptz-pos');
         var speedEl = box.querySelector('.ptz-speed input');
         var moving = null;
+        var pending = [];   // cancel functions for hold timers not yet fired
+        var chain = Promise.resolve();
 
+        // Commands go out one at a time, so a stop can never reach the
+        // camera before the move it ends. A failed command does not stop
+        // the ones after it.
         function api(body) {
-            return fetch(B + '/api/cameras/' + cam + '/ptz', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(body)
-            }).then(function(r) {
-                return r.json().then(function(j) {
-                    if (!r.ok) throw new Error(j.error || r.statusText);
-                    return j;
+            var p = chain.then(function() {
+                return fetch(B + '/api/cameras/' + cam + '/ptz', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                }).then(function(r) {
+                    return r.json().then(function(j) {
+                        if (!r.ok) throw new Error(j.error || r.statusText);
+                        return j;
+                    });
                 });
             });
+            chain = p.catch(function() {});
+            return p;
         }
 
         function refresh() {
@@ -892,6 +901,10 @@
         box.querySelectorAll('.ptz-btn[data-dir]').forEach(function(btn) {
             var dir = btn.getAttribute('data-dir');
             var holdTimer = null;
+            pending.push(function() {
+                if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+                btn.classList.remove('active');
+            });
             btn.addEventListener('pointerdown', function(e) {
                 e.preventDefault();
                 if (btn.setPointerCapture) btn.setPointerCapture(e.pointerId);
@@ -944,7 +957,10 @@
         document.addEventListener('keyup', function(e) {
             if (keys[e.key]) stop();
         });
-        window.addEventListener('blur', stop);
+        window.addEventListener('blur', function() {
+            pending.forEach(function(cancel) { cancel(); });
+            stop();
+        });
 
         refresh();
     }
@@ -959,7 +975,8 @@
         var cam = box.getAttribute('data-cam');
         var status = box.querySelector('.speak-status');
         var recBtn = box.querySelector('.speak-rec');
-        var fileIn = box.querySelector('.speak-upload input');
+        var fileIn = box.querySelector('.speak-file');
+        box.querySelector('.speak-upload').addEventListener('click', function() { fileIn.click(); });
         var recorder = null, chunks = [], timer = null;
 
         function send(blob, filename) {
@@ -989,22 +1006,30 @@
                 status.textContent = 'recording needs https (use the public URL) or a file';
                 return;
             }
+            // One recorder at a time: no second click while the browser
+            // asks for the microphone.
+            recBtn.disabled = true;
             navigator.mediaDevices.getUserMedia({ audio: true }).then(function(stream) {
+                var rec = new MediaRecorder(stream);
                 chunks = [];
-                recorder = new MediaRecorder(stream);
-                recorder.ondataavailable = function(e) { if (e.data.size) chunks.push(e.data); };
-                recorder.onstop = function() {
+                recorder = rec;
+                rec.ondataavailable = function(e) { if (e.data.size) chunks.push(e.data); };
+                rec.onstop = function() {
                     stream.getTracks().forEach(function(t) { t.stop(); });
                     recBtn.classList.remove('on');
                     recBtn.innerHTML = '&#127908; Record';
-                    send(new Blob(chunks, { type: recorder.mimeType }), 'message.webm');
+                    send(new Blob(chunks, { type: rec.mimeType }), 'message.webm');
                 };
-                recorder.start();
+                rec.start();
+                recBtn.disabled = false;
                 recBtn.classList.add('on');
                 recBtn.innerHTML = '&#9209; Stop &amp; send';
                 status.textContent = 'recording\u2026 (max 60s)';
                 timer = setTimeout(stopRec, 60000);
-            }).catch(function(err) { status.textContent = 'microphone: ' + err.message; });
+            }).catch(function(err) {
+                recBtn.disabled = false;
+                status.textContent = 'microphone: ' + err.message;
+            });
         });
 
         fileIn.addEventListener('change', function() {
