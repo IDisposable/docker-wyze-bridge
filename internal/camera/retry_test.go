@@ -229,7 +229,7 @@ func TestHealthCheck_RetriesACopyStreamsFailedDial(t *testing.T) {
 	mgr.RecordStreamError(t.Context(), "panel_driveway_bedb", "wyze: connect failed: discovery timeout")
 
 	undialed := &go2rtcmgr.StreamInfo{Producers: []go2rtcmgr.ProducerInfo{{URL: cam.StreamURL()}}}
-	mgr.observeVideo(cam, undialed, time.Now())
+	mgr.observeVideo(cam, undialed, time.Now(), true)
 
 	if n := puts(); n != 1 {
 		t.Errorf("go2rtc PUTs = %d, want the stream put back once", n)

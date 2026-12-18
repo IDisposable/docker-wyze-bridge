@@ -166,6 +166,12 @@ func protocolFor(info wyzeapi.CameraInfo, forceWebRTC bool) string {
 	}
 }
 
+// lanDialedProtocol reports whether the protocol dials the camera at
+// its LAN address, so the resolver and the pin apply.
+func lanDialedProtocol(protocol string) bool {
+	return protocol == "tutk" || protocol == "gwell"
+}
+
 // formatBytes renders a byte count as a human-readable string for the
 // HTML template. Not used by the JSON API; kept here so templates can
 // call it.

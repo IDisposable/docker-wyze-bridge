@@ -257,6 +257,17 @@ func TestGwellLanIPOverride(t *testing.T) {
 		t.Errorf("unknown MAC = %q, want empty", got)
 	}
 
+	t.Setenv("GWELL_LAN_IPS", "80482c8e1563=192.168.1.247,GW_DUO_11:22:33:44:55:66=10.0.0.52")
+	if got := gwellLanIPOverride("GW_GC1_80482C8E1563"); got != "192.168.1.247" {
+		t.Errorf("bare MAC against device id = %q, want 192.168.1.247", got)
+	}
+	if got := gwellLanIPOverride("GW_DUO_112233445566"); got != "10.0.0.52" {
+		t.Errorf("device id with separators = %q, want 10.0.0.52", got)
+	}
+	if got := gwellLanIPOverride("GW_GC1_000000000000"); got != "" {
+		t.Errorf("other device id = %q, want empty", got)
+	}
+
 	t.Setenv("GWELL_LAN_IPS", "")
 	if got := gwellLanIPOverride("AABBCC112233"); got != "" {
 		t.Errorf("unset env = %q, want empty", got)

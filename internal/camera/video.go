@@ -158,8 +158,10 @@ func (m *Manager) OnStreamError(fn func(cam *Camera, msg string)) {
 }
 
 // observeVideo is HealthCheck's per-camera step: fold the stream's
-// producer counters into the camera and announce any change.
-func (m *Manager) observeVideo(cam *Camera, info *go2rtcmgr.StreamInfo, now time.Time) {
+// producer counters into the camera and announce any change. restart
+// false only tracks status, for streams whose publisher restarts
+// itself (gwell-proxy).
+func (m *Manager) observeVideo(cam *Camera, info *go2rtcmgr.StreamInfo, now time.Time, restart bool) {
 	connected, consumers, bytes, hasVideo := false, 0, 0, false
 	if info != nil {
 		connected = info.ProducerConnected()
@@ -180,8 +182,10 @@ func (m *Manager) observeVideo(cam *Camera, info *go2rtcmgr.StreamInfo, now time
 		consumers = p
 	}
 	old, cur := cam.observeFlow(connected, consumers, bytes, now)
-	m.restartIfFrozen(cam, cur, connected, consumers, now)
-	m.retryIfStalled(cam, hasVideo, consumers, now)
+	if restart {
+		m.restartIfFrozen(cam, cur, connected, consumers, now)
+		m.retryIfStalled(cam, hasVideo, consumers, now)
+	}
 	if old == cur {
 		return
 	}

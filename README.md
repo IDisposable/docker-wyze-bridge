@@ -78,16 +78,18 @@ configure the path, the bridge routes based on the model.
 - **Gwell P2P** — `gwell-proxy` sidecar handles Wyze's newer
   Gwell/IoTVideo LAN-direct UDP protocol. Enabled by default (set
   `GWELL_ENABLED=false` to opt out); the sidecar only actually
-  spawns when a Gwell-P2P model is discovered — currently just the
-  Window Cam (`GW_WC`), or an OG (`GW_GC1`/`GW_GC2`) explicitly
-  flipped back to Gwell via `MODEL_OVERRIDES`. Cameras whose LAN IP
-  the Wyze cloud doesn't report can be pinned via
-  `GWELL_LAN_IPS=DEVICEID=IP,DEVICEID=IP` (matched against the
-  camera's MAC) so gwell-proxy locks LAN-direct instead of relay.
+  spawns when a Gwell-P2P model is discovered: the OG (`GW_GC1`)
+  or the Window Cam (`GW_WC`). The Wyze cloud does not report
+  their LAN IP, so the bridge finds it by MAC with the LAN resolver
+  and gives it to gwell-proxy. Without a LAN IP, gwell-proxy falls
+  back to the cloud relay, which does not keep a stream up. For a
+  camera ARP can't reach, pin it in the WebUI or set
+  `GWELL_LAN_IPS=ID=IP,ID=IP`. ID is the full device id
+  (`GW_GC1_80482C8E1563`) or the bare 12-hex MAC (`80482C8E1563`).
 - **WebRTC (KVS)** — go2rtc's native `#format=wyze` handler dials
   Wyze's `wyze-mars-webcsrv.wyzecam.com` signaling server itself and
-  speaks AWS-KVS WebRTC. Used by doorbells, OG cameras,
-  Pan v4, Pan Duo, and Floodlight Pro.
+  speaks AWS-KVS WebRTC. Used by doorbells, OG 3X, Pan v4,
+  Pan Duo, and Floodlight Pro.
 
 | Camera | Wyze ID | Path | Status |
 | ------ | ------- | ---- | ------ |
@@ -112,8 +114,8 @@ configure the path, the bridge routes based on the model.
 | Wyze Video Doorbell Pro | `GW_BE1` | WebRTC | **Confirmed 2026-04-20** |
 | Wyze Video Doorbell Pro 2 | `AN_RDB1` | WebRTC | Expected (same lineage) |
 | Wyze Video Doorbell Duo | `GW_DBD` | WebRTC | Expected (same lineage) |
-| Wyze Cam OG | `GW_GC1` | WebRTC | Confirmed |
-| Wyze Cam OG Telephoto 3X | `GW_GC2` | WebRTC | Expected (same path as OG) |
+| Wyze Cam OG | `GW_GC1` | Gwell P2P | Confirmed (FW 1.1.0.123) |
+| Wyze Cam OG Telephoto 3X | `GW_GC2` | WebRTC | Unconfirmed |
 | Wyze Window Cam | `GW_WC` | Gwell P2P | LAN-direct |
 | Wyze Battery Cam Pro | `AN_RSCW` | — | Not supported |
 | Wyze Cam Floodlight Pro (2K) | `LD_CFP` | WebRTC | Confirmed |
@@ -191,8 +193,9 @@ For the odd camera ARP can't reach (on a VLAN the container doesn't sit
 on, say) the same box has a **Pinned** field: type the address, click
 **Pin**, and the bridge uses it no matter what the cloud or the
 resolver say, across restarts, until you **Clear** it. Pins are kept by
-MAC in the state file and only make sense for cameras the bridge dials
-directly (TUTK); doorbells and OG cameras are refused. REST: `POST
+MAC in the state file and only make sense for cameras dialed on the
+LAN (TUTK, Gwell P2P); WebRTC cameras are refused. A Gwell P2P camera
+uses a new pin when gwell-proxy next connects to it. REST: `POST
 /api/cameras/{name}/pin` with `{"ip":"192.168.4.151"}`, empty to unpin.
 
 | Variable | Default | Description |

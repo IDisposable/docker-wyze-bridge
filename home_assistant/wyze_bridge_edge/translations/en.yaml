@@ -216,8 +216,8 @@ configuration:
     name: Manual LAN IPs
     description: >-
       Pin a LAN IP for Gwell cameras the Wyze cloud doesn't report
-      (GW_DUO, GW_WC). MAC matches CameraInfo.MAC (12 hex chars, no
-      separators). Use this when the camera shows up but never
+      (GW_DUO, GW_WC). MAC is the 12-hex MAC (80482C8E1563) or the
+      full device id (GW_GC1_80482C8E1563). Use this when the camera shows up but never
       streams or falls back to cloud relay. Click + to add an entry.
 
   models:
@@ -229,8 +229,10 @@ configuration:
   models.overrides:
     name: Model Overrides
     description: >-
-      One entry per model. Unset flags inherit the registry's value.
-      Flags only mean something for Wyze-protocol cameras —
+      One entry per model. Each entry replaces all flags for the
+      model: a switch that is off sets the flag to false. Turn on
+      every flag the model needs. An empty name keeps the registry
+      name. Flags only mean something for Wyze-protocol cameras:
       `is_gwell_p2p` keeps a Gwell camera on the LAN-direct path,
       `is_webrtc` routes via go2rtc's #format=wyze, `is_pan`/
       `is_doorbell` are UI metadata. See DEVELOPER.md "Adding a

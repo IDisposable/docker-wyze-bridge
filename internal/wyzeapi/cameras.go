@@ -363,19 +363,32 @@ func (c *Client) GetCameraStream(cam CameraInfo) (map[string]interface{}, error)
 
 // gwellLanIPOverride returns an operator-pinned LAN IP for a Gwell
 // camera whose LAN IP the Wyze cloud does not report (e.g. GW_DUO).
-// Configured via GWELL_LAN_IPS, formatted "DEVICEID=IP,DEVICEID=IP"
-// where DEVICEID matches CameraInfo.MAC (the id Wyze echoes for
-// Gwell).
+// Configured via GWELL_LAN_IPS, formatted "ID=IP,ID=IP". ID is the
+// full device id (GW_GC1_80482C8E1563) or the bare 12-hex MAC after
+// the model prefix (80482C8E1563). Case, colons and dashes are ignored.
 func gwellLanIPOverride(mac string) string {
 	raw := os.Getenv("GWELL_LAN_IPS")
 	if raw == "" {
 		return ""
 	}
+	full := normalizeDeviceID(mac)
+	bare := full
+	if i := strings.LastIndexByte(full, '_'); i >= 0 {
+		bare = full[i+1:]
+	}
 	for _, pair := range strings.Split(raw, ",") {
 		kv := strings.SplitN(strings.TrimSpace(pair), "=", 2)
-		if len(kv) == 2 && strings.EqualFold(strings.TrimSpace(kv[0]), mac) {
+		if len(kv) != 2 {
+			continue
+		}
+		if id := normalizeDeviceID(kv[0]); id != "" && (id == full || id == bare) {
 			return strings.TrimSpace(kv[1])
 		}
 	}
 	return ""
+}
+
+func normalizeDeviceID(s string) string {
+	s = strings.ToUpper(strings.TrimSpace(s))
+	return strings.NewReplacer(":", "", "-", "").Replace(s)
 }

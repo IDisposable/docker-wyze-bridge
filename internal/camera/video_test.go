@@ -287,14 +287,14 @@ func TestObserveVideo_BrowserPullerCountsAsConsumer(t *testing.T) {
 	now := time.Now()
 	notConnected := &go2rtcmgr.StreamInfo{Producers: []go2rtcmgr.ProducerInfo{{URL: "wyze://10.0.0.9"}}}
 
-	mgr.observeVideo(cam, notConnected, now)
-	mgr.observeVideo(cam, notConnected, now.Add(30*time.Second))
+	mgr.observeVideo(cam, notConnected, now, true)
+	mgr.observeVideo(cam, notConnected, now.Add(30*time.Second), true)
 	if cam.Video() != VideoIdle {
 		t.Fatalf("nobody pulling: %v, want idle", cam.Video())
 	}
 	cam.AddPuller(1)
-	mgr.observeVideo(cam, notConnected, now.Add(60*time.Second))
-	mgr.observeVideo(cam, notConnected, now.Add(90*time.Second))
+	mgr.observeVideo(cam, notConnected, now.Add(60*time.Second), true)
+	mgr.observeVideo(cam, notConnected, now.Add(90*time.Second), true)
 	if cam.Video() != VideoNoVideo {
 		t.Errorf("browser pulling, nothing arriving: %v, want no_video", cam.Video())
 	}
@@ -303,7 +303,7 @@ func TestObserveVideo_BrowserPullerCountsAsConsumer(t *testing.T) {
 	if cam.Pullers() != 0 {
 		t.Errorf("pullers = %d", cam.Pullers())
 	}
-	mgr.observeVideo(cam, notConnected, now.Add(120*time.Second))
+	mgr.observeVideo(cam, notConnected, now.Add(120*time.Second), true)
 	if cam.Video() != VideoIdle {
 		t.Errorf("socket gone: %v, want idle", cam.Video())
 	}
@@ -333,7 +333,7 @@ func TestObserveVideo_LeavesPulledDeadStreamAlone(t *testing.T) {
 	cam.AddPuller(1)
 	now := time.Now()
 	for i := 0; i < 4; i++ {
-		mgr.observeVideo(cam, dead, now.Add(time.Duration(i)*30*time.Second))
+		mgr.observeVideo(cam, dead, now.Add(time.Duration(i)*30*time.Second), true)
 	}
 	if cam.Video() != VideoNoVideo {
 		t.Errorf("video = %v, want no_video", cam.Video())
@@ -398,7 +398,7 @@ func TestRestartIfFrozen_ReplacesSilentConnectedStream(t *testing.T) {
 	}
 	now := time.Now()
 	for i := range 3 {
-		mgr.observeVideo(cam, frozen, now.Add(time.Duration(i)*30*time.Second))
+		mgr.observeVideo(cam, frozen, now.Add(time.Duration(i)*30*time.Second), true)
 	}
 	select {
 	case name := <-restarted:
@@ -408,7 +408,7 @@ func TestRestartIfFrozen_ReplacesSilentConnectedStream(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("silent stream was not restarted")
 	}
-	mgr.observeVideo(cam, frozen, now.Add(100*time.Second))
+	mgr.observeVideo(cam, frozen, now.Add(100*time.Second), true)
 	select {
 	case <-restarted:
 		t.Error("restarted twice inside frozenRestartGap")
@@ -443,24 +443,23 @@ func TestObserveVideo_AudioAloneIsNotVideo(t *testing.T) {
 		}
 	}
 	now := time.Now()
-	mgr.observeVideo(cam, info(1000, 1000), now)
-	mgr.observeVideo(cam, info(2000, 2000), now.Add(30*time.Second))
+	mgr.observeVideo(cam, info(1000, 1000), now, true)
+	mgr.observeVideo(cam, info(2000, 2000), now.Add(30*time.Second), true)
 	if cam.Video() != VideoLive {
 		t.Fatalf("video moving: %v, want live", cam.Video())
 	}
-	mgr.observeVideo(cam, info(2000, 3000), now.Add(60*time.Second))
-	mgr.observeVideo(cam, info(2000, 4000), now.Add(90*time.Second))
+	mgr.observeVideo(cam, info(2000, 3000), now.Add(60*time.Second), true)
+	mgr.observeVideo(cam, info(2000, 4000), now.Add(90*time.Second), true)
 	if cam.Video() != VideoNoVideo {
 		t.Errorf("audio moving, video frozen: %v, want no_video", cam.Video())
 	}
 }
 
-func TestHealthCheck_PollsTheDoorbellsAndSkipsGwellP2P(t *testing.T) {
-	// front_door on the NAS read "no video / last video never" while
-	// go2rtc was pulling 35MB from it: the poll skipped every Gwell
-	// model, and the Doorbell Duo is Gwell by lineage but streams over
-	// WebRTC through go2rtc. Only a camera gwell-proxy feeds gets the
-	// skip, and it keeps it even with no producer in go2rtc's table.
+func TestHealthCheck_GwellP2PStatusOnly(t *testing.T) {
+	// The Doorbell Duo is Gwell by lineage but streams over WebRTC
+	// through go2rtc, so it is polled like any other stream. A camera
+	// gwell-proxy feeds gets its video status tracked, but is never
+	// moved out of Streaming, even with no producer in go2rtc's table.
 	mock, api := newFlowMock(t)
 	cfg := &config.Config{Quality: "hd", Audio: true, CamOverrides: map[string]config.CamOverride{}, RefreshInterval: time.Hour, GwellEnabled: true}
 	mgr := NewManager(cfg, wyzeapi.NewClient(wyzeapi.Credentials{}, "test", zerolog.Nop()), api, zerolog.Nop())
@@ -479,7 +478,15 @@ func TestHealthCheck_PollsTheDoorbellsAndSkipsGwellP2P(t *testing.T) {
 	if bell.Video() != VideoLive {
 		t.Errorf("doorbell video = %v, want live", bell.Video())
 	}
-	if window.GetState() != StateStreaming || window.Video() != VideoUnknown {
-		t.Errorf("gwell-proxy camera: state=%v video=%v, want streaming and unpolled", window.GetState(), window.Video())
+	if window.GetState() != StateStreaming || window.Video() != VideoIdle {
+		t.Errorf("gwell-proxy camera before publish: state=%v video=%v, want streaming and idle", window.GetState(), window.Video())
+	}
+
+	mock.set("window", true, 1, 500)
+	mgr.HealthCheck(context.Background())
+	mock.set("window", true, 1, 4000)
+	mgr.HealthCheck(context.Background())
+	if window.Video() != VideoLive {
+		t.Errorf("gwell-proxy camera publishing: video=%v, want live", window.Video())
 	}
 }

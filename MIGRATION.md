@@ -179,12 +179,11 @@ Old pickle files are not migrated. The bridge will re-authenticate and re-discov
 
 Previously unsupported in the Python bridge, now handled in two ways:
 
-- **OG family** (`GW_GC1`, `GW_GC2`) streams over WebRTC, same as
-  the doorbells. gwell-proxy is the opt-in path. Set
-  `MODEL_OVERRIDES=GW_GC1:is_gwell=true,is_gwell_p2p=true,is_webrtc=false`
-  (and the same for `GW_GC2`). The sidecar starts only when a
-  Gwell-P2P camera is discovered. Window Cam (`GW_WC`) uses that
-  path by default.
+- **OG** (`GW_GC1`) and **Window Cam** (`GW_WC`) stream over
+  the gwell-proxy sidecar, LAN-direct. The bridge finds the camera's
+  LAN IP by MAC. The sidecar starts only when one of these cameras is
+  discovered. **OG 3X** (`GW_GC2`) streams over WebRTC, same as the
+  doorbells; it is not tested.
 - **Doorbell lineage** (`GW_BE1` Doorbell Pro, `GW_DBD` Doorbell Duo)
   — go2rtc's native `#format=wyze` source dials Wyze's
   `wyze-mars-webcsrv.wyzecam.com` WebRTC signaling server itself; our

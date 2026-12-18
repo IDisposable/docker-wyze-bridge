@@ -303,9 +303,9 @@ func TestConnectCamera_CloudCaughtUp_ClearsOverride(t *testing.T) {
 	}
 }
 
-func TestConnectCamera_ResolverOnlyForTUTK(t *testing.T) {
-	// Only TUTK streams dial a LAN address, so doorbells, WebRTC cameras
-	// and a V3 promoted to WebRTC must never call the resolver.
+func TestConnectCamera_ResolverOnlyForLANDialed(t *testing.T) {
+	// TUTK and Gwell P2P cameras are dialed at a LAN address. Doorbells,
+	// WebRTC cameras and a V3 promoted to WebRTC never call the resolver.
 	r := &scriptedResolver{result: lanresolve.Result{IP: "10.9.9.9", Verified: true, Source: "sweep"}}
 	mgr, _ := newLanIPTestManager(t, r)
 
@@ -317,8 +317,9 @@ func TestConnectCamera_ResolverOnlyForTUTK(t *testing.T) {
 		mgr.cameras[c.Name()] = c
 		mgr.connectCamera(context.Background(), c)
 	}
-	if calls := r.resolveCalls(); len(calls) != 0 {
-		t.Errorf("resolver called for non-TUTK cameras: %+v", calls)
+	calls := r.resolveCalls()
+	if len(calls) != 1 || calls[0].Name != "window" {
+		t.Errorf("resolver calls = %+v, want only the Gwell P2P camera", calls)
 	}
 }
 

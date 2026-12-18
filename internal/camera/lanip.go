@@ -55,9 +55,27 @@ func (m *Manager) lanResolver() LANResolver {
 // the caches) and no sweep. See lanresolve.Target.NoSweep.
 const dozeWindow = 30 * time.Minute
 
-// resolveLanIP verifies where a TUTK camera is before go2rtc dials it
-// and updates the camera's effective address when the LAN disagrees
-// with the cloud. Returns true when the effective address changed.
+// lanDialed reports whether a protocol reaches the camera at its LAN
+// address: go2rtc dials TUTK cameras, gwell-proxy dials Gwell P2P ones.
+func lanDialed(protocol string) bool {
+	return protocol == "tutk" || protocol == "gwell"
+}
+
+// reRegister adds the stream to go2rtc again so the next dial uses the
+// camera's new address. A Gwell slot is left alone: gwell-proxy reads
+// the address from the shim on its next connect, and adding the slot
+// again cuts its live publish.
+func (m *Manager) reRegister(ctx context.Context, go2rtc *go2rtcmgr.APIClient, cam *Camera) {
+	if _, protocol := m.streamSourceFor(cam); protocol == "gwell" {
+		return
+	}
+	m.registerStream(ctx, go2rtc, cam)
+}
+
+// resolveLanIP verifies where a LAN-dialed camera is before it is
+// dialed and updates the camera's effective address when the LAN
+// disagrees with the cloud. Returns true when the effective address
+// changed.
 //
 // An unverified result (camera unreachable, no engine) leaves the
 // camera exactly as it was: the last verified override if there is
@@ -153,7 +171,7 @@ func (m *Manager) RecheckLanIPs(ctx context.Context) {
 		if c.GetState() != StateStreaming || c.PinnedIP() != "" {
 			continue
 		}
-		if _, protocol := m.streamSourceFor(c); protocol != "tutk" {
+		if _, protocol := m.streamSourceFor(c); !lanDialed(protocol) {
 			continue
 		}
 		// Video arriving from the address right now is better proof
@@ -198,6 +216,6 @@ func (m *Manager) recheckLanIP(ctx context.Context, r LANResolver, go2rtc *go2rt
 		Str("cam", cam.Name()).
 		Str("old_ip", info.LanIP).
 		Str("ip", cam.GetInfo().LanIP).
-		Msg("LAN IP changed while streaming, re-registering with go2rtc")
-	m.registerStream(ctx, go2rtc, cam)
+		Msg("LAN IP changed while streaming")
+	m.reRegister(ctx, go2rtc, cam)
 }

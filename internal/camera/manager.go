@@ -321,7 +321,7 @@ func (m *Manager) ConnectAll(ctx context.Context) {
 //     webrtc:http://loopback/internal/wyze/webrtc/<cam>#format=wyze —
 //     go2rtc's native handler fetches the Wyze KVS signaling URL from
 //     our shim and dials Wyze's mars-webcsrv itself.
-//   - Gwell P2P (OG with LAN IP): empty URL — publish-only slot. The
+//   - Gwell P2P (OG, Window Cam): empty URL, a publish-only slot. The
 //     gwell-proxy sidecar's ffmpeg RTSP PUBLISH lands on this slot.
 func (m *Manager) connectCamera(ctx context.Context, cam *Camera) {
 	m.changeState(cam, StateConnecting)
@@ -332,11 +332,10 @@ func (m *Manager) connectCamera(ctx context.Context, cam *Camera) {
 		return
 	}
 
-	// Check where the camera actually is before go2rtc dials it. Only
-	// the TUTK path dials a LAN address: WebRTC goes through Wyze's
-	// cloud and gwell-proxy discovers its own. streamSourceFor is
-	// idempotent, so asking twice costs nothing.
-	if _, protocol := m.streamSourceFor(cam); protocol == "tutk" {
+	// Check where the camera actually is before it is dialed: go2rtc
+	// dials TUTK cameras, and gwell-proxy reads a Gwell P2P camera's
+	// address from the shim. WebRTC goes through Wyze's cloud.
+	if _, protocol := m.streamSourceFor(cam); lanDialed(protocol) {
 		m.resolveLanIP(ctx, cam)
 	}
 
@@ -489,7 +488,10 @@ func (m *Manager) HealthCheck(ctx context.Context) {
 		// The doorbells are Gwell too but stream over WebRTC through
 		// go2rtc like everything else, so they are polled like
 		// everything else; streamSourceFor is what decides.
+		// Video status is still tracked, so the dashboard shows live
+		// video and clears an error go2rtc reported before the publish.
 		if _, protocol := m.streamSourceFor(cam); protocol == "gwell" {
+			m.observeVideo(cam, streams[cam.Name()], now, false)
 			continue
 		}
 
@@ -518,7 +520,7 @@ func (m *Manager) HealthCheck(ctx context.Context) {
 			m.recordTUTKFailure(cam, protocol)
 			continue
 		}
-		m.observeVideo(cam, info, now)
+		m.observeVideo(cam, info, now, true)
 	}
 }
 

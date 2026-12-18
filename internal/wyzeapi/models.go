@@ -47,12 +47,10 @@ var modelRegistry = map[string]ModelSpec{
 	"GW_BE1":  {Name: "Doorbell Pro", IsGwell: true, IsWebRTCStreamer: true, IsDoorbell: true},
 	"AN_RDB1": {Name: "Doorbell Pro 2", IsGwell: true, IsWebRTCStreamer: true, IsDoorbell: true},
 	"GW_DBD":  {Name: "Doorbell Duo", IsGwell: true, IsWebRTCStreamer: true, IsDoorbell: true},
-	// OG cameras stream via Wyze's mars-webcsrv WebRTC backend
-	// (same path as the Doorbell Pro). The gwell-proxy LAN-direct
-	// path is no longer reliable for OG; users who still want it can
-	// flip via MODEL_OVERRIDES (HA: Camera Model Registry → Model
-	// Overrides) with `is_gwell=true,is_gwell_p2p=true,is_webrtc=false`.
-	"GW_GC1": {Name: "OG", IsWebRTCStreamer: true},
+	// OG (FW 1.1.0.123) streams over gwell-proxy LAN-direct. It does
+	// not answer a mars-webcsrv WebRTC offer, and the cloud relay
+	// drops the session. OG 3X is not tested on either path.
+	"GW_GC1": {Name: "OG", IsGwell: true, IsGwellP2P: true},
 	"GW_GC2": {Name: "OG 3X", IsWebRTCStreamer: true},
 	"GW_WC":  {Name: "Window Cam", IsGwell: true, IsGwellP2P: true},
 	// GW_DUO: PR #118 hardware-verified WebRTC via mars-webcsrv (same as

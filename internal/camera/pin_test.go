@@ -141,6 +141,28 @@ func TestPinLanIP_OnlyForLANCameras(t *testing.T) {
 	}
 }
 
+func TestPinLanIP_GwellP2PKeepsPublishSlot(t *testing.T) {
+	// gwell-proxy reads the pinned address from the shim on its next
+	// connect, so the pin takes and the publish-only slot is not added
+	// again (that would cut a live publish).
+	mgr, _ := newLanIPTestManager(t, nil)
+	og := NewCamera(wyzeapi.CameraInfo{Name: "office_cam", Model: "GW_GC1", MAC: "GW_GC1_80482C8E1563"}, "hd", true, false)
+	og.SetState(StateStreaming)
+	mgr.cameras["office_cam"] = og
+
+	got, err := mgr.PinLanIP(context.Background(), "office_cam", "192.168.1.247")
+	if err != nil || got != "192.168.1.247" {
+		t.Fatalf("PinLanIP = %q, %v; want 192.168.1.247", got, err)
+	}
+	if og.GetInfo().LanIP != "192.168.1.247" {
+		t.Errorf("effective address = %q, want the pin", og.GetInfo().LanIP)
+	}
+	streams, _ := mgr.go2rtcClient().ListStreams(context.Background())
+	if _, added := streams["office_cam"]; added {
+		t.Error("Gwell slot was added again")
+	}
+}
+
 func TestSetPinnedIPs_AppliesAtStartupAndOnDiscovery(t *testing.T) {
 	// Pins loaded from the state file apply to cameras already known and
 	// to ones discovered later. MACs match in any case, and entries with

@@ -76,9 +76,9 @@ func TestShim_CameraList_ExcludesWebRTCStreamers(t *testing.T) {
 	}
 }
 
-func TestShim_CameraList_ExcludesOG(t *testing.T) {
-	// OG cameras (GW_GC1/GC2) default to WebRTC; gwell-proxy must not
-	// pick them up unless the operator flips them back via MODEL_OVERRIDES.
+func TestShim_CameraList_IncludesOG(t *testing.T) {
+	// OG (GW_GC1) streams over gwell-proxy, even with no LAN IP from
+	// the cloud.
 	srv, _ := testServer(t)
 	og := camera.NewCamera(wyzeapi.CameraInfo{
 		Name: "og_cam", Model: "GW_GC1", MAC: "DDEEFF001122", LanIP: "",
@@ -90,8 +90,8 @@ func TestShim_CameraList_ExcludesOG(t *testing.T) {
 
 	var got []string
 	_ = json.NewDecoder(w.Body).Decode(&got)
-	if len(got) != 0 {
-		t.Errorf("expected empty list (OG now WebRTC), got %v", got)
+	if len(got) != 1 || got[0] != "DDEEFF001122" {
+		t.Errorf("CameraList = %v, want [DDEEFF001122]", got)
 	}
 }
 

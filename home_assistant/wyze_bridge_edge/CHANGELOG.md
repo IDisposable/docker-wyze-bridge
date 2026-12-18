@@ -9,6 +9,16 @@
 	Installs whose stamp ends in a time before 10:00 UTC (for
 	example `.0011`) are not valid SemVer, so Home Assistant cannot
 	compare them and shows no update.
+- **OG streams over Gwell P2P**: `GW_GC1` uses gwell-proxy
+	LAN-direct by default. The OG does not answer a WebRTC offer, and
+	the cloud relay does not keep a stream up. A `models.overrides`
+	entry for `GW_GC1` is no longer necessary. `GW_GC2` (OG 3X) stays
+	on WebRTC; it is not tested.
+- **Gwell P2P cameras find their LAN IP**: the LAN resolver finds
+	the camera by MAC and gives the address to gwell-proxy, so
+	`gwell.manual_ips` is necessary only for a camera that ARP cannot
+	reach. The WebUI shows the resolver and accepts a pin for these
+	cameras. gwell-proxy uses a new address when it next connects.
 
 **Fixes**
 
@@ -22,6 +32,22 @@
 	gwell-proxy reconnects a camera. Default `2m`.
 - When go2rtc cannot get a WebRTC session from the bridge, it logs
 	the Wyze error, not `invalid character`.
+- **Model overrides set flags to off from the UI**: each
+	`models.overrides` entry is now the full flag set for the model.
+	A switch that is off sets the flag to `false`. Before, the UI
+	could not turn off a flag that the registry turns on, for example
+	`is_webrtc` on `GW_GC1`. If an override in YAML sets only some
+	flags, add every flag the model needs. The `MODEL_OVERRIDES` env
+	var still changes only the flags it names.
+- When Wyze returns no stream for a WebRTC camera, the log says
+	`no stream returned`, not `missing data array`.
+- **Gwell manual LAN IPs match the bare MAC**: `gwell.manual_ips`
+	and `GWELL_LAN_IPS` accept the 12-hex MAC (`80482C8E1563`) or
+	the full device id (`GW_GC1_80482C8E1563`). Before, only the
+	full device id matched, so a bare MAC was ignored.
+- **Gwell P2P video status**: the dashboard shows live video for a
+	camera that gwell-proxy feeds. Before, an error from before the
+	first publish kept the camera at "no video".
 
 **Debug**
 
