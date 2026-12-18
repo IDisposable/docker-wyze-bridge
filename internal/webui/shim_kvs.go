@@ -69,7 +69,11 @@ func (s *Server) handleShimKVSSignaling(w http.ResponseWriter, r *http.Request) 
 	signalingURL, iceServers, _, err := s.kvs.GetCameraStream(r.Context(), info.MAC, info.Model)
 	if err != nil {
 		s.log.Warn().Err(err).Str("cam", streamID).Msg("kvs get_streams failed")
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		// go2rtc parses the body without a status check and reports
+		// "result" when it is not "ok".
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadGateway)
+		_ = json.NewEncoder(w).Encode(map[string]string{"result": err.Error()})
 		return
 	}
 

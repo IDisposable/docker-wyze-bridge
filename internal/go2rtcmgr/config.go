@@ -20,7 +20,8 @@ type Go2RTCConfig struct {
 
 // LogConfig controls go2rtc logging.
 type LogConfig struct {
-	Level string `yaml:"level"`
+	Level  string `yaml:"level"`
+	WebRTC string `yaml:"webrtc,omitempty"`
 }
 
 // APIConfig controls the go2rtc HTTP API.
@@ -78,8 +79,9 @@ type StreamAuthEntry struct {
 
 // ConfigBuilder builds go2rtc YAML configuration.
 type ConfigBuilder struct {
-	logLevel   string
-	stunServer string
+	logLevel       string
+	webrtcLogLevel string
+	stunServer     string
 	wbIP       string
 	streams    []StreamEntry
 	streamAuth []StreamAuthEntry
@@ -175,6 +177,12 @@ func (b *ConfigBuilder) AppendRawYAML(fragment string) {
 	b.extraYAML = fragment
 }
 
+// SetWebRTCLogLevel sets go2rtc's webrtc module log level. At trace,
+// go2rtc logs each KVS signaling message it sends and receives.
+func (b *ConfigBuilder) SetWebRTCLogLevel(level string) {
+	b.webrtcLogLevel = level
+}
+
 // ParseExtraStreams parses the GO2RTC_EXTRA_STREAMS format:
 //
 //	"name=source,name=source[;name=source]"
@@ -266,7 +274,7 @@ func ParseStreamAuth(raw string) []StreamAuthEntry {
 // Build generates the Go2RTCConfig struct.
 func (b *ConfigBuilder) Build() *Go2RTCConfig {
 	cfg := &Go2RTCConfig{
-		Log: LogConfig{Level: b.logLevel},
+		Log: LogConfig{Level: b.logLevel, WebRTC: b.webrtcLogLevel},
 		API: APIConfig{
 			Listen:   fmt.Sprintf(":%d", b.apiPort),
 			Origin:   "*", // needed for bridge WebUI on :5080 to use WebRTC player

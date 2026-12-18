@@ -926,6 +926,9 @@ func setupGo2RTC(ctx context.Context, cfg *config.Config, camMgr *camera.Manager
 		logLevel = "debug"
 	}
 	configBuilder := go2rtcmgr.NewConfigBuilder(logLevel, cfg.STUNServer, cfg.BridgeIP)
+	if cfg.ForceIOTCDetail && cfg.LogLevel <= zerolog.TraceLevel {
+		configBuilder.SetWebRTCLogLevel("trace")
+	}
 	configBuilder.SetAPIPort(cfg.Go2RTCAPIPort)
 	configBuilder.SetRTSPPort(cfg.Go2RTCRTSPPort)
 	configBuilder.SetWebRTCPort(cfg.Go2RTCWebRTCPort)
