@@ -97,13 +97,18 @@ export_array '.snapshot.cameras' SNAPSHOT_CAMERAS
 export_opt 'location.latitude'  LATITUDE
 export_opt 'location.longitude' LONGITUDE
 
-# ── Webhooks + Gwell + Debug ────────────────────────────────────────────────
+# ── Webhooks + ONVIF + Gwell + Debug ────────────────────────────────────────────────
 export_array '.webhooks.urls'        WEBHOOK_URLS
 export_opt 'gwell.enabled'           GWELL_ENABLED
 export_opt 'gwell.deadman_timeout'   GWELL_DEADMAN_TIMEOUT
 export_opt 'gwell.stall_timeout'     GWELL_STALL_TIMEOUT
 export_opt 'gwell.reconnect_delay'   GWELL_RECONNECT_DELAY
 export_opt 'gwell.keep_publisher'    GWELL_KEEP_PUBLISHER
+export_opt 'onvif.enabled'           ONVIF_ENABLED
+export_opt 'onvif.port'              ONVIF_PORT
+export_opt 'onvif.discovery'         ONVIF_DISCOVERY
+export_opt 'onvif.username'          ONVIF_USERNAME
+export_opt 'onvif.password'          ONVIF_PASSWORD
 export_opt 'debug.log_level'         LOG_LEVEL
 export_opt 'debug.force_iotc_detail' FORCE_IOTC_DETAIL
 
@@ -165,13 +170,13 @@ if bashio::config.has_value 'go2rtc.extra_streams'; then
 fi
 
 # ── Per-camera overrides ────────────────────────────────────────────────────
-# Fan camera.options[] out to QUALITY_<NAME>/AUDIO_<NAME>/RECORD_<NAME>/WEBRTC_PROFILE_<NAME> env
+# Fan camera.options[] out to QUALITY_<NAME>/AUDIO_<NAME>/RECORD_<NAME>/WEBRTC_PROFILE_<NAME>/ONVIF_PORT_<NAME> env
 # vars that internal/config/yaml.go:loadCamOverrides consumes. Bashio has no
 # native array iterator so we go straight to jq. Name normalization matches
 # Go's normalizeCamName (uppercase, spaces→underscores, strip non-alnum_).
 if bashio::config.has_value 'camera.options'; then
     bashio::log.info "Applying per-camera overrides from camera.options..."
-    while IFS=$'\t' read -r cam_name quality audio record webrtc_profile; do
+    while IFS=$'\t' read -r cam_name quality audio record webrtc_profile onvif_port; do
         [ -z "$cam_name" ] && continue
         key="$(printf '%s' "$cam_name" | tr '[:lower:]' '[:upper:]' | tr ' ' '_' | tr -cd 'A-Z0-9_')"
         [ -z "$key" ] && continue
@@ -187,7 +192,10 @@ if bashio::config.has_value 'camera.options'; then
         if [ "$webrtc_profile" != "null" ] && [ -n "$webrtc_profile" ]; then
             export "WEBRTC_PROFILE_${key}=${webrtc_profile}"
         fi
-    done < <(jq -r '.camera.options[]? | [.cam_name, (.quality // "null"), (.audio // "null"), (.record // "null"), (.webrtc_profile // "null")] | @tsv' /data/options.json)
+        if [ "$onvif_port" != "null" ] && [ -n "$onvif_port" ]; then
+            export "ONVIF_PORT_${key}=${onvif_port}"
+        fi
+    done < <(jq -r '.camera.options[]? | [.cam_name, (.quality // "null"), (.audio // "null"), (.record // "null"), (.webrtc_profile // "null"), (.onvif_port // "null")] | @tsv' /data/options.json)
 fi
 
 # ── State dir — HA persists /config ─────────────────────────────────────────

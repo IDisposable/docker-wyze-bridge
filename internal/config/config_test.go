@@ -113,6 +113,26 @@ func TestCamWebRTCProfile(t *testing.T) {
 	}
 }
 
+func TestCamONVIFPort(t *testing.T) {
+	t.Setenv("ONVIF_PORT", "8700")
+	t.Setenv("ONVIF_PORT_GARAGE", "8650")
+	t.Setenv("ONVIF_PORT_PORCH", "nope")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error: %v", err)
+	}
+	if cfg.ONVIFPort != 8700 || cfg.ONVIFEnabled || !cfg.ONVIFDiscovery {
+		t.Errorf("globals: port=%d enabled=%v discovery=%v", cfg.ONVIFPort, cfg.ONVIFEnabled, cfg.ONVIFDiscovery)
+	}
+	if p, ok := cfg.CamONVIFPort("garage"); !ok || p != 8650 {
+		t.Errorf("CamONVIFPort(garage) = %d %v, want 8650", p, ok)
+	}
+	if _, ok := cfg.CamONVIFPort("porch"); ok {
+		t.Error("CamONVIFPort(porch) took a non-number")
+	}
+}
+
 func TestNormalizeCamName(t *testing.T) {
 	tests := []struct {
 		in, want string

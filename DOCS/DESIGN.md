@@ -81,6 +81,7 @@ Docker Container
 │   ├── WebUI                — HTTP server, REST API, SSE, embedded UI (port 5080)
 │   ├── Snapshot Manager     — periodic capture, sunrise/sunset, pruning
 │   ├── Recording Manager    — per-camera ffmpeg supervisors, segment pruning
+│   ├── ONVIF                — one ONVIF device per camera, WS-Discovery (optional)
 │   └── Config               — env vars, config.yml, Docker secrets
 ├── go2rtc (managed subprocess)
 │   ├── wyze://    source    — pure-Go TUTK P2P
@@ -878,6 +879,14 @@ AUDIO_{CAM_NAME}    bool
 RECORD_{CAM_NAME}   bool
 WEBRTC_PROFILE      string   KVS profile for WebRTC cameras, e.g. "2k"; "none" = no request
 WEBRTC_PROFILE_{CAM_NAME}  string
+ONVIF_PORT_{CAM_NAME}      int      a port of its own for one camera, at /onvif/device_service
+
+# ── ONVIF (see 5.10) ─────────────────────────────────────────────────────────
+ONVIF_ENABLED       bool     one ONVIF device per camera, default false
+ONVIF_PORT          int      port for all cameras, at /onvif/<cam_name>/, default 8600
+ONVIF_DISCOVERY     bool     WS-Discovery on UDP 3702, default true
+ONVIF_USERNAME      string   empty = first STREAM_AUTH user, else BRIDGE_USERNAME when BRIDGE_AUTH, else no auth
+ONVIF_PASSWORD      string
 
 # ── Paths ────────────────────────────────────────────────────────────────────
 STATE_DIR           string   state/config dir, default "/config"
@@ -913,6 +922,22 @@ CAM_OPTIONS:
   - CAM_NAME: backyard
     AUDIO: false
 ```
+
+### 5.10 ONVIF (`internal/onvif/`)
+
+Off by default (`ONVIF_ENABLED`). Each camera is one ONVIF device, so a
+client that takes one camera per device sees every camera. `cmd/wyze-bridge/onvif.go` wires it.
+
+| Item | Value |
+| ---- | ----- |
+| Address | All cameras on `ONVIF_PORT` at `/onvif/<cam_name or MAC>/<service>`; XAddrs carry the path. `ONVIF_PORT_<CAM>` adds a port of its own at `/onvif/<service>`, for clients that ignore the path; then the XAddrs point there. A busy own port leaves the camera on the shared port. |
+| Services | Device (ver10), Media (ver10), Media2 (ver20), PTZ (ver20, pan cameras on TUTK only). Dispatch is by the namespace of the body element, so any service path works. |
+| Identity | UUID v5 of the MAC; serial number and `GetNetworkInterfaces` HwAddress are the MAC. |
+| Profile | One profile, `main`. Stream URI is go2rtc RTSP; snapshot URI is go2rtc `/api/frame.jpeg`. Resolution is nominal: 1920x1080 HD, 640x360 SD. |
+| Auth | WS-Security UsernameToken (digest or text) or HTTP Basic. The ONVIF core pre-auth operations (`GetSystemDateAndTime`, `GetCapabilities`, `GetServices`, `GetServiceCapabilities`, `GetHostname`, `GetWsdlUrl`) need none. |
+| PTZ | Through `wyzectl` to go2rtc's `/api/wyze/*`. ContinuousMove takes the larger velocity axis and speed 1-9, and stops after its Timeout (default 5 s). Generic space x = -1 is full left (Wyze horizontal 359), y = 1 is full up (Wyze vertical 0). No presets. |
+| WS-Discovery | UDP 3702 on 239.255.255.250. One ProbeMatch per device for an ONVIF probe, Hello when a device comes up, Bye when it goes. Needs host networking. |
+| Sync | The device list follows the camera manager every 15 s. |
 
 ---
 

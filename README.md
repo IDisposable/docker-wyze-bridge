@@ -412,31 +412,55 @@ Camera names are normalized: lowercase, spaces replaced with underscores
 
 ### ONVIF
 
-go2rtc's ONVIF server is on at `http://HOST:1984/onvif/device_service`.
-It is one ONVIF device. Each go2rtc stream is one profile, with:
+Set `ONVIF_ENABLED=true` to serve each camera as its own ONVIF device.
+All cameras share one port; each camera has its own path:
 
-- the stream URI `rtsp://HOST:8554/<camera_name>`,
-- the snapshot URI `http://HOST:1984/api/frame.jpeg?src=<camera_name>`.
+```text
+http://HOST:8600/onvif/<camera_name>/device_service
+```
 
-Auth is WS-Security UsernameToken, not HTTP Basic:
+A client that takes one camera per ONVIF device sees every camera.
 
-| Config | ONVIF user |
-| ------ | ---------- |
-| One `STREAM_AUTH` user with no camera list | that user |
-| Else, `GO2RTC_API_USERNAME` / `GO2RTC_API_PASSWORD` set | that user |
-| Else, the first `STREAM_AUTH` user | that user |
-| None of these | no auth |
+| Setting | Default | Purpose |
+| ------- | ------- | ------- |
+| `ONVIF_ENABLED` | `false` | Turn the ONVIF devices on |
+| `ONVIF_PORT` | `8600` | Port for all cameras |
+| `ONVIF_PORT_<CAM>` | | A port of its own for one camera, at `/onvif/device_service`. Use it for a client that ignores the path |
+| `ONVIF_DISCOVERY` | `true` | Answer WS-Discovery on UDP 3702 and announce each device |
+| `ONVIF_USERNAME` / `ONVIF_PASSWORD` | | ONVIF user. Empty uses the first `STREAM_AUTH` user, else the WebUI user when `BRIDGE_AUTH` is on, else no auth |
 
-Limits:
+Each device has:
 
-- There is no WS-Discovery. Add the device by IP and port 1984.
-- There is no PTZ and there are no events.
-- A client that takes one camera per ONVIF device sees one camera
-  only.
-- RTSP over TCP only.
+- the Device, Media, Media2 and PTZ services under its path. The
+  camera MAC works in place of the name,
+- a stable UUID made from the camera MAC, and the MAC as serial number
+  and network interface address,
+- one profile with the stream URI `rtsp://HOST:8554/<camera_name>` and
+  the snapshot URI `http://HOST:1984/api/frame.jpeg?src=<camera_name>`,
+- PTZ for pan cameras on TUTK: continuous, absolute and relative moves,
+  stop, home and status. Pan/tilt needs an open stream.
 
-Clients that AlexxIT reports as tested: the Home Assistant ONVIF
-integration, ONVIF Device Manager, Happytime ONVIF client and Onvier.
+WS-Discovery and `GetServices` give each device's full URL, so a
+client that discovers the cameras needs no path. Add a camera by hand
+with its full URL. If the client takes only a host and a port, give the
+camera `ONVIF_PORT_<CAM>`.
+
+Auth is WS-Security UsernameToken (digest or text) or HTTP Basic.
+Clients use the same user for RTSP and the snapshot, so keep it the
+same as the `STREAM_AUTH` user. The startup log lists each camera's
+URL (`ONVIF device up`).
+
+WS-Discovery needs host networking (`network_mode: host`). The profile
+reports the nominal size of the quality (1920x1080 for HD, 640x360 for
+SD); the bridge does not probe the stream. There are no presets and no
+events yet. A camera renamed in the Wyze app gets a new path; its UUID
+stays the same.
+
+go2rtc also has an ONVIF server, at
+`http://HOST:1984/onvif/device_service`. It is one device with every
+stream as a profile, no WS-Discovery and no PTZ. Its user is the
+single `STREAM_AUTH` user with no camera list, else
+`GO2RTC_API_USERNAME`, else the first `STREAM_AUTH` user.
 
 ## Home Assistant
 
@@ -697,6 +721,8 @@ Supported tokens:
 | 8888 | HLS |
 | 8889 | WebRTC HTTP |
 | 8189/udp | WebRTC ICE |
+| 8600 | ONVIF, all cameras (when `ONVIF_ENABLED=true`) |
+| 3702/udp | ONVIF WS-Discovery (when `ONVIF_ENABLED=true`) |
 
 ## Observability
 

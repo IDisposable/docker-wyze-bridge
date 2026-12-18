@@ -17,6 +17,12 @@
 - **Sidebar panel with `bridge.auth` on** (#196): requests from the
 	Supervisor ingress gateway no longer need the username and
 	password. Direct access on port 5080 still asks for them.
+- **ONVIF, one device per camera** (#34): turn on `onvif.enabled`
+	and each camera is its own ONVIF device at
+	`/onvif/<cam_name>/device_service` on port 8600, with WS-Discovery,
+	a stable UUID from its MAC, and PTZ for pan cameras on TUTK.
+	`camera.options[].onvif_port` gives a camera a port of its own. Off
+	by default. Not tested on an NVR yet; reports are welcome.
 
 ## 5.1.0-edge
 

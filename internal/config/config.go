@@ -156,6 +156,15 @@ type Config struct {
 	// nothing.
 	WebRTCProfile string
 
+	// ONVIF server: one device per camera, all on ONVIFPort under
+	// /onvif/<cam_name>/. ONVIFUsername empty means the stream or
+	// bridge user (cmd/wyze-bridge/onvif.go).
+	ONVIFEnabled   bool
+	ONVIFPort      int
+	ONVIFDiscovery bool
+	ONVIFUsername  string
+	ONVIFPassword  string
+
 	// Per-camera overrides keyed by normalized camera name (UPPER_CASE)
 	CamOverrides map[string]CamOverride
 
@@ -170,6 +179,7 @@ type CamOverride struct {
 	Record        *bool
 	RecordCmd     *string // per-camera RECORD_CMD_<CAM> — overrides global
 	WebRTCProfile *string // per-camera WEBRTC_PROFILE_<CAM>
+	ONVIFPort     *int    // per-camera ONVIF_PORT_<CAM>: a port of its own
 }
 
 // Load reads configuration from environment variables, Docker secrets,
@@ -302,6 +312,11 @@ func Load() (*Config, error) {
 		GwellKeepPublisher:  envBool("GWELL_KEEP_PUBLISHER", false),
 		ModelOverrides:      env("MODEL_OVERRIDES", ""),
 		WebRTCProfile:       env("WEBRTC_PROFILE", ""),
+		ONVIFEnabled:        envBool("ONVIF_ENABLED", false),
+		ONVIFPort:           envInt("ONVIF_PORT", 8600),
+		ONVIFDiscovery:      envBool("ONVIF_DISCOVERY", true),
+		ONVIFUsername:       env("ONVIF_USERNAME", ""),
+		ONVIFPassword:       env("ONVIF_PASSWORD", ""),
 
 		// Internals
 		CamOverrides:    make(map[string]CamOverride),
@@ -369,6 +384,15 @@ func (c *Config) CamWebRTCProfile(camName string) string {
 		return *ov.WebRTCProfile
 	}
 	return c.WebRTCProfile
+}
+
+// CamONVIFPort returns the camera's own ONVIF port, if it has one.
+func (c *Config) CamONVIFPort(camName string) (int, bool) {
+	ov, ok := c.CamOverrides[normalizeCamName(camName)]
+	if !ok || ov.ONVIFPort == nil || *ov.ONVIFPort <= 0 {
+		return 0, false
+	}
+	return *ov.ONVIFPort, true
 }
 
 func normalizeCamName(name string) string {

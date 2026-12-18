@@ -97,7 +97,7 @@ configuration:
   camera.options:
     name: Per-Camera Overrides
     description: >-
-      Override quality, audio, record or WebRTC profile per camera. CAM_NAME is the
+      Override quality, audio, record, WebRTC profile or ONVIF port per camera. CAM_NAME is the
       Wyze camera name in lowercase, with underscores for spaces.
 
   snapshot:
@@ -205,6 +205,34 @@ configuration:
   webhooks.urls:
     name: URLs
     description: URLs to notify (one per entry; HA validates each as a URL)
+
+  onvif:
+    name: ONVIF
+    description: >-
+      Serve each camera as its own ONVIF device, at
+      /onvif/<cam_name>/device_service, for NVRs that take one camera
+      per device.
+  onvif.enabled:
+    name: Enable ONVIF
+    description: Default off.
+  onvif.port:
+    name: Port
+    description: >-
+      Port for all cameras. Default 8600. A camera with onvif_port in
+      camera.options gets that port of its own too.
+  onvif.discovery:
+    name: WS-Discovery
+    description: >-
+      Answer ONVIF discovery on UDP 3702, so NVRs find the cameras.
+      Default on.
+  onvif.username:
+    name: Username
+    description: >-
+      ONVIF user. Empty uses the stream_auth user, else the WebUI
+      user, else no auth.
+  onvif.password:
+    name: Password
+    description: Password for the ONVIF user.
 
   gwell:
     name: Gwell Protocol Cameras

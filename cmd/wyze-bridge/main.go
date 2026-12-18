@@ -275,6 +275,7 @@ func main() {
 
 	mqttClient := setupMQTT(ctx, cfg, camMgr, apiClient, go2rtcAPI)
 	webhookClient := setupWebhooks(cfg)
+	setupONVIF(ctx, cfg, camMgr, go2rtcAPI)
 
 	// A property set from the WebUI (flip, night vision) is mirrored to
 	// the MQTT state topic so HA's switches don't show the old value.

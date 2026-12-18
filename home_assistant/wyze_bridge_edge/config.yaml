@@ -58,6 +58,7 @@ options:
   filter: {}
   location: {}
   webhooks: {}
+  onvif: {}
   gwell:
     manual_ips: []
   models:
@@ -94,6 +95,7 @@ schema:
         audio: bool?
         record: bool?
         webrtc_profile: str?
+        onvif_port: port?
   snapshot:
     path: str?
     file_name: str?
@@ -129,6 +131,12 @@ schema:
   webhooks:
     urls:
       - url?
+  onvif:
+    enabled: bool?
+    port: port?
+    discovery: bool?
+    username: str?
+    password: password?
   gwell:
     enabled: bool?
     deadman_timeout: 'match(^\d+[smh]?$)?'

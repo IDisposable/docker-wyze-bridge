@@ -25,6 +25,8 @@ services:
             - 8888:8888     # HLS
             - 8889:8889     # WebRTC HTTP
             - 8189:8189/udp # WebRTC ICE
+            # - 8600:8600   # ONVIF_ENABLED=true (WS-Discovery needs
+                              # network_mode: host)
         volumes:
             - ./config:/config
             - ./media:/media      # snapshots land in /media/snapshots, recordings in /media/recordings
