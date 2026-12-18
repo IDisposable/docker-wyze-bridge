@@ -3,7 +3,7 @@
 **Snapshot:** 2026-12-18 (UTC), after `v5.1.0-beta.1`.
 
 **Repository:** [IDisposable/docker-wyze-bridge](https://github.com/IDisposable/docker-wyze-bridge)
-**Scope:** 45 open issues and 5 open PRs.
+**Scope:** 45 open issues and 5 open PRs. #172 and #148 close at the next push.
 
 This document sorts the backlog. It does not approve a merge. Check the current diff and tests before you take a change.
 
@@ -30,6 +30,7 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 | #183 | Closed. Releases pin the go2rtc fork, which is upstream `v1.11.0` plus the Wyze changes. |
 | #186, #187, #154, #138, #128, #123, #108, #106, #192 | Closed after `v5.1.0-beta.1`. |
 | #182, #178, #135, #129 | Closed. Release builds now use the go2rtc fork, with PTZ and the talk-back fix. |
+| #172, #148 | Bulb Cam on WebRTC with `WEBRTC_PROFILE` (reimplemented). The PR's `patches/` folder is not taken; AlexxIT/go2rtc#2324 goes into the fork. |
 | PR #200 review | All 12 Copilot comments fixed (f4aa1f3 to 9e8d4a9). |
 
 ## Open PRs
@@ -37,10 +38,9 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 | PR | Base | Author | Recommendation |
 |---|---|---|---|
 | [#200](https://github.com/IDisposable/docker-wyze-bridge/pull/200) | `main` | IDisposable | **Release PR.** Merge after the next beta. |
-| [#172](https://github.com/IDisposable/docker-wyze-bridge/pull/172) | `main` | ymmoon | **Hold.** `dev` lists `HL_BC` on TUTK, not on hardware yet. The PR has hardware evidence for WebRTC at 360p, and needs AlexxIT/go2rtc#2324 (not in the fork) for a higher profile. Close when #148 confirms that path. The PR's go2rtc patch is not needed if TUTK works. |
-| [#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161) | `dev` | t0nyz0 | **Hold.** Pan v4 4K over Lake (Agora) with a go2rtc patch. A new provider; review on its own. Conflicts with `dev`. Related: #181. |
-| [#195](https://github.com/IDisposable/docker-wyze-bridge/pull/195) | `dev` | jaxzin | **Defer.** 9k lines of Gwell control protocol with no bridge client or UI. Agree on scope first. |
-| [#167](https://github.com/IDisposable/docker-wyze-bridge/pull/167) | `dev` | KTheMan | **Defer.** microSD download API. Needs a separate review of auth, input checks and cleanup. Conflicts with `dev`. |
+| [#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161) | `dev` | t0nyz0 | **Retest after 5.1.0.** Pan v4 4K over Lake (Agora). Adds an FFmpeg transcode in the bridge for the H.264 preview, which the maintainer does not want. Related: #181. |
+| [#195](https://github.com/IDisposable/docker-wyze-bridge/pull/195) | `dev` | jaxzin | **Retest after 5.1.0.** GW_DUO night vision over a gwell-proxy control socket, with no bridge client. `GW_DUO` streams over WebRTC, and gwell-proxy starts only for Gwell P2P cameras (OG, Window Cam). |
+| [#167](https://github.com/IDisposable/docker-wyze-bridge/pull/167) | `dev` | KTheMan | **Wait for AlexxIT/go2rtc#2637.** microSD download through an external helper. Try #2637 in the go2rtc fork first. |
 
 ## Actionable issues
 
@@ -53,7 +53,7 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 | [#179](https://github.com/IDisposable/docker-wyze-bridge/issues/179) | TUTK read ignores deadlines. The patch is for go2rtc; take it into the fork. |
 | [#163](https://github.com/IDisposable/docker-wyze-bridge/issues/163), [#157](https://github.com/IDisposable/docker-wyze-bridge/issues/157) | The #174 escaper is on `dev`; ask for a retest on the next beta. #157 also reports a 16-bit device count; split that into its own issue. |
 | [#149](https://github.com/IDisposable/docker-wyze-bridge/issues/149), [#190](https://github.com/IDisposable/docker-wyze-bridge/issues/190) | Window Cam freezes on the Gwell relay. The #173 fix is on `dev`; ask for a retest on the next beta, also with `gwell.stall_timeout`. |
-| [#148](https://github.com/IDisposable/docker-wyze-bridge/issues/148), [#124](https://github.com/IDisposable/docker-wyze-bridge/issues/124) | Ask the reporters to test Bulb Cam on the edge add-on (TUTK through the fork). |
+| [#124](https://github.com/IDisposable/docker-wyze-bridge/issues/124) | Ask the reporter to test Bulb Cam on 5.1.0 (WebRTC, `WEBRTC_PROFILE=2k`). |
 | [#147](https://github.com/IDisposable/docker-wyze-bridge/issues/147), [#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170) | WebRTC cameras with no frames. Ask for a retest on the edge add-on with `force_iotc_detail` and `log_level: trace`. |
 | [#133](https://github.com/IDisposable/docker-wyze-bridge/issues/133), [#168](https://github.com/IDisposable/docker-wyze-bridge/issues/168), [#101](https://github.com/IDisposable/docker-wyze-bridge/issues/101) | Doorbell DTLS failures after firmware updates. Get current logs. Merge duplicates when the cause is the same. |
 | [#144](https://github.com/IDisposable/docker-wyze-bridge/issues/144), [#132](https://github.com/IDisposable/docker-wyze-bridge/issues/132) | Floodlight V2 discovery timeout. Ask for a retest with the LAN resolver and the firewall note (#175). |
