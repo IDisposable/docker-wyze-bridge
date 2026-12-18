@@ -389,7 +389,6 @@ func streamCamera(client *wyzeShimClient, cameraID string,
 	// tracking last-write time for the deadman switch and byte counts
 	// for the session-end summary.
 	tracker := &writeTracker{inner: ffmpeg}
-	tracker.lastWrite.Store(time.Now().UnixNano())
 	defer tracker.Close()
 	// Session-end summary — one log line tells you whether the session
 	// produced any video without having to `stat` the dump file.
@@ -477,9 +476,10 @@ func streamCamera(client *wyzeShimClient, cameraID string,
 			}
 
 			// Deadman switch: no data for too long. A session that
-			// never sent a frame is timed from its start.
+			// never sent a frame is timed from its start, not from
+			// the wait for connectMu.
 			last := tracker.lastWriteTime()
-			if last.IsZero() {
+			if last.Before(started) {
 				last = started
 			}
 			if time.Since(last) > deadmanTimeout {
