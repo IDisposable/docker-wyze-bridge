@@ -22,8 +22,10 @@ type APIClient struct {
 	httpClient *http.Client
 	// slowClient has no timeout of its own; GetSnapshot uses it and
 	// lets the caller's ctx decide, since a frame takes a camera dial.
-	slowClient *http.Client
-	log        zerolog.Logger
+	slowClient   *http.Client
+	log          zerolog.Logger
+	authUsername string
+	authPassword string
 
 	// mu lets one stream-table call at a time reach go2rtc. go2rtc
 	// 1.9.14 guards its stream table on create and lookup but not when
@@ -194,6 +196,34 @@ func NewAPIClient(baseURL string, log zerolog.Logger) *APIClient {
 	}
 }
 
+// SetBasicAuth attaches HTTP Basic auth credentials to every request
+// issued by this client. Empty username or password disables auth
+// (both fields must be set for auth to be sent).
+func (c *APIClient) SetBasicAuth(username, password string) {
+	c.authUsername = username
+	c.authPassword = password
+}
+
+// hasAuth reports whether Basic auth is configured.
+func (c *APIClient) hasAuth() bool {
+	return c.authUsername != "" && c.authPassword != ""
+}
+
+// applyAuth attaches Basic auth to a request when configured. Called
+// from every method that constructs a request against the go2rtc API.
+func (c *APIClient) applyAuth(req *http.Request) {
+	if c.hasAuth() {
+		req.SetBasicAuth(c.authUsername, c.authPassword)
+	}
+}
+
+// BasicAuthCreds returns the configured username/password so the WebUI
+// proxy layer (HLS reverse proxy + WS byte-copy) can forward the same
+// credentials to go2rtc. Empty strings mean auth is off.
+func (c *APIClient) BasicAuthCreds() (username, password string) {
+	return c.authUsername, c.authPassword
+}
+
 // BaseURL returns the go2rtc base URL (e.g. "http://127.0.0.1:1984").
 // Exposed so callers can proxy additional endpoints not covered by
 // this client's method surface (HLS segments, etc).
@@ -209,6 +239,7 @@ func (c *APIClient) ListStreams(ctx context.Context) (map[string]*StreamInfo, er
 	if err != nil {
 		return nil, err
 	}
+	c.applyAuth(req)
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
@@ -252,6 +283,7 @@ func (c *APIClient) AddStream(ctx context.Context, name, streamURL string) error
 	if err != nil {
 		return err
 	}
+	c.applyAuth(req)
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
@@ -282,6 +314,7 @@ func (c *APIClient) DeleteStream(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
+	c.applyAuth(req)
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
@@ -308,6 +341,7 @@ func (c *APIClient) GetStreamInfo(ctx context.Context, name string) (*StreamInfo
 	if err != nil {
 		return nil, err
 	}
+	c.applyAuth(req)
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
@@ -351,6 +385,7 @@ func (c *APIClient) GetSnapshot(ctx context.Context, name string) ([]byte, error
 	if err != nil {
 		return nil, err
 	}
+	c.applyAuth(req)
 
 	// No fixed timeout here: go2rtc dials the camera for the frame
 	// and takes however long the dial takes to succeed or fail, which
@@ -368,4 +403,50 @@ func (c *APIClient) GetSnapshot(ctx context.Context, name string) ([]byte, error
 	}
 
 	return io.ReadAll(resp.Body)
+}
+
+// PlayToStream redirects src into the dst stream's consumer side
+// (POST /api/streams?dst=&src=). For Wyze cameras this plays audio out of
+// the camera speaker via go2rtc's backchannel.
+func (c *APIClient) PlayToStream(ctx context.Context, dst, src string) error {
+	u := fmt.Sprintf("%s/api/streams?dst=%s&src=%s", c.baseURL, url.QueryEscape(dst), url.QueryEscape(src))
+	req, err := http.NewRequestWithContext(ctx, "POST", u, nil)
+	if err != nil {
+		return err
+	}
+	c.applyAuth(req)
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("play to %q: %w", dst, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("play to %q: %d %s", dst, resp.StatusCode, strings.TrimSpace(string(body)))
+	}
+	return nil
+}
+
+// BackchannelCodec returns the go2rtc codec string of the stream's
+// sendonly audio track (e.g. "PCML/16000/1"), or "" when the active
+// producer has no speaker channel.
+func (c *APIClient) BackchannelCodec(ctx context.Context, name string) (string, error) {
+	info, err := c.GetStreamInfo(ctx, name)
+	if err != nil {
+		return "", err
+	}
+	for _, p := range info.Producers {
+		for _, m := range p.Medias {
+			s, ok := m.(string)
+			if !ok {
+				continue
+			}
+			// "audio, sendonly, PCML/16000/1"
+			parts := strings.Split(s, ",")
+			if len(parts) == 3 && strings.TrimSpace(parts[0]) == "audio" && strings.TrimSpace(parts[1]) == "sendonly" {
+				return strings.TrimSpace(parts[2]), nil
+			}
+		}
+	}
+	return "", nil
 }

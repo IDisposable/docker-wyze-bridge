@@ -17,6 +17,14 @@ import (
 // we want, -c copy keeps CPU cost near zero, and -rtsp_transport tcp
 // avoids the packet-loss issues that plagued the UDP path on the
 // Python bridge. Any change here should be intentional.
+func TestBuildFFmpegArgs_CustomRTSPPort(t *testing.T) {
+	cfg := &config.Config{RecordPath: "/tmp/rec", RecordFileName: "x", Go2RTCRTSPPort: 8555}
+	_, args := NewManager(cfg, nil, zerolog.Nop()).buildFFmpegArgs("front_door")
+	if joined := strings.Join(args, " "); !strings.Contains(joined, "-i rtsp://127.0.0.1:8555/front_door") {
+		t.Errorf("GO2RTC_RTSP_PORT not used: %s", joined)
+	}
+}
+
 func TestBuildFFmpegArgs(t *testing.T) {
 	cfg := &config.Config{
 		RecordPath:     "/tmp/rec/{cam_name}/%Y/%m/%d",

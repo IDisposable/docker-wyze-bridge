@@ -11,9 +11,9 @@ import (
 // All stream registration goes through go2rtc's HTTP API (AddStream).
 // Source URL depends on protocol:
 //   - TUTK: wyze:// — go2rtc dials the camera directly.
-//   - Gwell P2P (LAN-direct, Window Cam): empty URL → publish-only
-//     slot that gwell-proxy RTSP-PUSHes into.
-//   - WebRTC (GW_BE1 / GW_DBD / GW_GC1/GC2 / no-LAN-IP Gwell):
+//   - Gwell P2P (LAN-direct, OG, Window Cam): empty URL, a
+//     publish-only slot that gwell-proxy RTSP-PUSHes into.
+//   - WebRTC (GW_BE1 / GW_DBD / GW_GC2 / no-LAN-IP Gwell):
 //     webrtc:…#format=wyze — go2rtc's native handler runs the KVS
 //     signaling dance itself.
 // When GWELL_ENABLED=false, Gwell cameras are filtered out in Discover
@@ -45,10 +45,9 @@ func TestManager_GwellP2PCamera_RegistersPublishOnlySlot(t *testing.T) {
 	}
 }
 
-func TestManager_OGCamera_UsesWebRTCPath(t *testing.T) {
-	// OG cameras (GW_GC1/GC2) default to WebRTC via mars-webcsrv, so
-	// connectCamera should register a webrtc:…#format=wyze source
-	// rather than a publish-only Gwell slot.
+func TestManager_OGCamera_UsesGwellSlot(t *testing.T) {
+	// OG (GW_GC1) streams over gwell-proxy, so connectCamera registers
+	// a publish-only slot, even with no LAN IP from the cloud.
 	mgr, go2rtcAPI := newTestManager(t)
 	mgr.cfg.GwellEnabled = true
 
@@ -63,12 +62,15 @@ func TestManager_OGCamera_UsesWebRTCPath(t *testing.T) {
 	mgr.connectCamera(context.Background(), cam)
 
 	if cam.GetState() != StateStreaming {
-		t.Errorf("state = %v, want Streaming (OG on WebRTC)", cam.GetState())
+		t.Errorf("state = %v, want Streaming (OG on Gwell)", cam.GetState())
+	}
+	if _, protocol := mgr.streamSourceFor(cam); protocol != "gwell" {
+		t.Errorf("protocol = %q, want gwell", protocol)
 	}
 
 	streams, _ := go2rtcAPI.ListStreams(context.Background())
 	if _, has := streams["og_cam"]; !has {
-		t.Error("OG camera should have been registered via AddStream (WebRTC source)")
+		t.Error("OG camera should have been registered via AddStream (publish-only slot)")
 	}
 }
 

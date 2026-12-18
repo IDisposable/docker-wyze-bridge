@@ -244,6 +244,24 @@ func TestConnectCamera_UsesResolvedIPInGo2RTCURL(t *testing.T) {
 	}
 }
 
+func TestConnectCamera_BaseStationCameraResolvesTheBaseStation(t *testing.T) {
+	// A camera that streams through its base station has the base
+	// station's address, so the resolver looks for the base station's MAC.
+	r := &scriptedResolver{result: lanresolve.Result{Verified: true, Source: "cloud"}}
+	mgr, _ := newLanIPTestManager(t, r)
+	cam := NewCamera(wyzeapi.CameraInfo{
+		Name: "yard", Model: "WVOD1", MAC: "2CAA8E000001", ParentMAC: "2CAA8E0000B5",
+		LanIP: "192.168.4.30", P2PID: "UID01234567890123456", ENR: "enr", ParentENR: "penr",
+	}, "hd", true, false)
+	mgr.cameras[cam.Name()] = cam
+
+	mgr.connectCamera(context.Background(), cam)
+
+	if calls := r.resolveCalls(); len(calls) != 1 || calls[0].MAC != "2CAA8E0000B5" {
+		t.Errorf("resolver target = %+v, want the base station MAC", calls)
+	}
+}
+
 func TestConnectCamera_UnverifiedKeepsCloudIP(t *testing.T) {
 	// If the resolver can't verify the camera, go2rtc gets the cloud's
 	// address untouched and no change is announced, so it's never worse
@@ -303,9 +321,9 @@ func TestConnectCamera_CloudCaughtUp_ClearsOverride(t *testing.T) {
 	}
 }
 
-func TestConnectCamera_ResolverOnlyForTUTK(t *testing.T) {
-	// Only TUTK streams dial a LAN address, so doorbells, WebRTC cameras
-	// and a V3 promoted to WebRTC must never call the resolver.
+func TestConnectCamera_ResolverOnlyForLANDialed(t *testing.T) {
+	// TUTK and Gwell P2P cameras are dialed at a LAN address. Doorbells,
+	// WebRTC cameras and a V3 promoted to WebRTC never call the resolver.
 	r := &scriptedResolver{result: lanresolve.Result{IP: "10.9.9.9", Verified: true, Source: "sweep"}}
 	mgr, _ := newLanIPTestManager(t, r)
 
@@ -317,8 +335,9 @@ func TestConnectCamera_ResolverOnlyForTUTK(t *testing.T) {
 		mgr.cameras[c.Name()] = c
 		mgr.connectCamera(context.Background(), c)
 	}
-	if calls := r.resolveCalls(); len(calls) != 0 {
-		t.Errorf("resolver called for non-TUTK cameras: %+v", calls)
+	calls := r.resolveCalls()
+	if len(calls) != 1 || calls[0].Name != "window" {
+		t.Errorf("resolver calls = %+v, want only the Gwell P2P camera", calls)
 	}
 }
 

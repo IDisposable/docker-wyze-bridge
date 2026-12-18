@@ -97,6 +97,8 @@ STREAM_AUTH=user:pass
 
 go2rtc's RTSP server uses a single username/password for all streams. Per-camera credential scoping is not supported. If you set a multi-user `STREAM_AUTH`, only the first user's credentials are applied globally.
 
+When `GO2RTC_API_USERNAME` and `GO2RTC_API_PASSWORD` are not set, the first `STREAM_AUTH` user also protects the go2rtc API on port 1984. Clients on loopback need no credentials. A client on another host that uses port 1984, for example Frigate, must send them.
+
 **Workaround:** Use your reverse proxy (nginx, Traefik) for per-path access control if needed.
 
 ### Changed: Camera names
@@ -179,11 +181,11 @@ Old pickle files are not migrated. The bridge will re-authenticate and re-discov
 
 Previously unsupported in the Python bridge, now handled in two ways:
 
-- **OG family** (`GW_GC1`, `GW_GC2`) — `gwell-proxy` sidecar speaks
-  Gwell P2P directly (LAN-direct UDP) and republishes to go2rtc via
-  RTSP. Enabled by default; the sidecar only spawns when an OG camera
-  is actually discovered, so users without OG cameras pay zero cost.
-  Set `GWELL_ENABLED=false` to opt out.
+- **OG** (`GW_GC1`) and **Window Cam** (`GW_WC`) stream over
+  the gwell-proxy sidecar, LAN-direct. The bridge finds the camera's
+  LAN IP by MAC. The sidecar starts only when one of these cameras is
+  discovered. **OG 3X** (`GW_GC2`) streams over WebRTC, same as the
+  doorbells; it is not tested.
 - **Doorbell lineage** (`GW_BE1` Doorbell Pro, `GW_DBD` Doorbell Duo)
   — go2rtc's native `#format=wyze` source dials Wyze's
   `wyze-mars-webcsrv.wyzecam.com` WebRTC signaling server itself; our
@@ -192,8 +194,8 @@ Previously unsupported in the Python bridge, now handled in two ways:
 
 ### Not Supported
 
-Battery Cam Pro, Floodlight Pro (LD_CFP) — different protocol than
-either of the above.
+Battery Cam Pro (`AN_RSCW`). Floodlight Pro (`LD_CFP`) streams over
+WebRTC, same path as the doorbells.
 
 ## Known Issues
 
@@ -207,9 +209,12 @@ units — cameras that previously worked stop connecting with
 `TUTK_FALLBACK_THRESHOLD` consecutive TUTK failures (default `5`)
 the bridge auto-promotes the camera to the WebRTC path (Wyze's
 mars-webcsrv backend, same one the doorbells use). No config
-changes required. The promotion is per-camera and sticky for the
-process lifetime; a restart re-probes TUTK from scratch so a
-firmware downgrade recovers on its own. Watch for the
+changes required. The promotion is per-camera. If the promoted
+camera fails twice on WebRTC before it shows any video, the bridge
+moves it back to TUTK. Once WebRTC shows video, the camera stays on
+WebRTC until a restart, which re-probes TUTK from scratch so a
+firmware downgrade recovers on its own. Stalls with a viewer
+attached also count as TUTK failures. Watch for the
 `camera/fallback/<name>` entry in `/metrics` and `webrtc (forced)`
 on the camera row.
 

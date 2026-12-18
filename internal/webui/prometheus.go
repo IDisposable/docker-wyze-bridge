@@ -171,4 +171,3 @@ func sortStrings(xs []string) {
 		}
 	}
 }
-

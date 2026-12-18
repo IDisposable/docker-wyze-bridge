@@ -105,7 +105,6 @@ declaration, not across module paths.
 
 7. **`gwell/session.go`: silent-skip foreign-session packets during
    initInfo.** The P2P server broadcasts `0xAA` push-notification frames
-   initInfo.** The P2P server broadcasts `0xAA` push-notification frames
    to all sessions sharing an endpoint. These packets fail to decrypt
    (wrong session key) and are harmless. Upstream logs `decrypt FAILED`
    for each one; we silently `continue` instead to keep debug output
@@ -113,6 +112,20 @@ declaration, not across module paths.
    so foreign-session packets produce no output at all.
    When rebasing, re-apply the reordering: try `TryDecrypt` first, skip
    if `nil`, then log the raw header and decrypted fields.
+
+8. **`gwell/session.go`: relay replies, stall timeout, early lock
+   release.** KCP ACKs and meter ACKs for a frame that came through a
+   UDP relay use `BuildExtendedMTPFrame`. The relay routes on the
+   destination TID, so a standard frame never reaches the camera and
+   the camera drops the path after about 20 s.
+   `SessionConfig.StallTimeout` makes `Run` return `ErrStreamStalled`
+   when no media arrives for that time, or when the TCP relay closes
+   and no other path is left. `SessionConfig.OnStreaming` fires when
+   the stream loop starts. `logDeathDiagnostics` is split out of
+   `streamLoop`.
+   When rebasing, re-apply `replyFrame` in the UDP receive path, the
+   stall check at the top of the stream loop and `lastMediaAt` in
+   `drainKCPRecv`.
 
 ## Updating
 

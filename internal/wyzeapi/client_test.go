@@ -83,9 +83,9 @@ func mockWyzeServer(t *testing.T) *httptest.Server {
 						"nickname":      "OG Cam",
 						"enr":           "og_enr",
 						"device_params": map[string]interface{}{
-							"p2p_id":   "OGUID123456789012",
-							"p2p_type": float64(4),
-							"ip":       "192.168.1.101",
+							"p2p_id":            "OGUID123456789012",
+							"p2p_type":          float64(4),
+							"ip":                "192.168.1.101",
 							"camera_thumbnails": map[string]interface{}{},
 						},
 					},
@@ -158,7 +158,6 @@ func newTestClient(t *testing.T, serverURL string) *Client {
 	c.httpClient = &http.Client{Timeout: 5 * time.Second}
 	return c
 }
-
 
 func TestClient_NewClient(t *testing.T) {
 	c := NewClient(Credentials{
@@ -260,7 +259,7 @@ func TestClient_AuthenticatedPayload(t *testing.T) {
 		PhoneID:     "ph456",
 	}
 
-	p := c.authenticatedPayload("default")
+	p := authenticatedPayload(c.Auth(), "default")
 	if p["access_token"] != "tok123" {
 		t.Errorf("access_token = %v", p["access_token"])
 	}
@@ -275,7 +274,7 @@ func TestClient_AuthenticatedPayload(t *testing.T) {
 	}
 
 	// Test non-default endpoint
-	p2 := c.authenticatedPayload("run_action")
+	p2 := authenticatedPayload(c.Auth(), "run_action")
 	if p2["sc"] == p["sc"] {
 		// run_action has different sc than default
 		// Actually they might be the same by coincidence, just check they exist
@@ -289,7 +288,7 @@ func TestClient_SignPayloadHeaders(t *testing.T) {
 		PhoneID:     "ph",
 	}
 
-	h := c.signPayloadHeaders("9319141212m2ik", `{"key":"val"}`)
+	h := signPayloadHeaders(c.Auth(), "9319141212m2ik", `{"key":"val"}`)
 	if h["content-type"] != "application/json" {
 		t.Errorf("content-type = %q", h["content-type"])
 	}

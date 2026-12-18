@@ -75,6 +75,36 @@ func (e *WyzeAPIError) AccessTokenExpired() bool {
 	return e.Code == "2001"
 }
 
+func isAccessTokenExpired(err error) bool {
+	var apiErr *WyzeAPIError
+	return errors.As(err, &apiErr) && apiErr.AccessTokenExpired()
+}
+
+// withFreshAuth runs an authenticated call with a snapshot of the auth
+// state. On code 2001 it logs in again and retries the call once with a
+// new snapshot.
+func (c *Client) withFreshAuth(call func(auth *AuthState) (map[string]interface{}, error)) (map[string]interface{}, error) {
+	if err := c.EnsureAuth(); err != nil {
+		return nil, err
+	}
+	auth := c.Auth()
+	if auth == nil {
+		return nil, errors.New("no Wyze auth state")
+	}
+	resp, err := call(auth)
+	if !isAccessTokenExpired(err) {
+		return resp, err
+	}
+	c.log.Warn().Msg("Wyze rejected the access token; logging in again")
+	if rerr := c.forceRelogin(auth.AccessToken); rerr != nil {
+		return nil, fmt.Errorf("access token expired, re-login failed: %w", rerr)
+	}
+	if auth = c.Auth(); auth == nil {
+		return nil, errors.New("no Wyze auth state")
+	}
+	return call(auth)
+}
+
 // RateLimitError represents a Wyze API rate limit response.
 type RateLimitError struct {
 	Remaining int

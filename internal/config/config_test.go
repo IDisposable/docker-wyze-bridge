@@ -97,6 +97,22 @@ func TestCamOverrides(t *testing.T) {
 	}
 }
 
+func TestCamWebRTCProfile(t *testing.T) {
+	t.Setenv("WEBRTC_PROFILE", "2k")
+	t.Setenv("WEBRTC_PROFILE_BULB_CAM", "none")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error: %v", err)
+	}
+	if p := cfg.CamWebRTCProfile("bulb cam"); p != "none" {
+		t.Errorf("CamWebRTCProfile(bulb cam) = %q, want none", p)
+	}
+	if p := cfg.CamWebRTCProfile("porch"); p != "2k" {
+		t.Errorf("CamWebRTCProfile(porch) = %q, want 2k", p)
+	}
+}
+
 func TestNormalizeCamName(t *testing.T) {
 	tests := []struct {
 		in, want string
@@ -180,5 +196,18 @@ func TestLoadLanIPRecheck(t *testing.T) {
 	cfg, _ = Load()
 	if cfg.LanIPRecheck != 30*time.Second {
 		t.Errorf("LAN_IP_RECHECK=30s parsed as %v", cfg.LanIPRecheck)
+	}
+}
+
+func TestMQTTEnabledFalseWinsOverHost(t *testing.T) {
+	t.Setenv("MQTT_HOST", "core-mosquitto")
+	t.Setenv("MQTT_ENABLED", "false")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error: %v", err)
+	}
+	if cfg.MQTTEnabled {
+		t.Error("MQTT_ENABLED=false should keep MQTT off even when MQTT_HOST is set")
 	}
 }

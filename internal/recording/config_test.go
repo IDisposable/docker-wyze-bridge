@@ -76,7 +76,7 @@ func TestFormatBytes(t *testing.T) {
 func TestIsEnabled(t *testing.T) {
 	b := true
 	cfg := &config.Config{
-		RecordAll:    false,
+		RecordAll: false,
 		CamOverrides: map[string]config.CamOverride{
 			"FRONT_DOOR": {Record: &b},
 		},

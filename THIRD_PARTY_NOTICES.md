@@ -1,8 +1,16 @@
 # Third-Party Notices
 
+## IDisposable/go2rtc
+
+The image builds this fork. It is AlexxIT/go2rtc plus the Wyze control API.
+
+- Project: `https://github.com/IDisposable/go2rtc`
+- Upstream: `https://github.com/AlexxIT/go2rtc`
+- License: MIT (same terms as upstream, below)
+
 ## AlexxIT/go2rtc
 
-This project bundles the `go2rtc` binary for the native RTSP sidecar.
+Upstream of the sidecar binary.
 
 - Project: `https://github.com/AlexxIT/go2rtc`
 - Author: Alexey Khit

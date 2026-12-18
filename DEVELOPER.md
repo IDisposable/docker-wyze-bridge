@@ -11,7 +11,7 @@ The easiest way to develop is with the included devcontainer. It provides Go, go
 1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and the [Dev Containers](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers) VS Code extension
 2. Copy `.env.dev.example` to `.env.dev` and fill in your Wyze credentials
 3. Open the repo in VS Code, then **Reopen in Container** when prompted (or Ctrl+Shift+P → "Dev Containers: Reopen in Container")
-4. The container builds with Go 1.26.2, go2rtc, gopls, and golangci-lint pre-installed
+4. The container builds with Go 1.27.5, go2rtc, gopls, and golangci-lint pre-installed
 
 ### Network requirements
 
@@ -32,31 +32,14 @@ The WebUI is at http://localhost:5080 (ports are auto-forwarded).
 
 If you prefer developing outside a container, you need:
 
-- **Go 1.26.2+** — [go.dev/dl](https://go.dev/dl/)
+- **Go 1.27.5+** — [go.dev/dl](https://go.dev/dl/)
 - **go2rtc binary** — handles the actual camera streaming
 - **Wyze account** with API credentials from [developer-api-console.wyze.com](https://developer-api-console.wyze.com/#/apikey/view)
 - Cameras on the **same LAN** as your dev machine
 
 ### 1. Get go2rtc
 
-Download from [github.com/AlexxIT/go2rtc/releases](https://github.com/AlexxIT/go2rtc/releases/tag/v1.9.14) and place in the repo root:
-
-```bash
-# Linux/macOS (amd64)
-curl -fsSL https://github.com/AlexxIT/go2rtc/releases/download/v1.9.14/go2rtc_linux_amd64 -o go2rtc
-chmod +x go2rtc
-
-# macOS (Apple Silicon)
-curl -fsSL https://github.com/AlexxIT/go2rtc/releases/download/v1.9.14/go2rtc_darwin_arm64 -o go2rtc
-chmod +x go2rtc
-
-# Windows (PowerShell)
-Invoke-WebRequest -Uri "https://github.com/AlexxIT/go2rtc/releases/download/v1.9.14/go2rtc_win64.zip" -OutFile go2rtc.zip
-Expand-Archive go2rtc.zip -DestinationPath .
-Remove-Item go2rtc.zip
-```
-
-The bridge will find `./go2rtc` (or `./go2rtc.exe`) automatically.
+`cycle.sh` builds the head of [IDisposable/go2rtc](https://github.com/IDisposable/go2rtc)'s `edge` branch and writes `./go2rtc`, rebuilding when the branch moves. Set `GO2RTC_REPO` / `GO2RTC_REF` to build something else. The bridge finds that file automatically. The PTZ pad and MQTT pan, spotlight, photo, and siren commands need this fork. Upstream AlexxIT go2rtc can still stream. Those commands then return "endpoint not found".
 
 ### 2. Create your env file
 
@@ -279,9 +262,15 @@ suspect — flip the flags and re-test. The model logic is in
 
 Two long-lived branches, two add-on channels.
 
+`dev` is the GitHub default branch, so PRs target it. `main` takes
+only the release PR from `dev`: the **PR base** check
+(`.github/workflows/pr-base.yml`) fails any other PR into `main`, and
+branch protection makes that check required. A fix that's urgent for
+stable still lands on `dev` first and ships in a release PR.
+
 | Branch | HA add-on | Image tag | Who pushes |
 |--------|-----------|-----------|------------|
-| `dev`  | Wyze Bridge (Edge) | `-homeassistant-edge:{version}` where `{version}` is `X.Y.Z-edge.YYYYMMDD.HHMM` | developer merges land here |
+| `dev`  | Wyze Bridge (Edge) | `-homeassistant-edge:{version}` where `{version}` is `X.Y.Z-edgeYYYYMMDDHHMM` (UTC) | developer merges land here |
 | `main` | Wyze Bridge (stable) | `-homeassistant:{version}` where `{version}` is the last semver tag | only tag-release commits + CI-driven edge config bumps |
 
 ### Daily edge flow
@@ -289,10 +278,13 @@ Two long-lived branches, two add-on channels.
 1. Commit to `dev` (directly or via PR).
 2. CI builds the bridge image + edge add-on image and pushes both. The
    edge image is tagged with a timestamped version
-   (`X.Y.Z-edge.YYYYMMDD.HHMM`).
-3. CI's `addon-edge` job clones `main`, bumps
+   (`X.Y.Z-edgeYYYYMMDDHHMM`, UTC). HA orders the digits after
+   `edge` as one number. It cannot order a dotted stamp.
+3. CI's `addon-edge` job sets
    `home_assistant/wyze_bridge_edge/config.yaml` `version:` to the same
-   timestamped string, and commits directly to `main`.
+   timestamped string and pushes an `edge: publish ... [skip ci]`
+   commit to `main` and to `dev`. No merge back from `main` is
+   needed. Pull `dev` before your next push, or the push is rejected.
 4. HA users on the edge channel see an "update available" within
    minutes.
 
@@ -300,7 +292,7 @@ When you start a new minor cycle, bump **both** on `dev` in the same
 commit:
 
 - `home_assistant/wyze_bridge_edge/config.yaml` → new edge base
-	(e.g. `4.5.0-edge` — CI strips any prior `.YYYYMMDD.HHMM` and
+	(e.g. `4.5.0-edge` — CI strips any prior stamp and
 	appends the current timestamp).
 - `home_assistant/wyze_bridge/config.yaml` → the eventual stable
 	version (e.g. `4.5.0`).

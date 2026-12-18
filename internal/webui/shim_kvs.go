@@ -14,9 +14,9 @@ type KVSStreamProvider interface {
 	GetCameraStream(ctx context.Context, mac, model string) (signalingURL string, iceServers []KVSIceServer, authToken string, err error)
 }
 
-// KVSIceServer matches the shape go2rtc's kinesis client deserializes
-// (pkg/webrtc UnmarshalICEServers reads "urls"; with "url" it silently gets
-// no ICE servers, so only host candidates work and remote cameras fail).
+// KVSIceServer matches the shape go2rtc's UnmarshalICEServers reads.
+// The JSON key is "urls" (string or array). "url" is ignored, and
+// go2rtc then gathers host candidates only.
 type KVSIceServer struct {
 	URL        string `json:"urls"`
 	Username   string `json:"username"`
@@ -69,7 +69,11 @@ func (s *Server) handleShimKVSSignaling(w http.ResponseWriter, r *http.Request) 
 	signalingURL, iceServers, _, err := s.kvs.GetCameraStream(r.Context(), info.MAC, info.Model)
 	if err != nil {
 		s.log.Warn().Err(err).Str("cam", streamID).Msg("kvs get_streams failed")
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		// go2rtc parses the body without a status check and reports
+		// "result" when it is not "ok".
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadGateway)
+		_ = json.NewEncoder(w).Encode(map[string]string{"result": err.Error()})
 		return
 	}
 

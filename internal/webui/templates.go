@@ -96,12 +96,12 @@ func (s *Server) renderIndex(w http.ResponseWriter, r *http.Request) {
 			Quality:    snap.Quality,
 			IP:         snap.Info.LanIP,
 			Recording:  recording,
-			RTSPURL:    template.URL(fmt.Sprintf("rtsp://%s:8554/%s", bridgeIP, name)),
+			RTSPURL:    template.URL(fmt.Sprintf("rtsp://%s:%d/%s", bridgeIP, s.cfg.Go2RTCRTSPPort, name)),
 			// Absolute URL through our bridge so it's usable when copied into
 			// an external HLS player. Relative paths work in-browser too but
 			// break when pasted elsewhere.
 			HLSURL:      fmt.Sprintf("http://%s:%d/hls/%s.m3u8", bridgeIP, s.cfg.BridgePort, name),
-			WebRTCURL:   fmt.Sprintf("http://%s:1984/api/webrtc?src=%s", bridgeIP, name),
+			WebRTCURL:   fmt.Sprintf("http://%s:%d/api/webrtc?src=%s", bridgeIP, s.cfg.Go2RTCAPIPort, name),
 			SnapshotURL: fmt.Sprintf("%s/api/snapshot/%s", basePath, name),
 			Go2RTCURL:   fmt.Sprintf("%s/ws?src=%s", basePath, name),
 		})
@@ -185,20 +185,25 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 		"IP":         snap.Info.LanIP,
 		"MAC":        snap.Info.MAC,
 		"FWVersion":  snap.Info.FWVersion,
-		"RTSPURL":    template.URL(fmt.Sprintf("rtsp://%s:8554/%s", bridgeIP, name)),
+		"RTSPURL":    template.URL(fmt.Sprintf("rtsp://%s:%d/%s", bridgeIP, s.cfg.Go2RTCRTSPPort, name)),
 		"HLSURL":     fmt.Sprintf("http://%s:%d/hls/%s.m3u8", bridgeIP, s.cfg.BridgePort, name),
 		"Go2RTCURL":  fmt.Sprintf("%s/ws?src=%s", basePath, name),
 		"BridgeIP":   bridgeIP,
 		// Network box: how the LAN resolver found (or didn't find) the
 		// camera. Only TUTK cameras are dialed on the LAN; the others
 		// stream through Wyze's servers or the gwell sidecar.
-		"LanDialed":   protocolFor(snap.Info, snap.ForceWebRTC) == "tutk",
+		"LanDialed":   lanDialedProtocol(protocolFor(snap.Info, snap.ForceWebRTC)),
 		"CloudIP":     cloudIP,
 		"LanSource":   LanSourceLabel(snap.LanSource),
 		"LanVerified": formatWhen(snap.LanVerifiedAt),
 		"LanMisses":   snap.LanMisses,
 		"LanResolver": s.lanResolverLabel(),
 		"PinnedIP":    snap.PinnedIP,
+		// PTZ and voice messages use the TUTK control channel and
+		// backchannel, so they render only while the camera streams over
+		// TUTK. Voice also needs the embedded go2rtc.
+		"PTZ":   snap.Info.IsPanCam() && protocolFor(snap.Info, snap.ForceWebRTC) == "tutk",
+		"Speak": protocolFor(snap.Info, snap.ForceWebRTC) == "tutk" && s.cfg.Go2RTCURL == "",
 	}
 
 	tmpl, err := template.New("camera").Funcs(templateFuncs).Parse(cameraHTML)
@@ -369,6 +374,7 @@ const indexHTML = `<!DOCTYPE html>
         </div>
         <div class="search"><input type="search" id="search" placeholder="Filter cameras…" aria-label="Filter cameras by name, model or IP" autocomplete="off"></div>
         <nav class="header-nav">
+            <a href="{{.BasePath}}/alerts" title="Motion and sound alerts">Alerts</a>
             <a href="{{.BasePath}}/metrics" title="Metrics, issues, events">Metrics</a>
             <a href="{{.BasePath}}/settings" title="Camera rules: network scope, names, MACs, models">Settings</a>
             <button type="button" id="lock-btn" class="lock-btn" data-locked="{{.Locked}}" title="{{if .Locked}}Tiles are locked; click to arrange{{else}}Drag the ⠿ handle to arrange; click to lock{{end}}">{{if .Locked}}🔒 Locked{{else}}🔓 Arrange{{end}}</button>
@@ -468,6 +474,7 @@ const cameraHTML = `<!DOCTYPE html>
         <h1>{{.Nickname}}</h1>
         <span class="version">{{.ModelName}}</span>
         <nav class="header-nav" style="margin-left:auto">
+            <a href="{{.BasePath}}/alerts" title="Motion and sound alerts">Alerts</a>
             <a href="{{.BasePath}}/metrics" title="Metrics, issues, events">Metrics</a>
             <button type="button" id="theme-btn" class="theme-btn" title="Switch between light and dark" aria-label="Toggle light/dark theme"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"/></svg></button>
         </nav>
@@ -477,6 +484,30 @@ const cameraHTML = `<!DOCTYPE html>
             <video-rtc src="{{.Go2RTCURL}}"></video-rtc>
         </div>
         <div class="camera-meta">
+            {{if .PTZ}}
+            <div class="ptz" data-cam="{{.Name}}">
+                <h3>Pan / Tilt <small class="ptz-pos" aria-live="polite"></small></h3>
+                <div class="ptz-pad">
+                    <button type="button" class="ptz-btn ptz-up" data-dir="up" title="Tilt up (hold)" aria-label="Tilt up">&#9650;</button>
+                    <button type="button" class="ptz-btn ptz-left" data-dir="left" title="Pan left (hold)" aria-label="Pan left">&#9664;</button>
+                    <button type="button" class="ptz-btn ptz-home" data-ptz-home title="Recalibrate and return home (~20s)" aria-label="Home">&#8962;</button>
+                    <button type="button" class="ptz-btn ptz-right" data-dir="right" title="Pan right (hold)" aria-label="Pan right">&#9654;</button>
+                    <button type="button" class="ptz-btn ptz-down" data-dir="down" title="Tilt down (hold)" aria-label="Tilt down">&#9660;</button>
+                </div>
+                <label class="ptz-speed">Speed <input type="range" min="1" max="9" value="5"></label>
+                <p class="ptz-hint">Tap to step 15&deg;; hold to move continuously. Arrow keys work too.</p>
+            </div>
+            {{end}}
+            {{if .Speak}}
+            <div class="speak" data-cam="{{.Name}}">
+                <h3>Voice message <small class="speak-status" aria-live="polite"></small></h3>
+                <div class="speak-row">
+                    <button type="button" class="speak-rec" title="Record, then press again to send">&#127908; Record</button>
+                    <button type="button" class="speak-upload" title="Send an audio file (max 60s)">&#128193; Send file</button>
+                    <input type="file" class="speak-file" accept="audio/*" hidden>
+                </div>
+            </div>
+            {{end}}
             <table>
                 <tr><td>Model</td><td>{{.ModelName}} ({{.Model}})</td></tr>
                 <tr><td>State</td><td><span class="state-badge {{.StateClass}}" data-cam="{{.Name}}" title="{{.VideoTitle}}">{{.State}}</span> <span class="video-badge {{.Video}}" data-cam="{{.Name}}" title="{{.VideoTitle}}">{{videoLabel .Video}}</span></td></tr>
@@ -487,6 +518,7 @@ const cameraHTML = `<!DOCTYPE html>
                 <tr><td>IP</td><td class="cam-ip" data-cam="{{.Name}}">{{.IP}}</td></tr>
                 <tr><td>MAC</td><td>{{.MAC}}</td></tr>
                 <tr><td>Firmware</td><td>{{.FWVersion}}</td></tr>
+                <tr><td>Alerts</td><td><a href="{{.BasePath}}/alerts?camera={{.Name}}">View motion/sound alerts</a></td></tr>
             </table>
             <h3 class="controls-title">Network <small>(where the bridge thinks this camera is)</small></h3>
             <table class="network-box" data-cam="{{.Name}}">

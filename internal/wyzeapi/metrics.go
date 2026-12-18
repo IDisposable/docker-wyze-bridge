@@ -12,14 +12,14 @@ import (
 // displays. Populated by the Client's internal recorder; every
 // postJSON / postRaw / Mars-signed call passes through it.
 type EndpointStats struct {
-	Path       string        // normalized endpoint path (e.g. "/v2/home_page/get_object_list")
-	Count      int           // total calls
-	Errors     int           // count that returned an error (network, non-2xx, or wyze code != 0/1)
-	LastStatus int           // HTTP status of the most recent call (0 if transport failed)
+	Path        string        // normalized endpoint path (e.g. "/v2/home_page/get_object_list")
+	Count       int           // total calls
+	Errors      int           // count that returned an error (network, non-2xx, or wyze code != 0/1)
+	LastStatus  int           // HTTP status of the most recent call (0 if transport failed)
 	LastLatency time.Duration // wall-clock duration of the most recent call
-	TotalNanos int64         // sum of durations; AvgLatency = TotalNanos / Count
-	FirstCall  time.Time
-	LastCall   time.Time
+	TotalNanos  int64         // sum of durations; AvgLatency = TotalNanos / Count
+	FirstCall   time.Time
+	LastCall    time.Time
 }
 
 // AvgLatency returns the mean latency across all recorded calls.

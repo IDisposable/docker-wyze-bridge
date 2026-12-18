@@ -14,9 +14,15 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/issues"
 )
 
-// go2rtcRTSPPort is the port our managed go2rtc instance listens on for
-// RTSP. Must match internal/go2rtcmgr's RTSPConfig.Listen (":8554").
-const go2rtcRTSPPort = 8554
+// defaultRTSPPort is go2rtc's RTSP port when GO2RTC_RTSP_PORT is unset.
+const defaultRTSPPort = 8554
+
+func (m *Manager) rtspPort() int {
+	if m.cfg != nil && m.cfg.Go2RTCRTSPPort > 0 {
+		return m.cfg.Go2RTCRTSPPort
+	}
+	return defaultRTSPPort
+}
 
 // Start begins continuous MP4 recording for camName. Pulls from go2rtc's
 // loopback RTSP endpoint with ffmpeg's segment muxer so we get one file
@@ -158,7 +164,7 @@ func (m *Manager) buildFFmpegArgs(camName string) (target string, args []string)
 				CamName:    camName,
 				Quality:    m.quality(camName),
 				RtspHost:   "127.0.0.1",
-				RtspPort:   go2rtcRTSPPort,
+				RtspPort:   m.rtspPort(),
 				Output:     target,
 				OutputDir:  filepath.Dir(target),
 				OutputStem: strings.TrimSuffix(target, filepath.Ext(target)),
@@ -171,7 +177,7 @@ func (m *Manager) buildFFmpegArgs(camName string) (target string, args []string)
 		}
 	}
 
-	rtspURL := fmt.Sprintf("rtsp://127.0.0.1:%d/%s", go2rtcRTSPPort, camName)
+	rtspURL := fmt.Sprintf("rtsp://127.0.0.1:%d/%s", m.rtspPort(), camName)
 	// Video passthrough (H.264 from the camera fits mp4 as-is). Audio
 	// transcode to AAC — Wyze TUTK cameras stream PCM s16be and the
 	// mp4 muxer won't accept that. AAC re-encode is ~1% of one CPU
@@ -348,4 +354,3 @@ func expandStrftime(path string, t time.Time) string {
 		"%s", fmt.Sprintf("%d", t.Unix()),
 	).Replace(path)
 }
-

@@ -155,7 +155,7 @@ func TestClient_RefreshToken_Flow(t *testing.T) {
 		ExpiresAt:    time.Now().Add(-1 * time.Hour), // expired
 	}
 
-	payload := c.authenticatedPayload("default")
+	payload := authenticatedPayload(c.Auth(), "default")
 	payload["refresh_token"] = c.auth.RefreshToken
 	resp, err := c.postJSON(srv.URL+"/app/user/refresh_token", c.defaultHeaders(), payload)
 	if err != nil {
@@ -175,7 +175,7 @@ func TestClient_GetUserInfo_Flow(t *testing.T) {
 	c := clientWithServer(t, srv)
 	c.auth = &AuthState{AccessToken: "tok", PhoneID: "ph"}
 
-	resp, err := c.postJSON(srv.URL+"/app/user/get_user_info", c.defaultHeaders(), c.authenticatedPayload("default"))
+	resp, err := c.postJSON(srv.URL+"/app/user/get_user_info", c.defaultHeaders(), authenticatedPayload(c.Auth(), "default"))
 	if err != nil {
 		t.Fatalf("get_user_info: %v", err)
 	}
@@ -196,7 +196,7 @@ func TestClient_GetCameraList_Flow(t *testing.T) {
 	c := clientWithServer(t, srv)
 	c.auth = &AuthState{AccessToken: "tok", PhoneID: "ph"}
 
-	resp, err := c.postJSON(srv.URL+"/app/v2/home_page/get_object_list", c.defaultHeaders(), c.authenticatedPayload("default"))
+	resp, err := c.postJSON(srv.URL+"/app/v2/home_page/get_object_list", c.defaultHeaders(), authenticatedPayload(c.Auth(), "default"))
 	if err != nil {
 		t.Fatalf("get_object_list: %v", err)
 	}
@@ -217,7 +217,7 @@ func TestClient_SetProperty_Flow(t *testing.T) {
 	c := clientWithServer(t, srv)
 	c.auth = &AuthState{AccessToken: "tok", PhoneID: "ph"}
 
-	payload := c.authenticatedPayload("set_device_Info")
+	payload := authenticatedPayload(c.Auth(), "set_device_Info")
 	payload["device_mac"] = "AABB"
 	payload["device_model"] = "HL_CAM4"
 	payload["pid"] = "P3"
@@ -234,7 +234,7 @@ func TestClient_RunAction_Flow(t *testing.T) {
 	c := clientWithServer(t, srv)
 	c.auth = &AuthState{AccessToken: "tok", PhoneID: "ph"}
 
-	payload := c.authenticatedPayload("run_action")
+	payload := authenticatedPayload(c.Auth(), "run_action")
 	payload["action_key"] = "restart"
 	payload["instance_id"] = "AABB"
 	payload["provider_key"] = "HL_CAM4"
@@ -255,7 +255,7 @@ func TestClient_GetDeviceInfo_Flow(t *testing.T) {
 	c := clientWithServer(t, srv)
 	c.auth = &AuthState{AccessToken: "tok", PhoneID: "ph"}
 
-	resp, err := c.postJSON(srv.URL+"/app/v2/device/get_device_Info", c.defaultHeaders(), c.authenticatedPayload("get_device_Info"))
+	resp, err := c.postJSON(srv.URL+"/app/v2/device/get_device_Info", c.defaultHeaders(), authenticatedPayload(c.Auth(), "get_device_Info"))
 	if err != nil {
 		t.Fatalf("get_device_info: %v", err)
 	}

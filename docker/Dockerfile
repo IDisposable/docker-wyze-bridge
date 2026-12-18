@@ -1,37 +1,32 @@
-# ── Stage 1: Fetch go2rtc binary + video-rtc.js ─────────────────────────────
-FROM alpine:3.21 AS go2rtc-fetch
-ARG GO2RTC_VERSION=1.9.14
-ARG TARGETARCH
+# Stage 1: build go2rtc from the IDisposable/go2rtc fork, which adds
+# /api/wyze control and Wyze stream fixes. Releases pin a commit of the
+# fork's edge branch. Edge builds (CI on dev, cycle.sh) pass the branch
+# itself. GO2RTC_REF is a branch, tag or commit; ADD resolves a branch
+# to its head on every build, so a new commit on the branch invalidates
+# the cache.
+FROM golang:1.27.5-alpine AS go2rtc-build
 # BuildKit sets TARGETARCH; the legacy builder and some GUI builds
-# (Portainer, NAS apps) don't, so fall back to the arch we're running on.
-RUN apk add --no-cache curl ca-certificates && \
-    ARCH=${TARGETARCH}; \
-    if [ -z "$ARCH" ]; then \
-      case "$(uname -m)" in \
-        x86_64) ARCH=amd64 ;; \
-        aarch64) ARCH=arm64 ;; \
-        armv7l|armv6l) ARCH=arm ;; \
-        *) ARCH="$(uname -m)" ;; \
-      esac; \
-    fi; \
-    if [ "$ARCH" = "arm" ]; then ARCH="arm"; fi; \
-    curl -fsSL \
-      "https://github.com/AlexxIT/go2rtc/releases/download/v${GO2RTC_VERSION}/go2rtc_linux_${ARCH}" \
-      -o /go2rtc && \
-    chmod +x /go2rtc && \
-    curl -fsSL \
-      "https://github.com/AlexxIT/go2rtc/raw/v${GO2RTC_VERSION}/www/video-rtc.js" \
-      -o /video-rtc.js
+# (Portainer, NAS apps) don't, so fall back to the build host's arch.
+ARG TARGETARCH
+ARG GO2RTC_REPO=https://github.com/IDisposable/go2rtc.git
+ARG GO2RTC_REF=960e96fd8a988fe1dad2b3b55dbec014cf62d792
+WORKDIR /src
+ADD ${GO2RTC_REPO}#${GO2RTC_REF} /src
+RUN set -eu; \
+    ARCH="${TARGETARCH:-$(go env GOARCH)}"; \
+    if [ "$ARCH" = "arm" ]; then export GOARM=7; fi; \
+    CGO_ENABLED=0 GOOS=linux GOARCH="$ARCH" \
+      go build -ldflags="-s -w" -o /out/go2rtc .
 
 # ── Stage 2: Build Go binary ──────────────────────────────────────────────────
-FROM golang:1.26.4-alpine AS builder
+FROM golang:1.27.5-alpine AS builder
 RUN apk add --no-cache git ca-certificates
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 # Replace placeholder video-rtc.js with real one before embedding
-COPY --from=go2rtc-fetch /video-rtc.js ./internal/webui/static/video-rtc.js
+COPY --from=go2rtc-build /src/www/video-rtc.js ./internal/webui/static/video-rtc.js
 ARG VERSION=dev
 RUN CGO_ENABLED=0 GOOS=linux \
     go build -ldflags="-s -w -X main.Version=${VERSION}" \
@@ -62,7 +57,7 @@ RUN apk add --no-cache ca-certificates tzdata ffmpeg && \
 
 COPY --from=builder      /wyze-bridge   /usr/local/bin/wyze-bridge
 COPY --from=builder      /gwell-proxy   /usr/local/bin/gwell-proxy
-COPY --from=go2rtc-fetch /go2rtc        /usr/local/bin/go2rtc
+COPY --from=go2rtc-build /out/go2rtc    /usr/local/bin/go2rtc
 
 EXPOSE 5080
 EXPOSE 1984

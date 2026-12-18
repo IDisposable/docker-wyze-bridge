@@ -45,7 +45,7 @@ func TestHandleDashboardYAML_Smoke(t *testing.T) {
 func TestYAMLQuote(t *testing.T) {
 	cases := []struct{ in, want string }{
 		{"plain", "plain"},
-		{"has space", "has space"},     // space alone isn't a special char
+		{"has space", "has space"}, // space alone isn't a special char
 		{"colon: here", `"colon: here"`},
 		{`with"quote`, `"with\"quote"`},
 		{"", `""`},

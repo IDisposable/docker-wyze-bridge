@@ -12,32 +12,44 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Get latest go2rtc release
+      # Release builds pin a commit of the go2rtc fork's edge branch.
+      # Open a PR when the branch moves past the pin.
+      - name: Compare the pin with the fork's edge head
         id: go2rtc
         run: |
-          latest=$(curl -s https://api.github.com/repos/AlexxIT/go2rtc/releases/latest | jq -r '.tag_name' | sed 's/^v//')
-          if [[ ! $latest =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Invalid version: ${latest}"
+          set -euo pipefail
+          repo=$(sed -n 's/^ARG GO2RTC_REPO=//p' docker/Dockerfile | head -1)
+          current=$(sed -n 's/^ARG GO2RTC_REF=//p' docker/Dockerfile | head -1)
+          latest=$(git ls-remote "$repo" refs/heads/edge | awk 'NR==1 {print $1}')
+          if [[ ! $latest =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Cannot read the edge head of ${repo}"
             exit 1
           fi
-          current=$(grep 'GO2RTC_VERSION=' docker/Dockerfile | head -1 | sed 's/.*GO2RTC_VERSION=//' | tr -d ' ')
-          echo "latest=$latest" >> $GITHUB_OUTPUT
-          echo "current=$current" >> $GITHUB_OUTPUT
+          upstream=$(curl -s https://api.github.com/repos/AlexxIT/go2rtc/releases/latest | jq -r '.tag_name')
+          echo "repo=${repo%.git}" >> "$GITHUB_OUTPUT"
+          echo "current=$current" >> "$GITHUB_OUTPUT"
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+          echo "short=${latest::7}" >> "$GITHUB_OUTPUT"
+          echo "upstream=$upstream" >> "$GITHUB_OUTPUT"
 
-      - name: Update go2rtc version
+      - name: Update the pin
         if: steps.go2rtc.outputs.current != steps.go2rtc.outputs.latest
-        run: |
-          sed -i "s/GO2RTC_VERSION=.*/GO2RTC_VERSION=${{ steps.go2rtc.outputs.latest }}/" docker/Dockerfile
+        env:
+          LATEST: ${{ steps.go2rtc.outputs.latest }}
+        run: sed -i "s/^ARG GO2RTC_REF=.*/ARG GO2RTC_REF=${LATEST}/" docker/Dockerfile
 
       - name: Create Pull Request
         if: steps.go2rtc.outputs.current != steps.go2rtc.outputs.latest
         uses: peter-evans/create-pull-request@v7
         with:
-          title: 'Bump go2rtc to v${{ steps.go2rtc.outputs.latest }}'
-          commit-message: 'deps: update go2rtc from v${{ steps.go2rtc.outputs.current }} to v${{ steps.go2rtc.outputs.latest }}'
+          title: 'Pin go2rtc fork at ${{ steps.go2rtc.outputs.short }}'
+          commit-message: 'deps: pin go2rtc fork edge at ${{ steps.go2rtc.outputs.short }}'
           branch: go2rtc-version
           body: |
-            Updates go2rtc to [v${{ steps.go2rtc.outputs.latest }}](https://github.com/AlexxIT/go2rtc/releases/tag/v${{ steps.go2rtc.outputs.latest }}).
+            Pins release builds to the go2rtc fork's edge head:
+            ${{ steps.go2rtc.outputs.repo }}/compare/${{ steps.go2rtc.outputs.current }}...${{ steps.go2rtc.outputs.latest }}
+
+            Latest upstream AlexxIT/go2rtc release: `${{ steps.go2rtc.outputs.upstream }}`.
 
             **Test checklist:**
             - [ ] Cameras connect and stream
@@ -47,4 +59,3 @@ jobs:
             docker/Dockerfile
           base: dev
           delete-branch: true
-

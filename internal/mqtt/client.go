@@ -24,21 +24,28 @@ const maxInflightPublishes = 1024
 // to the bridge's shutdown so fire-and-forget work cancels cleanly.
 // publishSem bounds concurrent publish-waiter goroutines.
 type Client struct {
-	log           zerolog.Logger
-	paho          paho.Client
-	topic         string // MQTT_TOPIC, default "wyzebridge"
-	dtopic        string // MQTT_DISCOVERY_TOPIC, default "homeassistant"
-	camMgr        *camera.Manager
-	wyzeAPI       *wyzeapi.Client
-	bridgeIP      string
-	rootCtx       context.Context
-	publishSem    chan struct{}
-	droppedPubs   atomic.Uint64
-	onSnapshot    func(ctx context.Context, camName string)         // snapshot trigger callback
-	onRecord      func(ctx context.Context, camName, action string) // record start/stop callback (action = "start"|"stop")
-	onDiscover    func(ctx context.Context)                         // bridge-wide rediscovery trigger
-	mu            sync.Mutex
-	connected     bool
+	log          zerolog.Logger
+	paho         paho.Client
+	topic        string // MQTT_TOPIC, default "wyzebridge"
+	dtopic       string // MQTT_DISCOVERY_TOPIC, default "homeassistant"
+	camMgr       *camera.Manager
+	wyzeAPI      *wyzeapi.Client
+	ctl          cameraControl
+	sirenEnabled bool
+	bridgeIP     string
+	rtspPort     int
+	apiPort      int
+	rootCtx      context.Context
+	publishSem   chan struct{}
+	droppedPubs  atomic.Uint64
+	onSnapshot   func(ctx context.Context, camName string)         // snapshot trigger callback
+	onRecord     func(ctx context.Context, camName, action string) // record start/stop callback (action = "start"|"stop")
+	onDiscover   func(ctx context.Context)                         // bridge-wide rediscovery trigger
+	mu           sync.Mutex
+	connected    bool
+	// camQueues holds one ordered command queue per camera (order.go).
+	queueMu   sync.Mutex
+	camQueues map[string]chan func()
 }
 
 // Config holds MQTT connection settings.
@@ -49,6 +56,9 @@ type Config struct {
 	Password       string
 	Topic          string
 	DiscoveryTopic string
+	// RTSPPort and APIPort are go2rtc's listeners, for the stream URLs.
+	RTSPPort int
+	APIPort  int
 }
 
 // NewClient creates a new MQTT client. ctx is the bridge's
@@ -62,6 +72,8 @@ func NewClient(ctx context.Context, cfg Config, camMgr *camera.Manager, api *wyz
 		camMgr:     camMgr,
 		wyzeAPI:    api,
 		bridgeIP:   bridgeIP,
+		rtspPort:   cfg.RTSPPort,
+		apiPort:    cfg.APIPort,
 		rootCtx:    ctx,
 		publishSem: make(chan struct{}, maxInflightPublishes),
 	}

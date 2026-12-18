@@ -520,7 +520,7 @@ GET  /cams.m3u8                  Backward-compat alias for /api/streams
 GET  /stream/{name}.m3u8         Backward-compat alias
 
 GET  /api/health                 {"status":"ok"|"degraded","version":..,"uptime":..,"config_errors":N,"issues":[...]}
-GET  /api/version                {"version":"x.y.z","go2rtc_version":"1.9.14"}
+GET  /api/version                {"version":"x.y.z","go2rtc_version":"1.11.0"}
 GET  /api/metrics                Full MetricsSnapshot JSON (same data backing /metrics)
 
 GET  /metrics                    HTML dashboard — issues / cameras / API / storage / events
@@ -870,6 +870,8 @@ LONGITUDE           float    decimal degrees
 QUALITY_{CAM_NAME}  string   "hd" | "sd"
 AUDIO_{CAM_NAME}    bool
 RECORD_{CAM_NAME}   bool
+WEBRTC_PROFILE      string   KVS profile for WebRTC cameras, e.g. "2k"; "none" = no request
+WEBRTC_PROFILE_{CAM_NAME}  string
 
 # ── Paths ────────────────────────────────────────────────────────────────────
 STATE_DIR           string   state/config dir, default "/config"
@@ -996,14 +998,12 @@ README.md                      landing page
 
 ## 8. Dockerfile
 
-Three-stage Alpine build: fetch go2rtc release binary + `video-rtc.js`,
-build our two Go binaries (`wyze-bridge`, `gwell-proxy`), then assemble
-a runtime image with ffmpeg bundled. Multi-arch via `TARGETARCH`
-(`amd64`, `arm64`). `linux/arm/v7` isn't shipped — the CI cross-build
-failed on a go2rtc-fetch / base-image incompatibility and hasn't been
-re-attempted. The pinned `GO2RTC_VERSION` ARG is the single source of
-truth — `cycle.sh` greps it out so local dev downloads the matching
-release. See `docker/Dockerfile` for the current recipe.
+Three-stage Alpine build: compile the `IDisposable/go2rtc` fork
+(`GO2RTC_REF`) plus `video-rtc.js`, build our two Go binaries
+(`wyze-bridge`, `gwell-proxy`), then assemble a runtime image with
+ffmpeg bundled. Multi-arch via `TARGETARCH` (`amd64`, `arm64`).
+`cycle.sh` reads `GO2RTC_REF` and builds the same commit for local
+dev. See `docker/Dockerfile` for the current recipe.
 
 Volumes: `/config` (state file, generated go2rtc.yaml, gwell token
 cache), `/media` (snapshots + recordings). HA add-on re-roots `/media`
@@ -1043,9 +1043,9 @@ dependency graph; nothing outside `cmd/gwell-proxy` links it.
 
 ### 11.1 go2rtc API stability
 
-`GO2RTC_VERSION` is pinned in the Dockerfile and surfaced in `cycle.sh`
-so dev and container stay in lockstep. The HTTP API has been stable
-across v1.x; bump and test together.
+`GO2RTC_REF` is pinned in the Dockerfile and surfaced in `cycle.sh`
+so dev and container stay in lockstep. Bump the commit and test
+streaming plus one TUTK control command together.
 
 ### 11.2 Wyze cloud API changes
 

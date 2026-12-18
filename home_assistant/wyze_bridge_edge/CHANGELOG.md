@@ -1,5 +1,184 @@
 # Changelog
 
+## 5.1.0-edge
+
+**Updates**
+
+- Edge builds are numbered `5.1.0-edgeYYYYMMDDHHMM`. Home Assistant
+	did not offer the `X.Y.Z-edge.YYYYMMDD.HHMM` builds as updates.
+	Installs whose stamp ends in a time before 10:00 UTC (for
+	example `.0011`) are not valid SemVer, so Home Assistant cannot
+	compare them and shows no update.
+- Release builds now use the go2rtc fork too, pinned to a commit of
+	its `edge` branch. Features that needed the fork are no longer
+	edge only.
+- **OG streams over Gwell P2P**: `GW_GC1` uses gwell-proxy
+	LAN-direct by default. The OG does not answer a WebRTC offer, and
+	the cloud relay does not keep a stream up. A `models.overrides`
+	entry for `GW_GC1` is no longer necessary. `GW_GC2` (OG 3X) stays
+	on WebRTC; it is not tested.
+- **Gwell P2P cameras find their LAN IP**: the LAN resolver finds
+	the camera by MAC and gives the address to gwell-proxy, so
+	`gwell.manual_ips` is necessary only for a camera that ARP cannot
+	reach. The WebUI shows the resolver and accepts a pin for these
+	cameras. When gwell-proxy starts before the first lookup ends,
+	the bridge finishes the lookup before it answers, so the first
+	connect is LAN-direct. gwell-proxy uses a new address when it
+	next connects.
+
+**Fixes**
+
+- **Gwell docs give the correct default** ([#186](https://github.com/IDisposable/docker-wyze-bridge/issues/186)):
+	`gwell.enabled` is `true`. The docs list the stream path for each
+	Gwell model.
+- **Cam Pan Duo (`GW_DUO`) is in the camera table** ([#187](https://github.com/IDisposable/docker-wyze-bridge/issues/187)):
+	WebRTC, confirmed on FW 1.0.0.154.
+- **New option `gwell.deadman_timeout`** ([#154](https://github.com/IDisposable/docker-wyze-bridge/issues/154)):
+	sets `GWELL_DEADMAN_TIMEOUT`, the time with no video before
+	gwell-proxy reconnects a camera. Default `30s`, also when no
+	video arrives at all.
+- When go2rtc cannot get a WebRTC session from the bridge, it logs
+	the Wyze error, not `invalid character`.
+- **Model overrides set flags to off from the UI**: each
+	`models.overrides` entry is now the full flag set for the model.
+	A switch that is off sets the flag to `false`. Before, the UI
+	could not turn off a flag that the registry turns on, for example
+	`is_webrtc` on `GW_GC1`. If an override in YAML sets only some
+	flags, add every flag the model needs. The `MODEL_OVERRIDES` env
+	var still changes only the flags it names.
+- When Wyze returns no stream for a WebRTC camera, the log says
+	`no stream returned`, not `missing data array`.
+- **Gwell manual LAN IPs match the bare MAC**: `gwell.manual_ips`
+	and `GWELL_LAN_IPS` accept the 12-hex MAC (`80482C8E1563`) or
+	the full device id (`GW_GC1_80482C8E1563`). Before, only the
+	full device id matched, so a bare MAC was ignored.
+- **Gwell P2P video status**: the dashboard shows live video for a
+	camera that gwell-proxy feeds. Before, an error from before the
+	first publish kept the camera at "no video".
+	When go2rtc has no video from gwell-proxy, the error reads
+	`no video from gwell-proxy yet`, not `unknown error`.
+- **`mqtt.enabled: false` turns MQTT off** ([#185](https://github.com/IDisposable/docker-wyze-bridge/issues/185)):
+	`MQTT_HOST` turns MQTT on only when `MQTT_ENABLED` is not set.
+	Before, the Mosquitto add-on turned MQTT on in all cases.
+- **Port 5080 no longer exposes the go2rtc API** ([#153](https://github.com/IDisposable/docker-wyze-bridge/issues/153)):
+	`/hls/` accepts only GET and HEAD for a known camera's playlist
+	and the HLS session files. `/ws` and `/api/snapshot/{name}`
+	accept only known cameras. `/ws` relays only after go2rtc accepts
+	the upgrade. The browser's `Authorization` header does not go to
+	go2rtc.
+- **`STREAM_AUTH` also protects the go2rtc API** ([#153](https://github.com/IDisposable/docker-wyze-bridge/issues/153)):
+	when `go2rtc.api_username` and `go2rtc.api_password` are empty,
+	go2rtc's API on port 1984 uses the first `STREAM_AUTH` user.
+	Clients on loopback do not need credentials. A client on another
+	host that uses port 1984, for example Frigate, must now send
+	these credentials.
+- **Wyze sign-in is safe with many cameras**: API calls that run at
+	the same time no longer read the token while a refresh writes it.
+	When Wyze refreshes a token but sends no new one, the bridge logs
+	in again.
+- A device that Wyze lists with missing P2P params is logged at
+	warn once, then at debug at each discovery.
+- **`GO2RTC_RTSP_PORT` applies everywhere**: gwell-proxy, recording,
+	the camera page, `/api/streams` and the MQTT `stream_info` use the
+	configured port. MQTT `hls_url` uses `GO2RTC_API_PORT`.
+- **MQTT commands keep their order**: commands for one camera run in
+	the order they arrive, so a quick siren on then off ends off.
+- **Pan/tilt stops reliably**: the camera page sends PTZ commands one
+	at a time, so a stop cannot arrive before its move. Switching
+	windows during a press cancels the press.
+- **PTZ and voice show only for TUTK streams**: an OG, or a camera
+	that the fallback moved to WebRTC, no longer shows controls that
+	cannot work. Voice is hidden with an external go2rtc.
+- **Voice message fixes**: a double click on Record cannot start two
+	recordings, and "Send file" works from the keyboard.
+- **gwell-proxy no longer drops cameras that wait their turn**: the
+	stall timeout starts when the camera's session starts, not when
+	it starts to wait for the cameras before it.
+- **OG streams through a UDP relay do not stop after 20 s** ([#173](https://github.com/IDisposable/docker-wyze-bridge/pull/173)):
+	gwell-proxy sends its ACKs to the relay with the header the relay
+	needs to forward them. A failed handshake waits longer before the
+	next try, up to 1m. A reconnect after a stall uses the current
+	token. When the camera streams, the next camera starts its
+	handshake 2 s later, not after 15 s. New opt-in options:
+	`gwell.stall_timeout` (`GWELL_STALL_TIMEOUT`) ends a session that
+	stops sending video, `gwell.reconnect_delay`
+	(`GWELL_RECONNECT_DELAY`) sets the wait before a reconnect, and
+	`gwell.keep_publisher` (`GWELL_KEEP_PUBLISHER`) keeps the go2rtc
+	stream open during a reconnect.
+- **OG video plays in Safari and Chrome on macOS** ([#174](https://github.com/IDisposable/docker-wyze-bridge/pull/174)):
+	gwell-proxy adds the H.264 emulation prevention bytes that OG
+	slices lack and drops units it cannot repair. Hardware decoders
+	no longer reject the stream.
+- **Frozen WebRTC streams recover** ([#197](https://github.com/IDisposable/docker-wyze-bridge/pull/197)):
+	the frozen-video check covers WebRTC as well as TUTK. More
+	connect errors count toward `TUTK_FALLBACK_THRESHOLD`. A manual
+	restart drops the old sockets.
+- **The TUTK fallback is reversible** ([#197](https://github.com/IDisposable/docker-wyze-bridge/pull/197)):
+	a camera that the fallback moved to WebRTC goes back to TUTK
+	after two WebRTC failures in a row.
+- **Live view in Safari** ([#199](https://github.com/IDisposable/docker-wyze-bridge/pull/199)):
+	on an MSE decode error the player uses WebRTC or HLS and does not
+	loop. The MSE buffer stays in limits, and the stall watchdog runs
+	during a long decode. HLS playlists through port 5080 point to
+	`/hls/hls/`.
+- **Bulb Cam (`HL_BC`) streams over WebRTC** ([#172](https://github.com/IDisposable/docker-wyze-bridge/pull/172), [#148](https://github.com/IDisposable/docker-wyze-bridge/issues/148)):
+	confirmed on FW 21.1.7.1256. The camera sends 640x360 until a
+	viewer asks for more. New option `camera.webrtc_profile`
+	(`WEBRTC_PROFILE`, per camera `WEBRTC_PROFILE_<CAM>`): set `2k`
+	and go2rtc asks the camera for 2304x1296.
+- **Outdoor v1 behind a base station**: the LAN resolver looks for
+	the base station, which owns the address.
+- The add-on log lists extra go2rtc streams by name only. Their
+	source URLs can hold passwords.
+- The README notes that a host firewall can cause a TUTK discovery
+	timeout ([#175](https://github.com/IDisposable/docker-wyze-bridge/pull/175)).
+
+**Debug**
+
+- With `force_iotc_detail` on and `log_level: trace`, go2rtc logs
+	each WebRTC signaling message it sends and receives.
+
+## 5.0.0-edge
+
+Edge catches up with stable **4.7.0** (LAN IP resolver, Settings
+page, honest video status, go2rtc supervision; see below) and moves
+to go2rtc **1.11.0**: the edge add-on builds the
+[IDisposable/go2rtc](https://github.com/IDisposable/go2rtc) fork's
+`edge` branch, on Go 1.27.5.
+
+**Camera page**
+
+- **Pan/tilt pad** ([#135](https://github.com/IDisposable/docker-wyze-bridge/issues/135)):
+	a d-pad on the detail page for TUTK pan cameras. A tap steps 15°,
+	holding moves until release, and the arrow keys do the same.
+	`GET`/`POST /api/cameras/{name}/ptz`.
+- **Voice messages**: **Record** (browser mic, needs https or
+	localhost) or **Send file** plays a clip of up to 60 s through a
+	TUTK camera's speaker. `POST /api/cameras/{name}/speak`.
+- **Alerts**: Wyze cloud motion and sound events are mirrored with
+	their snapshots and clips to `ALERTS_PATH` (`/media/alerts`),
+	polled every `ALERTS_INTERVAL` (`1m`) and kept for `ALERTS_KEEP`
+	(`7d`). New `/alerts` page, grouped by day with a per-camera
+	filter.
+
+**Cameras**
+
+- **Wyze Cam Outdoor v1 (`WVOD1`)** streams through its base station:
+	the bridge hands go2rtc the base station's IP, `main_device_dtls`,
+	and the parent MAC and ENR.
+- **Bulb Cam (`HL_BC`)** goes back to TUTK and passes `model=HL_BC`,
+	which turns on the fork's AV retransmission. The WebRTC routing in
+	4.6.0-edge never streamed. Not yet confirmed on hardware
+	([#148](https://github.com/IDisposable/docker-wyze-bridge/issues/148)).
+- PTZ commands send the field names both fork decoders accept.
+
+**Build**
+
+- go2rtc is compiled from `GO2RTC_REPO` at `GO2RTC_REF` (build
+	args). Edge builds track the fork's `edge` branch head; stable
+	builds pin upstream `v1.11.0`.
+- Go 1.27.5.
+
 ## 4.7.0-edge
 
 Cameras that moved on the LAN, a WebUI that tells the truth about
@@ -100,6 +279,67 @@ change the bridge kept dialing the old address while the card said
 	instead of collapsing into one entry.
 - `camera_added` / `camera_removed` SSE events now actually fire, and
 	a camera dropped after a rename retracts its MQTT entities.
+
+## 4.6.0-edge
+
+**go2rtc customization** — three long-standing issues that all
+wanted a piece of the same knob: give the operator control over
+go2rtc's ports, its API auth, and the stream set it serves.
+
+- **Basic auth on go2rtc's `/api/*`** ([#123](https://github.com/IDisposable/docker-wyze-bridge/issues/123)):
+	set `GO2RTC_API_USERNAME` + `GO2RTC_API_PASSWORD` and the
+	bridge configures go2rtc's `api.username/password`, forwards
+	Basic auth on every internal API call, and proxies the same
+	credentials through the WebUI's HLS + WebSocket paths so
+	browsers don't see a login prompt.
+- **Port overrides** ([#108](https://github.com/IDisposable/docker-wyze-bridge/issues/108)):
+	`GO2RTC_API_PORT` / `GO2RTC_RTSP_PORT` / `GO2RTC_WEBRTC_PORT`
+	move go2rtc off `:1984` / `:8554` / `:8889` when something
+	else on the host wants them (e.g. Frigate on `:1984`).
+- **Extra streams pass-through** ([#106](https://github.com/IDisposable/docker-wyze-bridge/issues/106)):
+	`GO2RTC_EXTRA_STREAMS=name=source[,name=source]` registers
+	additional streams alongside the Wyze cameras — RTSP, ONVIF,
+	`ffmpeg:`, anything go2rtc understands. Camera names always
+	win on collision.
+- **Verbatim YAML escape hatch**: `GO2RTC_EXTRA_YAML` is appended
+	to the managed config after a visible marker for anything the
+	typed knobs above don't cover (custom `publish:` / `hass:` /
+	ONVIF discovery blocks, etc.).
+- HA add-on: new **go2rtc** options section wraps the same
+	surface — `api_port`, `api_username`, `api_password`,
+	`rtsp_port`, `webrtc_port`, `extra_streams`, `extra_yaml`.
+
+Internal WebUI URL generation (RTSP-copy button, WebRTC copy) now
+uses the configured ports instead of hard-coded 8554 / 1984.
+
+- **TUTK camera control over MQTT** and the image now builds
+	`IDisposable/go2rtc` at `GO2RTC_REF` instead of downloading
+	AlexxIT 1.9.14. New topics: `set/spotlight`, `set/alarm`
+	(`SIREN_ENABLED=true`), `set/take_photo`, and pan
+	`set/pan_cruise`, `set/motion_tracking`, `set/rotary_action`,
+	`set/rotary_degree`, `set/ptz_position`, `set/reset_rotation`.
+	Each command needs a live TUTK session. `pan_cruise` and
+	`motion_tracking` 404 until the fork publishes those two routes.
+
+- **HA add-on includes gwell-proxy** ([#138](https://github.com/IDisposable/docker-wyze-bridge/issues/138)):
+	the stable image and the edge image copy `/usr/local/bin/gwell-proxy`
+	from the CI image. Without that file, Window Cam (`GW_WC`) and any
+	model flipped back to Gwell P2P log `gwell-proxy binary not found`
+	and send no video.
+- **WebRTC ICE servers use `urls`** ([#150](https://github.com/IDisposable/docker-wyze-bridge/issues/150)):
+	the KVS shim sent each ICE server as `url`. go2rtc reads `urls`,
+	so the list was empty and WebRTC cameras gathered host candidates
+	only. Remote cameras then failed with no media.
+- **Bulb Cam and Pan v4 default to WebRTC** ([#148](https://github.com/IDisposable/docker-wyze-bridge/issues/148), [#147](https://github.com/IDisposable/docker-wyze-bridge/issues/147)):
+	`HL_BC` and `HL_PAN4` are WebRTC streamers in the model registry.
+	Pan v4 is also a pan camera. No `MODEL_OVERRIDES` line is required.
+- **Expired Wyze access token forces a new login** ([#143](https://github.com/IDisposable/docker-wyze-bridge/issues/143)):
+	cloud code `2001` while the saved token still looks fresh now
+	drops that token, logs in again, retries the call once, and
+	writes the new token to the state file.
+- **`SNAPSHOT_INTERVAL` accepts durations** ([#128](https://github.com/IDisposable/docker-wyze-bridge/issues/128)):
+	`60`, `60s`, `5m`, and `1d` all work. `60s` used to be ignored,
+	which left snapshots off.
 
 ## 4.5.0-edge
 

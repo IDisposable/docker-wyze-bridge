@@ -37,18 +37,22 @@ var modelRegistry = map[string]ModelSpec{
 	"HL_PAN2":        {Name: "Pan V2", IsPan: true},
 	"HL_PAN3":        {Name: "Pan V3", IsPan: true},
 	"HL_PANP":        {Name: "Pan Pro", IsPan: true},
-	"HL_CFL2":        {Name: "Floodlight V2"},
-	"WYZEDB3":        {Name: "Doorbell", IsDoorbell: true},
-	"HL_DB2":         {Name: "Doorbell V2", IsDoorbell: true},
-	"GW_BE1":         {Name: "Doorbell Pro", IsGwell: true, IsWebRTCStreamer: true, IsDoorbell: true},
-	"AN_RDB1":        {Name: "Doorbell Pro 2", IsGwell: true, IsWebRTCStreamer: true, IsDoorbell: true},
-	"GW_DBD":         {Name: "Doorbell Duo", IsGwell: true, IsWebRTCStreamer: true, IsDoorbell: true},
-	// OG cameras stream via Wyze's mars-webcsrv WebRTC backend
-	// (same path as the Doorbell Pro). The gwell-proxy LAN-direct
-	// path is no longer reliable for OG; users who still want it can
-	// flip via MODEL_OVERRIDES (HA: Camera Model Registry → Model
-	// Overrides) with `is_gwell=true,is_gwell_p2p=true,is_webrtc=false`.
-	"GW_GC1": {Name: "OG", IsWebRTCStreamer: true},
+	// Pan v4: the cloud omits the TUTK uid, so TUTK cannot start.
+	"HL_PAN4": {Name: "Pan v4", IsWebRTCStreamer: true, IsPan: true},
+	"HL_CFL2": {Name: "Floodlight V2"},
+	// Bulb Cam: TUTK discovery times out (IOTC_ER_TIMEOUT) and
+	// get_streams returns a mars-webcsrv URL. It sends 640x360 until a
+	// viewer asks for a higher profile (WEBRTC_PROFILE).
+	"HL_BC":   {Name: "Bulb Cam", IsWebRTCStreamer: true},
+	"WYZEDB3": {Name: "Doorbell", IsDoorbell: true},
+	"HL_DB2":  {Name: "Doorbell V2", IsDoorbell: true},
+	"GW_BE1":  {Name: "Doorbell Pro", IsGwell: true, IsWebRTCStreamer: true, IsDoorbell: true},
+	"AN_RDB1": {Name: "Doorbell Pro 2", IsGwell: true, IsWebRTCStreamer: true, IsDoorbell: true},
+	"GW_DBD":  {Name: "Doorbell Duo", IsGwell: true, IsWebRTCStreamer: true, IsDoorbell: true},
+	// OG (FW 1.1.0.123) streams over gwell-proxy LAN-direct. It does
+	// not answer a mars-webcsrv WebRTC offer, and the cloud relay
+	// drops the session. OG 3X is not tested on either path.
+	"GW_GC1": {Name: "OG", IsGwell: true, IsGwellP2P: true},
 	"GW_GC2": {Name: "OG 3X", IsWebRTCStreamer: true},
 	"GW_WC":  {Name: "Window Cam", IsGwell: true, IsGwellP2P: true},
 	// GW_DUO: PR #118 hardware-verified WebRTC via mars-webcsrv (same as
@@ -180,6 +184,15 @@ type CameraInfo struct {
 
 // ModelName returns the human-friendly model name, falling back to
 // the raw model code when the model isn't in the registry yet.
+// LanMAC is the MAC of the device that answers at LanIP: the base
+// station for a camera that streams through one, else the camera.
+func (c CameraInfo) LanMAC() string {
+	if c.ParentMAC != "" {
+		return c.ParentMAC
+	}
+	return c.MAC
+}
+
 func (c CameraInfo) ModelName() string {
 	if spec, ok := modelRegistry[c.Model]; ok {
 		return spec.Name
@@ -241,7 +254,7 @@ func (c CameraInfo) NormalizedName() string {
 
 // StreamURL generates a go2rtc wyze:// stream URL for this camera.
 func (c CameraInfo) StreamURL(quality string) string {
-	return fmt.Sprintf(
+	u := fmt.Sprintf(
 		"wyze://%s?uid=%s&enr=%s&mac=%s&model=%s&subtype=%s&dtls=%v",
 		c.LanIP,
 		c.P2PID,
@@ -251,6 +264,10 @@ func (c CameraInfo) StreamURL(quality string) string {
 		quality,
 		c.DTLS,
 	)
+	if c.ParentMAC != "" {
+		u += "&parent_mac=" + c.ParentMAC + "&parent_enr=" + url.QueryEscape(c.ParentENR)
+	}
+	return u
 }
 
 // Property IDs for Wyze cloud API commands.

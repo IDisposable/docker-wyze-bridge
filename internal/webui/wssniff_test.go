@@ -39,8 +39,7 @@ func TestWSSniffer_FindsTextFramesAcrossChunkBoundaries(t *testing.T) {
 	// control frames of every length encoding.
 	var got []string
 	s := newWSSniffer(func(text string) { got = append(got, text) })
-	stream := []byte("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\n")
-	stream = append(stream, wsFrame(1, []byte(`{"type":"mse","value":"video/mp4"}`))...)
+	stream := wsFrame(1, []byte(`{"type":"mse","value":"video/mp4"}`))
 	stream = append(stream, wsFrame(2, make([]byte, 70000))...) // media, 64-bit length
 	stream = append(stream, wsFrame(2, make([]byte, 300))...)   // media, 16-bit length
 	stream = append(stream, wsFrame(1, []byte(`{"type":"error","value":"mse: streams: wyze: connect failed: discovery timeout"}`))...)
@@ -62,22 +61,6 @@ func TestWSSniffer_FindsTextFramesAcrossChunkBoundaries(t *testing.T) {
 	}
 	if len(got) != 3 || !strings.Contains(got[0], "video/mp4") || !strings.Contains(got[1], "discovery timeout") || got[2] != "last" {
 		t.Errorf("text frames = %q", got)
-	}
-}
-
-func TestWSSniffer_GivesUpOnNonHTTP(t *testing.T) {
-	// If the stream never shows an HTTP upgrade the sniffer stops looking
-	// instead of reading frames out of junk.
-	calls := 0
-	s := newWSSniffer(func(string) { calls++ })
-	junk := make([]byte, wsSniffTextMax+10)
-	for i := range junk {
-		junk[i] = 'x'
-	}
-	s.Write(junk)
-	s.Write(wsFrame(1, []byte(`{"type":"error","value":"nope"}`)))
-	if calls != 0 || s.skip != -1 {
-		t.Errorf("sniffer should give up on a stream that never upgrades: calls=%d skip=%d", calls, s.skip)
 	}
 }
 

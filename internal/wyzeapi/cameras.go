@@ -35,17 +35,14 @@ func FixKVSSignalingURL(u string) string {
 
 // GetCameraList fetches the list of cameras from the Wyze API.
 func (c *Client) GetCameraList() ([]CameraInfo, error) {
-	if err := c.EnsureAuth(); err != nil {
-		return nil, err
-	}
-
-	c.log.Info().Msg("fetching camera list from Wyze API")
-
-	resp, err := c.postJSON(
-		c.WyzeURL+"/v2/home_page/get_object_list",
-		c.defaultHeaders(),
-		c.authenticatedPayload("default"),
-	)
+	resp, err := c.withFreshAuth(func(auth *AuthState) (map[string]interface{}, error) {
+		c.log.Info().Msg("fetching camera list from Wyze API")
+		return c.postJSON(
+			c.WyzeURL+"/v2/home_page/get_object_list",
+			c.defaultHeaders(),
+			authenticatedPayload(auth, "default"),
+		)
+	})
 	if err != nil {
 		return nil, fmt.Errorf("get_camera_list: %w", err)
 	}
@@ -53,6 +50,13 @@ func (c *Client) GetCameraList() ([]CameraInfo, error) {
 	deviceList, ok := resp["device_list"].([]interface{})
 	if !ok {
 		return nil, fmt.Errorf("get_camera_list: missing device_list in response")
+	}
+
+	byMAC := make(map[string]map[string]interface{}, len(deviceList))
+	for _, item := range deviceList {
+		if dev, ok := item.(map[string]interface{}); ok {
+			byMAC[strings.ToUpper(getString(dev, "mac"))] = dev
+		}
 	}
 
 	var cameras []CameraInfo
@@ -107,6 +111,8 @@ func (c *Client) GetCameraList() ([]CameraInfo, error) {
 			cam.Thumbnail = getString(thumbs, "thumbnails_url")
 		}
 
+		resolveBaseStation(&cam, byMAC)
+
 		// LAN-direct Gwell cameras (e.g. GW_DUO) get no LAN IP from the
 		// Wyze cloud. GWELL_LAN_IPS lets the operator pin them so the
 		// gwell-proxy establishes a LAN-direct session instead of the
@@ -154,7 +160,11 @@ func (c *Client) GetCameraList() ([]CameraInfo, error) {
 			missing = cam.P2PID == "" || cam.LanIP == "" || cam.ENR == "" || cam.MAC == "" || cam.Model == ""
 		}
 		if missing {
-			c.log.Warn().
+			ev := c.log.Debug()
+			if c.firstMissingP2P(cam, true) {
+				ev = c.log.Warn()
+			}
+			ev.
 				Str("nickname", cam.Nickname).
 				Str("model", cam.Model).
 				Str("product_type", productType).
@@ -165,6 +175,7 @@ func (c *Client) GetCameraList() ([]CameraInfo, error) {
 				Msg("skipping device with missing P2P params")
 			continue
 		}
+		c.firstMissingP2P(cam, false)
 
 		cameras = append(cameras, cam)
 	}
@@ -179,6 +190,29 @@ func (c *Client) GetCameraList() ([]CameraInfo, error) {
 
 	c.log.Info().Int("count", len(cameras)).Msg("cameras discovered")
 	return cameras, nil
+}
+
+// firstMissingP2P records whether cam is missing P2P params and reports
+// true when it was not missing at the previous discovery.
+func (c *Client) firstMissingP2P(cam CameraInfo, missing bool) bool {
+	key := cam.MAC
+	if key == "" {
+		key = cam.Model + "|" + cam.Nickname
+	}
+	c.missingP2PMu.Lock()
+	defer c.missingP2PMu.Unlock()
+	if !missing {
+		delete(c.warnedMissingP2P, key)
+		return false
+	}
+	if c.warnedMissingP2P[key] {
+		return false
+	}
+	if c.warnedMissingP2P == nil {
+		c.warnedMissingP2P = make(map[string]bool)
+	}
+	c.warnedMissingP2P[key] = true
+	return true
 }
 
 // DisambiguateNames makes every CameraInfo.Name unique. The registry,
@@ -225,17 +259,14 @@ func macSuffix(mac string, ordinal int) string {
 
 // SetProperty sets a device property via the Wyze cloud API.
 func (c *Client) SetProperty(cam CameraInfo, pid, pvalue string) error {
-	if err := c.EnsureAuth(); err != nil {
-		return err
-	}
-
-	payload := c.authenticatedPayload("set_device_Info")
-	payload["device_mac"] = cam.MAC
-	payload["device_model"] = cam.Model
-	payload["pid"] = strings.ToUpper(pid)
-	payload["pvalue"] = pvalue
-
-	_, err := c.postJSON(c.WyzeURL+"/v2/device/set_property", c.defaultHeaders(), payload)
+	_, err := c.withFreshAuth(func(auth *AuthState) (map[string]interface{}, error) {
+		payload := authenticatedPayload(auth, "set_device_Info")
+		payload["device_mac"] = cam.MAC
+		payload["device_model"] = cam.Model
+		payload["pid"] = strings.ToUpper(pid)
+		payload["pvalue"] = pvalue
+		return c.postJSON(c.WyzeURL+"/v2/device/set_property", c.defaultHeaders(), payload)
+	})
 	if err != nil {
 		return fmt.Errorf("set_property: %w", err)
 	}
@@ -244,15 +275,12 @@ func (c *Client) SetProperty(cam CameraInfo, pid, pvalue string) error {
 
 // GetDeviceInfo fetches device properties from the Wyze cloud API.
 func (c *Client) GetDeviceInfo(cam CameraInfo) ([]map[string]interface{}, error) {
-	if err := c.EnsureAuth(); err != nil {
-		return nil, err
-	}
-
-	payload := c.authenticatedPayload("get_device_Info")
-	payload["device_mac"] = cam.MAC
-	payload["device_model"] = cam.Model
-
-	resp, err := c.postJSON(c.WyzeURL+"/v2/device/get_device_Info", c.defaultHeaders(), payload)
+	resp, err := c.withFreshAuth(func(auth *AuthState) (map[string]interface{}, error) {
+		payload := authenticatedPayload(auth, "get_device_Info")
+		payload["device_mac"] = cam.MAC
+		payload["device_model"] = cam.Model
+		return c.postJSON(c.WyzeURL+"/v2/device/get_device_Info", c.defaultHeaders(), payload)
+	})
 	if err != nil {
 		return nil, fmt.Errorf("get_device_info: %w", err)
 	}
@@ -274,6 +302,29 @@ func (c *Client) GetDeviceInfo(cam CameraInfo) ([]map[string]interface{}, error)
 // isSupportedProductType returns true for device types that use TUTK P2P
 // and can be streamed via go2rtc. We accept "Camera" and "Doorbell" —
 // doorbells like WYZEDB3 are TUTK-based and go2rtc already handles them.
+// resolveBaseStation points a camera that sits on its base station's
+// own Wi-Fi (Wyze Cam Outdoor v1 behind a WVODB1) at the base station:
+// it shares the camera's P2P UID and terminates DTLS. ParentMAC and
+// ParentENR stay set only when the base station is on the LAN, so
+// StreamURL emits parent_mac/parent_enr only for those cameras.
+func resolveBaseStation(cam *CameraInfo, byMAC map[string]map[string]interface{}) {
+	parent := byMAC[cam.ParentMAC]
+	var parentParams map[string]interface{}
+	if parent != nil {
+		parentParams, _ = parent["device_params"].(map[string]interface{})
+	}
+	parentIP := getString(parentParams, "ip")
+	if cam.ParentMAC == "" || parentIP == "" {
+		cam.ParentMAC, cam.ParentENR = "", ""
+		return
+	}
+	cam.LanIP = parentIP
+	cam.DTLS = cam.ParentDTLS
+	if cam.ParentENR == "" {
+		cam.ParentENR = getString(parent, "enr")
+	}
+}
+
 func isSupportedProductType(pt string) bool {
 	switch pt {
 	case "Camera", "Doorbell":
@@ -313,28 +364,25 @@ func getInt(m map[string]interface{}, key string) int {
 //	                              "ice_servers":[{"url":"...","username":"...","credential":"..."}],
 //	                              "auth_token":""}}]}
 func (c *Client) GetCameraStream(cam CameraInfo) (map[string]interface{}, error) {
-	if err := c.EnsureAuth(); err != nil {
-		return nil, err
-	}
-	payload := map[string]interface{}{
-		"device_list": []interface{}{
-			map[string]interface{}{
-				"device_id":    cam.MAC,
-				"device_model": cam.Model,
-				"provider":     "webrtc",
-				"parameters":   map[string]interface{}{"use_trickle": true},
+	resp, err := c.withFreshAuth(func(auth *AuthState) (map[string]interface{}, error) {
+		payload := map[string]interface{}{
+			"device_list": []interface{}{
+				map[string]interface{}{
+					"device_id":    cam.MAC,
+					"device_model": cam.Model,
+					"provider":     "webrtc",
+					"parameters":   map[string]interface{}{"use_trickle": true},
+				},
 			},
-		},
-		"nonce": time.Now().UnixMilli(),
-	}
-	sorted := sortDict(payload)
-	headers := c.signPayloadHeaders("9319141212m2ik", sorted)
-	// Wyze's v4 front door also checks lowercase `authorization`; the
-	// HMAC-signed `access_token` header alone isn't enough.
-	headers["authorization"] = c.auth.AccessToken
-
-	url := c.NewWyzeURL + "/v4/camera/get_streams"
-	resp, err := c.postRaw(url, headers, sorted)
+			"nonce": time.Now().UnixMilli(),
+		}
+		sorted := sortDict(payload)
+		headers := signPayloadHeaders(auth, "9319141212m2ik", sorted)
+		// Wyze's v4 front door also checks lowercase `authorization`; the
+		// HMAC-signed `access_token` header alone isn't enough.
+		headers["authorization"] = auth.AccessToken
+		return c.postRaw(c.NewWyzeURL+"/v4/camera/get_streams", headers, sorted)
+	})
 	if err != nil {
 		return nil, fmt.Errorf("get_streams: %w", err)
 	}
@@ -343,19 +391,32 @@ func (c *Client) GetCameraStream(cam CameraInfo) (map[string]interface{}, error)
 
 // gwellLanIPOverride returns an operator-pinned LAN IP for a Gwell
 // camera whose LAN IP the Wyze cloud does not report (e.g. GW_DUO).
-// Configured via GWELL_LAN_IPS, formatted "DEVICEID=IP,DEVICEID=IP"
-// where DEVICEID matches CameraInfo.MAC (the id Wyze echoes for
-// Gwell).
+// Configured via GWELL_LAN_IPS, formatted "ID=IP,ID=IP". ID is the
+// full device id (GW_GC1_80482C8E1563) or the bare 12-hex MAC after
+// the model prefix (80482C8E1563). Case, colons and dashes are ignored.
 func gwellLanIPOverride(mac string) string {
 	raw := os.Getenv("GWELL_LAN_IPS")
 	if raw == "" {
 		return ""
 	}
+	full := normalizeDeviceID(mac)
+	bare := full
+	if i := strings.LastIndexByte(full, '_'); i >= 0 {
+		bare = full[i+1:]
+	}
 	for _, pair := range strings.Split(raw, ",") {
 		kv := strings.SplitN(strings.TrimSpace(pair), "=", 2)
-		if len(kv) == 2 && strings.EqualFold(strings.TrimSpace(kv[0]), mac) {
+		if len(kv) != 2 {
+			continue
+		}
+		if id := normalizeDeviceID(kv[0]); id != "" && (id == full || id == bare) {
 			return strings.TrimSpace(kv[1])
 		}
 	}
 	return ""
+}
+
+func normalizeDeviceID(s string) string {
+	s = strings.ToUpper(strings.TrimSpace(s))
+	return strings.NewReplacer(":", "", "-", "").Replace(s)
 }

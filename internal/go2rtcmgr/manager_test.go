@@ -16,7 +16,7 @@ import (
 )
 
 func TestManager_NewManager(t *testing.T) {
-	m := NewManager("/usr/local/bin/go2rtc", "/config/go2rtc.yaml", zerolog.Nop())
+	m := NewManager("/usr/local/bin/go2rtc", "/config/go2rtc.yaml", 0, zerolog.Nop())
 
 	if m.binaryPath != "/usr/local/bin/go2rtc" {
 		t.Errorf("binaryPath = %q", m.binaryPath)
@@ -25,12 +25,19 @@ func TestManager_NewManager(t *testing.T) {
 		t.Errorf("configPath = %q", m.configPath)
 	}
 	if m.APIURL() != "http://127.0.0.1:1984" {
-		t.Errorf("APIURL = %q", m.APIURL())
+		t.Errorf("APIURL = %q (zero apiPort should default to 1984)", m.APIURL())
+	}
+}
+
+func TestManager_NewManager_CustomPort(t *testing.T) {
+	m := NewManager("/x", "/y", 1985, zerolog.Nop())
+	if m.APIURL() != "http://127.0.0.1:1985" {
+		t.Errorf("APIURL = %q, want http://127.0.0.1:1985", m.APIURL())
 	}
 }
 
 func TestManager_IsHealthy_NoServer(t *testing.T) {
-	m := NewManager("", "", zerolog.Nop())
+	m := NewManager("", "", 0, zerolog.Nop())
 	m.apiURL = "http://localhost:19998" // unlikely to be listening
 
 	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Second)
@@ -42,7 +49,7 @@ func TestManager_IsHealthy_NoServer(t *testing.T) {
 }
 
 func TestManager_StartMissingBinary(t *testing.T) {
-	m := NewManager("/nonexistent/binary", "/tmp/test.yaml", zerolog.Nop())
+	m := NewManager("/nonexistent/binary", "/tmp/test.yaml", 0, zerolog.Nop())
 
 	err := m.Start(context.Background())
 	if err == nil {
@@ -88,7 +95,7 @@ func TestEmitLogLine(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var buf bytes.Buffer
-			m := NewManager("", "", zerolog.New(&buf).Level(zerolog.TraceLevel))
+			m := NewManager("", "", 0, zerolog.New(&buf).Level(zerolog.TraceLevel))
 			m.emitLogLine(tc.line)
 
 			out := strings.TrimSpace(buf.String())
@@ -140,7 +147,7 @@ func TestEmitLogLine_WarningObserver(t *testing.T) {
 	// Only go2rtc's WRN and ERR lines reach the warning observer, with the
 	// level spelled out. Info lines, known noise and lines with no level
 	// are not passed on.
-	m := NewManager("go2rtc", "/tmp/x.yaml", zerolog.Nop())
+	m := NewManager("go2rtc", "/tmp/x.yaml", 0, zerolog.Nop())
 	var got []string
 	m.OnWarning(func(level, msg string) { got = append(got, level+": "+msg) })
 	m.emitLogLine(`12:00:00.000 WRN [rtsp] error="streams: wyze: connect failed: discovery timeout" stream=side_garage`)
@@ -269,7 +276,7 @@ func TestManager_RestartsAfterCrash(t *testing.T) {
 	defer api.Close()
 
 	var logs syncBuffer
-	m := NewManager(fakeGo2RTC(t), "/dev/null", zerolog.New(&logs))
+	m := NewManager(fakeGo2RTC(t), "/dev/null", 0, zerolog.New(&logs))
 	m.apiURL = api.URL
 	m.restartMin = 10 * time.Millisecond
 
@@ -318,7 +325,7 @@ func TestManager_NextRestartDelay(t *testing.T) {
 	// A go2rtc that keeps dying right after start waits twice as long each
 	// time, capped at 60s, so a crash loop doesn't spin. After a run that
 	// stayed up long enough the wait goes back to the minimum.
-	m := NewManager("go2rtc", "/dev/null", zerolog.Nop())
+	m := NewManager("go2rtc", "/dev/null", 0, zerolog.Nop())
 	now := time.Now()
 	m.startedAt = now.Add(-time.Second) // died a second after starting
 	got := []time.Duration{}
@@ -343,7 +350,7 @@ func TestEmitLogLine_CrashDumpBudget(t *testing.T) {
 	// logged, not every goroutine's stack. Trace-looking lines before the
 	// crash starts are dropped.
 	var buf bytes.Buffer
-	m := NewManager("go2rtc", "/dev/null", zerolog.New(&buf).Level(zerolog.InfoLevel))
+	m := NewManager("go2rtc", "/dev/null", 0, zerolog.New(&buf).Level(zerolog.InfoLevel))
 	m.emitLogLine("goroutine 1 [running]:") // no crash yet: trace, dropped
 	m.emitLogLine("fatal error: concurrent map writes")
 	for range crashLineBudget + 10 {

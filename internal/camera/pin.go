@@ -7,8 +7,8 @@ import (
 	"strings"
 )
 
-// Pinned addresses: the operator tells the bridge where a TUTK camera
-// is and the resolver stays out of it. Meant for the camera ARP can't
+// Pinned addresses: the operator tells the bridge where a LAN-dialed
+// camera (TUTK, Gwell P2P) is and the resolver stays out of it. Meant for the camera ARP can't
 // reach — on a VLAN the container doesn't sit on, behind a router
 // that doesn't forward broadcasts — where neither the cloud's address
 // nor a sweep can be trusted. Keyed by MAC like the ignore list, so a
@@ -18,8 +18,8 @@ var (
 	// ErrBadPinIP means the address isn't a plain IPv4 address.
 	ErrBadPinIP = errors.New("pin must be an IPv4 address like 192.168.4.151")
 	// ErrNotLANCamera means the camera isn't dialed on the LAN (WebRTC
-	// doorbells, Gwell OG cameras), so an address would mean nothing.
-	ErrNotLANCamera = errors.New("only cameras dialed on the LAN (TUTK) can be pinned")
+	// cameras), so an address would mean nothing.
+	ErrNotLANCamera = errors.New("only cameras dialed on the LAN (TUTK, Gwell P2P) can be pinned")
 )
 
 // SetPinnedIPs installs the persisted pins (startup, before the first
@@ -78,7 +78,7 @@ func (m *Manager) PinLanIP(ctx context.Context, name, ip string) (string, error)
 		}
 		ip = parsed.To4().String()
 	}
-	if _, protocol := m.streamSourceFor(cam); protocol != "tutk" {
+	if _, protocol := m.streamSourceFor(cam); !lanDialed(protocol) {
 		return "", ErrNotLANCamera
 	}
 	mac := normalizeIgnoreMAC(cam.GetInfo().MAC)
@@ -121,7 +121,7 @@ func (m *Manager) PinLanIP(ctx context.Context, name, ip string) (string, error)
 		}
 		if cam.GetState() == StateStreaming {
 			if go2rtc := m.go2rtcClient(); go2rtc != nil {
-				m.registerStream(ctx, go2rtc, cam)
+				m.reRegister(ctx, go2rtc, cam)
 			}
 		}
 	}

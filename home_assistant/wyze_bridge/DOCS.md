@@ -80,9 +80,16 @@ Fill **location.latitude** and **location.longitude** to have the bridge capture
 
 Add entries to **webhooks.urls** (the UI gives a "+" Add button per URL). The bridge POSTs JSON to each URL on every camera state change (offline → discovering → connecting → streaming → error). HA validates each entry as a URL.
 
-## Gwell Cameras (OG, Doorbell Pro, Doorbell Duo)
+## Gwell Cameras (Window Cam, Doorbell Pro, Doorbell Duo)
 
-The **gwell.enabled** toggle controls the proxy for Wyze's newer Gwell/IoTVideo cameras (GW_BE1, GW_GC1, GW_GC2, GW_DBD). **Default is `false` in 4.0-beta** because the proxy binary isn't shipped in the Docker image yet — flipping it on today will put GW_* cameras in a permanent retry loop. Leave it off until a release note says otherwise.
+The **gwell.enabled** toggle controls Wyze's Gwell/IoTVideo cameras. The default is `true`.
+
+| Model | Stream path |
+|---|---|
+| GW_GC1 (OG), GW_WC (Window Cam) | gwell-proxy sidecar. The bridge starts it only when it finds one of these cameras. |
+| GW_BE1 (Doorbell Pro), GW_DBD (Doorbell Duo) | WebRTC through go2rtc. No sidecar. |
+
+Set it to `false` to skip these cameras. The OG 3X (GW_GC2) streams over WebRTC, and this toggle does not affect it.
 
 ## REST API / WebUI Auth
 

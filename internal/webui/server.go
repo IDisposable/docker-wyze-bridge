@@ -14,11 +14,13 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"github.com/IDisposable/docker-wyze-bridge/internal/alerts"
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/config"
 	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
 	"github.com/IDisposable/docker-wyze-bridge/internal/issues"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
 )
 
 //go:embed static/*
@@ -56,6 +58,11 @@ type Server struct {
 	cfg       *config.Config
 	camMgr    *camera.Manager
 	go2rtcAPI atomic.Pointer[go2rtcmgr.APIClient]
+	// ptz sends pan/tilt commands to go2rtc's /api/wyze/* control
+	// endpoints. Built alongside go2rtcAPI so it shares URL + auth.
+	ptz atomic.Pointer[wyzectl.Client]
+	// alerts is the Wyze event mirror; nil hides the Alerts page.
+	alerts    *alerts.Manager
 	sseHub    *SSEHub
 	auth      *AuthMiddleware
 	srv       *http.Server
@@ -77,8 +84,8 @@ type Server struct {
 	// snapshots holds the one go2rtc frame request in flight per
 	// camera; see handleSnapshot.
 	snapshots snapshotCalls
-	kvs           KVSStreamProvider
-	issues        *issues.Registry // optional
+	kvs       KVSStreamProvider
+	issues    *issues.Registry // optional
 	// Metrics data sources — all optional so tests and partial-setup
 	// paths (bring-up before every subsystem wires in) stay legal.
 	recMgr   RecordingObserver
@@ -136,16 +143,16 @@ func (s *Server) Events() *EventLog {
 // callbacks) stay as Set* methods because they're constructed after
 // the server is already listening.
 type Options struct {
-	Config      *config.Config       // required
-	CameraMgr   *camera.Manager      // required
-	Version     string               // required
-	Log         zerolog.Logger       // required
-	RootCtx     context.Context      // optional; defaults to context.Background
-	Issues      *issues.Registry     // optional; nil-safe
-	Mars        MarsTokenMinter      // optional; nil → CameraToken endpoint returns 503
-	KVS         KVSStreamProvider    // optional; nil → KVS shim returns 503
-	AuthPhoneID func() string        // optional; nil → empty ClientId in KVS payload
-	Cloud       CloudCommander       // optional; nil → camera property/reboot endpoints return 503
+	Config      *config.Config    // required
+	CameraMgr   *camera.Manager   // required
+	Version     string            // required
+	Log         zerolog.Logger    // required
+	RootCtx     context.Context   // optional; defaults to context.Background
+	Issues      *issues.Registry  // optional; nil-safe
+	Mars        MarsTokenMinter   // optional; nil → CameraToken endpoint returns 503
+	KVS         KVSStreamProvider // optional; nil → KVS shim returns 503
+	AuthPhoneID func() string     // optional; nil → empty ClientId in KVS payload
+	Cloud       CloudCommander    // optional; nil → camera property/reboot endpoints return 503
 }
 
 // LanResolverInfo is what the detail page's Network box shows about
@@ -204,6 +211,13 @@ func NewServer(opts Options) *Server {
 // next request via s.go2rtc().
 func (s *Server) SetGo2RTCAPI(api *go2rtcmgr.APIClient) {
 	s.go2rtcAPI.Store(api)
+	if api == nil {
+		s.ptz.Store(nil)
+		return
+	}
+	ctl := wyzectl.NewClient(api.BaseURL(), s.log.With().Str("c", "wyzectl").Logger())
+	ctl.SetBasicAuth(api.BasicAuthCreds())
+	s.ptz.Store(ctl)
 }
 
 // go2rtc returns the currently-attached API client, or nil if not
@@ -239,12 +253,9 @@ func (s *Server) StartTime() time.Time {
 
 // Start begins serving HTTP.
 func (s *Server) Start() error {
-	mux := http.NewServeMux()
-	s.registerRoutes(mux)
-
 	s.srv = &http.Server{
 		Addr:         fmt.Sprintf(":%d", s.cfg.BridgePort),
-		Handler:      s.corsMiddleware(s.logMiddleware(mux)),
+		Handler:      s.handler(),
 		ReadTimeout:  30 * time.Second,
 		WriteTimeout: 60 * time.Second,
 		IdleTimeout:  120 * time.Second,
@@ -252,6 +263,13 @@ func (s *Server) Start() error {
 
 	s.log.Info().Int("port", s.cfg.BridgePort).Msg("WebUI server starting")
 	return s.srv.ListenAndServe()
+}
+
+// handler is the server's full request path: CORS, logging, routes.
+func (s *Server) handler() http.Handler {
+	mux := http.NewServeMux()
+	s.registerRoutes(mux)
+	return s.corsMiddleware(s.logMiddleware(mux))
 }
 
 // Shutdown gracefully stops the server.
@@ -329,6 +347,9 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	// Pages
 	mux.HandleFunc("/", s.auth.Wrap(s.handleIndex))
 	mux.HandleFunc("/camera/", s.auth.Wrap(s.handleCameraPage))
+	mux.HandleFunc("/alerts", s.auth.Wrap(s.handleAlertsPage))
+	mux.HandleFunc("/alerts/media/", s.auth.Wrap(s.handleAlertMedia))
+	mux.HandleFunc("/api/alerts", s.auth.Wrap(s.handleAPIAlerts))
 	mux.HandleFunc("/settings", s.auth.Wrap(s.handleSettingsPage))
 
 	// Favicon (served from embedded icon.png, no auth required)

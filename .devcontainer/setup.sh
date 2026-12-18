@@ -39,7 +39,7 @@ fi
 
 # Fetch the real video-rtc.js from go2rtc (overwrites the placeholder stub).
 # The Docker build does this at build time; for dev we do it here.
-GO2RTC_VERSION=1.9.14
+GO2RTC_VERSION=1.11.0
 echo "Fetching video-rtc.js from go2rtc v${GO2RTC_VERSION}..."
 curl -fsSL "https://github.com/AlexxIT/go2rtc/raw/v${GO2RTC_VERSION}/www/video-rtc.js" \
     -o internal/webui/static/video-rtc.js \

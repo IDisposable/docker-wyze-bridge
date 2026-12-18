@@ -46,8 +46,8 @@ type Manager struct {
 	onChronicError   func(camName string, errorCount int)
 	onChronicRecover func(camName string)
 	chronicReported  map[string]bool
-	// onProtocolFallback fires the first time a camera is auto-promoted
-	// from TUTK to WebRTC after crossing the fallback threshold.
+	// onProtocolFallback fires when a camera is auto-promoted from TUTK
+	// to WebRTC or demoted back from promoted WebRTC to TUTK.
 	onProtocolFallback func(camName string, oldProtocol, newProtocol string, failStreak int)
 	// resolver verifies TUTK cameras' LAN addresses before go2rtc dials
 	// them; nil disables. onLanIPChange fires when a camera's effective
@@ -321,7 +321,7 @@ func (m *Manager) ConnectAll(ctx context.Context) {
 //     webrtc:http://loopback/internal/wyze/webrtc/<cam>#format=wyze —
 //     go2rtc's native handler fetches the Wyze KVS signaling URL from
 //     our shim and dials Wyze's mars-webcsrv itself.
-//   - Gwell P2P (OG with LAN IP): empty URL — publish-only slot. The
+//   - Gwell P2P (OG, Window Cam): empty URL, a publish-only slot. The
 //     gwell-proxy sidecar's ffmpeg RTSP PUBLISH lands on this slot.
 func (m *Manager) connectCamera(ctx context.Context, cam *Camera) {
 	m.changeState(cam, StateConnecting)
@@ -332,11 +332,10 @@ func (m *Manager) connectCamera(ctx context.Context, cam *Camera) {
 		return
 	}
 
-	// Check where the camera actually is before go2rtc dials it. Only
-	// the TUTK path dials a LAN address: WebRTC goes through Wyze's
-	// cloud and gwell-proxy discovers its own. streamSourceFor is
-	// idempotent, so asking twice costs nothing.
-	if _, protocol := m.streamSourceFor(cam); protocol == "tutk" {
+	// Check where the camera actually is before it is dialed: go2rtc
+	// dials TUTK cameras, and gwell-proxy reads a Gwell P2P camera's
+	// address from the shim. WebRTC goes through Wyze's cloud.
+	if _, protocol := m.streamSourceFor(cam); lanDialed(protocol) {
 		m.resolveLanIP(ctx, cam)
 	}
 
@@ -438,7 +437,12 @@ func (m *Manager) streamSourceFor(cam *Camera) (url, protocol string) {
 	info := cam.GetInfo()
 	switch {
 	case cam.ForceWebRTC() || info.IsWebRTCStreamer():
-		return fmt.Sprintf("webrtc:http://127.0.0.1:%d/internal/wyze/webrtc/%s#format=wyze", m.cfg.BridgePort, cam.Name()), "webrtc"
+		src := fmt.Sprintf("webrtc:http://127.0.0.1:%d/internal/wyze/webrtc/%s#format=wyze", m.cfg.BridgePort, cam.Name())
+		// go2rtc sends #profile= to the camera over the KVS data channel.
+		if p := m.cfg.CamWebRTCProfile(cam.Name()); p != "" && p != "none" {
+			src += "#profile=" + p
+		}
+		return src, "webrtc"
 	case info.IsGwell():
 		return "", "gwell"
 	default:
@@ -489,7 +493,10 @@ func (m *Manager) HealthCheck(ctx context.Context) {
 		// The doorbells are Gwell too but stream over WebRTC through
 		// go2rtc like everything else, so they are polled like
 		// everything else; streamSourceFor is what decides.
+		// Video status is still tracked, so the dashboard shows live
+		// video and clears an error go2rtc reported before the publish.
 		if _, protocol := m.streamSourceFor(cam); protocol == "gwell" {
+			m.observeVideo(cam, streams[cam.Name()], now, false)
 			continue
 		}
 
@@ -518,7 +525,7 @@ func (m *Manager) HealthCheck(ctx context.Context) {
 			m.recordTUTKFailure(cam, protocol)
 			continue
 		}
-		m.observeVideo(cam, info, now)
+		m.observeVideo(cam, info, now, true)
 	}
 }
 
@@ -668,18 +675,21 @@ func (m *Manager) reconnectErrored(ctx context.Context) {
 	wg.Wait()
 }
 
-// RestartStream forces a camera reconnect.
+// RestartStream forces a camera reconnect. Replaces the stream in
+// go2rtc via PUT (skipping DeleteStream to avoid go2rtc's unlocked
+// DELETE map race; see registerStream) and notifies OnStreamRestart
+// listeners so active player sockets reconnect to the new stream.
 func (m *Manager) RestartStream(ctx context.Context, name string) {
 	cam := m.GetCamera(name)
 	if cam == nil {
 		return
 	}
 
-	if go2rtc := m.go2rtcClient(); go2rtc != nil {
-		_ = go2rtc.DeleteStream(ctx, name)
-	}
 	m.changeState(cam, StateOffline)
 	m.connectCamera(ctx, cam)
+	if cam.GetState() == StateStreaming && m.onStreamRestart != nil {
+		m.onStreamRestart(cam, "manual restart")
+	}
 }
 
 // StartStream ensures a camera stream is active.
@@ -746,28 +756,40 @@ func (m *Manager) maybeReportChronic(camName string, errorCount int) {
 	m.onChronicError(camName, errorCount)
 }
 
+// promotedWebRTCDemoteThreshold is how many consecutive real WebRTC
+// failures a runtime-promoted camera tolerates (without ever having
+// delivered live video since promotion) before demoting back to TUTK.
+// Giving it 2 attempts covers a transient KVS signaling blip while
+// ensuring a wedged or TUTK-only camera isn't trapped on WebRTC until
+// the next process restart.
+const promotedWebRTCDemoteThreshold = 2
+
 // recordTUTKFailure bumps the camera's TUTK-fail streak and, if the
-// configured threshold is met, flips the camera to the WebRTC path
-// for the rest of the process lifetime. Only counts when we're
+// configured threshold is met, flips the camera to the WebRTC path.
+// Returns true if this call promoted the camera. Only counts when we're
 // currently attempting the TUTK protocol — WebRTC / Gwell paths and
 // already-promoted cameras are skipped. Wyze's 2025-02 firmware
-// disabled TUTK on newer HL_CAM4 units without disabling the mars-
-// webcsrv KVS path, so promotion recovers those cameras without
-// operator intervention. See DOCS/TUTK_WEBRTC_FALLBACK_DESIGN.md.
-func (m *Manager) recordTUTKFailure(cam *Camera, protocol string) {
+// disabled TUTK on newer HL_CAM4 units without disabling the
+// mars-webcsrv KVS path, so promotion recovers those cameras without
+// operator intervention.
+func (m *Manager) recordTUTKFailure(cam *Camera, protocol string) bool {
+	return m.recordTUTKFailureAt(cam, protocol, time.Now())
+}
+
+func (m *Manager) recordTUTKFailureAt(cam *Camera, protocol string, now time.Time) bool {
 	if protocol != "tutk" {
-		return
+		return false
 	}
 	threshold := m.cfg.TUTKFallbackThreshold
 	if threshold <= 0 {
-		return // operator disabled auto-fallback
+		return false // operator disabled auto-fallback
 	}
 	if cam.ForceWebRTC() {
-		return // already promoted
+		return false // already promoted
 	}
 	streak := cam.IncrementTUTKFail()
 	if streak < threshold {
-		return
+		return false
 	}
 	// Cross-check: only promote if the model can plausibly stream
 	// via WebRTC. The shim will call /v4/camera/get_streams which
@@ -775,10 +797,10 @@ func (m *Manager) recordTUTKFailure(cam *Camera, protocol string) {
 	// blindly flipping a model that doesn't have WebRTC available
 	// would just swap one failure mode for another. We approximate
 	// this by allowing promotion for any camera Wyze exposes MAC +
-	// Model on — the shim's error response is the operator-visible
-	// signal if the coin flip lands wrong.
-	if !cam.SetForceWebRTC(true) {
-		return
+	// Model on — if promoted WebRTC also fails to deliver video,
+	// recordPromotedWebRTCFailureAt demotes the camera back to TUTK.
+	if !cam.setForceWebRTCAt(true, now) {
+		return false
 	}
 	cam.ResetTUTKFail()
 	m.log.Warn().
@@ -789,6 +811,55 @@ func (m *Manager) recordTUTKFailure(cam *Camera, protocol string) {
 	if m.onProtocolFallback != nil {
 		m.onProtocolFallback(cam.Name(), "tutk", "webrtc", streak)
 	}
+	return true
+}
+
+// recordPromotedWebRTCFailureAt tracks real failures on a camera that
+// was runtime-promoted from TUTK to WebRTC (never natively WebRTC).
+// If promoted WebRTC has never delivered live video since promotion and
+// fails promotedWebRTCDemoteThreshold times, the camera is demoted back
+// to TUTK so a temporarily wedged or TUTK-only camera isn't trapped on
+// WebRTC until a process restart. Once WebRTC delivers even one live
+// video poll after promotion, the camera stays on WebRTC.
+func (m *Manager) recordPromotedWebRTCFailureAt(cam *Camera, protocol string, now time.Time) bool {
+	if protocol != "webrtc" {
+		return false
+	}
+	info := cam.GetInfo()
+	if info.IsWebRTCStreamer() {
+		return false // natively WebRTC (registry or MODEL_OVERRIDES)
+	}
+
+	cam.mu.Lock()
+	if !cam.forceWebRTC {
+		cam.mu.Unlock()
+		return false
+	}
+	if !cam.protocolChangedAt.IsZero() && cam.lastVideo.After(cam.protocolChangedAt) {
+		cam.mu.Unlock()
+		return false // promoted WebRTC already proved it works
+	}
+	cam.promotedWebRTCFailStreak++
+	streak := cam.promotedWebRTCFailStreak
+	if streak < promotedWebRTCDemoteThreshold {
+		cam.mu.Unlock()
+		return false
+	}
+	cam.forceWebRTC = false
+	cam.protocolChangedAt = now
+	cam.tutkFailStreak = 0
+	cam.promotedWebRTCFailStreak = 0
+	cam.mu.Unlock()
+
+	m.log.Warn().
+		Str("cam", cam.Name()).
+		Str("model", info.Model).
+		Int("streak", streak).
+		Msg("promoted WebRTC failed to deliver video, demoting camera back to TUTK")
+	if m.onProtocolFallback != nil {
+		m.onProtocolFallback(cam.Name(), "webrtc", "tutk", streak)
+	}
+	return true
 }
 
 // clearChronic fires onChronicRecover if the camera was previously

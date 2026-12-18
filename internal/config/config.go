@@ -4,6 +4,7 @@ package config
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -38,6 +39,19 @@ type Config struct {
 	// recording; the user manages that upstream.
 	Go2RTCURL string
 
+	// go2rtc listener + auth knobs. Only meaningful when we're
+	// spawning the sidecar (Go2RTCURL empty). Zero-valued ports fall
+	// back to go2rtc's historical defaults (API 1984, RTSP 8554,
+	// WebRTC HTTP 8889). Empty auth = unauthenticated. Motivated by
+	// issues #123 (auth on 1984) and #108 (Frigate port collision).
+	Go2RTCAPIPort      int
+	Go2RTCAPIUsername  string
+	Go2RTCAPIPassword  string
+	Go2RTCRTSPPort     int
+	Go2RTCWebRTCPort   int
+	Go2RTCExtraStreams string // GO2RTC_EXTRA_STREAMS="name=src,name=src"
+	Go2RTCExtraYAML    string // GO2RTC_EXTRA_YAML="…"; appended verbatim
+
 	// MQTT
 	MQTTEnabled        bool
 	MQTTHost           string
@@ -57,6 +71,9 @@ type Config struct {
 	Quality     string
 	Audio       bool
 	OfflineTime int
+	// SirenEnabled gates MQTT set/alarm. The siren is loud and also
+	// flashes the status LED. Default off.
+	SirenEnabled bool
 
 	// TUTKFallbackThreshold is the consecutive-TUTK-failure count at
 	// which a camera is auto-promoted to the WebRTC path. Motivated
@@ -98,6 +115,11 @@ type Config struct {
 	SnapshotKeep     time.Duration
 	SnapshotCameras  []string
 
+	// Alerts — mirror of Wyze cloud motion/sound events (snapshots + clips).
+	AlertsInterval time.Duration // 0 disables
+	AlertsPath     string
+	AlertsKeep     time.Duration
+
 	// Sunrise/Sunset
 	Latitude  float64
 	Longitude float64
@@ -121,9 +143,17 @@ type Config struct {
 	GwellFFmpegLogLevel string // ffmpeg -loglevel inside gwell-proxy (quiet/panic/fatal/error/warning/info/verbose/debug/trace)
 	GwellDumpDir        string // if non-empty, gwell-proxy tees raw H.264 to this dir for offline ffprobe
 	GwellDeadmanTimeout time.Duration
+	GwellStallTimeout   time.Duration // gwell-proxy -stall-timeout (0 = off)
+	GwellReconnectDelay time.Duration // gwell-proxy -reconnect-delay (0 = proxy default)
+	GwellKeepPublisher  bool          // gwell-proxy -keep-publisher
 	// ModelOverrides is the raw MODEL_OVERRIDES string applied to the
 	// wyzeapi model registry at startup. See wyzeapi.ApplyModelOverrides.
 	ModelOverrides string
+
+	// WebRTCProfile is the profile go2rtc asks a WebRTC camera for over
+	// the KVS data channel, for example "2k". Empty or "none" asks for
+	// nothing.
+	WebRTCProfile string
 
 	// Per-camera overrides keyed by normalized camera name (UPPER_CASE)
 	CamOverrides map[string]CamOverride
@@ -134,10 +164,11 @@ type Config struct {
 
 // CamOverride holds per-camera setting overrides.
 type CamOverride struct {
-	Quality   *string
-	Audio     *bool
-	Record    *bool
-	RecordCmd *string // per-camera RECORD_CMD_<CAM> — overrides global
+	Quality       *string
+	Audio         *bool
+	Record        *bool
+	RecordCmd     *string // per-camera RECORD_CMD_<CAM> — overrides global
+	WebRTCProfile *string // per-camera WEBRTC_PROFILE_<CAM>
 }
 
 // Load reads configuration from environment variables, Docker secrets,
@@ -169,6 +200,14 @@ func Load() (*Config, error) {
 		// External go2rtc (empty = spawn our own)
 		Go2RTCURL: env("GO2RTC_URL", ""),
 
+		Go2RTCAPIPort:      envInt("GO2RTC_API_PORT", 1984),
+		Go2RTCAPIUsername:  env("GO2RTC_API_USERNAME", ""),
+		Go2RTCAPIPassword:  env("GO2RTC_API_PASSWORD", ""),
+		Go2RTCRTSPPort:     envInt("GO2RTC_RTSP_PORT", 8554),
+		Go2RTCWebRTCPort:   envInt("GO2RTC_WEBRTC_PORT", 8889),
+		Go2RTCExtraStreams: env("GO2RTC_EXTRA_STREAMS", ""),
+		Go2RTCExtraYAML:    env("GO2RTC_EXTRA_YAML", ""),
+
 		// MQTT
 		MQTTEnabled:        envBool("MQTT_ENABLED", false),
 		MQTTHost:           env("MQTT_HOST", ""),
@@ -187,6 +226,7 @@ func Load() (*Config, error) {
 		// Camera Defaults
 		Quality:               env("QUALITY", "hd"),
 		Audio:                 envBool("AUDIO", true),
+		SirenEnabled:          envBool("SIREN_ENABLED", false),
 		OfflineTime:           envInt("OFFLINE_TIME", 30),
 		TUTKFallbackThreshold: envInt("TUTK_FALLBACK_THRESHOLD", 5),
 
@@ -216,9 +256,13 @@ func Load() (*Config, error) {
 		// useful for integrations that poll for the current frame.
 		SnapshotPath:     env("SNAPSHOT_PATH", "/media/snapshots/{cam_name}/%Y-%m-%d"),
 		SnapshotFileName: env("SNAPSHOT_FILE_NAME", "%H-%M-%S"),
-		SnapshotInterval: envInt("SNAPSHOT_INTERVAL", 0),
+		SnapshotInterval: envSeconds("SNAPSHOT_INTERVAL", 0),
 		SnapshotKeep:     envDuration("SNAPSHOT_KEEP", 0),
 		SnapshotCameras:  envList("SNAPSHOT_CAMERAS"),
+
+		AlertsInterval: envDuration("ALERTS_INTERVAL", time.Minute),
+		AlertsPath:     env("ALERTS_PATH", "/media/alerts"),
+		AlertsKeep:     envDuration("ALERTS_KEEP", 7*24*time.Hour),
 
 		// Sunrise/Sunset
 		Latitude:  envFloat("LATITUDE", 0),
@@ -250,8 +294,12 @@ func Load() (*Config, error) {
 		GwellLogLevel:       env("GWELL_LOG_LEVEL", ""),
 		GwellFFmpegLogLevel: env("GWELL_FFMPEG_LOGLEVEL", "warning"),
 		GwellDumpDir:        env("GWELL_DUMP_DIR", ""),
-		GwellDeadmanTimeout: envDuration("GWELL_DEADMAN_TIMEOUT", 2*time.Minute),
+		GwellDeadmanTimeout: envDuration("GWELL_DEADMAN_TIMEOUT", 30*time.Second),
+		GwellStallTimeout:   envDuration("GWELL_STALL_TIMEOUT", 0),
+		GwellReconnectDelay: envDuration("GWELL_RECONNECT_DELAY", 0),
+		GwellKeepPublisher:  envBool("GWELL_KEEP_PUBLISHER", false),
 		ModelOverrides:      env("MODEL_OVERRIDES", ""),
+		WebRTCProfile:       env("WEBRTC_PROFILE", ""),
 
 		// Internals
 		CamOverrides:    make(map[string]CamOverride),
@@ -264,8 +312,10 @@ func Load() (*Config, error) {
 		cfg.BridgePassword = parts[0]
 	}
 
-	// MQTT_HOST presence implies MQTT_ENABLED
-	if cfg.MQTTHost != "" {
+	// MQTT_HOST presence implies MQTT_ENABLED, unless MQTT_ENABLED was set
+	// explicitly: the HA add-on fills MQTT_HOST from the Supervisor's MQTT
+	// service, and an explicit MQTT_ENABLED=false must still turn MQTT off.
+	if os.Getenv("MQTT_ENABLED") == "" && cfg.MQTTHost != "" {
 		cfg.MQTTEnabled = true
 	}
 
@@ -308,6 +358,15 @@ func (c *Config) CamRecord(camName string) bool {
 		return *ov.Record
 	}
 	return c.RecordAll
+}
+
+// CamWebRTCProfile returns the effective WebRTC profile for a camera.
+func (c *Config) CamWebRTCProfile(camName string) string {
+	key := normalizeCamName(camName)
+	if ov, ok := c.CamOverrides[key]; ok && ov.WebRTCProfile != nil {
+		return *ov.WebRTCProfile
+	}
+	return c.WebRTCProfile
 }
 
 func normalizeCamName(name string) string {

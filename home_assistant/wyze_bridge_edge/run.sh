@@ -45,8 +45,10 @@ export_opt 'bridge.stream_auth' STREAM_AUTH
 export_opt 'bridge.go2rtc_url'  GO2RTC_URL
 
 # ── Camera defaults ─────────────────────────────────────────────────────────
-export_opt 'camera.quality' QUALITY
-export_opt 'camera.audio'   AUDIO
+export_opt 'camera.quality'       QUALITY
+export_opt 'camera.audio'         AUDIO
+export_opt 'camera.siren_enabled' SIREN_ENABLED
+export_opt 'camera.webrtc_profile' WEBRTC_PROFILE
 # LAN IP verification for TUTK cameras (ARP by MAC); see README
 # "Cameras whose IP changed". Defaults are on / on / 2m.
 export_opt 'camera.lan_ip_resolve' LAN_IP_RESOLVE
@@ -98,6 +100,10 @@ export_opt 'location.longitude' LONGITUDE
 # ── Webhooks + Gwell + Debug ────────────────────────────────────────────────
 export_array '.webhooks.urls'        WEBHOOK_URLS
 export_opt 'gwell.enabled'           GWELL_ENABLED
+export_opt 'gwell.deadman_timeout'   GWELL_DEADMAN_TIMEOUT
+export_opt 'gwell.stall_timeout'     GWELL_STALL_TIMEOUT
+export_opt 'gwell.reconnect_delay'   GWELL_RECONNECT_DELAY
+export_opt 'gwell.keep_publisher'    GWELL_KEEP_PUBLISHER
 export_opt 'debug.log_level'         LOG_LEVEL
 export_opt 'debug.force_iotc_detail' FORCE_IOTC_DETAIL
 
@@ -113,26 +119,24 @@ if bashio::config.has_value 'gwell.manual_ips'; then
     fi
 fi
 
-# Model registry overrides — fan [{model, name, is_*}, ...] into the
+# Model registry overrides: fan [{model, name, is_*}, ...] into the
 # MODEL_OVERRIDES env var format (`MODEL:flag=v,flag=v;MODEL:...`).
-# Lets the user add a brand-new Wyze model code or flip routing flags
-# on an existing one without a bridge rebuild.
+# Each entry is the full flag set. The HA UI omits a switch that is
+# off, so a missing flag means false. An empty name keeps the
+# registry name.
 if bashio::config.has_value 'models.overrides'; then
     joined=$(jq -r '
         .models.overrides[]?
         | select(.model and .model != "")
-        | [
-            .model + ":"
-            + ([
-                (if .name           then "name="           + (.name|tostring)           else empty end),
-                (if .is_gwell != null     then "is_gwell="     + (.is_gwell|tostring)     else empty end),
-                (if .is_gwell_p2p != null then "is_gwell_p2p=" + (.is_gwell_p2p|tostring) else empty end),
-                (if .is_webrtc != null    then "is_webrtc="    + (.is_webrtc|tostring)    else empty end),
-                (if .is_pan != null       then "is_pan="       + (.is_pan|tostring)       else empty end),
-                (if .is_doorbell != null  then "is_doorbell="  + (.is_doorbell|tostring)  else empty end)
-            ] | join(","))
-          ]
-        | join("")
+        | .model + ":"
+          + ([
+              (if .name then "name=" + (.name|tostring) else empty end),
+              "is_gwell="     + ((.is_gwell     // false)|tostring),
+              "is_gwell_p2p=" + ((.is_gwell_p2p // false)|tostring),
+              "is_webrtc="    + ((.is_webrtc    // false)|tostring),
+              "is_pan="       + ((.is_pan       // false)|tostring),
+              "is_doorbell="  + ((.is_doorbell  // false)|tostring)
+          ] | join(","))
     ' /data/options.json | paste -sd';')
     if [ -n "$joined" ]; then
         export MODEL_OVERRIDES="$joined"
@@ -140,14 +144,34 @@ if bashio::config.has_value 'models.overrides'; then
     fi
 fi
 
+# ── go2rtc customization ─────────────────────────────────────────────────────
+# Simple scalars map straight to env vars. Ports fall back to 1984/8554/8889
+# if unset. api_username + api_password enable Basic auth on /api/*.
+export_opt 'go2rtc.api_port'     GO2RTC_API_PORT
+export_opt 'go2rtc.api_username' GO2RTC_API_USERNAME
+export_opt 'go2rtc.api_password' GO2RTC_API_PASSWORD
+export_opt 'go2rtc.rtsp_port'    GO2RTC_RTSP_PORT
+export_opt 'go2rtc.webrtc_port'  GO2RTC_WEBRTC_PORT
+export_opt 'go2rtc.extra_yaml'   GO2RTC_EXTRA_YAML
+
+# Extra streams: [{name, source}, ...] → "name=source,name=source" so the
+# Go side's ParseExtraStreams reads it identically to bare-Docker users.
+if bashio::config.has_value 'go2rtc.extra_streams'; then
+    joined=$(jq -r '.go2rtc.extra_streams[]? | select(.name and .source and .name != "" and .source != "") | "\(.name)=\(.source)"' /data/options.json | paste -sd,)
+    if [ -n "$joined" ]; then
+        export GO2RTC_EXTRA_STREAMS="$joined"
+        bashio::log.info "go2rtc extra streams: $(jq -r '[.go2rtc.extra_streams[]?.name // empty] | join(",")' /data/options.json)"
+    fi
+fi
+
 # ── Per-camera overrides ────────────────────────────────────────────────────
-# Fan camera.options[] out to QUALITY_<NAME>/AUDIO_<NAME>/RECORD_<NAME> env
+# Fan camera.options[] out to QUALITY_<NAME>/AUDIO_<NAME>/RECORD_<NAME>/WEBRTC_PROFILE_<NAME> env
 # vars that internal/config/yaml.go:loadCamOverrides consumes. Bashio has no
 # native array iterator so we go straight to jq. Name normalization matches
 # Go's normalizeCamName (uppercase, spaces→underscores, strip non-alnum_).
 if bashio::config.has_value 'camera.options'; then
     bashio::log.info "Applying per-camera overrides from camera.options..."
-    while IFS=$'\t' read -r cam_name quality audio record; do
+    while IFS=$'\t' read -r cam_name quality audio record webrtc_profile; do
         [ -z "$cam_name" ] && continue
         key="$(printf '%s' "$cam_name" | tr '[:lower:]' '[:upper:]' | tr ' ' '_' | tr -cd 'A-Z0-9_')"
         [ -z "$key" ] && continue
@@ -160,7 +184,10 @@ if bashio::config.has_value 'camera.options'; then
         if [ "$record" != "null" ] && [ -n "$record" ]; then
             export "RECORD_${key}=${record}"
         fi
-    done < <(jq -r '.camera.options[]? | [.cam_name, (.quality // "null"), (.audio // "null"), (.record // "null")] | @tsv' /data/options.json)
+        if [ "$webrtc_profile" != "null" ] && [ -n "$webrtc_profile" ]; then
+            export "WEBRTC_PROFILE_${key}=${webrtc_profile}"
+        fi
+    done < <(jq -r '.camera.options[]? | [.cam_name, (.quality // "null"), (.audio // "null"), (.record // "null"), (.webrtc_profile // "null")] | @tsv' /data/options.json)
 fi
 
 # ── State dir — HA persists /config ─────────────────────────────────────────

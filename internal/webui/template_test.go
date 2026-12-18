@@ -113,6 +113,20 @@ func TestRenderStreamsM3U8_WithCameras(t *testing.T) {
 	}
 }
 
+func TestRenderStreamsM3U8_CustomRTSPPort(t *testing.T) {
+	srv, _ := testServer(t)
+	srv.cfg.Go2RTCRTSPPort = 8555
+	srv.camMgr.InjectCamera("cam1", camera.NewCamera(wyzeapi.CameraInfo{Name: "cam1"}, "hd", true, false))
+
+	req := httptest.NewRequest("GET", "/api/streams", nil)
+	req.Host = "myhost:5080"
+	w := httptest.NewRecorder()
+	srv.handleStreamsM3U8(w, req)
+	if body := w.Body.String(); !strings.Contains(body, "rtsp://myhost:8555/cam1") {
+		t.Errorf("GO2RTC_RTSP_PORT not used: %s", body)
+	}
+}
+
 func TestRenderStreamM3U8_Single(t *testing.T) {
 	srv, _ := testServer(t)
 

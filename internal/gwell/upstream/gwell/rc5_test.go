@@ -156,9 +156,9 @@ func TestEncryptIDRoundTrip(t *testing.T) {
 	frame[1] = 0x01 // DetectReq2
 	binary.LittleEndian.PutUint16(frame[2:4], 48)
 	binary.LittleEndian.PutUint32(frame[4:8], 0x12345678)   // word1 (localID)
-	binary.LittleEndian.PutUint32(frame[8:12], 0x00000000)   // word2 (remoteID)
-	binary.LittleEndian.PutUint32(frame[12:16], 0x00000001)  // sqnum
-	binary.LittleEndian.PutUint32(frame[20:24], 0x00010000)  // flags
+	binary.LittleEndian.PutUint32(frame[8:12], 0x00000000)  // word2 (remoteID)
+	binary.LittleEndian.PutUint32(frame[12:16], 0x00000001) // sqnum
+	binary.LittleEndian.PutUint32(frame[20:24], 0x00010000) // flags
 	for i := 24; i < 48; i++ {
 		frame[i] = byte(i)
 	}
@@ -271,10 +271,10 @@ func TestGetEncryptDataLen(t *testing.T) {
 	}{
 		{"DetectReq2 no flags", 68, 0x00010000, 44},
 		{"SessInit with sig+ntp", 164, 0x014d9092, 44}, // 164-24-80-16=44
-		{"SessInit sig only", 164, 0x00410000, 60},      // 164-24-80=60
-		{"SessInit ntp only", 164, 0x01010000, 124},      // 164-24-16=124
-		{"Small frame", 32, 0x00010000, 8},               // 32-24=8
-		{"Header only", 24, 0x00010000, 0},               // 24-24=0
+		{"SessInit sig only", 164, 0x00410000, 60},     // 164-24-80=60
+		{"SessInit ntp only", 164, 0x01010000, 124},    // 164-24-16=124
+		{"Small frame", 32, 0x00010000, 8},             // 32-24=8
+		{"Header only", 24, 0x00010000, 0},             // 24-24=0
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -246,6 +246,101 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 		"payload_not_available": "disconnected",
 		"device":                device,
 	})
+
+	// TUTK-only controls. WebRTC and Gwell cameras have no IOCtrl session.
+	if info.IsWebRTCStreamer() || info.IsGwell() {
+		return
+	}
+	c.publishTutkControls(name, mac, info.Nickname, device)
+	if info.IsPanCam() {
+		c.publishPanControls(name, mac, info.Nickname, device)
+	}
+}
+
+func (c *Client) publishTutkControls(name, mac, nickname string, device map[string]interface{}) {
+	avail := map[string]interface{}{
+		"availability_topic":    fmt.Sprintf("%s/%s/state", c.topic, name),
+		"payload_available":     "connected",
+		"payload_not_available": "disconnected",
+		"device":                device,
+	}
+	spotlight := map[string]interface{}{
+		"name":          nickname + " Spotlight",
+		"unique_id":     "wyze_" + mac + "_spotlight",
+		"state_topic":   fmt.Sprintf("%s/%s/spotlight", c.topic, name),
+		"command_topic": fmt.Sprintf("%s/%s/set/spotlight", c.topic, name),
+		"payload_on":    "on",
+		"payload_off":   "off",
+	}
+	for k, v := range avail {
+		spotlight[k] = v
+	}
+	c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_spotlight/config", c.dtopic, mac), spotlight)
+
+	photo := map[string]interface{}{
+		"name":          nickname + " Take Photo",
+		"unique_id":     "wyze_" + mac + "_take_photo",
+		"command_topic": fmt.Sprintf("%s/%s/set/take_photo", c.topic, name),
+		"payload_press": "press",
+	}
+	for k, v := range avail {
+		photo[k] = v
+	}
+	c.publishDiscoveryConfig(fmt.Sprintf("%s/button/%s_take_photo/config", c.dtopic, mac), photo)
+
+	if !c.sirenEnabled {
+		return
+	}
+	alarm := map[string]interface{}{
+		"name":          nickname + " Siren",
+		"unique_id":     "wyze_" + mac + "_alarm",
+		"state_topic":   fmt.Sprintf("%s/%s/alarm", c.topic, name),
+		"command_topic": fmt.Sprintf("%s/%s/set/alarm", c.topic, name),
+		"payload_on":    "on",
+		"payload_off":   "off",
+	}
+	for k, v := range avail {
+		alarm[k] = v
+	}
+	c.publishDiscoveryConfig(fmt.Sprintf("%s/siren/%s_alarm/config", c.dtopic, mac), alarm)
+}
+
+func (c *Client) publishPanControls(name, mac, nickname string, device map[string]interface{}) {
+	avail := map[string]interface{}{
+		"availability_topic":    fmt.Sprintf("%s/%s/state", c.topic, name),
+		"payload_available":     "connected",
+		"payload_not_available": "disconnected",
+		"device":                device,
+	}
+	for _, sw := range []struct {
+		suffix, label, state string
+	}{
+		{"pan_cruise", "Pan Cruise", "pan_cruise"},
+		{"motion_tracking", "Motion Tracking", "motion_tracking"},
+	} {
+		cfg := map[string]interface{}{
+			"name":          nickname + " " + sw.label,
+			"unique_id":     "wyze_" + mac + "_" + sw.suffix,
+			"state_topic":   fmt.Sprintf("%s/%s/%s", c.topic, name, sw.state),
+			"command_topic": fmt.Sprintf("%s/%s/set/%s", c.topic, name, sw.state),
+			"payload_on":    "on",
+			"payload_off":   "off",
+		}
+		for k, v := range avail {
+			cfg[k] = v
+		}
+		c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_%s/config", c.dtopic, mac, sw.suffix), cfg)
+	}
+	reset := map[string]interface{}{
+		"name":          nickname + " Reset Rotation",
+		"unique_id":     "wyze_" + mac + "_reset_rotation",
+		"command_topic": fmt.Sprintf("%s/%s/set/reset_rotation", c.topic, name),
+		"payload_press": "press",
+	}
+	for k, v := range avail {
+		reset[k] = v
+	}
+	c.publishDiscoveryConfig(fmt.Sprintf("%s/button/%s_reset_rotation/config", c.dtopic, mac), reset)
 }
 
 // haDeviceFromInfo builds the HA device block from a pre-captured
@@ -287,6 +382,12 @@ func (c *Client) RemoveDiscovery(mac string) {
 		{"switch", "_hor_flip"},
 		{"switch", "_ver_flip"},
 		{"switch", "_recording"},
+		{"switch", "_spotlight"},
+		{"siren", "_alarm"},
+		{"button", "_take_photo"},
+		{"switch", "_pan_cruise"},
+		{"switch", "_motion_tracking"},
+		{"button", "_reset_rotation"},
 	}
 	for _, e := range entities {
 		c.publish(fmt.Sprintf("%s/%s/%s%s/config", c.dtopic, e.component, mac, e.suffix), "", true)

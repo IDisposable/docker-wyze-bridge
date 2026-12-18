@@ -63,6 +63,8 @@ func (c *Camera) observeFlow(connected bool, consumers int, bytes int, now time.
 		c.dialFailures = 0
 		c.stuckPolls = 0
 		c.videoFailStreak = 0
+		c.tutkFailStreak = 0
+		c.promotedWebRTCFailStreak = 0
 	case !connected && consumers == 0:
 		c.video = VideoIdle
 		c.stalledPolls = 0
@@ -158,8 +160,10 @@ func (m *Manager) OnStreamError(fn func(cam *Camera, msg string)) {
 }
 
 // observeVideo is HealthCheck's per-camera step: fold the stream's
-// producer counters into the camera and announce any change.
-func (m *Manager) observeVideo(cam *Camera, info *go2rtcmgr.StreamInfo, now time.Time) {
+// producer counters into the camera and announce any change. restart
+// false only tracks status, for streams whose publisher restarts
+// itself (gwell-proxy).
+func (m *Manager) observeVideo(cam *Camera, info *go2rtcmgr.StreamInfo, now time.Time, restart bool) {
 	connected, consumers, bytes, hasVideo := false, 0, 0, false
 	if info != nil {
 		connected = info.ProducerConnected()
@@ -180,8 +184,10 @@ func (m *Manager) observeVideo(cam *Camera, info *go2rtcmgr.StreamInfo, now time
 		consumers = p
 	}
 	old, cur := cam.observeFlow(connected, consumers, bytes, now)
-	m.restartIfFrozen(cam, cur, connected, consumers, now)
-	m.retryIfStalled(cam, hasVideo, consumers, now)
+	if restart {
+		m.restartIfFrozen(cam, cur, connected, consumers, now)
+		m.retryIfStalled(cam, hasVideo, consumers, now)
+	}
 	if old == cur {
 		return
 	}
@@ -257,25 +263,30 @@ func (c *Camera) freshConnectError(now time.Time) bool {
 	if !c.lastErrorAt.After(c.lastVideo) {
 		return false
 	}
+	if !c.protocolChangedAt.IsZero() && !c.lastErrorAt.After(c.protocolChangedAt) {
+		return false
+	}
 	return now.Sub(c.lastErrorAt) < errorFreshFor
 }
 
-// restartIfFrozen replaces a TUTK stream whose connection to the camera
-// is up but has carried nothing for two polls while someone waits on
-// it. go2rtc keeps such a session open indefinitely: a V3 that drops
-// off Wi-Fi mid-stream leaves a producer with a remote address and
-// frozen byte counters, every new viewer joins that same dead producer,
-// and only Restart Stream brings the picture back. This does the same,
-// at most once per frozenRestartGap.
+// restartIfFrozen replaces a TUTK or WebRTC stream whose connection to
+// the camera is up but has carried nothing for two polls while someone
+// waits on it. go2rtc keeps such a session open indefinitely: a V3 that
+// drops off Wi-Fi mid-stream, or a WebRTC/KVS camera whose SDP negotiated
+// a video track that stopped delivering (or never delivered) bytes,
+// leaves a producer with a remote address and frozen byte counters.
+// Every new viewer joins that same dead producer, and only Restart Stream
+// brings the picture back. This does the same, at most once per
+// frozenRestartGap.
 //
-// A stream that is pulled but not yet connected is left alone: go2rtc
-// is still dialing it, and replacing streams mid-dial is churn the
-// cameras don't need.
+// Publish-only Gwell P2P slots are left alone (gwell-proxy supervises
+// its own publisher), and a stream that is pulled but not yet connected
+// is left alone so go2rtc isn't interrupted mid-dial.
 func (m *Manager) restartIfFrozen(cam *Camera, cur Video, connected bool, consumers int, now time.Time) {
 	if cur != VideoNoVideo || !connected || consumers == 0 {
 		return
 	}
-	if _, protocol := m.streamSourceFor(cam); protocol != "tutk" {
+	if _, protocol := m.streamSourceFor(cam); protocol != "tutk" && protocol != "webrtc" {
 		return
 	}
 	m.restartStream(cam, "connected but silent", now, frozenRestartGap)
@@ -323,32 +334,71 @@ func (m *Manager) retryIfStalled(cam *Camera, hasVideo bool, consumers int, now 
 	if !unhealed {
 		reason = "consumers attached but no video arriving"
 	}
-	if !m.restartStream(cam, reason, now, gap) {
+	go2rtc, prevRestart := m.claimRestart(cam, now, gap)
+	if go2rtc == nil {
 		return
 	}
-	cam.mu.Lock()
-	cam.videoFailStreak++
-	cam.stuckPolls = 0
-	cam.mu.Unlock()
-}
+	// Only count this restart toward protocol fallback when we have new
+	// evidence that the current protocol failed since the last restart:
+	// either active consumers sat stuck for stuckPollsForRetry polls, or
+	// go2rtc reported a new connect error after prevRestart. Idle
+	// backoff retries on the same pre-restart error still widen backoff
+	// as normal, without burning strikes on dials go2rtc never attempted.
+	cam.mu.RLock()
+	newDialFailure := stuck || (unhealed && (prevRestart.IsZero() || cam.lastErrorAt.After(prevRestart)))
+	cam.mu.RUnlock()
 
-// restartStream puts a camera's go2rtc stream back (a PUT, which
-// gives the name a fresh stream), at most once per gap, and tells the
-// players to reconnect. Reports whether it started one.
-func (m *Manager) restartStream(cam *Camera, reason string, now time.Time, gap time.Duration) bool {
-	go2rtc := m.go2rtcClient()
-	if go2rtc == nil {
-		return false
+	var switched bool
+	if newDialFailure {
+		_, protocol := m.streamSourceFor(cam)
+		switch protocol {
+		case "tutk":
+			if m.recordTUTKFailureAt(cam, protocol, now) {
+				reason = "promoted to WebRTC after repeated TUTK failures"
+				switched = true
+			}
+		case "webrtc":
+			if m.recordPromotedWebRTCFailureAt(cam, protocol, now) {
+				reason = "demoted back to TUTK after promoted WebRTC failed"
+				switched = true
+			}
+		}
 	}
 	cam.mu.Lock()
-	due := cam.lastRestart.IsZero() || now.Sub(cam.lastRestart) >= gap
+	if switched {
+		cam.videoFailStreak = 0
+	} else {
+		cam.videoFailStreak++
+	}
+	cam.stuckPolls = 0
+	cam.mu.Unlock()
+	m.launchRestart(go2rtc, cam, reason, gap)
+}
+
+// claimRestart returns the go2rtc client and the previous lastRestart
+// timestamp (before stamping now) if at least gap has elapsed since the
+// previous restart; otherwise nil.
+func (m *Manager) claimRestart(cam *Camera, now time.Time, gap time.Duration) (*go2rtcmgr.APIClient, time.Time) {
+	go2rtc := m.go2rtcClient()
+	if go2rtc == nil {
+		return nil, time.Time{}
+	}
+	cam.mu.Lock()
+	prev := cam.lastRestart
+	due := prev.IsZero() || now.Sub(prev) >= gap
 	if due {
 		cam.lastRestart = now
 	}
 	cam.mu.Unlock()
 	if !due {
-		return false
+		return nil, time.Time{}
 	}
+	return go2rtc, prev
+}
+
+// launchRestart puts a camera's go2rtc stream back (a PUT, which gives
+// the name a fresh stream) and tells players to reconnect.
+func (m *Manager) launchRestart(go2rtc *go2rtcmgr.APIClient, cam *Camera, reason string, gap time.Duration) {
 	m.log.Warn().Str("cam", cam.Name()).Str("reason", reason).Dur("next_in", gap).
 		Msg("restarting a stream with no video")
 	go func() {
@@ -357,6 +407,17 @@ func (m *Manager) restartStream(cam *Camera, reason string, now time.Time, gap t
 			m.onStreamRestart(cam, reason)
 		}
 	}()
+}
+
+// restartStream puts a camera's go2rtc stream back (a PUT, which
+// gives the name a fresh stream), at most once per gap, and tells the
+// players to reconnect. Reports whether it started one.
+func (m *Manager) restartStream(cam *Camera, reason string, now time.Time, gap time.Duration) bool {
+	go2rtc, _ := m.claimRestart(cam, now, gap)
+	if go2rtc == nil {
+		return false
+	}
+	m.launchRestart(go2rtc, cam, reason, gap)
 	return true
 }
 
@@ -368,12 +429,22 @@ func consumerSideError(msg string) bool {
 }
 
 // ConnectError reports a go2rtc error that means the dial to the
-// camera itself failed. Those count against the camera; anything else
-// is recorded and left at that.
+// camera itself failed (TUTK discovery/K10001 timeouts, or WebRTC/KVS
+// signaling and bootstrap failures). Those count against the camera;
+// mid-stream drops such as websocket close 1006 are recorded and left
+// at that.
 func ConnectError(msg string) bool {
-	return strings.Contains(msg, "connect failed") ||
-		strings.Contains(msg, "discovery timeout") ||
-		strings.Contains(msg, "no answer")
+	lower := strings.ToLower(msg)
+	return strings.Contains(lower, "connect failed") ||
+		strings.Contains(lower, "discovery timeout") ||
+		strings.Contains(lower, "no answer") ||
+		strings.Contains(lower, "timeout waiting for response") ||
+		strings.Contains(lower, "i/o timeout") ||
+		strings.Contains(lower, "connection refused") ||
+		strings.Contains(lower, "bad handshake") ||
+		strings.Contains(lower, "get_streams") ||
+		strings.Contains(lower, "502 bad gateway") ||
+		strings.Contains(lower, "503 service unavailable")
 }
 
 // sourceWordRE splits a producer source into the words a stream name
@@ -464,6 +535,9 @@ func (m *Manager) RecordSnapshotError(ctx context.Context, name string, err erro
 	m.RecordStreamError(ctx, name, "snapshot: "+strings.TrimPrefix(answer.Body, "streams: "))
 }
 
+// gwellNoPublisher replaces go2rtc's "unknown error" on a Gwell slot.
+const gwellNoPublisher = "no video from gwell-proxy yet"
+
 // RecordStreamError attributes a go2rtc stream error to a camera: it
 // lands on the card and the detail page, flips the video status to
 // no_video, and — for a TUTK camera whose discovery timed out — kicks
@@ -488,6 +562,11 @@ func (m *Manager) RecordStreamError(ctx context.Context, name, msg string) {
 		m.log.Debug().Str("cam", name).Str("error", msg).Msg("go2rtc consumer error (not the camera's)")
 		return
 	}
+	_, protocol := m.streamSourceFor(cam)
+	if protocol == "gwell" && strings.Contains(msg, "unknown error") {
+		// go2rtc's reply when a publish-only slot has no publisher.
+		msg = gwellNoPublisher
+	}
 	now := time.Now()
 	old, cur := cam.recordError(msg, now)
 	m.log.Warn().Str("cam", name).Str("error", msg).Msg("go2rtc reported a stream error")
@@ -500,7 +579,7 @@ func (m *Manager) RecordStreamError(ctx context.Context, name, msg string) {
 	if !strings.Contains(msg, "discovery timeout") {
 		return
 	}
-	if _, protocol := m.streamSourceFor(cam); protocol != "tutk" {
+	if protocol != "tutk" {
 		return
 	}
 	cam.mu.Lock()

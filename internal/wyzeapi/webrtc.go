@@ -27,8 +27,11 @@ func (c *Client) GetCameraKVSConfig(mac, model string) (*KVSStreamConfig, error)
 		return nil, err
 	}
 	dataList, ok := resp["data"].([]interface{})
-	if !ok || len(dataList) == 0 {
+	if !ok {
 		return nil, fmt.Errorf("get_streams: missing data array in response")
+	}
+	if len(dataList) == 0 {
+		return nil, fmt.Errorf("get_streams: no stream returned for %s", mac)
 	}
 	first, ok := dataList[0].(map[string]interface{})
 	if !ok {

@@ -13,12 +13,12 @@ import (
 // MetricsSnapshot is the full JSON payload served at /api/metrics.
 // Every field is pure data; the metrics.html page renders it.
 type MetricsSnapshot struct {
-	Bridge   BridgeSummary             `json:"bridge"`
-	Issues   []issues.Issue            `json:"issues,omitempty"`
-	Cameras  []CameraMetric            `json:"cameras"`
-	WyzeAPI  []wyzeapi.EndpointStats   `json:"wyzeapi,omitempty"`
-	Storage  *StorageSummary           `json:"storage,omitempty"`
-	Events   []Event                   `json:"events,omitempty"`
+	Bridge  BridgeSummary           `json:"bridge"`
+	Issues  []issues.Issue          `json:"issues,omitempty"`
+	Cameras []CameraMetric          `json:"cameras"`
+	WyzeAPI []wyzeapi.EndpointStats `json:"wyzeapi,omitempty"`
+	Storage *StorageSummary         `json:"storage,omitempty"`
+	Events  []Event                 `json:"events,omitempty"`
 }
 
 type BridgeSummary struct {
@@ -164,6 +164,12 @@ func protocolFor(info wyzeapi.CameraInfo, forceWebRTC bool) string {
 	default:
 		return "tutk"
 	}
+}
+
+// lanDialedProtocol reports whether the protocol dials the camera at
+// its LAN address, so the resolver and the pin apply.
+func lanDialedProtocol(protocol string) bool {
+	return protocol == "tutk" || protocol == "gwell"
 }
 
 // formatBytes renders a byte count as a human-readable string for the

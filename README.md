@@ -10,7 +10,7 @@ special firmware, no cloud dependency for streaming (TUTK + OG cameras
 stay entirely on-LAN; doorbell-lineage cameras use Wyze's own WebRTC
 signaling but the media still flows directly to you).
 
-Built in **pure Go** on top of [go2rtc](https://github.com/AlexxIT/go2rtc).
+Built in **pure Go** on top of [go2rtc](https://github.com/IDisposable/go2rtc) (our fork of AlexxIT/go2rtc).
 No Python, no binary SDKs, no C code beyond the `ffmpeg` used for
 snapshot extraction and MP4 recording. Docker image ~65 MB.
 
@@ -78,16 +78,18 @@ configure the path, the bridge routes based on the model.
 - **Gwell P2P** — `gwell-proxy` sidecar handles Wyze's newer
   Gwell/IoTVideo LAN-direct UDP protocol. Enabled by default (set
   `GWELL_ENABLED=false` to opt out); the sidecar only actually
-  spawns when a Gwell-P2P model is discovered — currently just the
-  Window Cam (`GW_WC`), or an OG (`GW_GC1`/`GW_GC2`) explicitly
-  flipped back to Gwell via `MODEL_OVERRIDES`. Cameras whose LAN IP
-  the Wyze cloud doesn't report can be pinned via
-  `GWELL_LAN_IPS=DEVICEID=IP,DEVICEID=IP` (matched against the
-  camera's MAC) so gwell-proxy locks LAN-direct instead of relay.
+  spawns when a Gwell-P2P model is discovered: the OG (`GW_GC1`)
+  or the Window Cam (`GW_WC`). The Wyze cloud does not report
+  their LAN IP, so the bridge finds it by MAC with the LAN resolver
+  and gives it to gwell-proxy. Without a LAN IP, gwell-proxy falls
+  back to the cloud relay, which does not keep a stream up. For a
+  camera ARP can't reach, pin it in the WebUI or set
+  `GWELL_LAN_IPS=ID=IP,ID=IP`. ID is the full device id
+  (`GW_GC1_80482C8E1563`) or the bare 12-hex MAC (`80482C8E1563`).
 - **WebRTC (KVS)** — go2rtc's native `#format=wyze` handler dials
   Wyze's `wyze-mars-webcsrv.wyzecam.com` signaling server itself and
-  speaks AWS-KVS WebRTC. Used by doorbell-lineage hardware that skips
-  both TUTK and Gwell P2P.
+  speaks AWS-KVS WebRTC. Used by doorbells, OG 3X, Pan v4,
+  Pan Duo, and Floodlight Pro.
 
 | Camera | Wyze ID | Path | Status |
 | ------ | ------- | ---- | ------ |
@@ -98,21 +100,25 @@ configure the path, the bridge routes based on the model.
 | Wyze Cam V4 (2K) | `HL_CAM4` | TUTK / WebRTC | Confirmed on FW <4.52; newer FW blocks TUTK, bridge auto-fallbacks to WebRTC (see below) |
 | Wyze Cam Floodlight | `WYZE_CAKP2JFUS` | TUTK | Should work |
 | Wyze Cam Floodlight V2 (2K) | `HL_CFL2` | TUTK | Should work |
+| Wyze Bulb Cam | `HL_BC` | WebRTC | Confirmed on FW 21.1.7.1256; set `WEBRTC_PROFILE=2k` for 2K (see [Bulb Cam](#bulb-cam-hl_bc)) |
 | Wyze Cam Pan | `WYZECP1_JEF` | TUTK | Should work |
 | Wyze Cam Pan V2 | `HL_PAN2` | TUTK | Should work |
 | Wyze Cam Pan V3 | `HL_PAN3` | TUTK | Mostly working |
 | Wyze Cam Pan Pro (2K) | `HL_PANP` | TUTK | Should work |
-| Wyze Cam Outdoor | `WVOD1` | TUTK | Should work |
+| Wyze Cam Pan v4 | `HL_PAN4` | WebRTC | Expected (cloud sends no TUTK uid) |
+| Wyze Cam Pan Duo | `GW_DUO` | WebRTC | Confirmed on FW 1.0.0.154 |
+| Wyze Cam Outdoor | `WVOD1` | TUTK via base station | Should work |
 | Wyze Cam Outdoor V2 | `HL_WCO2` | TUTK | Should work |
 | Wyze Cam Doorbell V1 | `WYZEDB3` | TUTK | Needs support in go2rtc |
 | Wyze Cam Doorbell V2 (2K) | `HL_DB2` | TUTK | Confirmed |
 | Wyze Video Doorbell Pro | `GW_BE1` | WebRTC | **Confirmed 2026-04-20** |
 | Wyze Video Doorbell Pro 2 | `AN_RDB1` | WebRTC | Expected (same lineage) |
 | Wyze Video Doorbell Duo | `GW_DBD` | WebRTC | Expected (same lineage) |
-| Wyze Cam OG | `GW_GC1` | WebRTC | Confirmed (route via `is_webrtc=true` overrides `is_gwell` to reach mars-webcsrv) |
-| Wyze Cam OG Telephoto 3X | `GW_GC2` | WebRTC | Expected (same lineage as GW_GC1) |
+| Wyze Cam OG | `GW_GC1` | Gwell P2P | Confirmed (FW 1.1.0.123) |
+| Wyze Cam OG Telephoto 3X | `GW_GC2` | WebRTC | Unconfirmed |
+| Wyze Window Cam | `GW_WC` | Gwell P2P | LAN-direct |
 | Wyze Battery Cam Pro | `AN_RSCW` | — | Not supported |
-| Wyze Cam Floodlight Pro (2K) | `LD_CFP` | — | Not supported |
+| Wyze Cam Floodlight Pro (2K) | `LD_CFP` | WebRTC | Confirmed |
 
 "Expected" means the code path is plumbed and equivalent hardware is
 known to work, but we don't own a unit to confirm end-to-end. Bug
@@ -138,6 +144,17 @@ To pin a camera to WebRTC immediately (skipping the streak), set
 Registry → Model Overrides** → `model=HL_CAM4, is_webrtc=true`). To
 disable the auto-fallback entirely, set `TUTK_FALLBACK_THRESHOLD=0` —
 the chronic-error hint still points at the manual override.
+
+### Bulb Cam (`HL_BC`)
+
+The Bulb Cam streams over WebRTC, like the Doorbell Pro. TUTK
+discovery times out on current firmware. Over WebRTC the camera sends
+only 640x360 until a viewer asks for a higher profile. `QUALITY=hd`
+does not change this. Set `WEBRTC_PROFILE=2k`, or
+`WEBRTC_PROFILE_<CAM>=2k` for one camera (HA add-on:
+`camera.webrtc_profile`, or `webrtc_profile` in `camera.options`).
+go2rtc then asks the camera for 2304x1296. `none` or an empty value
+asks for nothing.
 
 ### Cameras whose LAN IP changed (`discovery timeout`)
 
@@ -187,8 +204,9 @@ For the odd camera ARP can't reach (on a VLAN the container doesn't sit
 on, say) the same box has a **Pinned** field: type the address, click
 **Pin**, and the bridge uses it no matter what the cloud or the
 resolver say, across restarts, until you **Clear** it. Pins are kept by
-MAC in the state file and only make sense for cameras the bridge dials
-directly (TUTK); doorbells and OG cameras are refused. REST: `POST
+MAC in the state file and only make sense for cameras dialed on the
+LAN (TUTK, Gwell P2P); WebRTC cameras are refused. A Gwell P2P camera
+uses a new pin when gwell-proxy next connects to it. REST: `POST
 /api/cameras/{name}/pin` with `{"ip":"192.168.4.151"}`, empty to unpin.
 
 | Variable | Default | Description |
@@ -297,6 +315,15 @@ time the container is recreated.
 > compose) — the bridge then binds directly to the host network and
 > NAT is out of the way. The HA add-on already runs host-networked
 > for the same reason.
+>
+> Still `discovery timeout` with host networking? Check the host's
+> firewall. go2rtc sends discovery to the camera's UDP port 32761,
+> but the camera can answer from a different port, so a stateful
+> firewall such as UFW (default: deny incoming) doesn't treat the
+> answer as a reply and drops it. UFW logs these as `[UFW BLOCK]`
+> lines with `SRC=<camera IP>` and `PROTO=UDP`. Allow UDP from the
+> camera's IP, e.g. `sudo ufw allow proto udp from 192.168.1.60`
+> (one rule per camera; a DHCP reservation keeps the address fixed).
 
 ## Docker image tags
 
@@ -309,7 +336,7 @@ the same image under the same tags.
 | `latest` | Newest released stable version. Auto-advanced by CI when a new `v*.*.*` tag is pushed. | Default for most users. |
 | `4`, `4.5`, `4.5.0` | Semver-narrowed pins for the same release. `4.5` follows the newest 4.5.x patch, `4` follows the newest 4.x.y. | Pin the compatibility window you want. |
 | `main` | HEAD of the `main` branch. **May advance between tagged releases** because CI commits `[skip ci]` version-bumps to the edge add-on config on `main`. The bridge code itself matches `latest`; the extra commits are add-on metadata. | Only if you need something merged to `main` between tags. |
-| `edge` | HEAD of the `dev` branch. Bleeding-edge, may be unstable, refreshed by every dev push. Also published as `X.Y.Z-edge.YYYYMMDD.HHMM` per build. | Testing unreleased fixes; HA add-on's "Wyze Bridge (Edge)" pins to this. |
+| `edge` | HEAD of the `dev` branch. Bleeding-edge, may be unstable, refreshed by every dev push. Built with the [IDisposable/go2rtc](https://github.com/IDisposable/go2rtc/tree/edge) fork's `edge` head; release tags ship a pinned commit of that branch. Also published as `X.Y.Z-edgeYYYYMMDDHHMM` per build. | Testing unreleased fixes; HA add-on's "Wyze Bridge (Edge)" pins to this. |
 | `sha-<40-char>` | Immutable per-commit pin. | Rollbacks, reproducible deployments. |
 
 ## Docker Compose
@@ -429,6 +456,7 @@ Everything is controlled by environment variables. See
 | `WYZE_API_KEY` | yes | API Key from Wyze Developer Console |
 | `WYZE_TOTP_KEY` | optional | TOTP secret for accounts with 2FA enabled |
 | `BRIDGE_IP` | for WebRTC | Host IP that browsers reach the bridge at; injected as a WebRTC ICE candidate |
+| `WEBRTC_PROFILE` | no | Profile go2rtc asks a WebRTC camera for, for example `2k` for the Bulb Cam (see [Bulb Cam](#bulb-cam-hl_bc)). Per camera: `WEBRTC_PROFILE_<CAM>` |
 | `MQTT_HOST` | for MQTT | MQTT broker hostname (enables MQTT) |
 | `LOG_LEVEL` | no | `trace` / `debug` / `info` / `warn` / `error` (default `info`) |
 
@@ -440,6 +468,7 @@ Uppercase the normalized camera name, then prefix:
 QUALITY_FRONT_DOOR=sd      # hd (default) or sd
 AUDIO_BACKYARD=false       # audio off for this camera
 RECORD_GARAGE=true         # recording on for just this camera
+WEBRTC_PROFILE_BULB=2k     # WebRTC profile for this camera
 ```
 
 Quality can also be set per camera at runtime: the **Video quality**
@@ -506,13 +535,61 @@ usually get the same default subnet, so the other household's cameras
 can look local by address and need a name rule or the 🚫 instead.
 REST: `GET`/`PUT /api/settings`, `GET /api/excluded`.
 
+### go2rtc customization
+
+The bridge manages go2rtc as a subprocess. Its listeners, API auth,
+and stream set are all configurable without editing `go2rtc.yaml`
+directly — restart-safe env vars feed into the generated config
+each startup.
+
+**Listener ports** (default 1984 / 8554 / 8889). Change when
+something else on the host already wants those numbers — the
+classic case is Frigate sitting on `:1984`:
+
+```bash
+GO2RTC_API_PORT=1985
+GO2RTC_RTSP_PORT=8555
+GO2RTC_WEBRTC_PORT=8890
+```
+
+**Basic auth on go2rtc's `/api/*`.** Set both vars. When either is
+empty, go2rtc uses the first `STREAM_AUTH` user; with no
+`STREAM_AUTH`, auth is off. Loopback clients do not need credentials.
+The bridge forwards the same credentials internally
+so the WebUI grid / HLS / WebRTC player keep working without a
+browser prompt.
+
+```bash
+GO2RTC_API_USERNAME=admin
+GO2RTC_API_PASSWORD=change-me
+```
+
+**Extra streams.** Register additional stream sources alongside the
+Wyze cameras. Any URL scheme go2rtc understands (`rtsp://`,
+`onvif://`, `ffmpeg:`, etc.). Camera names always win on collision.
+
+```bash
+GO2RTC_EXTRA_STREAMS=frigate_front=rtsp://frigate:8554/front,onvif_gate=onvif://user:pass@10.0.0.30
+```
+
+**Verbatim YAML escape hatch** — appended after the managed
+section. Use for anything the knobs above don't cover:
+
+```bash
+GO2RTC_EXTRA_YAML="publish:
+  wyze_v3: rtmp://youtube/live/KEY
+"
+```
+
+HA add-on users get the same knobs under **Configuration → go2rtc**.
+
 ### Snapshots
 
 JPEG frames grabbed periodically or on sunrise/sunset events via go2rtc's
 frame API.
 
 ```bash
-SNAPSHOT_INTERVAL=60s                       # periodic capture interval; 0 disables
+SNAPSHOT_INTERVAL=60s                       # 60, 60s, or 5m. 0 disables
 SNAPSHOT_PATH=/media/snapshots/{cam_name}/%Y-%m-%d
 SNAPSHOT_FILE_NAME=%H-%M-%S                 # no extension; .jpg is appended
 SNAPSHOT_KEEP=14d                           # retention; 0 = keep forever
@@ -578,6 +655,8 @@ Supported tokens:
   WebUI + REST API.
 - `STREAM_AUTH=viewer:secret` — RTSP / HLS / WebRTC streams require
   these credentials. Per-camera auth is not supported in this rewrite.
+  When `GO2RTC_API_USERNAME` / `GO2RTC_API_PASSWORD` are not set, the
+  go2rtc API on port 1984 also requires the first user.
 
 ## Ports
 
@@ -717,7 +796,7 @@ This fork builds on work from several upstream projects:
 - `wlatic/hacky-wyze-gwell`
 - `idisposable/docker-wyze-bridge`
 
-The `go2rtc` sidecar uses [github.com/AlexxIT/go2rtc](https://github.com/AlexxIT/go2rtc), which is licensed under MIT.
+The `go2rtc` sidecar is [github.com/IDisposable/go2rtc](https://github.com/IDisposable/go2rtc), a fork of AlexxIT/go2rtc. Both are MIT.
 The `gwell` sidecar uses a vendored copy of the Go protocol packages from [github.com/wlatic/hacky-wyze-gwell](https://github.com/wlatic/hacky-wyze-gwell), which is licensed under MIT.
 
  See [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).

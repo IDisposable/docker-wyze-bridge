@@ -55,9 +55,27 @@ func (m *Manager) lanResolver() LANResolver {
 // the caches) and no sweep. See lanresolve.Target.NoSweep.
 const dozeWindow = 30 * time.Minute
 
-// resolveLanIP verifies where a TUTK camera is before go2rtc dials it
-// and updates the camera's effective address when the LAN disagrees
-// with the cloud. Returns true when the effective address changed.
+// lanDialed reports whether a protocol reaches the camera at its LAN
+// address: go2rtc dials TUTK cameras, gwell-proxy dials Gwell P2P ones.
+func lanDialed(protocol string) bool {
+	return protocol == "tutk" || protocol == "gwell"
+}
+
+// reRegister adds the stream to go2rtc again so the next dial uses the
+// camera's new address. A Gwell slot is left alone: gwell-proxy reads
+// the address from the shim on its next connect, and adding the slot
+// again cuts its live publish.
+func (m *Manager) reRegister(ctx context.Context, go2rtc *go2rtcmgr.APIClient, cam *Camera) {
+	if _, protocol := m.streamSourceFor(cam); protocol == "gwell" {
+		return
+	}
+	m.registerStream(ctx, go2rtc, cam)
+}
+
+// resolveLanIP verifies where a LAN-dialed camera is before it is
+// dialed and updates the camera's effective address when the LAN
+// disagrees with the cloud. Returns true when the effective address
+// changed.
 //
 // An unverified result (camera unreachable, no engine) leaves the
 // camera exactly as it was: the last verified override if there is
@@ -75,7 +93,7 @@ func (m *Manager) resolveLanIP(ctx context.Context, cam *Camera) bool {
 		// camera that doesn't answer at its pin isn't counted as absent
 		// — that's the operator's call, and the pin may be for a
 		// network ARP can't see.
-		if ok, err := r.Check(ctx, pin, info.MAC); err == nil && ok {
+		if ok, err := r.Check(ctx, pin, info.LanMAC()); err == nil && ok {
 			cam.noteLanVerified("pinned")
 		} else {
 			cam.noteLanMisses(0)
@@ -88,7 +106,7 @@ func (m *Manager) resolveLanIP(ctx context.Context, cam *Camera) bool {
 	}
 	res := r.Resolve(ctx, lanresolve.Target{
 		Name:    cam.Name(),
-		MAC:     info.MAC,
+		MAC:     info.LanMAC(),
 		CloudIP: cloud,
 		LastIP:  resolved,
 		NoSweep: cam.heardWithin(dozeWindow, time.Now()),
@@ -128,6 +146,18 @@ func (m *Manager) resolveLanIP(ctx context.Context, cam *Camera) bool {
 	return true
 }
 
+// EnsureLanIP returns the camera's effective LAN address and, when it
+// has none yet, runs the resolver first. gwell-proxy reads the address
+// once per connect; an empty answer sends it to the cloud relay, which
+// stops after a few seconds of video.
+func (m *Manager) EnsureLanIP(ctx context.Context, cam *Camera) string {
+	if ip := cam.GetInfo().LanIP; ip != "" {
+		return ip
+	}
+	m.resolveLanIP(ctx, cam)
+	return cam.GetInfo().LanIP
+}
+
 // RecheckLanIPs asks, for every streaming TUTK camera that isn't
 // delivering video at the moment, whether it still answers at the
 // address go2rtc was given. go2rtc only dials when a consumer pulls
@@ -153,7 +183,7 @@ func (m *Manager) RecheckLanIPs(ctx context.Context) {
 		if c.GetState() != StateStreaming || c.PinnedIP() != "" {
 			continue
 		}
-		if _, protocol := m.streamSourceFor(c); protocol != "tutk" {
+		if _, protocol := m.streamSourceFor(c); !lanDialed(protocol) {
 			continue
 		}
 		// Video arriving from the address right now is better proof
@@ -181,7 +211,7 @@ func (m *Manager) RecheckLanIPs(ctx context.Context) {
 
 func (m *Manager) recheckLanIP(ctx context.Context, r LANResolver, go2rtc *go2rtcmgr.APIClient, cam *Camera) {
 	info := cam.GetInfo()
-	ok, err := r.Check(ctx, info.LanIP, info.MAC)
+	ok, err := r.Check(ctx, info.LanIP, info.LanMAC())
 	if err != nil {
 		m.log.Debug().Err(err).Str("cam", cam.Name()).Str("ip", info.LanIP).Msg("lan ip recheck skipped")
 		return
@@ -198,6 +228,6 @@ func (m *Manager) recheckLanIP(ctx context.Context, r LANResolver, go2rtc *go2rt
 		Str("cam", cam.Name()).
 		Str("old_ip", info.LanIP).
 		Str("ip", cam.GetInfo().LanIP).
-		Msg("LAN IP changed while streaming, re-registering with go2rtc")
-	m.registerStream(ctx, go2rtc, cam)
+		Msg("LAN IP changed while streaming")
+	m.reRegister(ctx, go2rtc, cam)
 }

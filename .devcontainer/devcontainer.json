@@ -12,8 +12,12 @@
   ],
   "features": {
     "ghcr.io/devcontainers/features/go:1": {
-      "version": "1.26.2"
-    }
+      "version": "1.27.5"
+    },
+    // docker CLI + buildx against the host's daemon, for image builds.
+    "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {},
+    // Windows profile's .claude at its WSL path, so ~/.claude links into it resolve.
+    "ghcr.io/idisposable/devcontainer-features/claude-wsl-profile:1": {}
   },
   "forwardPorts": [
     5080,

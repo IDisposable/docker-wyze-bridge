@@ -14,6 +14,7 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 
+	"github.com/IDisposable/docker-wyze-bridge/internal/alerts"
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/config"
 	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
@@ -25,6 +26,7 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/webhooks"
 	"github.com/IDisposable/docker-wyze-bridge/internal/webui"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
 )
 
 // Version is set at build time via ldflags.
@@ -108,7 +110,12 @@ func main() {
 				Detail:   err.Error(),
 			})
 		},
-		func() { issueReg.Resolve("wyzeapi/auth") },
+		func() {
+			issueReg.Resolve("wyzeapi/auth")
+			// A fresh login must hit disk. Otherwise the next start
+			// reloads the token Wyze already rejected.
+			persistState(state, apiClient, cfg.StateDir)
+		},
 	)
 
 	camLog := log.With().Str("c", "camera").Logger()
@@ -180,13 +187,17 @@ func main() {
 	)
 
 	camMgr.OnProtocolFallback(func(camName, oldProtocol, newProtocol string, streak int) {
+		if newProtocol == "tutk" {
+			issueReg.Resolve("camera/fallback/" + camName)
+			return
+		}
 		issueReg.Report(issues.Issue{
 			ID:       "camera/fallback/" + camName,
 			Severity: issues.SeverityWarn,
 			Scope:    "camera",
 			Camera:   camName,
 			Message:  fmt.Sprintf("Auto-promoted %s → %s after %d consecutive failures", oldProtocol, newProtocol, streak),
-			Detail:   "Wyze's newer firmware disables TUTK on some models (notably HL_CAM4); the WebRTC path via mars-webcsrv still works. Persists for this process; restart to re-probe TUTK. Set TUTK_FALLBACK_THRESHOLD=0 to disable the auto-promotion.",
+			Detail:   "Wyze's newer firmware disables TUTK on some models (notably HL_CAM4); the WebRTC path via mars-webcsrv still works. If WebRTC also fails to deliver video, the camera automatically demotes back to TUTK. Set TUTK_FALLBACK_THRESHOLD=0 to disable the auto-promotion.",
 		})
 	})
 
@@ -262,7 +273,7 @@ func main() {
 	// Gwell slots.
 	gwellProxy := startGwellProxyIfEnabled(ctx, cfg, camMgr)
 
-	mqttClient := setupMQTT(ctx, cfg, camMgr, apiClient)
+	mqttClient := setupMQTT(ctx, cfg, camMgr, apiClient, go2rtcAPI)
 	webhookClient := setupWebhooks(cfg)
 
 	// A property set from the WebUI (flip, night vision) is mirrored to
@@ -322,6 +333,20 @@ func main() {
 	})
 
 	startBridgeHeartbeat(ctx, camMgr, webServer)
+
+	// Alerts: mirror Wyze cloud motion/sound events (snapshot + clip).
+	alertMgr := alerts.NewManager(cfg.AlertsPath, cfg.AlertsInterval, cfg.AlertsKeep, apiClient,
+		func() []alerts.Camera {
+			var out []alerts.Camera
+			for _, c := range camMgr.Cameras() {
+				info := c.GetInfo()
+				out = append(out, alerts.Camera{Name: c.Name(), Nickname: info.Nickname, MAC: info.MAC})
+			}
+			return out
+		}, log.With().Str("c", "alerts").Logger())
+	alertMgr.OnNew(func(a alerts.Alert) { webServer.BroadcastAlert(a) })
+	webServer.SetAlerts(alertMgr)
+	go alertMgr.Run(ctx)
 
 	// Snapshot pruner
 	snapPruner := snapshot.NewPruner(cfg.SnapshotPath, cfg.SnapshotKeep, snapLog)
@@ -461,7 +486,7 @@ func (h *gwellProxyHandle) Stop(ctx context.Context) error {
 	}
 }
 
-func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, apiClient *wyzeapi.Client) *mqtt.Client {
+func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, apiClient *wyzeapi.Client, go2rtcAPI *go2rtcmgr.APIClient) *mqtt.Client {
 	if !cfg.MQTTEnabled {
 		return nil
 	}
@@ -473,9 +498,24 @@ func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, 
 		Password:       cfg.MQTTPassword,
 		Topic:          cfg.MQTTTopic,
 		DiscoveryTopic: cfg.MQTTDiscoveryTopic,
+		RTSPPort:       cfg.Go2RTCRTSPPort,
+		APIPort:        cfg.Go2RTCAPIPort,
 	}
 	mqttLog := log.With().Str("c", "mqtt").Logger()
 	mqttClient := mqtt.NewClient(ctx, mqttCfg, camMgr, apiClient, cfg.BridgeIP, mqttLog)
+	// Attach before Connect. The connect handler publishes HA discovery
+	// and that publish reads the siren gate.
+	ctlBase := cfg.Go2RTCURL
+	if ctlBase == "" {
+		port := cfg.Go2RTCAPIPort
+		if port == 0 {
+			port = 1984
+		}
+		ctlBase = fmt.Sprintf("http://127.0.0.1:%d", port)
+	}
+	ctl := wyzectl.NewClient(ctlBase, mqttLog)
+	ctl.SetBasicAuth(go2rtcAPI.BasicAuthCreds())
+	mqttClient.SetCameraControl(ctl, cfg.SirenEnabled)
 
 	if err := mqttClient.Connect(); err != nil {
 		log.Error().Err(err).Msg("MQTT connect failed (non-fatal)")
@@ -860,6 +900,9 @@ func setupGo2RTC(ctx context.Context, cfg *config.Config, camMgr *camera.Manager
 		}
 
 		go2rtcAPI := go2rtcmgr.NewAPIClient(cfg.Go2RTCURL, go2rtcLog)
+		// GO2RTC_API_USERNAME/PASSWORD apply to external mode too when
+		// the operator's shared go2rtc is Basic-auth-protected.
+		go2rtcAPI.SetBasicAuth(cfg.Go2RTCAPIUsername, cfg.Go2RTCAPIPassword)
 		// Probe once to fail fast if the URL is unreachable.
 		probeCtx, probeCancel := context.WithTimeout(ctx, 5*time.Second)
 		defer probeCancel()
@@ -889,11 +932,32 @@ func setupGo2RTC(ctx context.Context, cfg *config.Config, camMgr *camera.Manager
 		logLevel = "debug"
 	}
 	configBuilder := go2rtcmgr.NewConfigBuilder(logLevel, cfg.STUNServer, cfg.BridgeIP)
+	if cfg.ForceIOTCDetail && cfg.LogLevel <= zerolog.TraceLevel {
+		configBuilder.SetWebRTCLogLevel("trace")
+	}
+	configBuilder.SetAPIPort(cfg.Go2RTCAPIPort)
+	configBuilder.SetRTSPPort(cfg.Go2RTCRTSPPort)
+	configBuilder.SetWebRTCPort(cfg.Go2RTCWebRTCPort)
+	configBuilder.SetAPIAuth(cfg.Go2RTCAPIUsername, cfg.Go2RTCAPIPassword)
 
 	if cfg.StreamAuth != "" {
 		entries := go2rtcmgr.ParseStreamAuth(cfg.StreamAuth)
 		configBuilder.SetStreamAuth(entries)
 		log.Info().Int("users", len(entries)).Msg("STREAM_AUTH configured")
+		if cfg.Go2RTCAPIUsername == "" && configBuilder.APIUsername() != "" {
+			log.Info().Str("user", configBuilder.APIUsername()).Msg("go2rtc API uses the first STREAM_AUTH user")
+		}
+	}
+
+	if extras := go2rtcmgr.ParseExtraStreams(cfg.Go2RTCExtraStreams); len(extras) > 0 {
+		for _, e := range extras {
+			configBuilder.AddExtraStream(e)
+		}
+		log.Info().Int("count", len(extras)).Msg("GO2RTC_EXTRA_STREAMS registered")
+	}
+	if cfg.Go2RTCExtraYAML != "" {
+		configBuilder.AppendRawYAML(cfg.Go2RTCExtraYAML)
+		log.Info().Msg("GO2RTC_EXTRA_YAML appended to go2rtc config")
 	}
 
 	// Pre-register Gwell P2P cameras as empty publish-only slots so
@@ -915,7 +979,8 @@ func setupGo2RTC(ctx context.Context, cfg *config.Config, camMgr *camera.Manager
 	}
 
 	go2rtcBinary := findGo2RTCBinary()
-	mgr := go2rtcmgr.NewManager(go2rtcBinary, go2rtcConfigPath, go2rtcLog)
+	mgr := go2rtcmgr.NewManager(go2rtcBinary, go2rtcConfigPath, configBuilder.APIPort(), go2rtcLog)
+	mgr.SetBasicAuth(configBuilder.APIUsername(), configBuilder.APIPassword())
 
 	if err := mgr.Start(ctx); err != nil {
 		log.Fatal().Err(err).Msg("start go2rtc")
@@ -928,6 +993,7 @@ func setupGo2RTC(ctx context.Context, cfg *config.Config, camMgr *camera.Manager
 	}
 
 	go2rtcAPI := go2rtcmgr.NewAPIClient(mgr.APIURL(), go2rtcLog)
+	go2rtcAPI.SetBasicAuth(configBuilder.APIUsername(), configBuilder.APIPassword())
 	return go2rtcAPI, mgr
 }
 

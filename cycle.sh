@@ -23,40 +23,36 @@ export SNAPSHOT_PATH="${SNAPSHOT_PATH:-$DEFAULT_SNAPSHOT_PATH}"
 export RECORD_PATH="${RECORD_PATH:-$DEFAULT_RECORD_PATH}"
 mkdir -p "$STATE_DIR" "$ROOT/local/snapshots" "$ROOT/local/recordings"
 
-# Fetch go2rtc binary to the repo root on first run. Version is read from
-# docker/Dockerfile so container and local dev stay in lockstep — that
-# ARG is the single source of truth. findGo2RTCBinary() in
-# cmd/wyze-bridge/main.go checks ./go2rtc[.exe] before falling back to
-# PATH, so this drops in without any env var.
-GO2RTC_VERSION="$(sed -n 's/^ARG GO2RTC_VERSION=\(.*\)$/\1/p' "$ROOT/docker/Dockerfile" | head -1)"
-if [ -z "$GO2RTC_VERSION" ]; then
-    echo "cycle.sh: could not extract GO2RTC_VERSION from docker/Dockerfile" >&2
-    exit 1
-fi
+# Build go2rtc into the repo root: the fork's edge branch, as the edge
+# image does. Set GO2RTC_REPO/GO2RTC_REF to build another source, e.g.
+# the upstream release pinned in docker/Dockerfile. A branch is rebuilt
+# when its head moves. findGo2RTCBinary() checks ./go2rtc[.exe] before PATH.
+GO2RTC_REPO="${GO2RTC_REPO:-https://github.com/IDisposable/go2rtc.git}"
+GO2RTC_REF="${GO2RTC_REF:-edge}"
 case "$(uname -s)" in
-    MINGW*|MSYS*|CYGWIN*) GO2RTC_ASSET="go2rtc_win64.exe"; GO2RTC_BIN="$ROOT/go2rtc.exe" ;;
-    Linux)
-        case "$(uname -m)" in
-            x86_64)         GO2RTC_ASSET="go2rtc_linux_amd64" ;;
-            aarch64|arm64)  GO2RTC_ASSET="go2rtc_linux_arm64" ;;
-            armv7l)         GO2RTC_ASSET="go2rtc_linux_arm" ;;
-            *)              echo "cycle.sh: unsupported Linux arch $(uname -m)"; exit 1 ;;
-        esac
-        GO2RTC_BIN="$ROOT/go2rtc" ;;
-    Darwin)
-        case "$(uname -m)" in
-            x86_64) GO2RTC_ASSET="go2rtc_mac_amd64" ;;
-            arm64)  GO2RTC_ASSET="go2rtc_mac_arm64" ;;
-        esac
-        GO2RTC_BIN="$ROOT/go2rtc" ;;
+    MINGW*|MSYS*|CYGWIN*) GO2RTC_BIN="$ROOT/go2rtc.exe" ;;
+    Linux|Darwin)         GO2RTC_BIN="$ROOT/go2rtc" ;;
     *) echo "cycle.sh: unsupported OS $(uname -s)"; exit 1 ;;
 esac
-if [ ! -f "$GO2RTC_BIN" ]; then
-    echo "Downloading go2rtc v${GO2RTC_VERSION} (${GO2RTC_ASSET})..."
-    curl -fsSL \
-      "https://github.com/AlexxIT/go2rtc/releases/download/v${GO2RTC_VERSION}/${GO2RTC_ASSET}" \
-      -o "$GO2RTC_BIN"
+GO2RTC_STAMP="$GO2RTC_BIN.ref"
+if printf '%s' "$GO2RTC_REF" | grep -Eq '^[0-9a-f]{40}$'; then
+    GO2RTC_WANT="$GO2RTC_REF"
+else
+    # Empty when offline: keep the existing binary.
+    GO2RTC_WANT="$(git ls-remote "$GO2RTC_REPO" "$GO2RTC_REF" 2>/dev/null | awk 'NR==1 {print $1}')"
+fi
+if [ ! -f "$GO2RTC_BIN" ] || { [ -n "$GO2RTC_WANT" ] && [ "$(cat "$GO2RTC_STAMP" 2>/dev/null)" != "$GO2RTC_WANT" ]; }; then
+    GO2RTC_WANT="${GO2RTC_WANT:-$GO2RTC_REF}"
+    echo "Building go2rtc ${GO2RTC_REF} (${GO2RTC_WANT})..."
+    GO2RTC_SRC="$(mktemp -d)"
+    git -C "$GO2RTC_SRC" init -q
+    git -C "$GO2RTC_SRC" remote add origin "$GO2RTC_REPO"
+    git -C "$GO2RTC_SRC" fetch --depth 1 origin "$GO2RTC_WANT"
+    git -C "$GO2RTC_SRC" checkout -q --detach FETCH_HEAD
+    ( cd "$GO2RTC_SRC" && CGO_ENABLED=0 go build -ldflags="-s -w" -o "$GO2RTC_BIN" . )
+    rm -rf "$GO2RTC_SRC"
     chmod +x "$GO2RTC_BIN"
+    echo "$GO2RTC_WANT" > "$GO2RTC_STAMP"
 fi
 
 # Fast path: just run tests. Set COVERAGE=1 to also emit coverage.html.

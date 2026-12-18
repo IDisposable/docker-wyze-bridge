@@ -1,0 +1,28 @@
+name: PR base
+
+# main only takes releases from dev. A PR from any other branch or a
+# fork must target dev, or the two branches drift apart.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  main-from-dev:
+    name: main accepts dev only
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check source branch
+        env:
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [[ "$HEAD_REPO" == "$REPO" && "$HEAD_REF" == dev ]]; then
+            echo "Release PR from dev."
+            exit 0
+          fi
+          echo "::error title=Wrong base branch::PRs into main must come from ${REPO}:dev. This PR is from ${HEAD_REPO}:${HEAD_REF}. Click Edit next to the PR title and change the base to dev."
+          exit 1

@@ -49,11 +49,11 @@ func TestClient_GetCameraList(t *testing.T) {
 					map[string]interface{}{
 						"product_type":  "Camera",
 						"product_model": "HL_PAN3",
-						"mac":           "",       // Missing MAC → skip
+						"mac":           "", // Missing MAC → skip
 						"nickname":      "No MAC",
 						"device_params": map[string]interface{}{
-							"p2p_id":   "X",
-							"ip":       "10.0.0.2",
+							"p2p_id":            "X",
+							"ip":                "10.0.0.2",
 							"camera_thumbnails": map[string]interface{}{},
 						},
 					},
@@ -77,7 +77,7 @@ func TestClient_GetCameraList(t *testing.T) {
 	// Since we can't, we'll test the parsing logic separately
 	// Instead, directly call postJSON to our server
 	resp, err := c.postJSON(server.URL+"/app/v2/home_page/get_object_list",
-		c.defaultHeaders(), c.authenticatedPayload("default"))
+		c.defaultHeaders(), authenticatedPayload(c.Auth(), "default"))
 	if err != nil {
 		t.Fatalf("postJSON: %v", err)
 	}
@@ -150,7 +150,7 @@ func TestClient_SetProperty(t *testing.T) {
 	cam := CameraInfo{MAC: "AABB", Model: "HL_CAM4"}
 	// Can't call SetProperty directly (it uses package-level wyzeAPI URL)
 	// but we can test the payload construction
-	payload := c.authenticatedPayload("set_device_Info")
+	payload := authenticatedPayload(c.Auth(), "set_device_Info")
 	payload["device_mac"] = cam.MAC
 	payload["device_model"] = cam.Model
 	payload["pid"] = "P3"
@@ -197,7 +197,7 @@ func TestClient_RunAction(t *testing.T) {
 		auth:       &AuthState{AccessToken: "tok", PhoneID: "ph"},
 	}
 
-	payload := c.authenticatedPayload("run_action")
+	payload := authenticatedPayload(c.Auth(), "run_action")
 	payload["action_params"] = map[string]interface{}{}
 	payload["action_key"] = "restart"
 	payload["instance_id"] = "AABB"
@@ -230,7 +230,7 @@ func TestClient_GetDeviceInfo(t *testing.T) {
 		auth:       &AuthState{AccessToken: "tok", PhoneID: "ph"},
 	}
 
-	resp, err := c.postJSON(server.URL+"/info", c.defaultHeaders(), c.authenticatedPayload("get_device_Info"))
+	resp, err := c.postJSON(server.URL+"/info", c.defaultHeaders(), authenticatedPayload(c.Auth(), "get_device_Info"))
 	if err != nil {
 		t.Fatalf("postJSON: %v", err)
 	}
@@ -257,6 +257,17 @@ func TestGwellLanIPOverride(t *testing.T) {
 		t.Errorf("unknown MAC = %q, want empty", got)
 	}
 
+	t.Setenv("GWELL_LAN_IPS", "80482c8e1563=192.168.1.247,GW_DUO_11:22:33:44:55:66=10.0.0.52")
+	if got := gwellLanIPOverride("GW_GC1_80482C8E1563"); got != "192.168.1.247" {
+		t.Errorf("bare MAC against device id = %q, want 192.168.1.247", got)
+	}
+	if got := gwellLanIPOverride("GW_DUO_112233445566"); got != "10.0.0.52" {
+		t.Errorf("device id with separators = %q, want 10.0.0.52", got)
+	}
+	if got := gwellLanIPOverride("GW_GC1_000000000000"); got != "" {
+		t.Errorf("other device id = %q, want empty", got)
+	}
+
 	t.Setenv("GWELL_LAN_IPS", "")
 	if got := gwellLanIPOverride("AABBCC112233"); got != "" {
 		t.Errorf("unset env = %q, want empty", got)
@@ -280,6 +291,32 @@ func TestFixKVSSignalingURL(t *testing.T) {
 	single := "wss://v.kinesisvideo.amazonaws.com/?X-Amz-Credential=ASIA%2F20260621&X-Amz-Security-Token=ab%2Bcd"
 	if got := FixKVSSignalingURL(single); got != single {
 		t.Errorf("single-encoded URL changed:\n got=%q\nwant=%q", got, single)
+	}
+}
+
+func TestResolveBaseStation(t *testing.T) {
+	base := map[string]interface{}{
+		"mac": "aabbccddee00", "enr": "base-enr",
+		"device_params": map[string]interface{}{"ip": "192.168.1.124"},
+	}
+	byMAC := map[string]map[string]interface{}{"AABBCCDDEE00": base}
+
+	cam := CameraInfo{Model: "WVOD1", ParentMAC: "AABBCCDDEE00", ParentDTLS: true}
+	resolveBaseStation(&cam, byMAC)
+	if cam.LanIP != "192.168.1.124" || !cam.DTLS || cam.ParentENR != "base-enr" || cam.ParentMAC != "AABBCCDDEE00" {
+		t.Errorf("resolved = %+v", cam)
+	}
+
+	cam = CameraInfo{Model: "WVOD1", ParentMAC: "AABBCCDDEE00", ParentENR: "dev-enr"}
+	resolveBaseStation(&cam, byMAC)
+	if cam.ParentENR != "dev-enr" || cam.DTLS {
+		t.Errorf("parent_device_enr should win and dtls follow main_device_dtls: %+v", cam)
+	}
+
+	cam = CameraInfo{LanIP: "10.0.0.5", ParentMAC: "001122334455", ParentENR: "x", DTLS: true}
+	resolveBaseStation(&cam, byMAC)
+	if cam.LanIP != "10.0.0.5" || !cam.DTLS || cam.ParentMAC != "" || cam.ParentENR != "" {
+		t.Errorf("unknown parent should leave camera alone and clear parent: %+v", cam)
 	}
 }
 

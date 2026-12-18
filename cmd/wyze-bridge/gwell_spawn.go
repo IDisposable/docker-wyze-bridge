@@ -49,17 +49,22 @@ func spawnGwellProxy(ctx context.Context, cfg *config.Config, log zerolog.Logger
 
 	shimURL := fmt.Sprintf("http://127.0.0.1:%d/internal/wyze", cfg.BridgePort)
 	// The proxy publishes RTSP to whatever go2rtc this bridge manages.
-	// In embedded mode that's go2rtc on loopback :8554; in external
-	// mode (GO2RTC_URL set) it's the remote host. We only run gwell-proxy
-	// in embedded mode for now — external mode means recording/auth are
-	// the remote's problem, and dragging a Gwell subprocess into that
-	// setup isn't clearly useful. Documented as a limitation.
+	// In embedded mode that's go2rtc on loopback at GO2RTC_RTSP_PORT; in
+	// external mode (GO2RTC_URL set) it's the remote host. We only run
+	// gwell-proxy in embedded mode for now — external mode means
+	// recording/auth are the remote's problem, and dragging a Gwell
+	// subprocess into that setup isn't clearly useful. Documented as a
+	// limitation.
 	rtspHost := "127.0.0.1"
-	rtspPort := 8554
+	rtspPort := cfg.Go2RTCRTSPPort
+	if rtspPort == 0 {
+		rtspPort = 8554
+	}
 	if cfg.Go2RTCURL != "" {
 		log.Warn().
 			Str("url", cfg.Go2RTCURL).
-			Msg("GO2RTC_URL is set; gwell-proxy will still publish to 127.0.0.1:8554 — configure the remote go2rtc to ingest if you need Gwell cameras there")
+			Int("rtsp_port", rtspPort).
+			Msg("GO2RTC_URL is set; gwell-proxy will still publish to loopback RTSP — configure the remote go2rtc to ingest if you need Gwell cameras there")
 	}
 
 	// Diagnostic knobs (GWELL_DUMP_DIR + GWELL_FFMPEG_LOGLEVEL). Both
@@ -70,12 +75,22 @@ func spawnGwellProxy(ctx context.Context, cfg *config.Config, log zerolog.Logger
 	dumpDir := cfg.GwellDumpDir
 	ffmpegLogLevel := cfg.GwellFFmpegLogLevel
 	deadmanTimeout := cfg.GwellDeadmanTimeout
+	var extraArgs []string
+	if cfg.GwellStallTimeout > 0 {
+		extraArgs = append(extraArgs, "--stall-timeout", cfg.GwellStallTimeout.String())
+	}
+	if cfg.GwellReconnectDelay > 0 {
+		extraArgs = append(extraArgs, "--reconnect-delay", cfg.GwellReconnectDelay.String())
+	}
+	if cfg.GwellKeepPublisher {
+		extraArgs = append(extraArgs, "--keep-publisher")
+	}
 
 	backoff := 2 * time.Second
 	const maxBackoff = 60 * time.Second
 
 	for ctx.Err() == nil {
-		if err := runGwellProxyOnce(ctx, bin, shimURL, rtspHost, rtspPort, dumpDir, ffmpegLogLevel, deadmanTimeout, log); err != nil {
+		if err := runGwellProxyOnce(ctx, bin, shimURL, rtspHost, rtspPort, dumpDir, ffmpegLogLevel, deadmanTimeout, extraArgs, log); err != nil {
 			log.Warn().Err(err).Dur("backoff", backoff).Msg("gwell-proxy exited; restarting")
 		}
 		if ctx.Err() != nil {
@@ -97,7 +112,7 @@ func spawnGwellProxy(ctx context.Context, cfg *config.Config, log zerolog.Logger
 // the parent context cancels. Stdout/stderr are routed through the
 // caller's zerolog logger so the subprocess noise blends into the
 // bridge's structured log output.
-func runGwellProxyOnce(ctx context.Context, bin, shimURL, rtspHost string, rtspPort int, dumpDir, ffmpegLogLevel string, deadmanTimeout time.Duration, log zerolog.Logger) error {
+func runGwellProxyOnce(ctx context.Context, bin, shimURL, rtspHost string, rtspPort int, dumpDir, ffmpegLogLevel string, deadmanTimeout time.Duration, extraArgs []string, log zerolog.Logger) error {
 	args := []string{
 		"--shim-url", shimURL,
 		"--rtsp-host", rtspHost,
@@ -112,6 +127,7 @@ func runGwellProxyOnce(ctx context.Context, bin, shimURL, rtspHost string, rtspP
 	if deadmanTimeout > 0 {
 		args = append(args, "--deadman-timeout", deadmanTimeout.String())
 	}
+	args = append(args, extraArgs...)
 	cmd := exec.CommandContext(ctx, bin, args...)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {

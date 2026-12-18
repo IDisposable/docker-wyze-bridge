@@ -50,6 +50,7 @@ options:
   camera:
     quality: hd
     audio: true
+    siren_enabled: false
     options: []
   snapshot: {}
   record: {}
@@ -61,6 +62,8 @@ options:
     manual_ips: []
   models:
     overrides: []
+  go2rtc:
+    extra_streams: []
   debug: {}
 schema:
   wyze:
@@ -80,6 +83,8 @@ schema:
   camera:
     quality: list(hd|sd)?
     audio: bool?
+    siren_enabled: bool?
+    webrtc_profile: str?
     lan_ip_resolve: bool?
     lan_ip_sweep: bool?
     lan_ip_recheck: 'match(^\d+[smhd]?$)?'
@@ -88,6 +93,7 @@ schema:
         quality: list(hd|sd)?
         audio: bool?
         record: bool?
+        webrtc_profile: str?
   snapshot:
     path: str?
     file_name: str?
@@ -125,6 +131,10 @@ schema:
       - url?
   gwell:
     enabled: bool?
+    deadman_timeout: 'match(^\d+[smh]?$)?'
+    stall_timeout: 'match(^\d+[smh]?$)?'
+    reconnect_delay: 'match(^\d+[smh]?$)?'
+    keep_publisher: bool?
     manual_ips:
       - mac: str?
         lan_ip: str?
@@ -137,6 +147,16 @@ schema:
         is_webrtc: bool?
         is_pan: bool?
         is_doorbell: bool?
+  go2rtc:
+    api_port: port?
+    api_username: str?
+    api_password: password?
+    rtsp_port: port?
+    webrtc_port: port?
+    extra_streams:
+      - name: str?
+        source: str?
+    extra_yaml: str?
   debug:
     log_level: list(trace|debug|info|warn|error)?
     force_iotc_detail: bool?
