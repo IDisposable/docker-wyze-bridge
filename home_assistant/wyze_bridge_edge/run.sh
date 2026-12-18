@@ -156,7 +156,7 @@ if bashio::config.has_value 'go2rtc.extra_streams'; then
     joined=$(jq -r '.go2rtc.extra_streams[]? | select(.name and .source and .name != "" and .source != "") | "\(.name)=\(.source)"' /data/options.json | paste -sd,)
     if [ -n "$joined" ]; then
         export GO2RTC_EXTRA_STREAMS="$joined"
-        bashio::log.info "go2rtc extra streams: $joined"
+        bashio::log.info "go2rtc extra streams: $(jq -r '[.go2rtc.extra_streams[]?.name // empty] | join(",")' /data/options.json)"
     fi
 fi
 
