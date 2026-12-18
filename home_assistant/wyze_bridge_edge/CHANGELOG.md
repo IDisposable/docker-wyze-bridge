@@ -8,6 +8,9 @@
 - **WebRTC streams connect again** (#201): go2rtc skips the empty
 	frames that Amazon KVS signaling sends. Every WebRTC camera failed
 	with `unexpected end of JSON input`. Also in stable 5.1.1.
+- **No panic on a verbose probe without audio** (#188): with
+	`verbose=true`, a camera that sends no audio no longer crashes
+	go2rtc's Wyze probe.
 - **Gwell P2P: offline cameras** (#157): one offline Gwell camera on
 	the account no longer stops the device list for all of them. A
 	camera that is not in the list now fails and retries; it no longer
