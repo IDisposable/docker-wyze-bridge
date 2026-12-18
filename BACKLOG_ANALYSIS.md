@@ -1,9 +1,9 @@
 # Open issues and pull requests: triage
 
-**Snapshot:** 2026-12-18 (UTC), after `dev` at 94b42ad.
+**Snapshot:** 2026-12-18 (UTC), after local `dev` at c3364de. `origin/dev` is at 94b42ad; the commits after it close their PRs and issues when pushed.
 
 **Repository:** [IDisposable/docker-wyze-bridge](https://github.com/IDisposable/docker-wyze-bridge)
-**Scope:** 58 open issues and 12 open PRs.
+**Scope:** 58 open issues and 10 open PRs. Five of the PRs (#199, #197, #175, #174, #173) close at the next push.
 
 This document sorts the backlog. It does not approve a merge. Check the current diff and tests before you take a change.
 
@@ -22,6 +22,12 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 | #194, #193, #153 | #194 taken (edce2ad). #193 closed in favor of #194. The go2rtc API uses the first `STREAM_AUTH` user when `GO2RTC_API_*` is not set (2583bce). |
 | #198, #176, #143 | `dev` already had the code 2001 retry. The auth race fix, the empty-refresh guard and the warn-once log from #198 are ported (2d025d6). |
 | #175 | Taken (dd8451d). |
+| #199 | Taken (27f16fe). |
+| #197, #180 | Taken in two parts: frozen-WebRTC recovery (0050c5d) and the reversible TUTK fallback (c9995ae). |
+| #174, #163, #157 | NAL escaper taken (9e8dd90). On by default; gwell-proxy `-escape-nal=false` turns it off. No bridge env for it yet. |
+| #173, #154, #149 | Relay reply fix and opt-in fast reconnect taken (2851ed7). The A/B and diagnostic flags are not taken. New options `gwell.stall_timeout`, `gwell.reconnect_delay`, `gwell.keep_publisher`. |
+| #171 | Closed. `dev` does PTZ through go2rtc's control API. HA discovery buttons per direction are a possible follow-up. |
+| #183 | Closed. Stable pins go2rtc `v1.11.0`. |
 | #186, #187 | Fixed by 914c129. Still open on GitHub. |
 | PR #200 review | All 12 Copilot comments fixed (f4aa1f3 to 9e8d4a9). |
 
@@ -30,13 +36,7 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 | PR | Base | Author | Recommendation |
 |---|---|---|---|
 | [#200](https://github.com/IDisposable/docker-wyze-bridge/pull/200) | `main` | IDisposable | **Release PR.** Merge after the next beta. |
-| [#199](https://github.com/IDisposable/docker-wyze-bridge/pull/199) | `main` | steasdal | **Take next.** WebUI player fixes in `video-stream.js` only (Safari MSE loop, HLS proxy rewrite, buffer overflow, watchdog). Change the base to `dev`. Test Safari, Chrome, HLS through `/hls/` (which now allows only playlists and segments), and reconnect. |
-| [#197](https://github.com/IDisposable/docker-wyze-bridge/pull/197) | `main` | steasdal | **Split, then take the recovery part.** Frozen-WebRTC recovery is a candidate for #180. The reversible TUTK to WebRTC fallback changes policy; review it apart. Change the base to `dev`. |
-| [#174](https://github.com/IDisposable/docker-wyze-bridge/pull/174) | `main` | artile | **Test, then take.** H.264 NAL escaper in gwell-proxy for #163 and part of #157. It is on by default for all Gwell video. Test an OG in Chrome and Safari, and VLC/FFmpeg. Change the base to `dev`. |
-| [#173](https://github.com/IDisposable/docker-wyze-bridge/pull/173) | `dev` | artile | **Rebase and test.** Relay stall fix. The OG now streams LAN-direct by default (7e62596), so the relay path matters for cameras the resolver cannot find, and for the Window Cam (#149). Conflicts with `dev`. |
-| [#183](https://github.com/IDisposable/docker-wyze-bridge/pull/183) | `dev` | github-actions | **Close.** `dev` already pins go2rtc `v1.11.0`. |
 | [#172](https://github.com/IDisposable/docker-wyze-bridge/pull/172) | `main` | ymmoon | **Hold.** `dev` lists `HL_BC` on TUTK (edge only), not on hardware yet. Close when #148 confirms that path. The PR's go2rtc patch is not needed if TUTK works. |
-| [#171](https://github.com/IDisposable/docker-wyze-bridge/pull/171) | `main` | delzear | **Compare, then close.** `dev` has the PTZ pad, `/api/cameras/<cam>/ptz` and MQTT PTZ (edge only). Take only what `dev` does not have. |
 | [#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161) | `dev` | t0nyz0 | **Hold.** Pan v4 4K over Lake (Agora) with a go2rtc patch. A new provider; review on its own. Conflicts with `dev`. Related: #181. |
 | [#195](https://github.com/IDisposable/docker-wyze-bridge/pull/195) | `dev` | jaxzin | **Defer.** 9k lines of Gwell control protocol with no bridge client or UI. Agree on scope first. |
 | [#167](https://github.com/IDisposable/docker-wyze-bridge/pull/167) | `dev` | KTheMan | **Defer.** microSD download API. Needs a separate review of auth, input checks and cleanup. Conflicts with `dev`. |
@@ -49,7 +49,7 @@ Close each one with a pointer to the release that has the fix. Ask the reporter 
 |---|---|
 | [#186](https://github.com/IDisposable/docker-wyze-bridge/issues/186) | Edge docs give `gwell.enabled` default `true`. |
 | [#187](https://github.com/IDisposable/docker-wyze-bridge/issues/187) | `GW_DUO` is in the README table. |
-| [#154](https://github.com/IDisposable/docker-wyze-bridge/issues/154) | `gwell.deadman_timeout` option. The OG streams LAN-direct. #173 is still open for the relay stall. |
+| [#154](https://github.com/IDisposable/docker-wyze-bridge/issues/154) | `gwell.deadman_timeout` option. The OG streams LAN-direct. The relay stall fix from #173 is on `dev`. |
 | [#138](https://github.com/IDisposable/docker-wyze-bridge/issues/138) | Both add-ons include gwell-proxy. |
 | [#128](https://github.com/IDisposable/docker-wyze-bridge/issues/128) | `SNAPSHOT_INTERVAL` accepts durations. |
 | [#123](https://github.com/IDisposable/docker-wyze-bridge/issues/123) | `GO2RTC_API_USERNAME` / `GO2RTC_API_PASSWORD`, and `STREAM_AUTH` protects the API. |
@@ -64,11 +64,11 @@ Close each one with a pointer to the release that has the fix. Ask the reporter 
 |---|---|
 | [#196](https://github.com/IDisposable/docker-wyze-bridge/issues/196) | HA ingress returns 401 with `bridge.auth` on. Reproduce. Do not trust an ingress header alone; check the Supervisor's ingress source address. |
 | [#189](https://github.com/IDisposable/docker-wyze-bridge/issues/189) | `/api/cameras` says `streaming` while go2rtc fails. Compare the state with the video status the dashboard uses. |
-| [#180](https://github.com/IDisposable/docker-wyze-bridge/issues/180) | V4 WebRTC stalls after close 1001. Test the recovery part of #197. |
+| [#180](https://github.com/IDisposable/docker-wyze-bridge/issues/180) | V4 WebRTC stalls after close 1001. The #197 recovery is on `dev`; ask for a retest on the next beta. |
 | [#188](https://github.com/IDisposable/docker-wyze-bridge/issues/188) | Cam V2 is not DTLS. Change the README from "Should work" to not supported, unless go2rtc adds non-DTLS TUTK. |
 | [#179](https://github.com/IDisposable/docker-wyze-bridge/issues/179) | TUTK read ignores deadlines. The patch is for go2rtc; take it into the fork. |
-| [#163](https://github.com/IDisposable/docker-wyze-bridge/issues/163), [#157](https://github.com/IDisposable/docker-wyze-bridge/issues/157) | Candidate #174. #157 also reports a 16-bit device count; split that into its own issue. |
-| [#149](https://github.com/IDisposable/docker-wyze-bridge/issues/149), [#190](https://github.com/IDisposable/docker-wyze-bridge/issues/190) | Window Cam freezes on the Gwell relay. Retest with LAN-direct and with #173. |
+| [#163](https://github.com/IDisposable/docker-wyze-bridge/issues/163), [#157](https://github.com/IDisposable/docker-wyze-bridge/issues/157) | The #174 escaper is on `dev`; ask for a retest on the next beta. #157 also reports a 16-bit device count; split that into its own issue. |
+| [#149](https://github.com/IDisposable/docker-wyze-bridge/issues/149), [#190](https://github.com/IDisposable/docker-wyze-bridge/issues/190) | Window Cam freezes on the Gwell relay. The #173 fix is on `dev`; ask for a retest on the next beta, also with `gwell.stall_timeout`. |
 | [#148](https://github.com/IDisposable/docker-wyze-bridge/issues/148), [#124](https://github.com/IDisposable/docker-wyze-bridge/issues/124) | Ask the reporters to test Bulb Cam on the edge add-on (TUTK through the fork). |
 | [#147](https://github.com/IDisposable/docker-wyze-bridge/issues/147), [#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170) | WebRTC cameras with no frames. Ask for a retest on the edge add-on with `force_iotc_detail` and `log_level: trace`. |
 | [#133](https://github.com/IDisposable/docker-wyze-bridge/issues/133), [#168](https://github.com/IDisposable/docker-wyze-bridge/issues/168), [#101](https://github.com/IDisposable/docker-wyze-bridge/issues/101) | Doorbell DTLS failures after firmware updates. Get current logs. Merge duplicates when the cause is the same. |
@@ -77,7 +77,7 @@ Close each one with a pointer to the release that has the fix. Ask the reporter 
 | [#139](https://github.com/IDisposable/docker-wyze-bridge/issues/139) | V3 forced to WebRTC stalls with no SDP. Retest with the trace logging above. |
 | [#145](https://github.com/IDisposable/docker-wyze-bridge/issues/145) | OG producer stub. Retest; LAN-direct may fix it. |
 | [#169](https://github.com/IDisposable/docker-wyze-bridge/issues/169) | Discovery timeout. Point to the firewall note (#175) and the LAN resolver. |
-| [#97](https://github.com/IDisposable/docker-wyze-bridge/issues/97), [#164](https://github.com/IDisposable/docker-wyze-bridge/issues/164) | V4 WebUI or decoder errors. Retest after #199. |
+| [#97](https://github.com/IDisposable/docker-wyze-bridge/issues/97), [#164](https://github.com/IDisposable/docker-wyze-bridge/issues/164) | V4 WebUI or decoder errors. The #199 player fixes are on `dev`; ask for a retest on the next beta. |
 | [#103](https://github.com/IDisposable/docker-wyze-bridge/issues/103) | Substreams. Document the supported quality settings. |
 | [#90](https://github.com/IDisposable/docker-wyze-bridge/issues/90) | MQTT with RTSP firmware. Ask for a retest. |
 
