@@ -6,8 +6,8 @@ import (
 
 // RunAction sends a run_action command to a camera via the Wyze cloud API.
 func (c *Client) RunAction(cam CameraInfo, action string) error {
-	_, err := c.withFreshAuth(func() (map[string]interface{}, error) {
-		payload := c.authenticatedPayload("run_action")
+	_, err := c.withFreshAuth(func(auth *AuthState) (map[string]interface{}, error) {
+		payload := authenticatedPayload(auth, "run_action")
 		payload["action_params"] = map[string]interface{}{}
 		payload["action_key"] = action
 		payload["instance_id"] = cam.MAC
@@ -33,8 +33,8 @@ func (c *Client) GetEventList(macs []string, beginTimeMS, endTimeMS int64) ([]ma
 		uniqueMACs = append(uniqueMACs, m)
 	}
 
-	resp, err := c.withFreshAuth(func() (map[string]interface{}, error) {
-		payload := c.authenticatedPayload("get_event_list")
+	resp, err := c.withFreshAuth(func(auth *AuthState) (map[string]interface{}, error) {
+		payload := authenticatedPayload(auth, "get_event_list")
 		payload["count"] = 20
 		payload["order_by"] = 1
 		payload["begin_time"] = beginTimeMS
@@ -43,7 +43,7 @@ func (c *Client) GetEventList(macs []string, beginTimeMS, endTimeMS int64) ([]ma
 		payload["event_value_list"] = []interface{}{}
 		payload["event_tag_list"] = []interface{}{}
 		sorted := sortDict(payload)
-		headers := c.signPayloadHeaders("9319141212m2ik", sorted)
+		headers := signPayloadHeaders(auth, "9319141212m2ik", sorted)
 		return c.postRaw(c.CloudURL+"/v4/device/get_event_list", headers, sorted)
 	})
 	if err != nil {

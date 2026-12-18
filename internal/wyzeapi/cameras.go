@@ -35,12 +35,12 @@ func FixKVSSignalingURL(u string) string {
 
 // GetCameraList fetches the list of cameras from the Wyze API.
 func (c *Client) GetCameraList() ([]CameraInfo, error) {
-	resp, err := c.withFreshAuth(func() (map[string]interface{}, error) {
+	resp, err := c.withFreshAuth(func(auth *AuthState) (map[string]interface{}, error) {
 		c.log.Info().Msg("fetching camera list from Wyze API")
 		return c.postJSON(
 			c.WyzeURL+"/v2/home_page/get_object_list",
 			c.defaultHeaders(),
-			c.authenticatedPayload("default"),
+			authenticatedPayload(auth, "default"),
 		)
 	})
 	if err != nil {
@@ -160,7 +160,11 @@ func (c *Client) GetCameraList() ([]CameraInfo, error) {
 			missing = cam.P2PID == "" || cam.LanIP == "" || cam.ENR == "" || cam.MAC == "" || cam.Model == ""
 		}
 		if missing {
-			c.log.Warn().
+			ev := c.log.Debug()
+			if c.firstMissingP2P(cam, true) {
+				ev = c.log.Warn()
+			}
+			ev.
 				Str("nickname", cam.Nickname).
 				Str("model", cam.Model).
 				Str("product_type", productType).
@@ -171,6 +175,7 @@ func (c *Client) GetCameraList() ([]CameraInfo, error) {
 				Msg("skipping device with missing P2P params")
 			continue
 		}
+		c.firstMissingP2P(cam, false)
 
 		cameras = append(cameras, cam)
 	}
@@ -185,6 +190,29 @@ func (c *Client) GetCameraList() ([]CameraInfo, error) {
 
 	c.log.Info().Int("count", len(cameras)).Msg("cameras discovered")
 	return cameras, nil
+}
+
+// firstMissingP2P records whether cam is missing P2P params and reports
+// true when it was not missing at the previous discovery.
+func (c *Client) firstMissingP2P(cam CameraInfo, missing bool) bool {
+	key := cam.MAC
+	if key == "" {
+		key = cam.Model + "|" + cam.Nickname
+	}
+	c.missingP2PMu.Lock()
+	defer c.missingP2PMu.Unlock()
+	if !missing {
+		delete(c.warnedMissingP2P, key)
+		return false
+	}
+	if c.warnedMissingP2P[key] {
+		return false
+	}
+	if c.warnedMissingP2P == nil {
+		c.warnedMissingP2P = make(map[string]bool)
+	}
+	c.warnedMissingP2P[key] = true
+	return true
 }
 
 // DisambiguateNames makes every CameraInfo.Name unique. The registry,
@@ -231,8 +259,8 @@ func macSuffix(mac string, ordinal int) string {
 
 // SetProperty sets a device property via the Wyze cloud API.
 func (c *Client) SetProperty(cam CameraInfo, pid, pvalue string) error {
-	_, err := c.withFreshAuth(func() (map[string]interface{}, error) {
-		payload := c.authenticatedPayload("set_device_Info")
+	_, err := c.withFreshAuth(func(auth *AuthState) (map[string]interface{}, error) {
+		payload := authenticatedPayload(auth, "set_device_Info")
 		payload["device_mac"] = cam.MAC
 		payload["device_model"] = cam.Model
 		payload["pid"] = strings.ToUpper(pid)
@@ -247,8 +275,8 @@ func (c *Client) SetProperty(cam CameraInfo, pid, pvalue string) error {
 
 // GetDeviceInfo fetches device properties from the Wyze cloud API.
 func (c *Client) GetDeviceInfo(cam CameraInfo) ([]map[string]interface{}, error) {
-	resp, err := c.withFreshAuth(func() (map[string]interface{}, error) {
-		payload := c.authenticatedPayload("get_device_Info")
+	resp, err := c.withFreshAuth(func(auth *AuthState) (map[string]interface{}, error) {
+		payload := authenticatedPayload(auth, "get_device_Info")
 		payload["device_mac"] = cam.MAC
 		payload["device_model"] = cam.Model
 		return c.postJSON(c.WyzeURL+"/v2/device/get_device_Info", c.defaultHeaders(), payload)
@@ -336,7 +364,7 @@ func getInt(m map[string]interface{}, key string) int {
 //	                              "ice_servers":[{"url":"...","username":"...","credential":"..."}],
 //	                              "auth_token":""}}]}
 func (c *Client) GetCameraStream(cam CameraInfo) (map[string]interface{}, error) {
-	resp, err := c.withFreshAuth(func() (map[string]interface{}, error) {
+	resp, err := c.withFreshAuth(func(auth *AuthState) (map[string]interface{}, error) {
 		payload := map[string]interface{}{
 			"device_list": []interface{}{
 				map[string]interface{}{
@@ -349,10 +377,10 @@ func (c *Client) GetCameraStream(cam CameraInfo) (map[string]interface{}, error)
 			"nonce": time.Now().UnixMilli(),
 		}
 		sorted := sortDict(payload)
-		headers := c.signPayloadHeaders("9319141212m2ik", sorted)
+		headers := signPayloadHeaders(auth, "9319141212m2ik", sorted)
 		// Wyze's v4 front door also checks lowercase `authorization`; the
 		// HMAC-signed `access_token` header alone isn't enough.
-		headers["authorization"] = c.auth.AccessToken
+		headers["authorization"] = auth.AccessToken
 		return c.postRaw(c.NewWyzeURL+"/v4/camera/get_streams", headers, sorted)
 	})
 	if err != nil {

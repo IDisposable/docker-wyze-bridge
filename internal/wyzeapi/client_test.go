@@ -259,7 +259,7 @@ func TestClient_AuthenticatedPayload(t *testing.T) {
 		PhoneID:     "ph456",
 	}
 
-	p := c.authenticatedPayload("default")
+	p := authenticatedPayload(c.Auth(), "default")
 	if p["access_token"] != "tok123" {
 		t.Errorf("access_token = %v", p["access_token"])
 	}
@@ -274,7 +274,7 @@ func TestClient_AuthenticatedPayload(t *testing.T) {
 	}
 
 	// Test non-default endpoint
-	p2 := c.authenticatedPayload("run_action")
+	p2 := authenticatedPayload(c.Auth(), "run_action")
 	if p2["sc"] == p["sc"] {
 		// run_action has different sc than default
 		// Actually they might be the same by coincidence, just check they exist
@@ -288,7 +288,7 @@ func TestClient_SignPayloadHeaders(t *testing.T) {
 		PhoneID:     "ph",
 	}
 
-	h := c.signPayloadHeaders("9319141212m2ik", `{"key":"val"}`)
+	h := signPayloadHeaders(c.Auth(), "9319141212m2ik", `{"key":"val"}`)
 	if h["content-type"] != "application/json" {
 		t.Errorf("content-type = %q", h["content-type"])
 	}

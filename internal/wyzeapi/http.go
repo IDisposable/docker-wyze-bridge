@@ -80,26 +80,29 @@ func isAccessTokenExpired(err error) bool {
 	return errors.As(err, &apiErr) && apiErr.AccessTokenExpired()
 }
 
-// withFreshAuth runs an authenticated call. On code 2001 it logs in
-// again and retries the call once. call must build its payload inside
-// the closure so the retry uses the new token.
-func (c *Client) withFreshAuth(call func() (map[string]interface{}, error)) (map[string]interface{}, error) {
+// withFreshAuth runs an authenticated call with a snapshot of the auth
+// state. On code 2001 it logs in again and retries the call once with a
+// new snapshot.
+func (c *Client) withFreshAuth(call func(auth *AuthState) (map[string]interface{}, error)) (map[string]interface{}, error) {
 	if err := c.EnsureAuth(); err != nil {
 		return nil, err
 	}
-	stale := ""
-	if c.auth != nil {
-		stale = c.auth.AccessToken
+	auth := c.Auth()
+	if auth == nil {
+		return nil, errors.New("no Wyze auth state")
 	}
-	resp, err := call()
+	resp, err := call(auth)
 	if !isAccessTokenExpired(err) {
 		return resp, err
 	}
 	c.log.Warn().Msg("Wyze rejected the access token; logging in again")
-	if rerr := c.forceRelogin(stale); rerr != nil {
+	if rerr := c.forceRelogin(auth.AccessToken); rerr != nil {
 		return nil, fmt.Errorf("access token expired, re-login failed: %w", rerr)
 	}
-	return call()
+	if auth = c.Auth(); auth == nil {
+		return nil, errors.New("no Wyze auth state")
+	}
+	return call(auth)
 }
 
 // RateLimitError represents a Wyze API rate limit response.

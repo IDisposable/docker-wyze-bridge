@@ -77,7 +77,7 @@ func TestClient_GetCameraList(t *testing.T) {
 	// Since we can't, we'll test the parsing logic separately
 	// Instead, directly call postJSON to our server
 	resp, err := c.postJSON(server.URL+"/app/v2/home_page/get_object_list",
-		c.defaultHeaders(), c.authenticatedPayload("default"))
+		c.defaultHeaders(), authenticatedPayload(c.Auth(), "default"))
 	if err != nil {
 		t.Fatalf("postJSON: %v", err)
 	}
@@ -150,7 +150,7 @@ func TestClient_SetProperty(t *testing.T) {
 	cam := CameraInfo{MAC: "AABB", Model: "HL_CAM4"}
 	// Can't call SetProperty directly (it uses package-level wyzeAPI URL)
 	// but we can test the payload construction
-	payload := c.authenticatedPayload("set_device_Info")
+	payload := authenticatedPayload(c.Auth(), "set_device_Info")
 	payload["device_mac"] = cam.MAC
 	payload["device_model"] = cam.Model
 	payload["pid"] = "P3"
@@ -197,7 +197,7 @@ func TestClient_RunAction(t *testing.T) {
 		auth:       &AuthState{AccessToken: "tok", PhoneID: "ph"},
 	}
 
-	payload := c.authenticatedPayload("run_action")
+	payload := authenticatedPayload(c.Auth(), "run_action")
 	payload["action_params"] = map[string]interface{}{}
 	payload["action_key"] = "restart"
 	payload["instance_id"] = "AABB"
@@ -230,7 +230,7 @@ func TestClient_GetDeviceInfo(t *testing.T) {
 		auth:       &AuthState{AccessToken: "tok", PhoneID: "ph"},
 	}
 
-	resp, err := c.postJSON(server.URL+"/info", c.defaultHeaders(), c.authenticatedPayload("get_device_Info"))
+	resp, err := c.postJSON(server.URL+"/info", c.defaultHeaders(), authenticatedPayload(c.Auth(), "get_device_Info"))
 	if err != nil {
 		t.Fatalf("postJSON: %v", err)
 	}

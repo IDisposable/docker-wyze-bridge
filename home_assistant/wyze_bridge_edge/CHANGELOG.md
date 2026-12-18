@@ -69,6 +69,12 @@
 	Clients on loopback do not need credentials. A client on another
 	host that uses port 1984, for example Frigate, must now send
 	these credentials.
+- **Wyze sign-in is safe with many cameras**: API calls that run at
+	the same time no longer read the token while a refresh writes it.
+	When Wyze refreshes a token but sends no new one, the bridge logs
+	in again.
+- A device that Wyze lists with missing P2P params is logged at
+	warn once, then at debug at each discovery.
 
 **Debug**
 
