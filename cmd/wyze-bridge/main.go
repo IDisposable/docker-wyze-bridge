@@ -29,10 +29,13 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
 )
 
-// Version is set at build time via ldflags.
-var Version = "4.7.0-dev"
+// Version is set at build time with -ldflags "-X main.Version=...".
+// A build without it reports "dev", plus the VCS revision when known.
+var Version = "dev"
 
 func main() {
+	Version = resolveVersion(Version)
+
 	// Load configuration
 	cfg, err := config.Load()
 	if err != nil {
