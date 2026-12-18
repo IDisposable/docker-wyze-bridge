@@ -94,7 +94,67 @@ ports, its API auth, and the stream set it serves.
 - **`SNAPSHOT_INTERVAL` accepts durations** ([#128](https://github.com/IDisposable/docker-wyze-bridge/issues/128)):
 	`60`, `60s`, `5m`, and `1d` all work. `60s` used to be ignored,
 	which left snapshots off.
-- WebUI RTSP links use the configured RTSP port.
+- **`GO2RTC_RTSP_PORT` applies everywhere**: gwell-proxy, recording,
+	the camera page, `/api/streams` and the MQTT `stream_info` use the
+	configured port. MQTT `hls_url` uses `GO2RTC_API_PORT`.
+- **`mqtt.enabled: false` turns MQTT off** ([#185](https://github.com/IDisposable/docker-wyze-bridge/issues/185)):
+	`MQTT_HOST` turns MQTT on only when `MQTT_ENABLED` is not set.
+	Before, the Mosquitto add-on turned MQTT on in all cases.
+- **Port 5080 no longer exposes the go2rtc API** ([#153](https://github.com/IDisposable/docker-wyze-bridge/issues/153)):
+	`/hls/` accepts only GET and HEAD for a known camera's playlist
+	and the HLS session files. `/ws` and `/api/snapshot/{name}`
+	accept only known cameras. `/ws` relays only after go2rtc accepts
+	the upgrade. The browser's `Authorization` header does not go to
+	go2rtc.
+- **`STREAM_AUTH` also protects the go2rtc API** ([#153](https://github.com/IDisposable/docker-wyze-bridge/issues/153)):
+	when `go2rtc.api_username` and `go2rtc.api_password` are empty,
+	go2rtc's API on port 1984 uses the first `STREAM_AUTH` user.
+	Clients on loopback do not need credentials. A client on another
+	host that uses port 1984, for example Frigate, must now send
+	these credentials.
+- **Wyze sign-in is safe with many cameras**: API calls that run at
+	the same time no longer read the token while a refresh writes it.
+	When Wyze refreshes a token but sends no new one, the bridge logs
+	in again. A device that Wyze lists with missing P2P params is
+	logged at warn once, then at debug.
+- **MQTT commands keep their order**: commands for one camera run in
+	the order they arrive, so a quick siren on then off ends off.
+- **Frozen WebRTC streams recover** ([#197](https://github.com/IDisposable/docker-wyze-bridge/pull/197)):
+	the frozen-video check covers WebRTC as well as TUTK. More
+	connect errors count toward `TUTK_FALLBACK_THRESHOLD`. A manual
+	restart drops the old sockets.
+- **The TUTK fallback is reversible** ([#197](https://github.com/IDisposable/docker-wyze-bridge/pull/197)):
+	a camera that the fallback moved to WebRTC goes back to TUTK
+	after two WebRTC failures in a row.
+- **Live view in Safari** ([#199](https://github.com/IDisposable/docker-wyze-bridge/pull/199)):
+	on an MSE decode error the player uses WebRTC or HLS and does not
+	loop. The MSE buffer stays in limits, and the stall watchdog runs
+	during a long decode. HLS playlists through port 5080 point to
+	`/hls/hls/`.
+- **PTZ and voice show only for TUTK streams**: an OG, or a camera
+	that the fallback moved to WebRTC, does not show controls that
+	cannot work. Voice is hidden with an external go2rtc. PTZ
+	commands go one at a time, so a stop cannot arrive before its
+	move. A double click on Record cannot start two recordings, and
+	"Send file" works from the keyboard.
+- **OG streams through a UDP relay do not stop after 20 s** ([#173](https://github.com/IDisposable/docker-wyze-bridge/pull/173)):
+	gwell-proxy sends its ACKs to the relay with the header the relay
+	needs to forward them. A failed handshake waits longer before the
+	next try, up to 1m. New opt-in options: `gwell.stall_timeout`
+	(`GWELL_STALL_TIMEOUT`), `gwell.reconnect_delay`
+	(`GWELL_RECONNECT_DELAY`) and `gwell.keep_publisher`
+	(`GWELL_KEEP_PUBLISHER`).
+- **OG video plays in Safari and Chrome on macOS** ([#174](https://github.com/IDisposable/docker-wyze-bridge/pull/174)):
+	gwell-proxy adds the H.264 emulation prevention bytes that OG
+	slices lack and drops units it cannot repair.
+- **gwell-proxy no longer drops cameras that wait their turn**: the
+	stall timeout starts when the camera's session starts.
+- **Outdoor v1 behind a base station**: the LAN resolver looks for
+	the base station, which owns the address.
+- The add-on log lists extra go2rtc streams by name only. Their
+	source URLs can hold passwords.
+- The README notes that a host firewall can cause a TUTK discovery
+	timeout ([#175](https://github.com/IDisposable/docker-wyze-bridge/pull/175)).
 - **Gwell docs give the correct default** ([#186](https://github.com/IDisposable/docker-wyze-bridge/issues/186)):
 	`gwell.enabled` is `true`. The docs list the stream path for each
 	Gwell model.

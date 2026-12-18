@@ -97,6 +97,8 @@ STREAM_AUTH=user:pass
 
 go2rtc's RTSP server uses a single username/password for all streams. Per-camera credential scoping is not supported. If you set a multi-user `STREAM_AUTH`, only the first user's credentials are applied globally.
 
+When `GO2RTC_API_USERNAME` and `GO2RTC_API_PASSWORD` are not set, the first `STREAM_AUTH` user also protects the go2rtc API on port 1984. Clients on loopback need no credentials. A client on another host that uses port 1984, for example Frigate, must send them.
+
 **Workaround:** Use your reverse proxy (nginx, Traefik) for per-path access control if needed.
 
 ### Changed: Camera names

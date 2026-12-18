@@ -122,6 +122,8 @@
 	the base station, which owns the address.
 - The add-on log lists extra go2rtc streams by name only. Their
 	source URLs can hold passwords.
+- The README notes that a host firewall can cause a TUTK discovery
+	timeout ([#175](https://github.com/IDisposable/docker-wyze-bridge/pull/175)).
 
 **Debug**
 
