@@ -21,6 +21,8 @@ The Configuration tab is grouped into collapsible sections: **wyze**, **bridge**
 
 If the Mosquitto broker add-on is installed, MQTT is auto-configured — leave the **mqtt** section empty and the bridge picks up Mosquitto's host/credentials automatically. Home Assistant discovery messages are published so cameras appear as entities without further setup.
 
+To know if a camera shows video, use its **Stream OK** binary sensor or its **Video** sensor (`unknown`, `idle`, `live`, `no_video`; the last go2rtc error is an attribute). The camera's connected state says only that go2rtc accepted the stream.
+
 ## Camera Filtering
 
 Under the **filter** section:

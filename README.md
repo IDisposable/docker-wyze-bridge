@@ -289,6 +289,16 @@ camera also triggers an immediate LAN IP recheck (see above). The
 detail page shows when video last flowed and the last error; the
 `/metrics` event log records every drop and recovery.
 
+For scripts, read the health from these fields, not from `state`:
+
+| Field (`/api/cameras`) | MQTT topic | Meaning |
+| ---------------------- | ---------- | ------- |
+| `state` | `<cam>/state` (`connected` / `disconnected`) | go2rtc accepted the stream. Says nothing about video |
+| `stream_ok` | `<cam>/stream_ok` (`ON` / `OFF`) | Streaming, video is not `no_video`, and no fresh connect error |
+| `video` | `<cam>/video` | `live`, `idle`, `no_video` or `unknown` |
+| `last_error`, `last_error_at`, `last_video` | `<cam>/video_attrs` (JSON) | The last go2rtc error for the camera and when video last flowed |
+| `error_count` | | Failed connects plus failed dials |
+
 ## Quick Start
 
 ```bash
@@ -482,6 +492,11 @@ Auto-created entities per camera:
   choice and kept in step with it), `switch.<mac>_audio` — runtime
   controls
 - `binary_sensor.<mac>_recording` — flips with the record button
+- `binary_sensor.<mac>_stream_ok` (Stream OK) and `sensor.<mac>_video`
+  (Video: `unknown`, `idle`, `live`, `no_video`, with `last_error`,
+  `last_error_at` and `last_video` as attributes). These stay
+  available when the camera is down, so automations can trigger on
+  them. See [What the badges mean](#what-the-badges-mean)
 
 Bridge-wide entities:
 

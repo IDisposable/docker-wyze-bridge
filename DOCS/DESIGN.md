@@ -408,6 +408,9 @@ LWT: `{topic}/bridge/state` = `"offline"` on disconnect.
 {topic}/bridge/state                  "online" | "offline"
 
 {topic}/{cam}/state                   "connected" | "disconnected"
+{topic}/{cam}/stream_ok               "ON" | "OFF"
+{topic}/{cam}/video                   "unknown" | "idle" | "live" | "no_video"
+{topic}/{cam}/video_attrs             JSON: {last_error, last_error_at, last_video}
 {topic}/{cam}/net_mode                "lan"  (always in new bridge)
 {topic}/{cam}/quality                 "hd" | "sd"
 {topic}/{cam}/audio                   "true" | "false"
@@ -419,6 +422,8 @@ LWT: `{topic}/bridge/state` = `"offline"` on disconnect.
 ```
 
 State messages are only published on change (no spam). On reconnect, full state is republished.
+
+`stream_ok`, `video` and `video_attrs` are retained. They are sent on each state change, video change and stream error, and on the metrics tick. `stream_ok` is the same verdict as `/api/cameras`: streaming, video is not `no_video`, and no fresh connect error.
 
 #### 5.4.3 Topics Subscribed (Commands)
 
@@ -470,6 +475,8 @@ Published on startup and on camera add/remove to `{dtopic}/...`:
 ```
 
 **Select entity** for quality (`hd`/`sd`), **switch entity** for audio, **select entity** for night vision — matching current bridge HA entities for backward compatibility.
+
+**Health entities**, on every camera: `binary_sensor/{mac}_stream_ok/config` (device class `connectivity`) and `sensor/{mac}_video/config` (device class `enum`, attributes from `video_attrs`). They have no availability topic, so they report while the camera is down.
 
 ### 5.5 WebUI (`internal/webui/`)
 

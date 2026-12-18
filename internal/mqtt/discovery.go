@@ -247,6 +247,10 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 		"device":                device,
 	})
 
+	for topic, cfg := range c.healthDiscovery(name, mac, info.Nickname, device) {
+		c.publishDiscoveryConfig(topic, cfg)
+	}
+
 	// TUTK-only controls. WebRTC and Gwell cameras have no IOCtrl session.
 	if info.IsWebRTCStreamer() || info.IsGwell() {
 		return
@@ -388,6 +392,8 @@ func (c *Client) RemoveDiscovery(mac string) {
 		{"switch", "_pan_cruise"},
 		{"switch", "_motion_tracking"},
 		{"button", "_reset_rotation"},
+		{"binary_sensor", "_stream_ok"},
+		{"sensor", "_video"},
 	}
 	for _, e := range entities {
 		c.publish(fmt.Sprintf("%s/%s/%s%s/config", c.dtopic, e.component, mac, e.suffix), "", true)

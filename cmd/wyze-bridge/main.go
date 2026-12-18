@@ -614,6 +614,9 @@ func wireCameraStateChanges(ctx context.Context, cfg *config.Config, camMgr *cam
 	}
 	camMgr.OnVideoChange(func(cam *camera.Camera, old, cur camera.Video) {
 		pushVideo(cam)
+		if mqttClient != nil {
+			go mqttClient.PublishCameraHealth(cam)
+		}
 		if cur != camera.VideoNoVideo && old != camera.VideoNoVideo {
 			return // live ↔ idle is routine
 		}
@@ -629,6 +632,9 @@ func wireCameraStateChanges(ctx context.Context, cfg *config.Config, camMgr *cam
 	})
 	camMgr.OnStreamError(func(cam *camera.Camera, msg string) {
 		pushVideo(cam)
+		if mqttClient != nil {
+			go mqttClient.PublishCameraHealth(cam)
+		}
 	})
 	// A stream was replaced (gone silent, quality changed); players still
 	// on the old one have to reconnect to reach it.
@@ -726,6 +732,7 @@ func publishStateMQTT(mqttClient *mqtt.Client, cam *camera.Camera) {
 		return
 	}
 	mqttClient.PublishCameraState(cam)
+	mqttClient.PublishCameraHealth(cam)
 }
 
 func sendStateWebhook(ctx context.Context, webhookClient *webhooks.Client, name string, snap camera.Snapshot, newState camera.State) {
