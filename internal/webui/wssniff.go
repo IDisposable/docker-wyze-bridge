@@ -1,7 +1,6 @@
 package webui
 
 import (
-	"bytes"
 	"encoding/binary"
 	"encoding/json"
 	"strings"
@@ -14,8 +13,8 @@ import (
 // shows up in /api/streams and the log line, if any, doesn't name the
 // stream. So the proxy reads those frames off the bytes it is already
 // copying to the browser. wsSniffer is an io.Writer fed through
-// io.TeeReader on the go2rtc → browser direction; it skips the HTTP
-// 101 response, then walks WebSocket frames and hands every text
+// io.TeeReader on the go2rtc → browser direction after the proxy has
+// read the 101 response; it walks WebSocket frames and hands every text
 // frame to onText. It never alters the bytes and never blocks the copy.
 
 // wsSniffTextMax bounds the text frame the sniffer will buffer; an
@@ -26,9 +25,6 @@ const wsSniffTextMax = 16 << 10
 type wsSniffer struct {
 	onText func(text string)
 	buf    []byte
-	// upgraded is true once the "\r\n\r\n" ending the 101 response has
-	// gone by; before that the bytes are HTTP, not frames.
-	upgraded bool
 	// skip is how many payload bytes of a frame we're not interested in
 	// remain to be discarded.
 	skip int
@@ -47,24 +43,6 @@ func (s *wsSniffer) Write(p []byte) (int, error) {
 }
 
 func (s *wsSniffer) feed(p []byte) {
-	if !s.upgraded {
-		s.buf = append(s.buf, p...)
-		i := bytes.Index(s.buf, []byte("\r\n\r\n"))
-		if i < 0 {
-			if len(s.buf) > wsSniffTextMax {
-				// Not an upgrade response after all; stop looking.
-				s.buf = nil
-				s.skip = -1
-			}
-			return
-		}
-		s.upgraded = true
-		p = append([]byte(nil), s.buf[i+4:]...)
-		s.buf = nil
-	}
-	if s.skip < 0 {
-		return // gave up
-	}
 	s.buf = append(s.buf, p...)
 	for {
 		if s.skip > 0 {
