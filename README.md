@@ -313,7 +313,7 @@ the same image under the same tags.
 | `latest` | Newest released stable version. Auto-advanced by CI when a new `v*.*.*` tag is pushed. | Default for most users. |
 | `4`, `4.5`, `4.5.0` | Semver-narrowed pins for the same release. `4.5` follows the newest 4.5.x patch, `4` follows the newest 4.x.y. | Pin the compatibility window you want. |
 | `main` | HEAD of the `main` branch. **May advance between tagged releases** because CI commits `[skip ci]` version-bumps to the edge add-on config on `main`. The bridge code itself matches `latest`; the extra commits are add-on metadata. | Only if you need something merged to `main` between tags. |
-| `edge` | HEAD of the `dev` branch. Bleeding-edge, may be unstable, refreshed by every dev push. Built with the [IDisposable/go2rtc](https://github.com/IDisposable/go2rtc/tree/edge) fork's `edge` branch; every other tag ships upstream go2rtc `v1.11.0`. Also published as `X.Y.Z-edge.YYYYMMDD.HHMM` per build. | Testing unreleased fixes; HA add-on's "Wyze Bridge (Edge)" pins to this. |
+| `edge` | HEAD of the `dev` branch. Bleeding-edge, may be unstable, refreshed by every dev push. Built with the [IDisposable/go2rtc](https://github.com/IDisposable/go2rtc/tree/edge) fork's `edge` branch; every other tag ships upstream go2rtc `v1.11.0`. Also published as `X.Y.Z-edgeYYYYMMDDHHMM` per build. | Testing unreleased fixes; HA add-on's "Wyze Bridge (Edge)" pins to this. |
 | `sha-<40-char>` | Immutable per-commit pin. | Rollbacks, reproducible deployments. |
 
 ## Docker Compose

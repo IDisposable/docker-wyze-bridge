@@ -247,13 +247,14 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Compute edge version
-        # Strip any ".YYYYMMDD.HHMM" suffix already present in the config
-        # so we don't compound suffixes across runs, then append a fresh
-        # UTC timestamp. HA's version-comparison handles "X.Y.Z-edge.S.T"
-        # correctly and treats larger stamps as newer. The bare base is
-        # also exported so we can publish BOTH tags — that way if
-        # something leaves main's config.yaml at the bare base (manual
-        # edit, stale state before the sync step ran), HA can still pull.
+        # Version is "X.Y.Z-edgeYYYYMMDDHHMM" (UTC). HA's AwesomeVersion
+        # compares the digits after "edge" as one number, so a later
+        # stamp is newer and any stamp is newer than bare "X.Y.Z-edge".
+        # It does not order "X.Y.Z-edge.YYYYMMDD.HHMM": a dotted stamp
+        # is never newer, and a leading-zero HHMM is not SemVer. Any
+        # old or new stamp in config.yaml is stripped first. The bare
+        # base is also published as an image tag, so HA can still pull
+        # when main's config.yaml holds the bare base.
         id: edge_version
         run: |
           set -euo pipefail
@@ -262,10 +263,14 @@ jobs:
             echo "Unable to read home_assistant/wyze_bridge_edge/config.yaml version"
             exit 1
           fi
-          base=$(echo "$raw" | sed -E 's/\.[0-9]{8}\.[0-9]{4}$//')
-          stamp=$(date -u +%Y%m%d.%H%M)
+          base=$(echo "$raw" | sed -E -e 's/\.[0-9]{8}\.[0-9]{4}$//' -e 's/([a-z])[0-9]{12}$/\1/')
+          if [[ ! "$base" =~ -[a-z]+$ ]]; then
+            echo "Edge base version '${base}' must end in a letter tag such as -edge"
+            exit 1
+          fi
+          stamp=$(date -u +%Y%m%d%H%M)
           echo "base=${base}" >> "$GITHUB_OUTPUT"
-          echo "version=${base}.${stamp}" >> "$GITHUB_OUTPUT"
+          echo "version=${base}${stamp}" >> "$GITHUB_OUTPUT"
 
       - name: Build and push edge add-on image
         uses: docker/build-push-action@v6
@@ -297,47 +302,77 @@ jobs:
           cache-to: type=gha,mode=max,scope=ha-edge
           provenance: false
 
-      - name: Sync edge version into main
-        # Commit the bumped edge version directly to main. We work in a
-        # throwaway clone so we don't touch the dev checkout the build
-        # ran against. HA reads config.yaml off the default branch
-        # (main) — without this sync, edge users never see new versions.
-        # Pushes with the MAIN_DEPLOY_KEY deploy key, which the main
-        # ruleset lets bypass its required checks.
+      - name: Sync edge version into main and dev
+        # HA reads config.yaml off main, so main must carry the new
+        # edge version. The same commit content goes to dev, so main
+        # and dev do not drift and no manual merge back is needed.
+        # Each branch is cloned fresh per attempt; a push rejected by a
+        # concurrent push is retried on the new head.
+        #
+        # A branch is skipped when its base or stamp is newer (a later
+        # run got there first), or, on dev, when its base differs at
+        # all (that commit's own run publishes it).
+        #
+        # [skip ci] keeps these commits from starting this workflow
+        # again. Pushes use the MAIN_DEPLOY_KEY deploy key, which the
+        # main ruleset lets bypass its required checks.
         env:
           DEPLOY_KEY: ${{ secrets.MAIN_DEPLOY_KEY }}
           NEW_VERSION: ${{ steps.edge_version.outputs.version }}
+          NEW_BASE: ${{ steps.edge_version.outputs.base }}
         run: |
           set -euo pipefail
           key=$(mktemp)
           printf '%s\n' "$DEPLOY_KEY" > "$key"
           chmod 600 "$key"
           export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
-          work=$(mktemp -d)
-          git clone --branch main --depth 1 \
-            "git@github.com:${GITHUB_REPOSITORY}.git" "$work"
-          cd "$work"
-          git config user.name  "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          # Replace only the top-level "version:" line in the edge
-          # config.yaml. Using 0,/pat/ limits sed to the first match so
-          # nested version-like strings (schema fields etc.) stay put.
-          sed -i "0,/^version: /{s|^version: .*|version: ${NEW_VERSION}|}" \
-            home_assistant/wyze_bridge_edge/config.yaml
-          if git diff --quiet; then
-            echo "Edge version on main already matches ${NEW_VERSION}; nothing to commit"
-            exit 0
-          fi
-          git add home_assistant/wyze_bridge_edge/config.yaml
-          # [skip ci] suppresses the main-push workflow this commit would
-          # otherwise trigger. That workflow would re-run test + build +
-          # addon-stable, republishing the stable image with the
-          # currently-tagged wyze_bridge/config.yaml version — wasteful
-          # and occasionally misleading (stable image published off a
-          # commit that only touched edge config). Skipping it keeps the
-          # workflow side of the release flow tag-driven only.
-          git commit -m "edge: publish ${NEW_VERSION} [skip ci]"
-          git push origin main
+          cfg=home_assistant/wyze_bridge_edge/config.yaml
+          new_stamp=${NEW_VERSION#"$NEW_BASE"}
+
+          publish_to() {
+            local branch=$1 attempt work cur cur_base cur_stamp
+            for attempt in 1 2 3 4 5; do
+              work=$(mktemp -d)
+              git clone --quiet --branch "$branch" --depth 1 \
+                "git@github.com:${GITHUB_REPOSITORY}.git" "$work"
+              cur=$(awk -F': ' '$1=="version"{print $2; exit}' "$work/$cfg")
+              cur_base=$(echo "$cur" | sed -E -e 's/\.[0-9]{8}\.[0-9]{4}$//' -e 's/([a-z])[0-9]{12}$/\1/')
+              cur_stamp=${cur#"$cur_base"}
+              if [[ "$branch" == dev && "$cur_base" != "$NEW_BASE" ]]; then
+                echo "dev base is ${cur_base}, this run built ${NEW_BASE}; skipping dev"
+                return 0
+              fi
+              if [[ "$cur_base" != "$NEW_BASE" && \
+                    $(printf '%s\n%s\n' "$cur_base" "$NEW_BASE" | sort -V | tail -1) == "$cur_base" ]]; then
+                echo "${branch} base ${cur_base} is newer than ${NEW_BASE}; skipping"
+                return 0
+              fi
+              if [[ "$cur_base" == "$NEW_BASE" && "$cur_stamp" =~ ^[0-9]{12}$ && "$cur_stamp" > "$new_stamp" ]]; then
+                echo "${branch} already has newer ${cur}; skipping"
+                return 0
+              fi
+              # 0,/pat/ limits sed to the first top-level version: line.
+              sed -i "0,/^version: /{s|^version: .*|version: ${NEW_VERSION}|}" "$work/$cfg"
+              if git -C "$work" diff --quiet; then
+                echo "${branch} already has ${NEW_VERSION}"
+                return 0
+              fi
+              git -C "$work" -c user.name="github-actions[bot]" \
+                -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+                commit --quiet -m "edge: publish ${NEW_VERSION} [skip ci]" -- "$cfg"
+              if git -C "$work" push --quiet origin "$branch"; then
+                echo "published ${NEW_VERSION} to ${branch}"
+                return 0
+              fi
+              echo "push to ${branch} rejected (attempt ${attempt}); retrying"
+              sleep $((attempt * 5))
+            done
+            echo "could not push ${NEW_VERSION} to ${branch}"
+            return 1
+          }
+
+          publish_to main
+          publish_to dev
 
   # On a semver tag push, bump the stable add-on's config.yaml version
   # to match the tag, then commit back to main. Edge config.yaml is

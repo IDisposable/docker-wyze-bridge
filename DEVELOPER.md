@@ -270,7 +270,7 @@ stable still lands on `dev` first and ships in a release PR.
 
 | Branch | HA add-on | Image tag | Who pushes |
 |--------|-----------|-----------|------------|
-| `dev`  | Wyze Bridge (Edge) | `-homeassistant-edge:{version}` where `{version}` is `X.Y.Z-edge.YYYYMMDD.HHMM` | developer merges land here |
+| `dev`  | Wyze Bridge (Edge) | `-homeassistant-edge:{version}` where `{version}` is `X.Y.Z-edgeYYYYMMDDHHMM` (UTC) | developer merges land here |
 | `main` | Wyze Bridge (stable) | `-homeassistant:{version}` where `{version}` is the last semver tag | only tag-release commits + CI-driven edge config bumps |
 
 ### Daily edge flow
@@ -278,10 +278,13 @@ stable still lands on `dev` first and ships in a release PR.
 1. Commit to `dev` (directly or via PR).
 2. CI builds the bridge image + edge add-on image and pushes both. The
    edge image is tagged with a timestamped version
-   (`X.Y.Z-edge.YYYYMMDD.HHMM`).
-3. CI's `addon-edge` job clones `main`, bumps
+   (`X.Y.Z-edgeYYYYMMDDHHMM`, UTC). HA orders the digits after
+   `edge` as one number. It cannot order a dotted stamp.
+3. CI's `addon-edge` job sets
    `home_assistant/wyze_bridge_edge/config.yaml` `version:` to the same
-   timestamped string, and commits directly to `main`.
+   timestamped string and pushes an `edge: publish ... [skip ci]`
+   commit to `main` and to `dev`. No merge back from `main` is
+   needed. Pull `dev` before your next push, or the push is rejected.
 4. HA users on the edge channel see an "update available" within
    minutes.
 
@@ -289,7 +292,7 @@ When you start a new minor cycle, bump **both** on `dev` in the same
 commit:
 
 - `home_assistant/wyze_bridge_edge/config.yaml` → new edge base
-	(e.g. `4.5.0-edge` — CI strips any prior `.YYYYMMDD.HHMM` and
+	(e.g. `4.5.0-edge` — CI strips any prior stamp and
 	appends the current timestamp).
 - `home_assistant/wyze_bridge/config.yaml` → the eventual stable
 	version (e.g. `4.5.0`).

@@ -1,5 +1,33 @@
 # Changelog
 
+## 5.0.1-edge
+
+**Updates**
+
+- Edge builds are numbered `5.0.1-edgeYYYYMMDDHHMM`. Home Assistant
+	did not offer the `X.Y.Z-edge.YYYYMMDD.HHMM` builds as updates.
+	Installs whose stamp ends in a time before 10:00 UTC (for
+	example `.0011`) are not valid SemVer, so Home Assistant cannot
+	compare them and shows no update.
+
+**Fixes**
+
+- **Gwell docs give the correct default** ([#186](https://github.com/IDisposable/docker-wyze-bridge/issues/186)):
+	`gwell.enabled` is `true`. The docs list the stream path for each
+	Gwell model.
+- **Cam Pan Duo (`GW_DUO`) is in the camera table** ([#187](https://github.com/IDisposable/docker-wyze-bridge/issues/187)):
+	WebRTC, confirmed on FW 1.0.0.154.
+- **New option `gwell.deadman_timeout`** ([#154](https://github.com/IDisposable/docker-wyze-bridge/issues/154)):
+	sets `GWELL_DEADMAN_TIMEOUT`, the time with no video before
+	gwell-proxy reconnects a camera. Default `2m`.
+- When go2rtc cannot get a WebRTC session from the bridge, it logs
+	the Wyze error, not `invalid character`.
+
+**Debug**
+
+- With `force_iotc_detail` on and `log_level: trace`, go2rtc logs
+	each WebRTC signaling message it sends and receives.
+
 ## 5.0.0-edge
 
 Edge catches up with stable **4.7.0** (LAN IP resolver, Settings
@@ -33,17 +61,6 @@ to go2rtc **1.11.0**: the edge add-on builds the
 	4.6.0-edge never streamed. Not yet confirmed on hardware
 	([#148](https://github.com/IDisposable/docker-wyze-bridge/issues/148)).
 - PTZ commands send the field names both fork decoders accept.
-
-**Fixes**
-
-- **Gwell docs give the correct default** ([#186](https://github.com/IDisposable/docker-wyze-bridge/issues/186)):
-	`gwell.enabled` is `true`. The docs list the stream path for each
-	Gwell model.
-- **Cam Pan Duo (`GW_DUO`) is in the camera table** ([#187](https://github.com/IDisposable/docker-wyze-bridge/issues/187)):
-	WebRTC, confirmed on FW 1.0.0.154.
-- **New option `gwell.deadman_timeout`** ([#154](https://github.com/IDisposable/docker-wyze-bridge/issues/154)):
-	sets `GWELL_DEADMAN_TIMEOUT`, the time with no video before
-	gwell-proxy reconnects a camera. Default `2m`.
 
 **Build**
 
