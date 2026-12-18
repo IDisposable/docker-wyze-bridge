@@ -115,26 +115,24 @@ if bashio::config.has_value 'gwell.manual_ips'; then
     fi
 fi
 
-# Model registry overrides — fan [{model, name, is_*}, ...] into the
+# Model registry overrides: fan [{model, name, is_*}, ...] into the
 # MODEL_OVERRIDES env var format (`MODEL:flag=v,flag=v;MODEL:...`).
-# Lets the user add a brand-new Wyze model code or flip routing flags
-# on an existing one without a bridge rebuild.
+# Each entry is the full flag set. The HA UI omits a switch that is
+# off, so a missing flag means false. An empty name keeps the
+# registry name.
 if bashio::config.has_value 'models.overrides'; then
     joined=$(jq -r '
         .models.overrides[]?
         | select(.model and .model != "")
-        | [
-            .model + ":"
-            + ([
-                (if .name           then "name="           + (.name|tostring)           else empty end),
-                (if .is_gwell != null     then "is_gwell="     + (.is_gwell|tostring)     else empty end),
-                (if .is_gwell_p2p != null then "is_gwell_p2p=" + (.is_gwell_p2p|tostring) else empty end),
-                (if .is_webrtc != null    then "is_webrtc="    + (.is_webrtc|tostring)    else empty end),
-                (if .is_pan != null       then "is_pan="       + (.is_pan|tostring)       else empty end),
-                (if .is_doorbell != null  then "is_doorbell="  + (.is_doorbell|tostring)  else empty end)
-            ] | join(","))
-          ]
-        | join("")
+        | .model + ":"
+          + ([
+              (if .name then "name=" + (.name|tostring) else empty end),
+              "is_gwell="     + ((.is_gwell     // false)|tostring),
+              "is_gwell_p2p=" + ((.is_gwell_p2p // false)|tostring),
+              "is_webrtc="    + ((.is_webrtc    // false)|tostring),
+              "is_pan="       + ((.is_pan       // false)|tostring),
+              "is_doorbell="  + ((.is_doorbell  // false)|tostring)
+          ] | join(","))
     ' /data/options.json | paste -sd';')
     if [ -n "$joined" ]; then
         export MODEL_OVERRIDES="$joined"

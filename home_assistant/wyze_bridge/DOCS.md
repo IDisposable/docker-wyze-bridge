@@ -86,10 +86,10 @@ The **gwell.enabled** toggle controls Wyze's Gwell/IoTVideo cameras. The default
 
 | Model | Stream path |
 |---|---|
-| GW_WC (Window Cam) | gwell-proxy sidecar. The bridge starts it only when it finds one of these cameras. |
+| GW_GC1 (OG), GW_WC (Window Cam) | gwell-proxy sidecar. The bridge starts it only when it finds one of these cameras. |
 | GW_BE1 (Doorbell Pro), GW_DBD (Doorbell Duo) | WebRTC through go2rtc. No sidecar. |
 
-Set it to `false` to skip these cameras. The OG (GW_GC1, GW_GC2) streams over WebRTC, and this toggle does not affect it.
+Set it to `false` to skip these cameras. The OG 3X (GW_GC2) streams over WebRTC, and this toggle does not affect it.
 
 ## REST API / WebUI Auth
 

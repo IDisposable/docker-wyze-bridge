@@ -51,9 +51,9 @@ configuration:
     name: External go2rtc URL
     description: >-
       Use an existing go2rtc instance (e.g. Frigate's) instead of
-      spawning our own. Format: http://host:1984. When set, recording
-      and STREAM_AUTH are ignored — configure those on the remote
-      go2rtc yaml.
+      starting our own. Format: http://host:1984. When set, recording
+      and stream auth are ignored. Set those in the remote go2rtc
+      config.
 
   camera:
     name: Camera Defaults
@@ -72,9 +72,9 @@ configuration:
   camera.lan_ip_resolve:
     name: Verify LAN IPs
     description: >-
-      Check where each TUTK camera's MAC really answers (ARP) before
-      go2rtc dials it, instead of trusting the IP the Wyze cloud last
-      saw. Default on.
+      Find each LAN-dialed camera (TUTK, Gwell P2P) by its MAC (ARP)
+      before it is dialed, instead of trusting the IP the Wyze cloud
+      last saw. Default on.
   camera.lan_ip_sweep:
     name: Allow LAN Sweep
     description: >-
@@ -89,8 +89,8 @@ configuration:
   camera.options:
     name: Per-Camera Overrides
     description: >-
-      Override quality, audio, or record per camera. CAM_NAME matches
-      the Wyze-account name normalized (lowercase, spaces → underscores).
+      Override quality, audio, or record per camera. CAM_NAME is the
+      Wyze camera name in lowercase, with underscores for spaces.
 
   snapshot:
     name: Snapshots
@@ -141,8 +141,8 @@ configuration:
     name: MQTT
     description: >-
       MQTT broker settings. If the Mosquitto broker add-on is
-      installed, leave these blank — host/username/password are
-      auto-discovered.
+      installed, leave these blank. The add-on finds the host,
+      username, and password.
   mqtt.enabled:
     name: Enable MQTT
     description: Force-enable MQTT publishing
@@ -179,7 +179,7 @@ configuration:
     description: MAC addresses to include (one per entry)
   filter.blocks:
     name: Block Mode
-    description: Invert filter — listed cameras are excluded instead of included
+    description: Invert the filter. Listed cameras are excluded, not included.
 
   location:
     name: Location
@@ -201,12 +201,14 @@ configuration:
   gwell:
     name: Gwell Protocol Cameras
     description: >-
-      Support for OG / Doorbell Pro / Doorbell Duo via a sidecar proxy.
-      Off by default in 4.0-beta because the proxy binary is not yet
-      shipped in the image.
+      Wyze cameras on the Gwell (IoTVideo) protocol. The OG and the
+      Window Cam stream through the gwell-proxy sidecar. The doorbells
+      stream over WebRTC and need no sidecar.
   gwell.enabled:
-    name: Enable Gwell Proxy
-    description: Toggle Gwell/IoTVideo P2P support for GW_* camera models
+    name: Enable Gwell Cameras
+    description: >-
+      Include Gwell cameras. The sidecar starts only when the bridge
+      finds an OG or a Window Cam. Default on.
   gwell.deadman_timeout:
     name: Gwell Stall Timeout
     description: >-
@@ -215,25 +217,27 @@ configuration:
   gwell.manual_ips:
     name: Manual LAN IPs
     description: >-
-      Pin a LAN IP for Gwell cameras the Wyze cloud doesn't report
-      (GW_DUO, GW_WC). MAC matches CameraInfo.MAC (12 hex chars, no
-      separators). Use this when the camera shows up but never
-      streams or falls back to cloud relay. Click + to add an entry.
+      Set the LAN IP of a Gwell camera that the bridge cannot find by
+      ARP, for example on another VLAN. Without a LAN IP, gwell-proxy
+      uses the cloud relay, which does not keep a stream up. MAC is
+      the 12-hex MAC (80482C8E1563) or the full device id
+      (GW_GC1_80482C8E1563). Click + to add an entry.
 
   models:
     name: Camera Model Registry
     description: >-
-      Override the built-in model registry to add brand-new Wyze model
-      codes or flip routing flags on existing ones without rebuilding
-      the bridge.
+      Add a new Wyze model code, or change how a known model streams,
+      without a new bridge build.
   models.overrides:
     name: Model Overrides
     description: >-
-      One entry per model. Unset flags inherit the registry's value.
-      `is_gwell_p2p` keeps a Gwell camera on the LAN-direct path,
-      `is_webrtc` routes via go2rtc's #format=wyze, `is_pan`/
-      `is_doorbell` are UI metadata. See DEVELOPER.md "Adding a
-      camera model" for the routing matrix.
+      One entry per model. An entry sets every flag for the model, and
+      a switch that is off sets its flag to false, so turn on all the
+      flags the model needs. An empty name keeps the built-in name.
+      `is_gwell` marks a Gwell camera. `is_gwell_p2p` streams it
+      through gwell-proxy on the LAN. `is_webrtc` streams over Wyze
+      WebRTC. `is_pan` and `is_doorbell` change only the UI. See
+      DEVELOPER.md, "Adding a camera model".
 
   debug:
     name: Debugging

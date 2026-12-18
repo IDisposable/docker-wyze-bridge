@@ -43,6 +43,16 @@ return 501) on stable.
 	`set/motion_tracking`, `set/rotary_action`, `set/rotary_degree`,
 	`set/ptz_position`, `set/reset_rotation`. Each command needs a
 	live TUTK session. *Edge only.*
+- **OG streams over Gwell P2P**: `GW_GC1` uses gwell-proxy
+	LAN-direct by default (confirmed on FW 1.1.0.123). The OG does
+	not answer a WebRTC offer, and the cloud relay does not keep a
+	stream up. A `models.overrides` entry for `GW_GC1` is no longer
+	necessary. `GW_GC2` (OG 3X) stays on WebRTC; it is not tested.
+- **Gwell P2P cameras find their LAN IP**: the LAN resolver finds
+	the camera by MAC and gives the address to gwell-proxy, so
+	`gwell.manual_ips` is necessary only for a camera that ARP cannot
+	reach. The WebUI shows the resolver and accepts a pin for these
+	cameras. gwell-proxy uses a new address when it next connects.
 
 **go2rtc customization** — give the operator control over go2rtc's
 ports, its API auth, and the stream set it serves.
@@ -90,6 +100,19 @@ ports, its API auth, and the stream set it serves.
 - **New option `gwell.deadman_timeout`** ([#154](https://github.com/IDisposable/docker-wyze-bridge/issues/154)):
 	sets `GWELL_DEADMAN_TIMEOUT`, the time with no video before
 	gwell-proxy reconnects a camera. Default `2m`.
+- **Model overrides set flags to off from the UI**: each
+	`models.overrides` entry is now the full flag set for the model.
+	A switch that is off sets the flag to `false`. If an override in
+	YAML sets only some flags, add every flag the model needs. The
+	`MODEL_OVERRIDES` env var still changes only the flags it names.
+- **Gwell manual LAN IPs match the bare MAC**: `gwell.manual_ips`
+	and `GWELL_LAN_IPS` accept the 12-hex MAC (`80482C8E1563`) or
+	the full device id (`GW_GC1_80482C8E1563`).
+- **Gwell P2P video status**: the dashboard shows live video for a
+	camera that gwell-proxy feeds.
+- When go2rtc cannot get a WebRTC session from the bridge, it logs
+	the Wyze error, not `invalid character`. When Wyze returns no
+	stream, the log says `no stream returned`.
 
 **Build**
 
