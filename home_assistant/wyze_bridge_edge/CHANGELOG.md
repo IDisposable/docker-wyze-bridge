@@ -41,6 +41,10 @@
 	checks in a row, 30s apart, the bridge kills go2rtc, starts it
 	again and adds the streams back. Before, only a go2rtc that exited
 	was restarted.
+- **gwell-proxy supervision**: a gwell-proxy crash dump is logged at
+	error, and the exit message has its last output line. The restart
+	wait starts over after a 5 min run. When the bridge stops or kills
+	gwell-proxy or go2rtc, their ffmpeg children stop too.
 - **Docker `HEALTHCHECK`**: the standalone image checks `/api/health`
 	every 30s. The add-on uses its Supervisor watchdog as before.
 

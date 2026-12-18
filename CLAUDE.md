@@ -71,6 +71,7 @@ go2rtc handles all TUTK cameras and all WebRTC (doorbell-lineage) cameras. For O
 | `internal/snapshot/` | Interval + sunrise/sunset snapshot capture via go2rtc API, file pruning |
 | `internal/recording/` | Recording config generation for go2rtc, mp4 file pruning |
 | `internal/webhooks/` | HTTP POST notifications on camera state changes |
+| `internal/proc/` | Sidecar child setup: Pdeathsig, own process group, group kill (go2rtc, gwell-proxy) |
 | `internal/onvif/` | Optional ONVIF server: one device per camera at `/onvif/<cam>/` on one port (Device, Media, Media2, PTZ), WS-Discovery |
 
 ### Key Design Patterns

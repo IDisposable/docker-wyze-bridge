@@ -9,11 +9,13 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/rs/zerolog"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/config"
+	"github.com/IDisposable/docker-wyze-bridge/internal/proc"
 )
 
 // spawnGwellProxy runs the gwell-proxy subprocess for the lifetime of
@@ -86,32 +88,46 @@ func spawnGwellProxy(ctx context.Context, cfg *config.Config, log zerolog.Logger
 		extraArgs = append(extraArgs, "--keep-publisher")
 	}
 
-	backoff := 2 * time.Second
-	const maxBackoff = 60 * time.Second
-
+	var backoff time.Duration
 	for ctx.Err() == nil {
-		if err := runGwellProxyOnce(ctx, bin, shimURL, rtspHost, rtspPort, dumpDir, ffmpegLogLevel, deadmanTimeout, extraArgs, log); err != nil {
-			log.Warn().Err(err).Dur("backoff", backoff).Msg("gwell-proxy exited; restarting")
-		}
+		started := time.Now()
+		err := runGwellProxyOnce(ctx, bin, shimURL, rtspHost, rtspPort, dumpDir, ffmpegLogLevel, deadmanTimeout, extraArgs, log)
 		if ctx.Err() != nil {
 			return
+		}
+		backoff = nextGwellBackoff(backoff, time.Since(started))
+		if err != nil {
+			log.Error().Err(err).Dur("backoff", backoff).Msg("gwell-proxy exited unexpectedly; restarting")
+		} else {
+			log.Warn().Dur("backoff", backoff).Msg("gwell-proxy exited on its own; restarting")
 		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-time.After(backoff):
 		}
-		backoff *= 2
-		if backoff > maxBackoff {
-			backoff = maxBackoff
-		}
 	}
 }
 
+// gwell-proxy restart backoff: gwellRestartMin after a run that lasted
+// gwellRestartStable, otherwise double the last, up to gwellRestartMax.
+const (
+	gwellRestartMin    = 2 * time.Second
+	gwellRestartMax    = time.Minute
+	gwellRestartStable = 5 * time.Minute
+)
+
+func nextGwellBackoff(prev, ran time.Duration) time.Duration {
+	if prev == 0 || ran >= gwellRestartStable {
+		return gwellRestartMin
+	}
+	return min(prev*2, gwellRestartMax)
+}
+
 // runGwellProxyOnce starts gwell-proxy and blocks until it exits or
-// the parent context cancels. Stdout/stderr are routed through the
-// caller's zerolog logger so the subprocess noise blends into the
-// bridge's structured log output.
+// the parent context cancels. Its output goes to the bridge log at
+// debug, except a crash dump, which goes at error. A non-nil error
+// carries the last line the proxy printed.
 func runGwellProxyOnce(ctx context.Context, bin, shimURL, rtspHost string, rtspPort int, dumpDir, ffmpegLogLevel string, deadmanTimeout time.Duration, extraArgs []string, log zerolog.Logger) error {
 	args := []string{
 		"--shim-url", shimURL,
@@ -129,15 +145,29 @@ func runGwellProxyOnce(ctx context.Context, bin, shimURL, rtspHost string, rtspP
 	}
 	args = append(args, extraArgs...)
 	cmd := exec.CommandContext(ctx, bin, args...)
-	stdout, err := cmd.StdoutPipe()
+	proc.Configure(cmd)
+
+	// Our own pipes rather than StdoutPipe/StderrPipe: Wait closes
+	// those as soon as the process exits, which can cut off the end of
+	// a crash dump. These read to EOF.
+	stdout, stdoutW, err := os.Pipe()
 	if err != nil {
 		return fmt.Errorf("stdout pipe: %w", err)
 	}
-	stderr, err := cmd.StderrPipe()
+	stderr, stderrW, err := os.Pipe()
 	if err != nil {
+		stdout.Close()
+		stdoutW.Close()
 		return fmt.Errorf("stderr pipe: %w", err)
 	}
-	if err := cmd.Start(); err != nil {
+	cmd.Stdout, cmd.Stderr = stdoutW, stderrW
+	err = cmd.Start()
+	// The child has its own copies now; ours must go or EOF never comes.
+	stdoutW.Close()
+	stderrW.Close()
+	if err != nil {
+		stdout.Close()
+		stderr.Close()
 		return fmt.Errorf("start: %w", err)
 	}
 	log.Info().
@@ -147,25 +177,83 @@ func runGwellProxyOnce(ctx context.Context, bin, shimURL, rtspHost string, rtspP
 		Str("rtsp", fmt.Sprintf("%s:%d", rtspHost, rtspPort)).
 		Msg("gwell-proxy started")
 
-	// Drain both pipes into zerolog. The proxy uses the stdlib log
-	// package so lines are "YYYY/MM/DD HH:MM:SS.ffffff [prefix] ..."
-	// — route everything to Debug; callers who want it louder can
-	// flip LOG_LEVEL.
-	go relayLines(stdout, log)
-	go relayLines(stderr, log)
+	out := &gwellOutput{log: log}
+	relayed := make(chan struct{}, 2)
+	relay := func(r *os.File) {
+		defer r.Close()
+		out.relay(r)
+		relayed <- struct{}{}
+	}
+	go relay(stdout)
+	go relay(stderr)
 
-	return cmd.Wait()
+	err = cmd.Wait()
+	// Let the relays finish the crash dump, but don't hang on an ffmpeg
+	// child that still holds a pipe.
+	drain := time.After(2 * time.Second)
+	for range 2 {
+		select {
+		case <-relayed:
+		case <-drain:
+		}
+	}
+	if err != nil {
+		if last := out.lastLine(); last != "" {
+			return fmt.Errorf("%w (last output: %s)", err, last)
+		}
+	}
+	return err
 }
 
-func relayLines(r io.Reader, log zerolog.Logger) {
+// gwellCrashLineBudget is how much of a crash dump goes at error: the
+// panic message and the first goroutine's stack.
+const gwellCrashLineBudget = 60
+
+// gwellOutput relays gwell-proxy's output to the bridge log. The proxy
+// uses the stdlib log package, so its lines go at debug. A "panic:" or
+// "fatal error:" line and the next lines of the dump have no level and
+// go at error, so the reason the proxy died is in the log.
+type gwellOutput struct {
+	log   zerolog.Logger
+	mu    sync.Mutex
+	crash int
+	last  string
+}
+
+func (o *gwellOutput) relay(r io.Reader) {
 	scanner := bufio.NewScanner(r)
 	// Buffer headroom for the occasional long H.264 NAL / diagnostic dump.
 	scanner.Buffer(make([]byte, 0, 4096), 1<<20)
 	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" {
-			continue
-		}
-		log.Debug().Str("c", "gwell-proxy").Msg(line)
+		o.line(scanner.Text())
 	}
+}
+
+func (o *gwellOutput) line(raw string) {
+	line := strings.TrimSpace(raw)
+	if line == "" {
+		return
+	}
+	o.mu.Lock()
+	if strings.HasPrefix(line, "panic:") || strings.HasPrefix(line, "fatal error:") {
+		o.crash = gwellCrashLineBudget
+	}
+	crash := o.crash > 0
+	if crash {
+		o.crash--
+	}
+	o.last = line
+	o.mu.Unlock()
+
+	if crash {
+		o.log.Error().Str("c", "gwell-proxy").Msg(line)
+	} else {
+		o.log.Debug().Str("c", "gwell-proxy").Msg(line)
+	}
+}
+
+func (o *gwellOutput) lastLine() string {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.last
 }

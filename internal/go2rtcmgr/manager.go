@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/rs/zerolog"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/proc"
 )
 
 // Manager manages the go2rtc subprocess lifecycle.
@@ -186,7 +188,7 @@ func (m *Manager) watchAPI(ctx context.Context) {
 			continue
 		}
 		m.log.Error().Int("failed_checks", fails).Msg("go2rtc API not answering; killing go2rtc")
-		_ = cmd.Process.Kill()
+		_ = proc.Kill(cmd)
 		fails = 0
 	}
 }
@@ -204,7 +206,7 @@ func isClosed(ch chan struct{}) bool {
 // caller holds m.mu.
 func (m *Manager) spawnLocked(ctx context.Context) error {
 	cmd := exec.CommandContext(ctx, m.binaryPath, "-config", m.configPath)
-	configureProcess(cmd)
+	proc.Configure(cmd)
 
 	// Our own pipes rather than StdoutPipe/StderrPipe: Wait closes
 	// those as soon as the process exits, which can cut off the end of
@@ -332,7 +334,7 @@ func (m *Manager) restartAfterCrash(ctx context.Context) {
 		}
 		// Kill it; the exit watcher schedules the next attempt.
 		m.log.Error().Err(err).Msg("restarted go2rtc never answered; killing it")
-		_ = cmd.Process.Kill()
+		_ = proc.Kill(cmd)
 		return
 	}
 
