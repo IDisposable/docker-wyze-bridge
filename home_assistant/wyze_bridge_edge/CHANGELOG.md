@@ -27,6 +27,8 @@
 	`Stream OK` binary sensor and a `Video` sensor (`unknown`, `idle`,
 	`live`, `no_video`) with the last go2rtc error as attributes. The
 	camera's `state` still says only that go2rtc accepted the stream.
+- **Per-camera audio and record off**: in `camera.options[]`,
+	`audio: false` and `record: false` were ignored. They now apply.
 
 ## 5.1.0-edge
 
