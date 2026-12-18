@@ -410,6 +410,34 @@ Each camera is available at:
 Camera names are normalized: lowercase, spaces replaced with underscores
 (`Front Door` → `front_door`).
 
+### ONVIF
+
+go2rtc's ONVIF server is on at `http://HOST:1984/onvif/device_service`.
+It is one ONVIF device. Each go2rtc stream is one profile, with:
+
+- the stream URI `rtsp://HOST:8554/<camera_name>`,
+- the snapshot URI `http://HOST:1984/api/frame.jpeg?src=<camera_name>`.
+
+Auth is WS-Security UsernameToken, not HTTP Basic:
+
+| Config | ONVIF user |
+| ------ | ---------- |
+| One `STREAM_AUTH` user with no camera list | that user |
+| Else, `GO2RTC_API_USERNAME` / `GO2RTC_API_PASSWORD` set | that user |
+| Else, the first `STREAM_AUTH` user | that user |
+| None of these | no auth |
+
+Limits:
+
+- There is no WS-Discovery. Add the device by IP and port 1984.
+- There is no PTZ and there are no events.
+- A client that takes one camera per ONVIF device sees one camera
+  only.
+- RTSP over TCP only.
+
+Clients that AlexxIT reports as tested: the Home Assistant ONVIF
+integration, ONVIF Device Manager, Happytime ONVIF client and Onvier.
+
 ## Home Assistant
 
 [![Open your Home Assistant instance and show the add add-on repository dialog with a specific repository URL pre-filled.](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FIDisposable%2Fdocker-wyze-bridge)

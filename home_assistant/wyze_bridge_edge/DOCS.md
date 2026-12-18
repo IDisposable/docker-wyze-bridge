@@ -99,6 +99,10 @@ Under the **bridge** section:
 - **api_token** — bearer token for REST API requests specifically. Independent of `auth` and the username/password pair.
 - **stream_auth** — `user:pass` applied to RTSP/WebRTC stream consumers via go2rtc. When **go2rtc.api_username** and **go2rtc.api_password** are empty, the go2rtc API on port 1984 also requires this user. Clients on the Home Assistant host (loopback) do not need it.
 
+## ONVIF
+
+go2rtc's ONVIF server is at `http://<HA host>:1984/onvif/device_service`. It is one ONVIF device, with one profile for each stream. Add it by IP and port 1984; there is no WS-Discovery. Auth is WS-Security, with the **stream_auth** user (one user, no camera list), else **go2rtc.api_username** / **go2rtc.api_password**, else the first **stream_auth** user. There is no PTZ, and a client that takes one camera per device sees one camera only.
+
 ## Ports
 
 | Port | Protocol | Purpose |
