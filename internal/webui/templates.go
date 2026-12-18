@@ -199,11 +199,11 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 		"LanMisses":   snap.LanMisses,
 		"LanResolver": s.lanResolverLabel(),
 		"PinnedIP":    snap.PinnedIP,
-		// PTZ controls render for TUTK pan cams; WebRTC-path pans
-		// (Pan v4, Pan Duo) don't share the TUTK control channel.
-		"PTZ": snap.Info.IsPanCam() && !snap.Info.IsWebRTCStreamer(),
-		// Voice messages ride the TUTK backchannel.
-		"Speak": !snap.Info.IsWebRTCStreamer(),
+		// PTZ and voice messages use the TUTK control channel and
+		// backchannel, so they render only while the camera streams over
+		// TUTK. Voice also needs the embedded go2rtc.
+		"PTZ":   snap.Info.IsPanCam() && protocolFor(snap.Info, snap.ForceWebRTC) == "tutk",
+		"Speak": protocolFor(snap.Info, snap.ForceWebRTC) == "tutk" && s.cfg.Go2RTCURL == "",
 	}
 
 	tmpl, err := template.New("camera").Funcs(templateFuncs).Parse(cameraHTML)

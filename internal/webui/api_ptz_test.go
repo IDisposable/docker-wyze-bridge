@@ -152,6 +152,36 @@ func TestPTZ_WebRTCPanRejected(t *testing.T) {
 	}
 }
 
+func TestTUTKControls_OnlyWhileStreamingOverTUTK(t *testing.T) {
+	// A Gwell P2P camera and a TUTK pan promoted to WebRTC get neither
+	// the controls nor the endpoints.
+	srv, calls := ptzServer(t, false)
+	injectCam(srv, "og", "GW_GC1")
+	injectCam(srv, "promoted", "HL_PAN3")
+	srv.camMgr.GetCamera("promoted").SetForceWebRTC(true)
+
+	for _, cam := range []string{"og", "promoted"} {
+		if w := doPTZ(srv, "POST", cam, `{"action":"move","direction":"left"}`); cam == "promoted" && w.Code != http.StatusNotImplemented {
+			t.Errorf("%s ptz: code = %d, want 501", cam, w.Code)
+		}
+		req := httptest.NewRequest("POST", "/api/cameras/"+cam+"/speak", nil)
+		w := httptest.NewRecorder()
+		srv.handleAPICameraAction(w, req)
+		if w.Code != http.StatusNotImplemented {
+			t.Errorf("%s speak: code = %d, want 501", cam, w.Code)
+		}
+		page := httptest.NewRecorder()
+		srv.handleCameraPage(page, httptest.NewRequest("GET", "/camera/"+cam, nil))
+		body := page.Body.String()
+		if strings.Contains(body, `class="ptz"`) || strings.Contains(body, `class="speak"`) {
+			t.Errorf("%s: TUTK controls rendered", cam)
+		}
+	}
+	if len(*calls) != 0 {
+		t.Errorf("requests reached go2rtc: %+v", *calls)
+	}
+}
+
 func TestPTZ_CameraOffline(t *testing.T) {
 	srv, _ := ptzServer(t, true)
 	injectCam(srv, "pan", "HL_PAN3")
