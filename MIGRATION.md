@@ -207,9 +207,12 @@ units — cameras that previously worked stop connecting with
 `TUTK_FALLBACK_THRESHOLD` consecutive TUTK failures (default `5`)
 the bridge auto-promotes the camera to the WebRTC path (Wyze's
 mars-webcsrv backend, same one the doorbells use). No config
-changes required. The promotion is per-camera and sticky for the
-process lifetime; a restart re-probes TUTK from scratch so a
-firmware downgrade recovers on its own. Watch for the
+changes required. The promotion is per-camera. If the promoted
+camera fails twice on WebRTC before it shows any video, the bridge
+moves it back to TUTK. Once WebRTC shows video, the camera stays on
+WebRTC until a restart, which re-probes TUTK from scratch so a
+firmware downgrade recovers on its own. Stalls with a viewer
+attached also count as TUTK failures. Watch for the
 `camera/fallback/<name>` entry in `/metrics` and `webrtc (forced)`
 on the camera row.
 

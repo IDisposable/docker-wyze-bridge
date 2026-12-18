@@ -46,8 +46,8 @@ type Manager struct {
 	onChronicError   func(camName string, errorCount int)
 	onChronicRecover func(camName string)
 	chronicReported  map[string]bool
-	// onProtocolFallback fires the first time a camera is auto-promoted
-	// from TUTK to WebRTC after crossing the fallback threshold.
+	// onProtocolFallback fires when a camera is auto-promoted from TUTK
+	// to WebRTC or demoted back from promoted WebRTC to TUTK.
 	onProtocolFallback func(camName string, oldProtocol, newProtocol string, failStreak int)
 	// resolver verifies TUTK cameras' LAN addresses before go2rtc dials
 	// them; nil disables. onLanIPChange fires when a camera's effective
@@ -751,28 +751,40 @@ func (m *Manager) maybeReportChronic(camName string, errorCount int) {
 	m.onChronicError(camName, errorCount)
 }
 
+// promotedWebRTCDemoteThreshold is how many consecutive real WebRTC
+// failures a runtime-promoted camera tolerates (without ever having
+// delivered live video since promotion) before demoting back to TUTK.
+// Giving it 2 attempts covers a transient KVS signaling blip while
+// ensuring a wedged or TUTK-only camera isn't trapped on WebRTC until
+// the next process restart.
+const promotedWebRTCDemoteThreshold = 2
+
 // recordTUTKFailure bumps the camera's TUTK-fail streak and, if the
-// configured threshold is met, flips the camera to the WebRTC path
-// for the rest of the process lifetime. Only counts when we're
+// configured threshold is met, flips the camera to the WebRTC path.
+// Returns true if this call promoted the camera. Only counts when we're
 // currently attempting the TUTK protocol — WebRTC / Gwell paths and
 // already-promoted cameras are skipped. Wyze's 2025-02 firmware
-// disabled TUTK on newer HL_CAM4 units without disabling the mars-
-// webcsrv KVS path, so promotion recovers those cameras without
-// operator intervention. See DOCS/TUTK_WEBRTC_FALLBACK_DESIGN.md.
-func (m *Manager) recordTUTKFailure(cam *Camera, protocol string) {
+// disabled TUTK on newer HL_CAM4 units without disabling the
+// mars-webcsrv KVS path, so promotion recovers those cameras without
+// operator intervention.
+func (m *Manager) recordTUTKFailure(cam *Camera, protocol string) bool {
+	return m.recordTUTKFailureAt(cam, protocol, time.Now())
+}
+
+func (m *Manager) recordTUTKFailureAt(cam *Camera, protocol string, now time.Time) bool {
 	if protocol != "tutk" {
-		return
+		return false
 	}
 	threshold := m.cfg.TUTKFallbackThreshold
 	if threshold <= 0 {
-		return // operator disabled auto-fallback
+		return false // operator disabled auto-fallback
 	}
 	if cam.ForceWebRTC() {
-		return // already promoted
+		return false // already promoted
 	}
 	streak := cam.IncrementTUTKFail()
 	if streak < threshold {
-		return
+		return false
 	}
 	// Cross-check: only promote if the model can plausibly stream
 	// via WebRTC. The shim will call /v4/camera/get_streams which
@@ -780,10 +792,10 @@ func (m *Manager) recordTUTKFailure(cam *Camera, protocol string) {
 	// blindly flipping a model that doesn't have WebRTC available
 	// would just swap one failure mode for another. We approximate
 	// this by allowing promotion for any camera Wyze exposes MAC +
-	// Model on — the shim's error response is the operator-visible
-	// signal if the coin flip lands wrong.
-	if !cam.SetForceWebRTC(true) {
-		return
+	// Model on — if promoted WebRTC also fails to deliver video,
+	// recordPromotedWebRTCFailureAt demotes the camera back to TUTK.
+	if !cam.setForceWebRTCAt(true, now) {
+		return false
 	}
 	cam.ResetTUTKFail()
 	m.log.Warn().
@@ -794,6 +806,55 @@ func (m *Manager) recordTUTKFailure(cam *Camera, protocol string) {
 	if m.onProtocolFallback != nil {
 		m.onProtocolFallback(cam.Name(), "tutk", "webrtc", streak)
 	}
+	return true
+}
+
+// recordPromotedWebRTCFailureAt tracks real failures on a camera that
+// was runtime-promoted from TUTK to WebRTC (never natively WebRTC).
+// If promoted WebRTC has never delivered live video since promotion and
+// fails promotedWebRTCDemoteThreshold times, the camera is demoted back
+// to TUTK so a temporarily wedged or TUTK-only camera isn't trapped on
+// WebRTC until a process restart. Once WebRTC delivers even one live
+// video poll after promotion, the camera stays on WebRTC.
+func (m *Manager) recordPromotedWebRTCFailureAt(cam *Camera, protocol string, now time.Time) bool {
+	if protocol != "webrtc" {
+		return false
+	}
+	info := cam.GetInfo()
+	if info.IsWebRTCStreamer() {
+		return false // natively WebRTC (registry or MODEL_OVERRIDES)
+	}
+
+	cam.mu.Lock()
+	if !cam.forceWebRTC {
+		cam.mu.Unlock()
+		return false
+	}
+	if !cam.protocolChangedAt.IsZero() && cam.lastVideo.After(cam.protocolChangedAt) {
+		cam.mu.Unlock()
+		return false // promoted WebRTC already proved it works
+	}
+	cam.promotedWebRTCFailStreak++
+	streak := cam.promotedWebRTCFailStreak
+	if streak < promotedWebRTCDemoteThreshold {
+		cam.mu.Unlock()
+		return false
+	}
+	cam.forceWebRTC = false
+	cam.protocolChangedAt = now
+	cam.tutkFailStreak = 0
+	cam.promotedWebRTCFailStreak = 0
+	cam.mu.Unlock()
+
+	m.log.Warn().
+		Str("cam", cam.Name()).
+		Str("model", info.Model).
+		Int("streak", streak).
+		Msg("promoted WebRTC failed to deliver video, demoting camera back to TUTK")
+	if m.onProtocolFallback != nil {
+		m.onProtocolFallback(cam.Name(), "webrtc", "tutk", streak)
+	}
+	return true
 }
 
 // clearChronic fires onChronicRecover if the camera was previously

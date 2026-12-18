@@ -63,6 +63,8 @@ func (c *Camera) observeFlow(connected bool, consumers int, bytes int, now time.
 		c.dialFailures = 0
 		c.stuckPolls = 0
 		c.videoFailStreak = 0
+		c.tutkFailStreak = 0
+		c.promotedWebRTCFailStreak = 0
 	case !connected && consumers == 0:
 		c.video = VideoIdle
 		c.stalledPolls = 0
@@ -261,6 +263,9 @@ func (c *Camera) freshConnectError(now time.Time) bool {
 	if !c.lastErrorAt.After(c.lastVideo) {
 		return false
 	}
+	if !c.protocolChangedAt.IsZero() && !c.lastErrorAt.After(c.protocolChangedAt) {
+		return false
+	}
 	return now.Sub(c.lastErrorAt) < errorFreshFor
 }
 
@@ -329,32 +334,71 @@ func (m *Manager) retryIfStalled(cam *Camera, hasVideo bool, consumers int, now 
 	if !unhealed {
 		reason = "consumers attached but no video arriving"
 	}
-	if !m.restartStream(cam, reason, now, gap) {
+	go2rtc, prevRestart := m.claimRestart(cam, now, gap)
+	if go2rtc == nil {
 		return
 	}
-	cam.mu.Lock()
-	cam.videoFailStreak++
-	cam.stuckPolls = 0
-	cam.mu.Unlock()
-}
+	// Only count this restart toward protocol fallback when we have new
+	// evidence that the current protocol failed since the last restart:
+	// either active consumers sat stuck for stuckPollsForRetry polls, or
+	// go2rtc reported a new connect error after prevRestart. Idle
+	// backoff retries on the same pre-restart error still widen backoff
+	// as normal, without burning strikes on dials go2rtc never attempted.
+	cam.mu.RLock()
+	newDialFailure := stuck || (unhealed && (prevRestart.IsZero() || cam.lastErrorAt.After(prevRestart)))
+	cam.mu.RUnlock()
 
-// restartStream puts a camera's go2rtc stream back (a PUT, which
-// gives the name a fresh stream), at most once per gap, and tells the
-// players to reconnect. Reports whether it started one.
-func (m *Manager) restartStream(cam *Camera, reason string, now time.Time, gap time.Duration) bool {
-	go2rtc := m.go2rtcClient()
-	if go2rtc == nil {
-		return false
+	var switched bool
+	if newDialFailure {
+		_, protocol := m.streamSourceFor(cam)
+		switch protocol {
+		case "tutk":
+			if m.recordTUTKFailureAt(cam, protocol, now) {
+				reason = "promoted to WebRTC after repeated TUTK failures"
+				switched = true
+			}
+		case "webrtc":
+			if m.recordPromotedWebRTCFailureAt(cam, protocol, now) {
+				reason = "demoted back to TUTK after promoted WebRTC failed"
+				switched = true
+			}
+		}
 	}
 	cam.mu.Lock()
-	due := cam.lastRestart.IsZero() || now.Sub(cam.lastRestart) >= gap
+	if switched {
+		cam.videoFailStreak = 0
+	} else {
+		cam.videoFailStreak++
+	}
+	cam.stuckPolls = 0
+	cam.mu.Unlock()
+	m.launchRestart(go2rtc, cam, reason, gap)
+}
+
+// claimRestart returns the go2rtc client and the previous lastRestart
+// timestamp (before stamping now) if at least gap has elapsed since the
+// previous restart; otherwise nil.
+func (m *Manager) claimRestart(cam *Camera, now time.Time, gap time.Duration) (*go2rtcmgr.APIClient, time.Time) {
+	go2rtc := m.go2rtcClient()
+	if go2rtc == nil {
+		return nil, time.Time{}
+	}
+	cam.mu.Lock()
+	prev := cam.lastRestart
+	due := prev.IsZero() || now.Sub(prev) >= gap
 	if due {
 		cam.lastRestart = now
 	}
 	cam.mu.Unlock()
 	if !due {
-		return false
+		return nil, time.Time{}
 	}
+	return go2rtc, prev
+}
+
+// launchRestart puts a camera's go2rtc stream back (a PUT, which gives
+// the name a fresh stream) and tells players to reconnect.
+func (m *Manager) launchRestart(go2rtc *go2rtcmgr.APIClient, cam *Camera, reason string, gap time.Duration) {
 	m.log.Warn().Str("cam", cam.Name()).Str("reason", reason).Dur("next_in", gap).
 		Msg("restarting a stream with no video")
 	go func() {
@@ -363,6 +407,17 @@ func (m *Manager) restartStream(cam *Camera, reason string, now time.Time, gap t
 			m.onStreamRestart(cam, reason)
 		}
 	}()
+}
+
+// restartStream puts a camera's go2rtc stream back (a PUT, which
+// gives the name a fresh stream), at most once per gap, and tells the
+// players to reconnect. Reports whether it started one.
+func (m *Manager) restartStream(cam *Camera, reason string, now time.Time, gap time.Duration) bool {
+	go2rtc, _ := m.claimRestart(cam, now, gap)
+	if go2rtc == nil {
+		return false
+	}
+	m.launchRestart(go2rtc, cam, reason, gap)
 	return true
 }
 

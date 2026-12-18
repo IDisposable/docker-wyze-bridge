@@ -187,13 +187,17 @@ func main() {
 	)
 
 	camMgr.OnProtocolFallback(func(camName, oldProtocol, newProtocol string, streak int) {
+		if newProtocol == "tutk" {
+			issueReg.Resolve("camera/fallback/" + camName)
+			return
+		}
 		issueReg.Report(issues.Issue{
 			ID:       "camera/fallback/" + camName,
 			Severity: issues.SeverityWarn,
 			Scope:    "camera",
 			Camera:   camName,
 			Message:  fmt.Sprintf("Auto-promoted %s → %s after %d consecutive failures", oldProtocol, newProtocol, streak),
-			Detail:   "Wyze's newer firmware disables TUTK on some models (notably HL_CAM4); the WebRTC path via mars-webcsrv still works. Persists for this process; restart to re-probe TUTK. Set TUTK_FALLBACK_THRESHOLD=0 to disable the auto-promotion.",
+			Detail:   "Wyze's newer firmware disables TUTK on some models (notably HL_CAM4); the WebRTC path via mars-webcsrv still works. If WebRTC also fails to deliver video, the camera automatically demotes back to TUTK. Set TUTK_FALLBACK_THRESHOLD=0 to disable the auto-promotion.",
 		})
 	})
 
