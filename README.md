@@ -530,8 +530,10 @@ GO2RTC_RTSP_PORT=8555
 GO2RTC_WEBRTC_PORT=8890
 ```
 
-**Basic auth on go2rtc's `/api/*`.** Set both vars — either empty
-leaves auth off. The bridge forwards the same credentials internally
+**Basic auth on go2rtc's `/api/*`.** Set both vars. When either is
+empty, go2rtc uses the first `STREAM_AUTH` user; with no
+`STREAM_AUTH`, auth is off. Loopback clients do not need credentials.
+The bridge forwards the same credentials internally
 so the WebUI grid / HLS / WebRTC player keep working without a
 browser prompt.
 
@@ -631,6 +633,8 @@ Supported tokens:
   WebUI + REST API.
 - `STREAM_AUTH=viewer:secret` — RTSP / HLS / WebRTC streams require
   these credentials. Per-camera auth is not supported in this rewrite.
+  When `GO2RTC_API_USERNAME` / `GO2RTC_API_PASSWORD` are not set, the
+  go2rtc API on port 1984 also requires the first user.
 
 ## Ports
 

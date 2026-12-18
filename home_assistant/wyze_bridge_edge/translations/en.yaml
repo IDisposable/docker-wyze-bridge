@@ -46,7 +46,7 @@ configuration:
       WebUI auth above.
   bridge.stream_auth:
     name: Stream Auth
-    description: "Global RTSP/WebRTC consumer credentials (format: user:pass)"
+    description: "Global RTSP/WebRTC consumer credentials (format: user:pass). Also protects the go2rtc API when go2rtc.api_username is empty."
   bridge.go2rtc_url:
     name: External go2rtc URL
     description: >-

@@ -269,7 +269,7 @@ func main() {
 	// Gwell slots.
 	gwellProxy := startGwellProxyIfEnabled(ctx, cfg, camMgr)
 
-	mqttClient := setupMQTT(ctx, cfg, camMgr, apiClient)
+	mqttClient := setupMQTT(ctx, cfg, camMgr, apiClient, go2rtcAPI)
 	webhookClient := setupWebhooks(cfg)
 
 	// A property set from the WebUI (flip, night vision) is mirrored to
@@ -482,7 +482,7 @@ func (h *gwellProxyHandle) Stop(ctx context.Context) error {
 	}
 }
 
-func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, apiClient *wyzeapi.Client) *mqtt.Client {
+func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, apiClient *wyzeapi.Client, go2rtcAPI *go2rtcmgr.APIClient) *mqtt.Client {
 	if !cfg.MQTTEnabled {
 		return nil
 	}
@@ -508,7 +508,7 @@ func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, 
 		ctlBase = fmt.Sprintf("http://127.0.0.1:%d", port)
 	}
 	ctl := wyzectl.NewClient(ctlBase, mqttLog)
-	ctl.SetBasicAuth(cfg.Go2RTCAPIUsername, cfg.Go2RTCAPIPassword)
+	ctl.SetBasicAuth(go2rtcAPI.BasicAuthCreds())
 	mqttClient.SetCameraControl(ctl, cfg.SirenEnabled)
 
 	if err := mqttClient.Connect(); err != nil {
@@ -938,6 +938,9 @@ func setupGo2RTC(ctx context.Context, cfg *config.Config, camMgr *camera.Manager
 		entries := go2rtcmgr.ParseStreamAuth(cfg.StreamAuth)
 		configBuilder.SetStreamAuth(entries)
 		log.Info().Int("users", len(entries)).Msg("STREAM_AUTH configured")
+		if cfg.Go2RTCAPIUsername == "" && configBuilder.APIUsername() != "" {
+			log.Info().Str("user", configBuilder.APIUsername()).Msg("go2rtc API uses the first STREAM_AUTH user")
+		}
 	}
 
 	if extras := go2rtcmgr.ParseExtraStreams(cfg.Go2RTCExtraStreams); len(extras) > 0 {

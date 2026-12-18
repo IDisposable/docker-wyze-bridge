@@ -97,7 +97,7 @@ Under the **bridge** section:
 
 - **auth** — when `true`, WebUI and REST API require HTTP Basic auth with `username` + `password`.
 - **api_token** — bearer token for REST API requests specifically. Independent of `auth` and the username/password pair.
-- **stream_auth** — `user:pass` applied to RTSP/WebRTC stream consumers via go2rtc.
+- **stream_auth** — `user:pass` applied to RTSP/WebRTC stream consumers via go2rtc. When **go2rtc.api_username** and **go2rtc.api_password** are empty, the go2rtc API on port 1984 also requires this user. Clients on the Home Assistant host (loopback) do not need it.
 
 ## Ports
 

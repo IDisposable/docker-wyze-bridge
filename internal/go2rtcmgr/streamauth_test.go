@@ -106,6 +106,34 @@ func TestStreamAuth_MultiUser(t *testing.T) {
 	}
 }
 
+func TestStreamAuth_ProtectsAPI(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		apiUser, apiPass   string
+		entries            []StreamAuthEntry
+		wantUser, wantPass string
+	}{
+		{"none", "", "", nil, "", ""},
+		{"global", "", "", []StreamAuthEntry{{Username: "u", Password: "p"}}, "u", "p"},
+		{"per camera", "", "", []StreamAuthEntry{{Username: "u1", Password: "p1", Cameras: []string{"cam1"}}, {Username: "u2", Password: "p2"}}, "u1", "p1"},
+		{"skips empty fields", "", "", []StreamAuthEntry{{Username: "", Password: "p0"}, {Username: "u", Password: "p"}}, "u", "p"},
+		{"api creds win", "admin", "hunter2", []StreamAuthEntry{{Username: "u", Password: "p"}}, "admin", "hunter2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := NewConfigBuilder("info", "", "")
+			b.SetAPIAuth(tc.apiUser, tc.apiPass)
+			b.SetStreamAuth(tc.entries)
+			cfg := b.Build()
+			if cfg.API.Username != tc.wantUser || cfg.API.Password != tc.wantPass {
+				t.Errorf("api auth = %q/%q, want %q/%q", cfg.API.Username, cfg.API.Password, tc.wantUser, tc.wantPass)
+			}
+			if b.APIUsername() != tc.wantUser || b.APIPassword() != tc.wantPass {
+				t.Errorf("client auth = %q/%q, want %q/%q", b.APIUsername(), b.APIPassword(), tc.wantUser, tc.wantPass)
+			}
+		})
+	}
+}
+
 func TestParseStreamAuth_Whitespace(t *testing.T) {
 	entries := ParseStreamAuth(" user:pass@cam1 , cam2 | admin:secret ")
 	if len(entries) != 2 {

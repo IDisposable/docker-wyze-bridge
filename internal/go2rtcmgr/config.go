@@ -157,10 +157,25 @@ func (b *ConfigBuilder) SetAPIAuth(username, password string) {
 	b.apiPassword = password
 }
 
+// apiCreds resolves the go2rtc API auth: SetAPIAuth when given, else the
+// first STREAM_AUTH user, so an operator who protects the streams also
+// protects the API. go2rtc lets loopback clients skip the check.
+func (b *ConfigBuilder) apiCreds() (username, password string) {
+	if b.apiUsername != "" {
+		return b.apiUsername, b.apiPassword
+	}
+	for _, e := range b.streamAuth {
+		if e.Username != "" && e.Password != "" {
+			return e.Username, e.Password
+		}
+	}
+	return "", ""
+}
+
 // APIUsername / APIPassword expose the resolved API auth so main.go can
 // mint an APIClient that speaks the same credentials to go2rtc.
-func (b *ConfigBuilder) APIUsername() string { return b.apiUsername }
-func (b *ConfigBuilder) APIPassword() string { return b.apiPassword }
+func (b *ConfigBuilder) APIUsername() string { u, _ := b.apiCreds(); return u }
+func (b *ConfigBuilder) APIPassword() string { _, p := b.apiCreds(); return p }
 
 // AddExtraStream registers an operator-supplied stream (from
 // GO2RTC_EXTRA_STREAMS or HA options). Same wire format as a camera
@@ -273,13 +288,14 @@ func ParseStreamAuth(raw string) []StreamAuthEntry {
 
 // Build generates the Go2RTCConfig struct.
 func (b *ConfigBuilder) Build() *Go2RTCConfig {
+	apiUser, apiPass := b.apiCreds()
 	cfg := &Go2RTCConfig{
 		Log: LogConfig{Level: b.logLevel, WebRTC: b.webrtcLogLevel},
 		API: APIConfig{
 			Listen:   fmt.Sprintf(":%d", b.apiPort),
 			Origin:   "*", // needed for bridge WebUI on :5080 to use WebRTC player
-			Username: b.apiUsername,
-			Password: b.apiPassword,
+			Username: apiUser,
+			Password: apiPass,
 		},
 		RTSP: RTSPConfig{Listen: fmt.Sprintf(":%d", b.rtspPort)},
 		WebRTC: WebRTCConfig{

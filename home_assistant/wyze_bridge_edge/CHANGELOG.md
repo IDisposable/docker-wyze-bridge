@@ -54,6 +54,21 @@
 	first publish kept the camera at "no video".
 	When go2rtc has no video from gwell-proxy, the error reads
 	`no video from gwell-proxy yet`, not `unknown error`.
+- **`mqtt.enabled: false` turns MQTT off** ([#185](https://github.com/IDisposable/docker-wyze-bridge/issues/185)):
+	`MQTT_HOST` turns MQTT on only when `MQTT_ENABLED` is not set.
+	Before, the Mosquitto add-on turned MQTT on in all cases.
+- **Port 5080 no longer exposes the go2rtc API** ([#153](https://github.com/IDisposable/docker-wyze-bridge/issues/153)):
+	`/hls/` accepts only GET and HEAD for a known camera's playlist
+	and the HLS session files. `/ws` and `/api/snapshot/{name}`
+	accept only known cameras. `/ws` relays only after go2rtc accepts
+	the upgrade. The browser's `Authorization` header does not go to
+	go2rtc.
+- **`STREAM_AUTH` also protects the go2rtc API** ([#153](https://github.com/IDisposable/docker-wyze-bridge/issues/153)):
+	when `go2rtc.api_username` and `go2rtc.api_password` are empty,
+	go2rtc's API on port 1984 uses the first `STREAM_AUTH` user.
+	Clients on loopback do not need credentials. A client on another
+	host that uses port 1984, for example Frigate, must now send
+	these credentials.
 
 **Debug**
 
