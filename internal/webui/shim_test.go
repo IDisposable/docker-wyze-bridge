@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
+	"github.com/IDisposable/docker-wyze-bridge/internal/lanresolve"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 )
 
@@ -128,6 +129,40 @@ func TestShim_DeviceInfo_Found(t *testing.T) {
 	_ = json.NewDecoder(w.Body).Decode(&got)
 	if got["cameraId"] != "BEBEBEBEBEBE" || got["streamName"] != "doorbell_pro" || got["lanIp"] != "10.0.0.5" {
 		t.Errorf("unexpected payload: %v", got)
+	}
+}
+
+type shimResolver struct {
+	ip    string
+	calls int
+}
+
+func (r *shimResolver) Resolve(context.Context, lanresolve.Target) lanresolve.Result {
+	r.calls++
+	return lanresolve.Result{IP: r.ip, Verified: r.ip != "", Source: "neigh"}
+}
+
+func (r *shimResolver) Check(context.Context, string, string) (bool, error) { return true, nil }
+
+func TestShim_DeviceInfo_ResolvesEmptyLanIP(t *testing.T) {
+	srv, _ := testServer(t)
+	res := &shimResolver{ip: "192.168.1.247"}
+	srv.camMgr.SetLANResolver(res)
+	injectGwellCam(srv, "BEBEBEBEBEBE", "og_cam", "")
+
+	w := httptest.NewRecorder()
+	srv.handleShimDeviceInfo(w, newShimReq("GET", "/internal/wyze/Camera/DeviceInfo?deviceId=BEBEBEBEBEBE"))
+
+	var got map[string]string
+	_ = json.NewDecoder(w.Body).Decode(&got)
+	if got["lanIp"] != "192.168.1.247" {
+		t.Errorf("lanIp = %q, want 192.168.1.247", got["lanIp"])
+	}
+
+	w = httptest.NewRecorder()
+	srv.handleShimDeviceInfo(w, newShimReq("GET", "/internal/wyze/Camera/DeviceInfo?deviceId=BEBEBEBEBEBE"))
+	if res.calls != 1 {
+		t.Errorf("resolver calls = %d, want 1 (known address is not resolved again)", res.calls)
 	}
 }
 

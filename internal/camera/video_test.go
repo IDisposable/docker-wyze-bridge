@@ -490,3 +490,25 @@ func TestHealthCheck_GwellP2PStatusOnly(t *testing.T) {
 		t.Errorf("gwell-proxy camera publishing: video=%v, want live", window.Video())
 	}
 }
+
+func TestRecordStreamError_GwellNoPublisher(t *testing.T) {
+	_, api := newFlowMock(t)
+	cfg := &config.Config{Quality: "hd", Audio: true, CamOverrides: map[string]config.CamOverride{}, RefreshInterval: time.Hour, GwellEnabled: true}
+	mgr := NewManager(cfg, wyzeapi.NewClient(wyzeapi.Credentials{}, "test", zerolog.Nop()), api, zerolog.Nop())
+	og := NewCamera(wyzeapi.CameraInfo{Name: "og", Model: "GW_GC1", MAC: "GW_GC1_80482C8E1563"}, "hd", true, false)
+	og.SetState(StateStreaming)
+	mgr.cameras["og"] = og
+	tutk := NewCamera(wyzeapi.CameraInfo{Name: "v3", Model: "WYZE_CAKP2JFUS", MAC: "D03F27131EFC", LanIP: "192.168.1.56"}, "hd", true, false)
+	tutk.SetState(StateStreaming)
+	mgr.cameras["v3"] = tutk
+
+	mgr.RecordStreamError(context.Background(), "og", "webrtc/offer: streams: unknown error")
+	mgr.RecordStreamError(context.Background(), "v3", "unknown error")
+
+	if got := og.Snapshot().LastError; got != gwellNoPublisher {
+		t.Errorf("gwell last error = %q, want %q", got, gwellNoPublisher)
+	}
+	if got := tutk.Snapshot().LastError; got != "unknown error" {
+		t.Errorf("tutk last error = %q, want go2rtc's text", got)
+	}
+}

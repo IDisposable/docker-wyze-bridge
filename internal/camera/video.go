@@ -468,6 +468,9 @@ func (m *Manager) RecordSnapshotError(ctx context.Context, name string, err erro
 	m.RecordStreamError(ctx, name, "snapshot: "+strings.TrimPrefix(answer.Body, "streams: "))
 }
 
+// gwellNoPublisher replaces go2rtc's "unknown error" on a Gwell slot.
+const gwellNoPublisher = "no video from gwell-proxy yet"
+
 // RecordStreamError attributes a go2rtc stream error to a camera: it
 // lands on the card and the detail page, flips the video status to
 // no_video, and — for a TUTK camera whose discovery timed out — kicks
@@ -492,6 +495,11 @@ func (m *Manager) RecordStreamError(ctx context.Context, name, msg string) {
 		m.log.Debug().Str("cam", name).Str("error", msg).Msg("go2rtc consumer error (not the camera's)")
 		return
 	}
+	_, protocol := m.streamSourceFor(cam)
+	if protocol == "gwell" && strings.Contains(msg, "unknown error") {
+		// go2rtc's reply when a publish-only slot has no publisher.
+		msg = gwellNoPublisher
+	}
 	now := time.Now()
 	old, cur := cam.recordError(msg, now)
 	m.log.Warn().Str("cam", name).Str("error", msg).Msg("go2rtc reported a stream error")
@@ -504,7 +512,7 @@ func (m *Manager) RecordStreamError(ctx context.Context, name, msg string) {
 	if !strings.Contains(msg, "discovery timeout") {
 		return
 	}
-	if _, protocol := m.streamSourceFor(cam); protocol != "tutk" {
+	if protocol != "tutk" {
 		return
 	}
 	cam.mu.Lock()

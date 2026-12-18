@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 )
@@ -76,9 +77,10 @@ func (s *Server) handleShimCameraList(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleShimDeviceInfo returns the per-camera metadata the Gwell
-// handshake needs: the RTSP stream path (go2rtc's stream name —
-// typically the normalized camera name) and LAN IP (may be empty;
-// gwell's DiscoverDevices path recovers it over P2P).
+// handshake needs: the RTSP stream path (go2rtc's stream name,
+// typically the normalized camera name) and the LAN IP. An empty LAN IP
+// is resolved before the reply, bounded by shimLanResolveTimeout; it
+// stays empty only when the camera is not found on the LAN.
 //
 //	GET /internal/wyze/Camera/DeviceInfo?deviceId=<MAC>
 //	   -> {"cameraId":"AABBCCDDEEFF","streamName":"front_door","lanIp":"10.0.0.42"}
@@ -93,13 +95,19 @@ func (s *Server) handleShimDeviceInfo(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	info := cam.GetInfo()
+	ctx, cancel := context.WithTimeout(r.Context(), shimLanResolveTimeout)
+	defer cancel()
+	lanIP := s.camMgr.EnsureLanIP(ctx, cam)
 	writeJSON(w, map[string]string{
-		"cameraId":   info.MAC,
+		"cameraId":   cam.GetInfo().MAC,
 		"streamName": cam.Name(),
-		"lanIp":      info.LanIP,
+		"lanIp":      lanIP,
 	})
 }
+
+// shimLanResolveTimeout covers the resolver's sweep (about 5 s on a
+// /22). gwell-proxy's HTTP client allows longer.
+const shimLanResolveTimeout = 8 * time.Second
 
 // handleShimCameraToken mints a fresh Gwell-scoped accessId/accessToken
 // for the given camera via the Wyze Mars endpoint. Returns 503 when the

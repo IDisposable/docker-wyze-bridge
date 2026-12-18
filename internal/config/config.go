@@ -284,7 +284,7 @@ func Load() (*Config, error) {
 		GwellLogLevel:       env("GWELL_LOG_LEVEL", ""),
 		GwellFFmpegLogLevel: env("GWELL_FFMPEG_LOGLEVEL", "warning"),
 		GwellDumpDir:        env("GWELL_DUMP_DIR", ""),
-		GwellDeadmanTimeout: envDuration("GWELL_DEADMAN_TIMEOUT", 2*time.Minute),
+		GwellDeadmanTimeout: envDuration("GWELL_DEADMAN_TIMEOUT", 30*time.Second),
 		ModelOverrides:      env("MODEL_OVERRIDES", ""),
 
 		// Internals

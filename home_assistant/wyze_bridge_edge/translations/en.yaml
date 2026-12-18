@@ -213,7 +213,7 @@ configuration:
     name: Gwell Stall Timeout
     description: >-
       Time with no video before gwell-proxy reconnects a camera, for
-      example 45s or 2m. Default 2m.
+      example 45s or 2m. Default 30s.
   gwell.manual_ips:
     name: Manual LAN IPs
     description: >-

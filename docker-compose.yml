@@ -181,7 +181,7 @@ services:
             # - GWELL_LOG_LEVEL=                  # empty = inherit from LOG_LEVEL
             # - GWELL_FFMPEG_LOGLEVEL=warning
             # - GWELL_DUMP_DIR=                   # /debug: capture raw P2P frames
-            # - GWELL_DEADMAN_TIMEOUT=2m          # kill a stuck sidecar after N without frames
+            # - GWELL_DEADMAN_TIMEOUT=30s         # kill a stuck sidecar after N without frames
             # Pin LAN IPs for Gwell cameras the Wyze cloud reports
             # with an empty IP (e.g. GW_DUO, sometimes GW_WC).
             # Format: MAC=IP,MAC=IP.

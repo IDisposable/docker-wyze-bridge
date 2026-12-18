@@ -18,7 +18,10 @@
 	the camera by MAC and gives the address to gwell-proxy, so
 	`gwell.manual_ips` is necessary only for a camera that ARP cannot
 	reach. The WebUI shows the resolver and accepts a pin for these
-	cameras. gwell-proxy uses a new address when it next connects.
+	cameras. When gwell-proxy starts before the first lookup ends,
+	the bridge finishes the lookup before it answers, so the first
+	connect is LAN-direct. gwell-proxy uses a new address when it
+	next connects.
 
 **Fixes**
 
@@ -29,7 +32,8 @@
 	WebRTC, confirmed on FW 1.0.0.154.
 - **New option `gwell.deadman_timeout`** ([#154](https://github.com/IDisposable/docker-wyze-bridge/issues/154)):
 	sets `GWELL_DEADMAN_TIMEOUT`, the time with no video before
-	gwell-proxy reconnects a camera. Default `2m`.
+	gwell-proxy reconnects a camera. Default `30s`, also when no
+	video arrives at all.
 - When go2rtc cannot get a WebRTC session from the bridge, it logs
 	the Wyze error, not `invalid character`.
 - **Model overrides set flags to off from the UI**: each
@@ -48,6 +52,8 @@
 - **Gwell P2P video status**: the dashboard shows live video for a
 	camera that gwell-proxy feeds. Before, an error from before the
 	first publish kept the camera at "no video".
+	When go2rtc has no video from gwell-proxy, the error reads
+	`no video from gwell-proxy yet`, not `unknown error`.
 
 **Debug**
 

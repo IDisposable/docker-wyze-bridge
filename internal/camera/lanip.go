@@ -146,6 +146,18 @@ func (m *Manager) resolveLanIP(ctx context.Context, cam *Camera) bool {
 	return true
 }
 
+// EnsureLanIP returns the camera's effective LAN address and, when it
+// has none yet, runs the resolver first. gwell-proxy reads the address
+// once per connect; an empty answer sends it to the cloud relay, which
+// stops after a few seconds of video.
+func (m *Manager) EnsureLanIP(ctx context.Context, cam *Camera) string {
+	if ip := cam.GetInfo().LanIP; ip != "" {
+		return ip
+	}
+	m.resolveLanIP(ctx, cam)
+	return cam.GetInfo().LanIP
+}
+
 // RecheckLanIPs asks, for every streaming TUTK camera that isn't
 // delivering video at the moment, whether it still answers at the
 // address go2rtc was given. go2rtc only dials when a consumer pulls

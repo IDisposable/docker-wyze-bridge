@@ -158,7 +158,7 @@ func main() {
 	rtspPort := flag.Int("rtsp-port", 8554, "port of the RTSP server we PUSH to")
 	dumpDir := flag.String("dump-h264", "", "if set, tee raw H.264 bytes per-camera into <dir>/<cam>-<unix-ms>.h264 for offline analysis")
 	ffmpegLogLevel := flag.String("ffmpeg-loglevel", "warning", "ffmpeg -loglevel (quiet/panic/fatal/error/warning/info/verbose/debug/trace); debug spams thousands of lines/second")
-	deadmanTimeout := flag.Duration("deadman-timeout", 2*time.Minute, "max no-data interval before forcing reconnect")
+	deadmanTimeout := flag.Duration("deadman-timeout", 30*time.Second, "max no-data interval before forcing reconnect")
 	flag.Parse()
 
 	log.SetFlags(log.Ldate | log.Ltime | log.Lmicroseconds)
@@ -458,6 +458,7 @@ func streamCamera(client *wyzeShimClient, cameraID string,
 	// Monitor: deadman switch + ffmpeg health + stop signal
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
+	started := time.Now()
 
 	for {
 		select {
@@ -475,9 +476,13 @@ func streamCamera(client *wyzeShimClient, cameraID string,
 				return fmt.Errorf("ffmpeg process died")
 			}
 
-			// Deadman switch: no data for too long
+			// Deadman switch: no data for too long. A session that
+			// never sent a frame is timed from its start.
 			last := tracker.lastWriteTime()
-			if !last.IsZero() && time.Since(last) > deadmanTimeout {
+			if last.IsZero() {
+				last = started
+			}
+			if time.Since(last) > deadmanTimeout {
 				sess.Close()
 				return fmt.Errorf("deadman timeout: no stream data for %s", deadmanTimeout)
 			}
