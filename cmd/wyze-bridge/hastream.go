@@ -66,5 +66,6 @@ func ensureHAStreamCamera(ctx context.Context, m *hacore.StreamCameras, cam *cam
 		Name:     cam.Name(),
 		Nickname: info.Nickname,
 		EntityID: mqtt.EntityID("camera", "wyze_"+info.MAC+"_live"),
+		Source:   "wyze_" + info.MAC,
 	})
 }

@@ -554,18 +554,15 @@ In the HA add-on, the entity IDs come from HA's entity registry, so
 they match your entities. Elsewhere they are the IDs listed above; if
 HA gave yours other IDs, change them in the text before you save.
 
-This is a copy. After you add or rename a camera, do it again. The HA
-add-on also writes the file at startup to its own config folder,
-`/addon_configs/<prefix>_wyze_bridge/wyze_bridge_dashboard.yaml` on the
-HA host. HA Core cannot read that folder, so you cannot use it as a
-YAML-mode dashboard in place. Copy it into HA's `/config` first.
+This is a copy. After you add or rename a camera, do it again.
 
 **Live video in HA (add-on only).** The MQTT camera has snapshots
 only; MQTT cannot carry a stream. With `HA_STREAM_CAMERAS=true`
 (add-on option `camera.ha_stream_cameras`), the bridge adds a Generic
 Camera in HA for each camera when it starts to stream:
 `camera.wyze_<mac>_live`, stream `rtsp://127.0.0.1:8554/<cam_name>`.
-HA plays it with its own go2rtc, and the ready-made dashboard uses it.
+It has the name of the MQTT camera's device with ` (generic)` after
+it, and the same area. HA plays it with its own go2rtc, and the ready-made dashboard uses it.
 The bridge never deletes these; turning the option off leaves them in
 HA.
 

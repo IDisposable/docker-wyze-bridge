@@ -817,12 +817,9 @@ Fed from `wireCameraStateChanges` (state flips) and
 
 Emits a ready-to-paste Home Assistant Lovelace dashboard that
 references the MQTT discovery entities. One `glance` card for
-bridge-wide status + one `picture-glance` per camera. HA add-on's
-`run.sh` fetches this at startup and writes it to
-`/config/wyze_bridge_dashboard.yaml` inside the container. The add-on
-maps `addon_config`, so on the host that is
-`/addon_configs/<prefix>_wyze_bridge/`, which HA Core cannot read.
-Users paste the YAML into a UI dashboard's raw configuration editor.
+bridge-wide status + one `picture-glance` per camera. Users get it
+from the WebUI Settings page and paste it into a UI dashboard's raw
+configuration editor. Nothing writes it to disk.
 
 Entity IDs: in the add-on, the generator reads HA's entity registry
 (`config/entity_registry/list` over `ws://supervisor/core/websocket`,
@@ -836,11 +833,17 @@ enters `streaming`, the bridge runs HA's Generic Camera config flow
 over the REST API (`/api/config/config_entries/flow`, user step with
 `stream_source` only, then `confirmed_ok`). The flow has no unique_id,
 so the MAC to entry ID map is kept in the state file
-(`ha_stream_cameras`). The flow titles the entry by URL host, so the
-bridge sets the title and renames the entity (unique_id = entry ID) to
-`camera.wyze_<mac>_live` over the websocket API. A failed flow is
-aborted and retried after 10 minutes. The bridge never deletes an
-entry. The dashboard uses the live entity with `camera_view: live`.
+(`ha_stream_cameras`). HA names the entry and its device from the URL
+host. Over the websocket API the bridge then gives them the name of
+the MQTT camera's device (`wyze_<mac>`; `name_by_user`, else `name`,
+else the Wyze nickname) plus ` (generic)`, and that device's area
+(entity area, else device area). It renames the entity (unique_id =
+entry ID) to `camera.wyze_<mac>_live` and sets no entity name, so the
+entity shows the device name. For an existing entry it sets the
+device name and area once per run. A device name or area that the
+user set is kept. A failed flow is aborted and retried after 10
+minutes. The bridge never deletes an entry. The dashboard uses the
+live entity with `camera_view: live`.
 
 ### 5.8 Configuration (`internal/config/`)
 

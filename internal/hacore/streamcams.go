@@ -1,6 +1,7 @@
 package hacore
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -27,6 +28,7 @@ type StreamCameras struct {
 	entries map[string]string // MAC -> config entry ID
 	busy    map[string]bool
 	retry   map[string]time.Time
+	labeled map[string]bool // device name and area checked this run
 }
 
 // retryWait is how long a camera waits after a failed attempt.
@@ -42,6 +44,7 @@ func NewStreamCameras(client *Client, rtspBase *url.URL, entries map[string]stri
 		entries:  make(map[string]string, len(entries)),
 		busy:     make(map[string]bool),
 		retry:    make(map[string]time.Time),
+		labeled:  make(map[string]bool),
 	}
 	maps.Copy(m.entries, entries)
 	return m
@@ -62,7 +65,14 @@ type Camera struct {
 	MAC, Name, Nickname string
 	// EntityID is the ID to give the new camera entity.
 	EntityID string
+	// Source is the unique_id of the MQTT camera entity. The generic
+	// camera takes the name and area of its device.
+	Source string
 }
+
+// nameSuffix follows the source device's name in the generic camera's
+// entry title and device name.
+const nameSuffix = " (generic)"
 
 // Ensure makes the Generic Camera entry for cam if HA has none. Call it
 // when the camera streams: HA's config flow tests the stream. Calls for
@@ -95,6 +105,7 @@ func (m *StreamCameras) Ensure(ctx context.Context, cam Camera) {
 			return
 		}
 		if ok {
+			m.setupOnce(ctx, cam, known, false, log)
 			return
 		}
 		log.Info().Str("entry", known).Msg("HA stream camera entry is gone; making it again")
@@ -113,13 +124,110 @@ func (m *StreamCameras) Ensure(ctx context.Context, cam Camera) {
 	if m.save != nil {
 		m.save(snapshot)
 	}
+	m.setupOnce(ctx, cam, entryID, true, log)
+}
 
-	entityID, err := m.name(ctx, cam, entryID)
-	if err != nil {
-		log.Warn().Err(err).Str("entry", entryID).Msg("HA stream camera made, but not renamed")
+// setupOnce runs setup for a new entry, and for a known entry once per
+// run until it works.
+func (m *StreamCameras) setupOnce(ctx context.Context, cam Camera, entryID string, created bool, log zerolog.Logger) {
+	m.mu.Lock()
+	done := m.labeled[cam.MAC]
+	m.mu.Unlock()
+	if done && !created {
 		return
 	}
-	log.Info().Str("entry", entryID).Str("entity", entityID).Msg("HA stream camera made")
+	entityID, err := m.setup(ctx, cam, entryID, created)
+	if err != nil {
+		log.Warn().Err(err).Str("entry", entryID).Msg("HA stream camera not named")
+		return
+	}
+	m.mu.Lock()
+	m.labeled[cam.MAC] = true
+	m.mu.Unlock()
+	if created {
+		log.Info().Str("entry", entryID).Str("entity", entityID).Msg("HA stream camera made")
+	}
+}
+
+// setup gives the generic camera the name and area of the MQTT camera's
+// device. HA names the entry and device from the stream host. For a new
+// entry it also sets the entry title and the entity ID; the entity has
+// no name of its own, so it shows the device name. A device name or
+// area the user set is kept. The generic camera's unique_id is its
+// entry ID.
+func (m *StreamCameras) setup(ctx context.Context, cam Camera, entryID string, created bool) (string, error) {
+	s, err := m.client.Open(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer s.Close()
+	reg, err := s.EntityRegistry(ctx)
+	if err != nil {
+		return "", err
+	}
+	var gen, src *RegistryEntry
+	for i, e := range reg {
+		switch {
+		case e.Platform == "generic" && e.UniqueID == entryID:
+			gen = &reg[i]
+		case e.Platform == "mqtt" && cam.Source != "" && e.UniqueID == cam.Source:
+			src = &reg[i]
+		}
+	}
+	if gen == nil {
+		return "", fmt.Errorf("no generic entity with unique_id %s", entryID)
+	}
+	devs, err := s.DeviceRegistry(ctx)
+	if err != nil {
+		return "", err
+	}
+	var dev, srcDev *Device
+	for i, d := range devs {
+		if d.ID == gen.DeviceID {
+			dev = &devs[i]
+		}
+		if src != nil && src.DeviceID != "" && d.ID == src.DeviceID {
+			srcDev = &devs[i]
+		}
+	}
+
+	name := strings.TrimSpace(cam.Nickname)
+	if srcDev != nil {
+		name = cmp.Or(srcDev.NameByUser, srcDev.Name, name)
+	}
+	name = cmp.Or(name, cam.Name) + nameSuffix
+	var area string
+	if src != nil {
+		area = src.AreaID
+	}
+	if area == "" && srcDev != nil {
+		area = srcDev.AreaID
+	}
+
+	entityID := gen.EntityID
+	if created {
+		if err := s.SetEntryTitle(ctx, entryID, name); err != nil {
+			return entityID, err
+		}
+		if err := s.UpdateEntity(ctx, gen.EntityID, cam.EntityID, ""); err != nil {
+			return entityID, err
+		}
+		entityID = cam.EntityID
+	}
+
+	if dev == nil {
+		return entityID, fmt.Errorf("no device for generic entity %s", gen.EntityID)
+	}
+	if dev.NameByUser != "" {
+		name = ""
+	}
+	if dev.AreaID != "" {
+		area = ""
+	}
+	if name == "" && area == "" {
+		return entityID, nil
+	}
+	return entityID, s.UpdateDevice(ctx, dev.ID, name, area)
 }
 
 func (m *StreamCameras) failed(mac string) {
@@ -193,36 +301,4 @@ func (m *StreamCameras) create(ctx context.Context, cam Camera) (string, error) 
 		return "", fmt.Errorf("%w: no entry_id in the result", ErrFlow)
 	}
 	return id, nil
-}
-
-// name sets the entry title and gives the camera entity the bridge's ID
-// and name. The generic camera's unique_id is its entry ID.
-func (m *StreamCameras) name(ctx context.Context, cam Camera, entryID string) (string, error) {
-	s, err := m.client.Open(ctx)
-	if err != nil {
-		return "", err
-	}
-	defer s.Close()
-	title := strings.TrimSpace(cam.Nickname)
-	if title == "" {
-		title = cam.Name
-	}
-	title += " Live"
-	if err := s.SetEntryTitle(ctx, entryID, title); err != nil {
-		return "", err
-	}
-	reg, err := s.EntityRegistry(ctx)
-	if err != nil {
-		return "", err
-	}
-	for _, e := range reg {
-		if e.Platform != "generic" || e.UniqueID != entryID {
-			continue
-		}
-		if err := s.UpdateEntity(ctx, e.EntityID, cam.EntityID, title); err != nil {
-			return e.EntityID, err
-		}
-		return cam.EntityID, nil
-	}
-	return "", fmt.Errorf("no generic entity with unique_id %s", entryID)
 }

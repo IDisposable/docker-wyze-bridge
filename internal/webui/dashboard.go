@@ -23,8 +23,7 @@ var supervisorURL = "http://supervisor"
 
 // handleDashboardYAML emits a ready-to-paste Home Assistant Lovelace
 // dashboard that references the MQTT discovery entities the bridge
-// publishes. Users paste it into HA's raw dashboard editor. The HA
-// add-on's run.sh also writes it to the add-on config folder at startup.
+// publishes. Users paste it into HA's raw dashboard editor.
 //
 // In the add-on, entity IDs come from HA's entity registry, so renamed
 // entities and IDs that HA made from names match. Elsewhere, and when

@@ -133,6 +133,36 @@ type RegistryEntry struct {
 	Platform      string `json:"platform"`
 	UniqueID      string `json:"unique_id"`
 	ConfigEntryID string `json:"config_entry_id"`
+	DeviceID      string `json:"device_id"`
+	AreaID        string `json:"area_id"`
+}
+
+// Device is one row of HA's device registry.
+type Device struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	NameByUser string `json:"name_by_user"`
+	AreaID     string `json:"area_id"`
+}
+
+// DeviceRegistry lists HA's device registry.
+func (s *Session) DeviceRegistry(ctx context.Context) ([]Device, error) {
+	var out []Device
+	err := s.Call(ctx, map[string]any{"type": "config/device_registry/list"}, &out)
+	return out, err
+}
+
+// UpdateDevice sets a device's user name and area. Empty values are
+// left out.
+func (s *Session) UpdateDevice(ctx context.Context, deviceID, nameByUser, areaID string) error {
+	cmd := map[string]any{"type": "config/device_registry/update", "device_id": deviceID}
+	if nameByUser != "" {
+		cmd["name_by_user"] = nameByUser
+	}
+	if areaID != "" {
+		cmd["area_id"] = areaID
+	}
+	return s.Call(ctx, cmd, nil)
 }
 
 // EntityRegistry lists HA's entity registry.
