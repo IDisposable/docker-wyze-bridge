@@ -15,11 +15,13 @@ Stream your Wyze cameras locally via WebRTC, RTSP, and HLS — no cloud required
 4. Start the add-on
 5. Open the WebUI from the sidebar
 
-The Configuration tab is grouped into collapsible sections: **wyze**, **bridge**, **camera**, **snapshot**, **record**, **mqtt**, **filter**, **location**, **webhooks**, **gwell**, **debug**. Anything beyond the fields above is optional — click "Show unused optional configuration options" to expose the rest.
+The Configuration tab is grouped into collapsible sections: **wyze**, **bridge**, **camera**, **snapshot**, **record**, **mqtt**, **filter**, **location**, **webhooks**, **alerts**, **onvif**, **gwell**, **models**, **go2rtc**, **debug**. Anything beyond the fields above is optional. Click "Show unused optional configuration options" to see the rest.
 
 ## MQTT Auto-Detection
 
 If the Mosquitto broker add-on is installed, MQTT is auto-configured — leave the **mqtt** section empty and the bridge picks up Mosquitto's host/credentials automatically. Home Assistant discovery messages are published so cameras appear as entities without further setup.
+
+To know if a camera shows video, use its **Stream OK** binary sensor or its **Video** sensor (`unknown`, `idle`, `live`, `no_video`; the last go2rtc error is an attribute). The camera's connected state says only that go2rtc accepted the stream.
 
 ## Camera Filtering
 
@@ -95,9 +97,17 @@ Set it to `false` to skip these cameras. The OG 3X (GW_GC2) streams over WebRTC,
 
 Under the **bridge** section:
 
-- **auth** — when `true`, WebUI and REST API require HTTP Basic auth with `username` + `password`.
+- **auth** — when `true`, WebUI and REST API require HTTP Basic auth with `username` + `password`. The sidebar panel (ingress) does not ask for them: Home Assistant authenticates the user first. Direct access on port 5080 asks for them.
 - **api_token** — bearer token for REST API requests specifically. Independent of `auth` and the username/password pair.
 - **stream_auth** — `user:pass` applied to RTSP/WebRTC stream consumers via go2rtc. When **go2rtc.api_username** and **go2rtc.api_password** are empty, the go2rtc API on port 1984 also requires this user. Clients on the Home Assistant host (loopback) do not need it.
+
+## ONVIF
+
+Turn on **onvif.enabled** to serve each camera as its own ONVIF device, at `http://<HA host>:8600/onvif/<cam_name>/device_service` (**onvif.port** sets the port). The add-on log lists each URL (`ONVIF device up`). For a client that takes only a host and a port, **camera.options[].onvif_port** gives one camera a port of its own. With **onvif.discovery** on (the default), NVRs find the cameras through WS-Discovery on UDP 3702.
+
+The ONVIF user is **onvif.username** / **onvif.password**, else the first **bridge.stream_auth** user, else the WebUI user when **bridge.auth** is on. Clients use the same user for RTSP and snapshots, so keep it the same as the stream user. Pan cameras on TUTK get PTZ: continuous, absolute and relative moves, stop and home. There are no presets and no events yet.
+
+go2rtc also has an ONVIF server, at `http://<HA host>:1984/onvif/device_service`. It is one ONVIF device, with one profile for each stream. There is no WS-Discovery. Auth is WS-Security, with the **stream_auth** user (one user, no camera list), else **go2rtc.api_username** / **go2rtc.api_password**, else the first **stream_auth** user. There is no PTZ, and a client that takes one camera per device sees one camera only.
 
 ## Ports
 
@@ -109,6 +119,8 @@ Under the **bridge** section:
 | 8888 | TCP | HLS |
 | 8889 | TCP | WebRTC HTTP |
 | 8189 | UDP | WebRTC ICE |
+| 8600 | TCP | ONVIF, all cameras (when enabled) |
+| 3702 | UDP | ONVIF WS-Discovery (when enabled) |
 
 ## Support
 

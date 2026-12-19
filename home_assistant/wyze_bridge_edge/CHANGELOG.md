@@ -1,5 +1,70 @@
 # Changelog
 
+## 5.2.0-edge
+
+**Updates**
+
+- Edge builds are numbered `5.2.0-edgeYYYYMMDDHHMM`.
+- **WebRTC streams connect again** (#201): go2rtc skips the empty
+	frames that Amazon KVS signaling sends. Every WebRTC camera failed
+	with `unexpected end of JSON input`. Also in stable 5.1.1.
+- **No panic on a verbose probe without audio** (#188): with
+	`verbose=true`, a camera that sends no audio no longer crashes
+	go2rtc's Wyze probe.
+- **Gwell P2P: offline cameras** (#157): one offline Gwell camera on
+	the account no longer stops the device list for all of them. A
+	camera that is not in the list now fails and retries; it no longer
+	shows the video of a different camera.
+- **Window Cam (`GW_WC`)**: gwell-proxy publishes at 20 fps, the
+	camera's native rate. Other Gwell cameras stay at 15 fps.
+- **Sidebar panel with `bridge.auth` on** (#196): requests from the
+	Supervisor ingress gateway no longer need the username and
+	password. Direct access on port 5080 still asks for them.
+- **ONVIF, one device per camera** (#34): turn on `onvif.enabled`
+	and each camera is its own ONVIF device at
+	`/onvif/<cam_name>/device_service` on port 8600, with WS-Discovery,
+	a stable UUID from its MAC, and PTZ for pan cameras on TUTK.
+	`camera.options[].onvif_port` gives a camera a port of its own. Off
+	by default. Not tested on an NVR yet; reports are welcome.
+- **Stream health in Home Assistant** (#189): each camera gets a
+	`Stream OK` binary sensor and a `Video` sensor (`unknown`, `idle`,
+	`live`, `no_video`) with the last go2rtc error as attributes. The
+	camera's `state` still says only that go2rtc accepted the stream.
+- **Per-camera audio and record off**: in `camera.options[]`,
+	`audio: false` and `record: false` were ignored. They now apply.
+- **`/api/version`**: `go2rtc_version` and `go2rtc_revision` come from
+	the running go2rtc. The field said `1.9.14` in all builds.
+- **MQTT waits for the broker**: when the broker is not up at bridge
+	start, the bridge tries again every 15s. MQTT stayed off until the
+	next restart.
+- **go2rtc with a dead API restarts**: when go2rtc's API fails 3
+	checks in a row, 30s apart, the bridge kills go2rtc, starts it
+	again and adds the streams back. Before, only a go2rtc that exited
+	was restarted.
+- **gwell-proxy supervision**: a gwell-proxy crash dump is logged at
+	error, and the exit message has its last output line. The restart
+	wait starts over after a 5 min run. When the bridge stops or kills
+	gwell-proxy or go2rtc, their ffmpeg children stop too.
+- **Stuck gwell-proxy restarts**: gwell-proxy reports each camera's
+	data to the bridge every 10s. When the reports stop for 1 min, or
+	no camera has sent video for 5 min, the bridge restarts it. One
+	camera that still streams keeps it running.
+- **Bridge status in Home Assistant**: MQTT sends the bridge and
+	go2rtc versions, and the health and restart count of go2rtc and
+	gwell-proxy. Home Assistant gets a version sensor, and for each
+	sidecar a `Problem` binary sensor and a `Restarts` sensor. The
+	Wyze Bridge device shows the bridge version.
+- **Docker `HEALTHCHECK`**: the standalone image checks `/api/health`
+	every 30s. The add-on uses its Supervisor watchdog as before.
+- **Configuration tab**: each field shows its name and help text; the
+	nested fields showed their raw keys. New fields: `alerts` (poll
+	interval, directory, keep), `record.cmd` and
+	`camera.options[].record_cmd`, `camera.tutk_fallback_threshold`,
+	`camera.refresh_interval`, `bridge.stun_server` and
+	`gwell.ffmpeg_log_level`. A Home Assistant install whose add-on
+	store tracks `main` gets the options of the edge image it runs,
+	`onvif` included.
+
 ## 5.1.0-edge
 
 **Updates**
