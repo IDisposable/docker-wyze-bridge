@@ -173,7 +173,7 @@ func main() {
 				info := cam.GetInfo()
 				switch info.Model {
 				case "HL_CAM4":
-					if !info.IsWebRTCStreamer() && !cam.ForceWebRTC() {
+					if !cam.UsesWebRTC() {
 						detail = "V4 on newer Wyze firmware (~2025-02+) blocks TUTK. Try MODEL_OVERRIDES=HL_CAM4:is_webrtc=true (HA: Camera Model Registry → Model Overrides → model=HL_CAM4, is_webrtc=true). See MIGRATION.md → Known Issues."
 					}
 				}

@@ -317,7 +317,7 @@ func (s *Server) handlePTZ(w http.ResponseWriter, r *http.Request, cam *camera.C
 		writeJSONError(w, http.StatusBadRequest, "camera does not support pan/tilt")
 		return
 	}
-	if protocolFor(info, cam.ForceWebRTC()) != "tutk" {
+	if !cam.UsesTUTK() {
 		writeJSONError(w, http.StatusNotImplemented, "pan/tilt is only available for TUTK cameras")
 		return
 	}

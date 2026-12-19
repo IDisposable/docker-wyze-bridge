@@ -20,7 +20,7 @@ func (s *Server) setCameraProperty(cam *camera.Camera, property, raw string) (st
 		sender.Cloud = s.cloud
 	}
 	info := cam.GetInfo()
-	target := camcmd.Target{Name: cam.Name(), Info: info, TUTK: !(cam.ForceWebRTC() || info.IsWebRTCStreamer() || info.IsGwell())}
+	target := camcmd.Target{Name: cam.Name(), Info: info, TUTK: cam.UsesTUTK()}
 
 	ctx := s.rootCtx
 	if ctx == nil {

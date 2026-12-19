@@ -122,7 +122,7 @@ func onvifCameras(camMgr *camera.Manager) []onvif.Camera {
 	out := make([]onvif.Camera, 0, len(cams))
 	for _, c := range cams {
 		info := c.GetInfo()
-		tutk := !c.ForceWebRTC() && !info.IsWebRTCStreamer() && !info.IsGwell()
+		tutk := c.UsesTUTK()
 		out = append(out, onvif.Camera{
 			Name:      c.Name(),
 			Nickname:  info.Nickname,

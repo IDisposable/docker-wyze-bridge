@@ -125,6 +125,29 @@ func TestApplyTutkSet_PanAndPhoto(t *testing.T) {
 	}
 }
 
+func TestApplyTutkSet_RejectsNonTUTK(t *testing.T) {
+	for _, tt := range []struct {
+		name        string
+		model       string
+		forceWebRTC bool
+	}{
+		{name: "native WebRTC", model: "GW_BE1"},
+		{name: "Gwell P2P", model: "GW_GC1"},
+		{name: "fallback to WebRTC", model: "HL_PAN3", forceWebRTC: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "cam", Model: tt.model}, "hd", true, false)
+			cam.SetForceWebRTC(tt.forceWebRTC)
+			ctl := &fakeControl{}
+			c := testClient(cam, ctl, false)
+			c.applyTutkSet("cam", cam, "take_photo", "")
+			if ctl.photo != 0 {
+				t.Fatal("take_photo sent without TUTK routing")
+			}
+		})
+	}
+}
+
 func TestDispatchSet_NoLocalForWebRTC(t *testing.T) {
 	cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "door", Model: "GW_BE1"}, "hd", true, false)
 	ctl := &fakeControl{}

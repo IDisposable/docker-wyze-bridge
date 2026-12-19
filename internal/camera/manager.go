@@ -432,7 +432,7 @@ func (m *Manager) substreamSource(cam *Camera) string {
 	case "tutk":
 		return cam.SubstreamURL()
 	case "webrtc":
-		return m.webrtcSource(cam, "")
+		return m.webrtcSource(cam.Name(), "")
 	}
 	return ""
 }
@@ -508,22 +508,18 @@ func (m *Manager) Reregister(ctx context.Context) {
 // streaming protocol. Empty URL means publish-only slot (Gwell OG
 // cameras receiving an RTSP PUSH from gwell-proxy).
 func (m *Manager) streamSourceFor(cam *Camera) (url, protocol string) {
-	info := cam.GetInfo()
-	switch {
-	case cam.ForceWebRTC() || info.IsWebRTCStreamer():
-		return m.webrtcSource(cam, m.cfg.CamWebRTCProfile(cam.Name())), "webrtc"
-	case info.IsGwell():
-		return "", "gwell"
-	default:
-		return cam.StreamURL(), "tutk"
+	name, url, protocol := cam.streamRoute()
+	if protocol == "webrtc" {
+		url = m.webrtcSource(name, m.cfg.CamWebRTCProfile(name))
 	}
+	return url, protocol
 }
 
 // webrtcSource is cam's go2rtc #format=wyze source. go2rtc sends a
 // profile other than "" or "none" to the camera over the KVS data
 // channel.
-func (m *Manager) webrtcSource(cam *Camera, profile string) string {
-	src := fmt.Sprintf("webrtc:http://127.0.0.1:%d/internal/wyze/webrtc/%s#format=wyze", m.cfg.BridgePort, cam.Name())
+func (m *Manager) webrtcSource(name, profile string) string {
+	src := fmt.Sprintf("webrtc:http://127.0.0.1:%d/internal/wyze/webrtc/%s#format=wyze", m.cfg.BridgePort, name)
 	if profile != "" && profile != "none" {
 		src += "#profile=" + profile
 	}

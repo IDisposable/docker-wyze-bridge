@@ -232,6 +232,11 @@ func (c CameraInfo) IsWebRTCStreamer() bool {
 	return false
 }
 
+// IsTutkStreamer reports whether the camera defaults to the TUTK path.
+func (c CameraInfo) IsTutkStreamer() bool {
+	return !(c.IsWebRTCStreamer() || c.IsGwell())
+}
+
 // IsPanCam returns true if this is a pan/tilt camera.
 func (c CameraInfo) IsPanCam() bool {
 	return modelRegistry[c.Model].IsPan
@@ -272,11 +277,3 @@ func (c CameraInfo) StreamURL(quality string) string {
 	}
 	return u
 }
-
-// Property IDs for Wyze cloud API commands.
-const (
-	PIDResolution  = "P2"
-	PIDAudio       = "P1"
-	PIDNightVision = "P3"
-	PIDMotionAlert = "P1047"
-)

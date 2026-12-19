@@ -39,7 +39,7 @@ func (s *Server) handleSpeak(w http.ResponseWriter, r *http.Request, cam *camera
 		writeJSONError(w, http.StatusMethodNotAllowed, "POST required")
 		return
 	}
-	if protocolFor(cam.GetInfo(), cam.ForceWebRTC()) != "tutk" {
+	if !cam.UsesTUTK() {
 		writeJSONError(w, http.StatusNotImplemented, "voice messages are only available for TUTK cameras")
 		return
 	}

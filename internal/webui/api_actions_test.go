@@ -276,21 +276,30 @@ func TestHandleShimKVSSignaling_HappyPath(t *testing.T) {
 }
 
 func TestHandleShimKVSSignaling_NonWebRTCCameraRejected(t *testing.T) {
-	srv, _ := testServer(t)
-	// TUTK camera — shouldn't route through KVS at all
-	cam := camera.NewCamera(wyzeapi.CameraInfo{
-		Name: "front_door", Model: "HL_CAM4", MAC: "AABB",
-	}, "hd", true, false)
-	srv.camMgr.InjectCamera("front_door", cam)
-	srv.kvs = &fakeKVSProvider{signalingURL: "irrelevant"}
+	for _, tt := range []struct {
+		protocol string
+		model    string
+	}{
+		{protocol: "TUTK", model: "HL_CAM4"},
+		{protocol: "Gwell P2P", model: "GW_GC1"},
+	} {
+		t.Run(tt.protocol, func(t *testing.T) {
+			srv, _ := testServer(t)
+			cam := camera.NewCamera(wyzeapi.CameraInfo{
+				Name: "front_door", Model: tt.model, MAC: "AABB",
+			}, "hd", true, false)
+			srv.camMgr.InjectCamera("front_door", cam)
+			srv.kvs = &fakeKVSProvider{signalingURL: "irrelevant"}
 
-	req := httptest.NewRequest("GET", "/internal/wyze/webrtc/front_door", nil)
-	req.RemoteAddr = "127.0.0.1:54321"
-	w := httptest.NewRecorder()
-	srv.handleShimKVSSignaling(w, req)
+			req := httptest.NewRequest("GET", "/internal/wyze/webrtc/front_door", nil)
+			req.RemoteAddr = "127.0.0.1:54321"
+			w := httptest.NewRecorder()
+			srv.handleShimKVSSignaling(w, req)
 
-	if w.Code != http.StatusNotFound {
-		t.Errorf("status = %d, want 404 for non-WebRTC camera", w.Code)
+			if w.Code != http.StatusNotFound {
+				t.Errorf("status = %d, want 404 for non-WebRTC camera", w.Code)
+			}
+		})
 	}
 }
 

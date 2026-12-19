@@ -51,7 +51,7 @@ func (c *Client) applySetting(camName string, cam *camera.Camera, property, topi
 		return
 	}
 	info := cam.GetInfo()
-	target := camcmd.Target{Name: camName, Info: info, TUTK: !(cam.ForceWebRTC() || info.IsWebRTCStreamer() || info.IsGwell())}
+	target := camcmd.Target{Name: camName, Info: info, TUTK: cam.UsesTUTK()}
 	ctx := c.rootCtx
 	if ctx == nil {
 		ctx = context.Background()
@@ -72,7 +72,7 @@ func (c *Client) applyTutkSet(camName string, cam *camera.Camera, property, raw 
 		return
 	}
 	info := cam.GetInfo()
-	if cam.ForceWebRTC() || info.IsWebRTCStreamer() || info.IsGwell() {
+	if !cam.UsesTUTK() {
 		c.log.Warn().Str("cam", camName).Str("property", property).Msg("command needs a live TUTK session")
 		return
 	}

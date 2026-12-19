@@ -193,6 +193,41 @@ func (c *Camera) ForceWebRTC() bool {
 	return c.forceWebRTC
 }
 
+// UsesTUTK reports whether the camera is routed through TUTK, accounting
+// for runtime fallback to WebRTC.
+func (c *Camera) UsesTUTK() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return !c.forceWebRTC && c.Info.IsTutkStreamer()
+}
+
+// UsesWebRTC reports whether the camera defaults to WebRTC or has fallen back to it.
+func (c *Camera) UsesWebRTC() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.usesWebRTCLocked()
+}
+
+func (c *Camera) usesWebRTCLocked() bool {
+	return c.forceWebRTC || c.Info.IsWebRTCStreamer()
+}
+
+// streamRoute captures the camera name, protocol, and any TUTK source URL
+// under one lock so the routing decision and URL use the same camera state.
+func (c *Camera) streamRoute() (name, url, protocol string) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	name = c.Info.Name
+	switch {
+	case c.usesWebRTCLocked():
+		return name, "", "webrtc"
+	case c.Info.IsGwell():
+		return name, "", "gwell"
+	default:
+		return name, c.info().StreamURL(c.Quality), "tutk"
+	}
+}
+
 // SetForceWebRTC pins (or unpins) this camera to the WebRTC path.
 // Idempotent; returns true when the flag actually changed.
 func (c *Camera) SetForceWebRTC(on bool) bool {
