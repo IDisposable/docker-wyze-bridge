@@ -121,12 +121,8 @@ func (c *Client) handleStateCommand(_ paho.Client, msg paho.Message) {
 	switch payload {
 	case "start", "on", "1", "true":
 		go c.camMgr.StartStream(c.rootCtx, camName)
-		c.publish(fmt.Sprintf("%s/%s/state", c.topic, camName), "connected", true)
-		c.publish(fmt.Sprintf("%s/%s/power", c.topic, camName), "on", true)
 	case "stop", "off", "0", "false":
 		go c.camMgr.StopStream(c.rootCtx, camName)
-		c.publish(fmt.Sprintf("%s/%s/state", c.topic, camName), "disconnected", true)
-		c.publish(fmt.Sprintf("%s/%s/power", c.topic, camName), "off", true)
 	default:
 		c.log.Warn().Str("cam", camName).Str("payload", payload).Msg("invalid MQTT state command payload")
 	}
@@ -149,18 +145,14 @@ func (c *Client) handlePowerCommand(_ paho.Client, msg paho.Message) {
 
 	switch payload {
 	case "on", "start", "1", "true":
-		c.publish(fmt.Sprintf("%s/%s/power", c.topic, camName), "on", true)
-		c.publish(fmt.Sprintf("%s/%s/state", c.topic, camName), "connected", true)
 		c.runOrdered(camName, func() {
 			c.cloudPower(cam, "on")
 			c.camMgr.StartStream(c.rootCtx, camName)
 		})
 	case "off", "stop", "0", "false":
-		c.publish(fmt.Sprintf("%s/%s/power", c.topic, camName), "off", true)
-		c.publish(fmt.Sprintf("%s/%s/state", c.topic, camName), "disconnected", true)
 		c.runOrdered(camName, func() {
-			c.camMgr.StopStream(c.rootCtx, camName)
 			c.cloudPower(cam, "off")
+			c.camMgr.StopStream(c.rootCtx, camName)
 		})
 	case "restart":
 		go c.camMgr.RestartStream(c.rootCtx, camName)
@@ -260,7 +252,11 @@ func (c *Client) cloudPower(cam *camera.Camera, power string) {
 	}
 	if err := c.wyzeAPI.RunAction(cam.GetInfo(), "power_"+power); err != nil {
 		c.log.Error().Err(err).Str("cam", cam.Name()).Str("power", power).Msg("power command failed")
+		if current := cam.GetInfo().Power; current != "" {
+			c.PublishPower(cam.Name(), current)
+		}
 		return
 	}
 	cam.SetPower(power)
+	c.PublishPower(cam.Name(), power)
 }

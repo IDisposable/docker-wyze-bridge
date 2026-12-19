@@ -30,9 +30,10 @@ type Client struct {
 	topic        string // MQTT_TOPIC, default "wyzebridge"
 	dtopic       string // MQTT_DISCOVERY_TOPIC, default "homeassistant"
 	camMgr       *camera.Manager
-	wyzeAPI      *wyzeapi.Client
+	wyzeAPI      camcmd.Cloud
 	ctl          cameraControl
 	cmd          *camcmd.Sender
+	publishHook  func(topic, payload string, retained bool)
 	sirenEnabled bool
 	bridgeIP     string
 	rtspPort     int
@@ -79,12 +80,16 @@ type Config struct {
 // signal-cancellable root context; subscribe-handler fire-and-forget
 // goroutines derive from it so they cancel on shutdown.
 func NewClient(ctx context.Context, cfg Config, camMgr *camera.Manager, api *wyzeapi.Client, bridgeIP string, log zerolog.Logger) *Client {
+	var cloudAPI camcmd.Cloud
+	if api != nil {
+		cloudAPI = api
+	}
 	c := &Client{
 		log:        log,
 		topic:      cfg.Topic,
 		dtopic:     cfg.DiscoveryTopic,
 		camMgr:     camMgr,
-		wyzeAPI:    api,
+		wyzeAPI:    cloudAPI,
 		bridgeIP:   bridgeIP,
 		rtspPort:   cfg.RTSPPort,
 		apiPort:    cfg.APIPort,
@@ -237,6 +242,10 @@ func (c *Client) onConnect() {
 }
 
 func (c *Client) publish(topic, payload string, retained bool) {
+	if c.publishHook != nil {
+		c.publishHook(topic, payload, retained)
+		return
+	}
 	c.publishGuarded(topic, payload, retained)
 }
 
