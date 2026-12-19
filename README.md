@@ -522,6 +522,14 @@ Bridge-wide entities:
   `sensor.bridge_gwell_proxy_restarts`: the same for gwell-proxy, only
   when it runs
 
+**Snapshot on a dashboard.** The `camera` entity shows the last
+snapshot, so it has no image until one is taken. Set
+`SNAPSHOT_INTERVAL` (for example `60`) or press the camera's Snapshot
+button, then use a Picture Entity or Picture Glance card. For a fresh
+frame on each refresh, use the Generic Camera integration with the
+still image URL `http://HOST:5080/api/snapshot/<camera_name>` and the
+bridge user, if auth is on.
+
 The add-on's `run.sh` also drops an auto-generated Lovelace dashboard
 at `/config/wyze_bridge_dashboard.yaml` at startup — add it as a
 dashboard resource in HA and you get a ready-made view with glance

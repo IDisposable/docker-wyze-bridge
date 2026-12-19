@@ -56,6 +56,17 @@ Under the **snapshot** section:
 
 Both `path` and `file_name` accept `{cam_name}`, `{CAM_NAME}`, and strftime tokens `%Y %m %d %H %M %S %s`. Subdirectories in `path` are created automatically.
 
+### Snapshot on a dashboard
+
+With MQTT on, each camera's main entity (the `camera` entity with the camera's name) shows the last snapshot. It has no image until a snapshot is taken, so do one of these:
+
+- Set **snapshot.interval**, for example `60`. The image then updates every 60 seconds.
+- Press the **<camera name> Snapshot** button entity, or call it from an automation.
+
+Show it with a **Picture Entity** or **Picture Glance** card on that camera entity. The bridge also writes a ready-made dashboard to `/config/wyze_bridge_dashboard.yaml`.
+
+For a fresh frame on each refresh, add the **Generic Camera** integration with the still image URL `http://<HA host IP>:5080/api/snapshot/<cam_name>`. If bridge auth is on, enter the bridge username and password.
+
 ## Per-Camera Options
 
 Add per-camera overrides under `camera.options`:
