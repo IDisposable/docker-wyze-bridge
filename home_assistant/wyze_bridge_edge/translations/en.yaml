@@ -136,7 +136,7 @@ configuration:
             description: hd or sd
           audio:
             name: Audio
-            description: Stream audio for this camera
+            description: Stream audio for this camera. Off, a TUTK camera has no audio track and no intercom
           record:
             name: Record
             description: Record this camera, whatever Record All Cameras says
@@ -487,7 +487,7 @@ configuration:
     fields:
       log_level:
         name: Log Level
-        description: trace, debug, info, warn, or error
+        description: trace, debug, info, warn, or error. The bridge's own log only
       force_iotc_detail:
         name: Verbose TUTK Logging
-        description: Enable detailed go2rtc TUTK protocol tracing
+        description: The bridge logs at trace, go2rtc at debug with each TUTK handshake. Turn on for stream problems
