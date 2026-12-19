@@ -63,9 +63,21 @@ With MQTT on, each camera's main entity (the `camera` entity with the camera's n
 - Set **snapshot.interval**, for example `60`. The image then updates every 60 seconds.
 - Press the **<camera name> Snapshot** button entity, or call it from an automation.
 
-Show it with a **Picture Entity** or **Picture Glance** card on that camera entity. The bridge also writes a ready-made dashboard to `/config/wyze_bridge_dashboard.yaml`.
+Show it with a **Picture Entity** or **Picture Glance** card on that camera entity.
 
 For a fresh frame on each refresh, add the **Generic Camera** integration with the still image URL `http://<HA host IP>:5080/api/snapshot/<cam_name>`. If bridge auth is on, enter the bridge username and password.
+
+### Ready-made dashboard
+
+The bridge makes a full dashboard with a status card and a card for each camera. To add it:
+
+1. Open `http://<HA host IP>:5080/dashboard.yaml` and copy all of the text.
+2. Go to **Settings > Dashboards > Add dashboard > New dashboard from scratch**, and open the new dashboard.
+3. Click the pencil, then the three-dot menu > **Raw configuration editor**. Replace all of the text with the copied text and save.
+
+The dashboard is a copy. After you add or rename a camera, do these steps again.
+
+The add-on also writes the same file at startup to `/addon_configs/<prefix>_wyze_bridge/wyze_bridge_dashboard.yaml`. It is not in Home Assistant's `/config` folder, so a YAML-mode dashboard cannot use it until you copy it there.
 
 ## Per-Camera Options
 

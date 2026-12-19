@@ -818,8 +818,11 @@ Fed from `wireCameraStateChanges` (state flips) and
 Emits a ready-to-paste Home Assistant Lovelace dashboard that
 references the MQTT discovery entities. One `glance` card for
 bridge-wide status + one `picture-glance` per camera. HA add-on's
-`run.sh` auto-fetches this at startup and drops it at
-`/config/wyze_bridge_dashboard.yaml`.
+`run.sh` fetches this at startup and writes it to
+`/config/wyze_bridge_dashboard.yaml` inside the container. The add-on
+maps `addon_config`, so on the host that is
+`/addon_configs/<prefix>_wyze_bridge/`, which HA Core cannot read.
+Users paste the YAML into a UI dashboard's raw configuration editor.
 
 ### 5.8 Configuration (`internal/config/`)
 

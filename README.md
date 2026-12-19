@@ -533,10 +533,21 @@ frame on each refresh, use the Generic Camera integration with the
 still image URL `http://HOST:5080/api/snapshot/<camera_name>` and the
 bridge user, if auth is on.
 
-The add-on's `run.sh` also drops an auto-generated Lovelace dashboard
-at `/config/wyze_bridge_dashboard.yaml` at startup — add it as a
-dashboard resource in HA and you get a ready-made view with glance
-cards for every camera, no manual config.
+**Ready-made dashboard.** `GET /dashboard.yaml` returns a full
+Lovelace dashboard: a bridge status card and a picture-glance card for
+each camera. To add it in HA:
+
+1. Open `http://HOST:5080/dashboard.yaml` and copy all of the text.
+2. Go to Settings > Dashboards > Add dashboard > New dashboard from
+   scratch, and open the new dashboard.
+3. Click the pencil, then the three-dot menu > Raw configuration
+   editor. Replace all of the text with the copied text and save.
+
+This is a copy. After you add or rename a camera, do it again. The HA
+add-on also writes the file at startup to its own config folder,
+`/addon_configs/<prefix>_wyze_bridge/wyze_bridge_dashboard.yaml` on the
+HA host. HA Core cannot read that folder, so you cannot use it as a
+YAML-mode dashboard in place. Copy it into HA's `/config` first.
 
 ## Configuration
 

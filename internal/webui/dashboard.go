@@ -8,9 +8,8 @@ import (
 
 // handleDashboardYAML emits a ready-to-paste Home Assistant Lovelace
 // dashboard that references the MQTT discovery entities the bridge
-// publishes. Users paste it into HA's raw dashboard editor, or — in
-// the HA add-on installation — the run.sh writes it directly to
-// /config/wyze_bridge_dashboard.yaml at startup.
+// publishes. Users paste it into HA's raw dashboard editor. The HA
+// add-on's run.sh also writes it to the add-on config folder at startup.
 //
 // The entity IDs we reference match the unique_id patterns in
 // internal/mqtt/discovery.go and internal/mqtt/metrics.go — if those
@@ -22,8 +21,8 @@ func (s *Server) handleDashboardYAML(w http.ResponseWriter, r *http.Request) {
 	var b strings.Builder
 	fmt.Fprintln(&b, "# Home Assistant Lovelace dashboard for docker-wyze-bridge")
 	fmt.Fprintln(&b, "# Generated dynamically based on currently-discovered cameras.")
-	fmt.Fprintln(&b, "# Paste into HA's raw dashboard editor (Dashboards → ⋮ → Raw configuration editor)")
-	fmt.Fprintln(&b, "# or, if using the HA add-on, drop into /config/wyze_bridge_dashboard.yaml.")
+	fmt.Fprintln(&b, "# Paste all of this into a dashboard's Raw configuration editor")
+	fmt.Fprintln(&b, "# (edit the dashboard, then use the three-dot menu).")
 	fmt.Fprintln(&b)
 	fmt.Fprintln(&b, "title: Wyze Bridge")
 	fmt.Fprintln(&b, "views:")
