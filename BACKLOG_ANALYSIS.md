@@ -96,6 +96,14 @@ Do not add a model without hardware evidence: discovery metadata, firmware and l
 | [#142](https://github.com/IDisposable/docker-wyze-bridge/issues/142), [#151](https://github.com/IDisposable/docker-wyze-bridge/issues/151) | Support questions. Answer and close. |
 | [#122](https://github.com/IDisposable/docker-wyze-bridge/issues/122), [#127](https://github.com/IDisposable/docker-wyze-bridge/issues/127), [#136](https://github.com/IDisposable/docker-wyze-bridge/issues/136) | No usable detail. Ask once, then close. |
 
+## Architecture
+
+| Item | Plan |
+|---|---|
+| gwell-proxy pull | Change gwell-proxy from publish to pull, so the P2P session runs only while there is a viewer. This removes the publish-only slots in `go2rtc.yaml`, the ffmpeg publish step and its timestamp flags. Options: an RTSP server in gwell-proxy (gortsplib) that go2rtc pulls, or go2rtc's `exec:` source on raw H.264 from stdout (check that go2rtc detects it). |
+| gwell-proxy repo | Move gwell-proxy and the vendored Gwell code to its own repository. The Dockerfile builds it from a pinned commit, the same as the go2rtc fork. |
+| Not in the go2rtc fork | Keep Gwell out of go2rtc. In go2rtc, a Gwell hang stops all cameras, the fork diverges more from upstream, and the GPL header of the vendored code mixes with go2rtc's MIT license. The separate process costs some duplicate memory. |
+
 ## Close-out rules
 
 - Close an issue when its fix is on `dev` and in an edge or beta build. Name the build in the comment.
