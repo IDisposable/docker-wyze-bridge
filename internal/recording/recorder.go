@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -100,9 +101,7 @@ func (m *Manager) Stop(camName string) {
 func (m *Manager) Shutdown() {
 	m.mu.Lock()
 	recorders := make(map[string]*recorder, len(m.recorders))
-	for name, r := range m.recorders {
-		recorders[name] = r
-	}
+	maps.Copy(recorders, m.recorders)
 	m.recorders = map[string]*recorder{}
 	m.mu.Unlock()
 

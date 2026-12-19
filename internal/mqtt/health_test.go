@@ -19,7 +19,7 @@ func TestHealthPayloads(t *testing.T) {
 	if ok != "OFF" || video != "no_video" {
 		t.Errorf("got %s %s", ok, video)
 	}
-	var m map[string]interface{}
+	var m map[string]any
 	if err := json.Unmarshal([]byte(attrs), &m); err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +34,7 @@ func TestHealthPayloads(t *testing.T) {
 
 func TestHealthDiscovery(t *testing.T) {
 	c := &Client{topic: "wyzebridge", dtopic: "homeassistant"}
-	cfgs := c.healthDiscovery("front_door", "AABBCCDDEEFF", "Front Door", map[string]interface{}{})
+	cfgs := c.healthDiscovery("front_door", "AABBCCDDEEFF", "Front Door", map[string]any{})
 	bin, ok := cfgs["homeassistant/binary_sensor/AABBCCDDEEFF_stream_ok/config"]
 	if !ok || bin["state_topic"] != "wyzebridge/front_door/stream_ok" {
 		t.Errorf("stream_ok config: %v", cfgs)

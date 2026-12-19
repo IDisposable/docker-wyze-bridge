@@ -96,7 +96,7 @@ func RegisterModel(model string, spec ModelSpec) {
 // successful entries are applied regardless.
 func ApplyModelOverrides(raw string) []ModelOverrideError {
 	var errs []ModelOverrideError
-	for _, entry := range strings.Split(raw, ";") {
+	for entry := range strings.SplitSeq(raw, ";") {
 		entry = strings.TrimSpace(entry)
 		if entry == "" {
 			continue
@@ -109,7 +109,7 @@ func ApplyModelOverrides(raw string) []ModelOverrideError {
 		}
 		spec := modelRegistry[model] // start from existing or zero
 		entryErr := false
-		for _, kv := range strings.Split(tail, ",") {
+		for kv := range strings.SplitSeq(tail, ",") {
 			kv = strings.TrimSpace(kv)
 			if kv == "" {
 				continue

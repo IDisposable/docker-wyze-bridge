@@ -48,7 +48,7 @@ func TestDiscoveryConfigJSON(t *testing.T) {
 
 	device := haDevice(cam)
 
-	config := map[string]interface{}{
+	config := map[string]any{
 		"name":                  cam.Info.Nickname,
 		"unique_id":             "wyze_" + cam.Info.MAC,
 		"topic":                 "wyzebridge/front_door/thumbnail",
@@ -64,7 +64,7 @@ func TestDiscoveryConfigJSON(t *testing.T) {
 	}
 
 	// Verify it round-trips
-	var parsed map[string]interface{}
+	var parsed map[string]any
 	if err := json.Unmarshal(data, &parsed); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
@@ -87,7 +87,7 @@ func TestQualitySelectDiscovery(t *testing.T) {
 
 	device := haDevice(cam)
 
-	config := map[string]interface{}{
+	config := map[string]any{
 		"name":          cam.Info.Nickname + " Quality",
 		"unique_id":     "wyze_112233445566_quality",
 		"state_topic":   "wyzebridge/backyard/quality",
@@ -101,10 +101,10 @@ func TestQualitySelectDiscovery(t *testing.T) {
 		t.Fatalf("marshal: %v", err)
 	}
 
-	var parsed map[string]interface{}
+	var parsed map[string]any
 	json.Unmarshal(data, &parsed)
 
-	opts, ok := parsed["options"].([]interface{})
+	opts, ok := parsed["options"].([]any)
 	if !ok || len(opts) != 2 {
 		t.Errorf("options = %v", parsed["options"])
 	}
@@ -120,7 +120,7 @@ func TestAudioSwitchDiscovery(t *testing.T) {
 
 	device := haDevice(cam)
 
-	config := map[string]interface{}{
+	config := map[string]any{
 		"name":          "Garage Audio",
 		"unique_id":     "wyze_AABB99887766_audio",
 		"state_topic":   "wyzebridge/garage/audio",
@@ -137,7 +137,7 @@ func TestAudioSwitchDiscovery(t *testing.T) {
 		t.Fatalf("marshal: %v", err)
 	}
 
-	var parsed map[string]interface{}
+	var parsed map[string]any
 	json.Unmarshal(data, &parsed)
 
 	if parsed["payload_on"] != "true" {

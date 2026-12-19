@@ -106,7 +106,7 @@ func TestEmitLogLine(t *testing.T) {
 				}
 				return
 			}
-			var entry map[string]interface{}
+			var entry map[string]any
 			if err := json.Unmarshal([]byte(out), &entry); err != nil {
 				t.Fatalf("unmarshal log %q: %v", out, err)
 			}

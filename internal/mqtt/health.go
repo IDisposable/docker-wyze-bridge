@@ -28,13 +28,13 @@ func healthPayloads(snap camera.Snapshot) (streamOk, video, attrs string) {
 	if snap.StreamOk {
 		streamOk = "ON"
 	}
-	stamp := func(t time.Time) interface{} {
+	stamp := func(t time.Time) any {
 		if t.IsZero() {
 			return nil
 		}
 		return t.UTC().Format(time.RFC3339)
 	}
-	data, _ := json.Marshal(map[string]interface{}{
+	data, _ := json.Marshal(map[string]any{
 		"last_error":    snap.LastError,
 		"last_error_at": stamp(snap.LastErrorAt),
 		"last_video":    stamp(snap.LastVideo),
@@ -45,8 +45,8 @@ func healthPayloads(snap camera.Snapshot) (streamOk, video, attrs string) {
 // healthDiscovery is the HA discovery for the two health entities.
 // They have no availability topic: they must show a camera that is
 // registered but gets no video.
-func (c *Client) healthDiscovery(name, mac, nickname string, device map[string]interface{}) map[string]map[string]interface{} {
-	return map[string]map[string]interface{}{
+func (c *Client) healthDiscovery(name, mac, nickname string, device map[string]any) map[string]map[string]any {
+	return map[string]map[string]any{
 		fmt.Sprintf("%s/binary_sensor/%s_stream_ok/config", c.dtopic, mac): {
 			"name":         nickname + " Stream OK",
 			"unique_id":    "wyze_" + mac + "_stream_ok",

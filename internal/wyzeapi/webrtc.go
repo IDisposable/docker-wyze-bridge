@@ -26,18 +26,18 @@ func (c *Client) GetCameraKVSConfig(mac, model string) (*KVSStreamConfig, error)
 	if err != nil {
 		return nil, err
 	}
-	dataList, ok := resp["data"].([]interface{})
+	dataList, ok := resp["data"].([]any)
 	if !ok {
 		return nil, fmt.Errorf("get_streams: missing data array in response")
 	}
 	if len(dataList) == 0 {
 		return nil, fmt.Errorf("get_streams: no stream returned for %s", mac)
 	}
-	first, ok := dataList[0].(map[string]interface{})
+	first, ok := dataList[0].(map[string]any)
 	if !ok {
 		return nil, fmt.Errorf("get_streams: data[0] is not an object")
 	}
-	params, ok := first["params"].(map[string]interface{})
+	params, ok := first["params"].(map[string]any)
 	if !ok {
 		return nil, fmt.Errorf("get_streams: data[0].params missing")
 	}
@@ -51,9 +51,9 @@ func (c *Client) GetCameraKVSConfig(mac, model string) (*KVSStreamConfig, error)
 	authToken, _ := params["auth_token"].(string)
 
 	var ice []KVSIceServer
-	if rawList, ok := params["ice_servers"].([]interface{}); ok {
+	if rawList, ok := params["ice_servers"].([]any); ok {
 		for _, raw := range rawList {
-			m, ok := raw.(map[string]interface{})
+			m, ok := raw.(map[string]any)
 			if !ok {
 				continue
 			}

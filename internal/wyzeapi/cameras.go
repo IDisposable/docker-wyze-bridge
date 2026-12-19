@@ -35,7 +35,7 @@ func FixKVSSignalingURL(u string) string {
 
 // GetCameraList fetches the list of cameras from the Wyze API.
 func (c *Client) GetCameraList() ([]CameraInfo, error) {
-	resp, err := c.withFreshAuth(func(auth *AuthState) (map[string]interface{}, error) {
+	resp, err := c.withFreshAuth(func(auth *AuthState) (map[string]any, error) {
 		c.log.Info().Msg("fetching camera list from Wyze API")
 		return c.postJSON(
 			c.WyzeURL+"/v2/home_page/get_object_list",
@@ -47,21 +47,21 @@ func (c *Client) GetCameraList() ([]CameraInfo, error) {
 		return nil, fmt.Errorf("get_camera_list: %w", err)
 	}
 
-	deviceList, ok := resp["device_list"].([]interface{})
+	deviceList, ok := resp["device_list"].([]any)
 	if !ok {
 		return nil, fmt.Errorf("get_camera_list: missing device_list in response")
 	}
 
-	byMAC := make(map[string]map[string]interface{}, len(deviceList))
+	byMAC := make(map[string]map[string]any, len(deviceList))
 	for _, item := range deviceList {
-		if dev, ok := item.(map[string]interface{}); ok {
+		if dev, ok := item.(map[string]any); ok {
 			byMAC[strings.ToUpper(getString(dev, "mac"))] = dev
 		}
 	}
 
 	var cameras []CameraInfo
 	for _, item := range deviceList {
-		dev, ok := item.(map[string]interface{})
+		dev, ok := item.(map[string]any)
 		if !ok {
 			continue
 		}
@@ -81,7 +81,7 @@ func (c *Client) GetCameraList() ([]CameraInfo, error) {
 			continue
 		}
 
-		params, _ := dev["device_params"].(map[string]interface{})
+		params, _ := dev["device_params"].(map[string]any)
 		if params == nil {
 			c.log.Debug().
 				Str("nickname", nickname).
@@ -107,7 +107,7 @@ func (c *Client) GetCameraList() ([]CameraInfo, error) {
 		}
 
 		// Extract thumbnail
-		if thumbs, ok := params["camera_thumbnails"].(map[string]interface{}); ok {
+		if thumbs, ok := params["camera_thumbnails"].(map[string]any); ok {
 			cam.Thumbnail = getString(thumbs, "thumbnails_url")
 		}
 
@@ -259,7 +259,7 @@ func macSuffix(mac string, ordinal int) string {
 
 // SetProperty sets a device property via the Wyze cloud API.
 func (c *Client) SetProperty(cam CameraInfo, pid, pvalue string) error {
-	_, err := c.withFreshAuth(func(auth *AuthState) (map[string]interface{}, error) {
+	_, err := c.withFreshAuth(func(auth *AuthState) (map[string]any, error) {
 		payload := authenticatedPayload(auth, "set_device_Info")
 		payload["device_mac"] = cam.MAC
 		payload["device_model"] = cam.Model
@@ -274,8 +274,8 @@ func (c *Client) SetProperty(cam CameraInfo, pid, pvalue string) error {
 }
 
 // GetDeviceInfo fetches device properties from the Wyze cloud API.
-func (c *Client) GetDeviceInfo(cam CameraInfo) ([]map[string]interface{}, error) {
-	resp, err := c.withFreshAuth(func(auth *AuthState) (map[string]interface{}, error) {
+func (c *Client) GetDeviceInfo(cam CameraInfo) ([]map[string]any, error) {
+	resp, err := c.withFreshAuth(func(auth *AuthState) (map[string]any, error) {
 		payload := authenticatedPayload(auth, "get_device_Info")
 		payload["device_mac"] = cam.MAC
 		payload["device_model"] = cam.Model
@@ -285,14 +285,14 @@ func (c *Client) GetDeviceInfo(cam CameraInfo) ([]map[string]interface{}, error)
 		return nil, fmt.Errorf("get_device_info: %w", err)
 	}
 
-	propList, ok := resp["property_list"].([]interface{})
+	propList, ok := resp["property_list"].([]any)
 	if !ok {
 		return nil, nil
 	}
 
-	var result []map[string]interface{}
+	var result []map[string]any
 	for _, p := range propList {
-		if m, ok := p.(map[string]interface{}); ok {
+		if m, ok := p.(map[string]any); ok {
 			result = append(result, m)
 		}
 	}
@@ -307,11 +307,11 @@ func (c *Client) GetDeviceInfo(cam CameraInfo) ([]map[string]interface{}, error)
 // it shares the camera's P2P UID and terminates DTLS. ParentMAC and
 // ParentENR stay set only when the base station is on the LAN, so
 // StreamURL emits parent_mac/parent_enr only for those cameras.
-func resolveBaseStation(cam *CameraInfo, byMAC map[string]map[string]interface{}) {
+func resolveBaseStation(cam *CameraInfo, byMAC map[string]map[string]any) {
 	parent := byMAC[cam.ParentMAC]
-	var parentParams map[string]interface{}
+	var parentParams map[string]any
 	if parent != nil {
-		parentParams, _ = parent["device_params"].(map[string]interface{})
+		parentParams, _ = parent["device_params"].(map[string]any)
 	}
 	parentIP := getString(parentParams, "ip")
 	if cam.ParentMAC == "" || parentIP == "" {
@@ -333,7 +333,7 @@ func isSupportedProductType(pt string) bool {
 	return false
 }
 
-func getString(m map[string]interface{}, key string) string {
+func getString(m map[string]any, key string) string {
 	if v, ok := m[key]; ok {
 		if s, ok := v.(string); ok {
 			return s
@@ -342,7 +342,7 @@ func getString(m map[string]interface{}, key string) string {
 	return ""
 }
 
-func getInt(m map[string]interface{}, key string) int {
+func getInt(m map[string]any, key string) int {
 	if v, ok := m[key]; ok {
 		switch n := v.(type) {
 		case float64:
@@ -363,15 +363,15 @@ func getInt(m map[string]interface{}, key string) int {
 //	{"code":"1","data":[{"params":{"signaling_url":"wss://...",
 //	                              "ice_servers":[{"url":"...","username":"...","credential":"..."}],
 //	                              "auth_token":""}}]}
-func (c *Client) GetCameraStream(cam CameraInfo) (map[string]interface{}, error) {
-	resp, err := c.withFreshAuth(func(auth *AuthState) (map[string]interface{}, error) {
-		payload := map[string]interface{}{
-			"device_list": []interface{}{
-				map[string]interface{}{
+func (c *Client) GetCameraStream(cam CameraInfo) (map[string]any, error) {
+	resp, err := c.withFreshAuth(func(auth *AuthState) (map[string]any, error) {
+		payload := map[string]any{
+			"device_list": []any{
+				map[string]any{
 					"device_id":    cam.MAC,
 					"device_model": cam.Model,
 					"provider":     "webrtc",
-					"parameters":   map[string]interface{}{"use_trickle": true},
+					"parameters":   map[string]any{"use_trickle": true},
 				},
 			},
 			"nonce": time.Now().UnixMilli(),
@@ -404,7 +404,7 @@ func gwellLanIPOverride(mac string) string {
 	if i := strings.LastIndexByte(full, '_'); i >= 0 {
 		bare = full[i+1:]
 	}
-	for _, pair := range strings.Split(raw, ",") {
+	for pair := range strings.SplitSeq(raw, ",") {
 		kv := strings.SplitN(strings.TrimSpace(pair), "=", 2)
 		if len(kv) != 2 {
 			continue

@@ -78,7 +78,7 @@ type ProducerInfo struct {
 	Source     string         `json:"source,omitempty"`
 	RemoteAddr string         `json:"remote_addr,omitempty"`
 	BytesRecv  int            `json:"bytes_recv,omitempty"`
-	Medias     []interface{}  `json:"medias,omitempty"`
+	Medias     []any          `json:"medias,omitempty"`
 	Receivers  []ReceiverInfo `json:"receivers,omitempty"`
 }
 
@@ -86,7 +86,7 @@ type ProducerInfo struct {
 type ReceiverInfo struct {
 	Bytes   int       `json:"bytes,omitempty"`
 	Packets int       `json:"packets,omitempty"`
-	Codec   CodecInfo `json:"codec,omitempty"`
+	Codec   CodecInfo `json:"codec"`
 }
 
 // CodecInfo names what a receiver carries; Type is "video" or "audio".
@@ -182,8 +182,8 @@ func (s *StreamInfo) HasVideoReceiver() bool {
 
 // ConsumerInfo describes a stream consumer.
 type ConsumerInfo struct {
-	URL    string        `json:"url,omitempty"`
-	Medias []interface{} `json:"medias,omitempty"`
+	URL    string `json:"url,omitempty"`
+	Medias []any  `json:"medias,omitempty"`
 }
 
 // NewAPIClient creates a new go2rtc API client.

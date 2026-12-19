@@ -1,7 +1,6 @@
 package mqtt
 
 import (
-	"context"
 	"sync"
 	"testing"
 	"time"
@@ -10,8 +9,7 @@ import (
 )
 
 func TestRunOrdered_KeepsArrivalOrderPerCamera(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	c := &Client{rootCtx: ctx, log: zerolog.Nop()}
 
 	var mu sync.Mutex

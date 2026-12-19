@@ -16,7 +16,7 @@ import (
 
 type noEvents struct{}
 
-func (noEvents) GetEventList([]string, int64, int64) ([]map[string]interface{}, error) {
+func (noEvents) GetEventList([]string, int64, int64) ([]map[string]any, error) {
 	return nil, nil
 }
 

@@ -98,8 +98,7 @@ func spawnGwellProxy(ctx context.Context, cfg *config.Config, health *proc.Track
 			return
 		}
 		backoff = nextGwellBackoff(backoff, time.Since(started))
-		var killed *gwellKilledError
-		if errors.As(err, &killed) {
+		if killed, ok := errors.AsType[*gwellKilledError](err); ok {
 			log.Warn().Dur("backoff", backoff).Msg("gwell-proxy killed; restarting")
 			health.Restarting(killed.reason)
 		} else if err != nil {

@@ -14,13 +14,13 @@ import (
 )
 
 type fakeAPI struct {
-	events []map[string]interface{}
+	events []map[string]any
 	calls  int
 }
 
-func (f *fakeAPI) GetEventList(macs []string, begin, end int64) ([]map[string]interface{}, error) {
+func (f *fakeAPI) GetEventList(macs []string, begin, end int64) ([]map[string]any, error) {
 	f.calls++
-	var out []map[string]interface{}
+	var out []map[string]any
 	for _, e := range f.events {
 		ts := int64(e["event_ts"].(float64))
 		if ts >= begin && ts <= end {
@@ -51,23 +51,23 @@ func media(t *testing.T) *httptest.Server {
 	return srv
 }
 
-func ev(base string, mac string, ts int64, value string, files ...map[string]interface{}) map[string]interface{} {
-	fl := []interface{}{}
+func ev(base string, mac string, ts int64, value string, files ...map[string]any) map[string]any {
+	fl := []any{}
 	for _, f := range files {
 		fl = append(fl, f)
 	}
-	return map[string]interface{}{"event_id": mac + value + time.UnixMilli(ts).Format("150405"), "device_id": mac,
-		"event_ts": float64(ts), "event_value": value, "tag_list": []interface{}{float64(101)}, "file_list": fl}
+	return map[string]any{"event_id": mac + value + time.UnixMilli(ts).Format("150405"), "device_id": mac,
+		"event_ts": float64(ts), "event_value": value, "tag_list": []any{float64(101)}, "file_list": fl}
 }
 
-func file(base, path string, typ float64) map[string]interface{} {
-	return map[string]interface{}{"type": typ, "url": base + "/resource/" + path + "?st=x"}
+func file(base, path string, typ float64) map[string]any {
+	return map[string]any{"type": typ, "url": base + "/resource/" + path + "?st=x"}
 }
 
 func TestPollStoresImageAndClip(t *testing.T) {
 	srv := media(t)
 	now := time.Now().UnixMilli()
-	api := &fakeAPI{events: []map[string]interface{}{
+	api := &fakeAPI{events: []map[string]any{
 		ev(srv.URL, "AABB", now-60000, "1", file(srv.URL, "AABB/a.jpg", 1)),
 		ev(srv.URL, "CCDD", now-30000, "13", file(srv.URL, "CCDD/b.jpg", 1), file(srv.URL, "CCDD/missing.mp4", 2), file(srv.URL, "CCDD/b.mp4", 3)),
 		ev(srv.URL, "EEFF", now-20000, "2", file(srv.URL, "EEFF/x.jpg", 1)), // unknown camera
@@ -113,7 +113,7 @@ func TestPollStoresImageAndClip(t *testing.T) {
 func TestPruneRemovesOldAlerts(t *testing.T) {
 	srv := media(t)
 	now := time.Now()
-	api := &fakeAPI{events: []map[string]interface{}{
+	api := &fakeAPI{events: []map[string]any{
 		ev(srv.URL, "AABB", now.Add(-3*time.Hour).UnixMilli(), "1", file(srv.URL, "AABB/old.jpg", 1)),
 		ev(srv.URL, "AABB", now.Add(-time.Minute).UnixMilli(), "2", file(srv.URL, "AABB/new.jpg", 1)),
 	}}

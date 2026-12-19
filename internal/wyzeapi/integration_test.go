@@ -22,35 +22,35 @@ func fullMockServer(t *testing.T) (*Client, *atomic.Int32) {
 		switch r.URL.Path {
 		case "/api/user/login":
 			loginCount.Add(1)
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			json.NewEncoder(w).Encode(map[string]any{
 				"code": "1",
-				"data": map[string]interface{}{
+				"data": map[string]any{
 					"access_token":  "fresh_access",
 					"refresh_token": "fresh_refresh",
 					"user_id":       "uid_001",
 				},
 			})
 		case "/user/login": // MFA endpoint
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			json.NewEncoder(w).Encode(map[string]any{
 				"code": "1",
-				"data": map[string]interface{}{
+				"data": map[string]any{
 					"access_token":  "mfa_access",
 					"refresh_token": "mfa_refresh",
 					"user_id":       "uid_mfa",
 				},
 			})
 		case "/app/user/refresh_token":
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			json.NewEncoder(w).Encode(map[string]any{
 				"code": "1",
-				"data": map[string]interface{}{
+				"data": map[string]any{
 					"access_token":  "refreshed_access",
 					"refresh_token": "refreshed_refresh",
 				},
 			})
 		case "/app/user/get_user_info":
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			json.NewEncoder(w).Encode(map[string]any{
 				"code": "1",
-				"data": map[string]interface{}{
+				"data": map[string]any{
 					"email":        "marc@test.com",
 					"nickname":     "Marc",
 					"open_user_id": "ouid_42",
@@ -59,41 +59,41 @@ func fullMockServer(t *testing.T) (*Client, *atomic.Int32) {
 				},
 			})
 		case "/app/v2/home_page/get_object_list":
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			json.NewEncoder(w).Encode(map[string]any{
 				"code": "1",
-				"data": map[string]interface{}{
-					"device_list": []interface{}{
-						map[string]interface{}{
+				"data": map[string]any{
+					"device_list": []any{
+						map[string]any{
 							"product_type":  "Camera",
 							"product_model": "HL_CAM4",
 							"mac":           "AABBCCDDEEFF",
 							"nickname":      "Front Door",
 							"enr":           "secret_enr",
 							"firmware_ver":  "4.52.9.4188",
-							"device_params": map[string]interface{}{
+							"device_params": map[string]any{
 								"p2p_id":   "UIDFRONTDOOR12345678",
 								"p2p_type": float64(4),
 								"ip":       "192.168.1.100",
 								"dtls":     float64(1),
-								"camera_thumbnails": map[string]interface{}{
+								"camera_thumbnails": map[string]any{
 									"thumbnails_url": "https://thumb.jpg",
 								},
 							},
 						},
-						map[string]interface{}{
+						map[string]any{
 							"product_type":  "Camera",
 							"product_model": "GW_GC1", // Gwell — unsupported
 							"mac":           "FFEE",
 							"nickname":      "OG Cam",
 							"enr":           "og_enr",
-							"device_params": map[string]interface{}{
+							"device_params": map[string]any{
 								"p2p_id":            "UIDOGCAM00000000000",
 								"p2p_type":          float64(4),
 								"ip":                "192.168.1.101",
-								"camera_thumbnails": map[string]interface{}{},
+								"camera_thumbnails": map[string]any{},
 							},
 						},
-						map[string]interface{}{
+						map[string]any{
 							"product_type": "Plug", // Not a camera
 							"mac":          "0000",
 						},
@@ -101,24 +101,24 @@ func fullMockServer(t *testing.T) (*Client, *atomic.Int32) {
 				},
 			})
 		case "/app/v2/device/set_property":
-			json.NewEncoder(w).Encode(map[string]interface{}{
-				"code": "1", "data": map[string]interface{}{},
+			json.NewEncoder(w).Encode(map[string]any{
+				"code": "1", "data": map[string]any{},
 			})
 		case "/app/v2/device/get_device_Info":
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			json.NewEncoder(w).Encode(map[string]any{
 				"code": "1",
-				"data": map[string]interface{}{
-					"property_list": []interface{}{
-						map[string]interface{}{"pid": "P1", "value": "1"},
-						map[string]interface{}{"pid": "P2", "value": "1"},
-						map[string]interface{}{"pid": "P3", "value": "0"},
+				"data": map[string]any{
+					"property_list": []any{
+						map[string]any{"pid": "P1", "value": "1"},
+						map[string]any{"pid": "P2", "value": "1"},
+						map[string]any{"pid": "P3", "value": "0"},
 					},
 				},
 			})
 		case "/app/v2/auto/run_action":
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			json.NewEncoder(w).Encode(map[string]any{
 				"code": "1",
-				"data": map[string]interface{}{"result": "ok"},
+				"data": map[string]any{"result": "ok"},
 			})
 		default:
 			w.WriteHeader(404)
@@ -357,15 +357,15 @@ func TestIntegration_EnsureAuth_RefreshFails_ReLogin(t *testing.T) {
 		switch r.URL.Path {
 		case "/api/user/login":
 			callCount.Add(1)
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			json.NewEncoder(w).Encode(map[string]any{
 				"code": "1",
-				"data": map[string]interface{}{
+				"data": map[string]any{
 					"access_token": "new_token", "refresh_token": "new_ref", "user_id": "uid",
 				},
 			})
 		case "/app/user/refresh_token":
 			// Simulate refresh failure
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			json.NewEncoder(w).Encode(map[string]any{
 				"code": "2001", "msg": "token expired",
 			})
 		}
@@ -403,9 +403,9 @@ func TestGetCameraList_ReloginWhenTokenRejected(t *testing.T) {
 		switch r.URL.Path {
 		case "/api/user/login":
 			loginCalls.Add(1)
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			json.NewEncoder(w).Encode(map[string]any{
 				"code": "1",
-				"data": map[string]interface{}{
+				"data": map[string]any{
 					"access_token":  "fresh_access",
 					"refresh_token": "fresh_refresh",
 					"user_id":       "uid_001",
@@ -414,23 +414,23 @@ func TestGetCameraList_ReloginWhenTokenRejected(t *testing.T) {
 		case "/v2/home_page/get_object_list":
 			n := listCalls.Add(1)
 			if n == 1 {
-				json.NewEncoder(w).Encode(map[string]interface{}{
+				json.NewEncoder(w).Encode(map[string]any{
 					"code": "2001",
 					"msg":  "access token expired",
 				})
 				return
 			}
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			json.NewEncoder(w).Encode(map[string]any{
 				"code": "1",
-				"data": map[string]interface{}{
-					"device_list": []interface{}{
-						map[string]interface{}{
+				"data": map[string]any{
+					"device_list": []any{
+						map[string]any{
 							"product_type":  "Camera",
 							"product_model": "HL_CAM4",
 							"mac":           "AABBCCDDEEFF",
 							"nickname":      "Front Door",
 							"enr":           "secret_enr",
-							"device_params": map[string]interface{}{
+							"device_params": map[string]any{
 								"p2p_id": "UIDFRONTDOOR12345678",
 								"ip":     "192.168.1.100",
 							},
@@ -483,13 +483,13 @@ func TestGetCameraList_ReloginFailureDoesNotLoop(t *testing.T) {
 		switch r.URL.Path {
 		case "/api/user/login":
 			loginCalls.Add(1)
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			json.NewEncoder(w).Encode(map[string]any{
 				"code": "1001",
 				"msg":  "bad credentials",
 			})
 		case "/v2/home_page/get_object_list":
 			listCalls.Add(1)
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			json.NewEncoder(w).Encode(map[string]any{
 				"code": "2001",
 				"msg":  "access token expired",
 			})

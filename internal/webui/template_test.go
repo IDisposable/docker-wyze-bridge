@@ -288,14 +288,14 @@ func TestHandleSnapshot_SlowVerdictStillReachesTheCamera(t *testing.T) {
 	srv.camMgr.InjectCamera("slow_cam", cam)
 
 	codes := make(chan int, 2)
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		go func() {
 			w := httptest.NewRecorder()
 			srv.handleSnapshot(w, httptest.NewRequest("GET", "/api/snapshot/slow_cam", nil))
 			codes <- w.Code
 		}()
 	}
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		if code := <-codes; code != http.StatusServiceUnavailable {
 			t.Errorf("tile got %d while go2rtc was still dialing, want 503", code)
 		}

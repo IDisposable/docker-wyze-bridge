@@ -512,10 +512,10 @@ func (c *Camera) Snapshot() Snapshot {
 }
 
 // StatusJSON returns a JSON-friendly status map.
-func (c *Camera) StatusJSON() map[string]interface{} {
+func (c *Camera) StatusJSON() map[string]any {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	return map[string]interface{}{
+	return map[string]any{
 		"name":          c.Info.Name,
 		"nickname":      c.Info.Nickname,
 		"model":         c.Info.Model,

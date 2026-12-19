@@ -31,7 +31,7 @@ func (s *Server) handleFavicon(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	uptime := int(time.Since(s.startTime).Seconds())
-	body := map[string]interface{}{
+	body := map[string]any{
 		"status":  "ok",
 		"version": s.version,
 		"uptime":  uptime,
@@ -47,7 +47,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleVersion(w http.ResponseWriter, r *http.Request) {
-	body := map[string]interface{}{"version": s.version}
+	body := map[string]any{"version": s.version}
 	if api := s.go2rtc(); api != nil {
 		if info, err := api.GetInfo(r.Context()); err == nil {
 			body["go2rtc_version"] = info.Version
@@ -61,7 +61,7 @@ func (s *Server) handleVersion(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleAPICameras(w http.ResponseWriter, r *http.Request) {
 	cameras := s.camMgr.Cameras()
-	result := make([]map[string]interface{}, 0, len(cameras))
+	result := make([]map[string]any, 0, len(cameras))
 	for _, cam := range cameras {
 		result = append(result, cam.StatusJSON())
 	}
@@ -148,7 +148,7 @@ func (s *Server) handleAPICameraAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		cam.SetAudioOn(body.Enabled)
-		writeJSON(w, map[string]interface{}{"status": "ok", "audio": body.Enabled})
+		writeJSON(w, map[string]any{"status": "ok", "audio": body.Enabled})
 
 	case action == "snapshot" && r.Method == "POST":
 		if s.onSnapReq == nil {
@@ -183,7 +183,7 @@ func (s *Server) handleAPICameraAction(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		writeJSON(w, map[string]interface{}{
+		writeJSON(w, map[string]any{
 			"status":    "ok",
 			"camera":    name,
 			"recording": s.recMgr.IsRecording(name),
@@ -229,7 +229,7 @@ func (s *Server) handleAPICameraAction(w http.ResponseWriter, r *http.Request) {
 		if s.onPropertySet != nil {
 			go s.onPropertySet(name, body.Property, published)
 		}
-		writeJSON(w, map[string]interface{}{"status": "ok", "property": body.Property, "value": published})
+		writeJSON(w, map[string]any{"status": "ok", "property": body.Property, "value": published})
 
 	case action == "reboot" && r.Method == "POST":
 		// Reboot the camera itself through the Wyze cloud (the "restart"
@@ -277,7 +277,7 @@ func (s *Server) handleAPICameraAction(w http.ResponseWriter, r *http.Request) {
 			}
 			evLog.Record(Event{Kind: "lan_ip", Camera: name, Message: msg})
 		}
-		writeJSON(w, map[string]interface{}{"status": "ok", "ip": effective, "pinned_ip": cam.PinnedIP()})
+		writeJSON(w, map[string]any{"status": "ok", "ip": effective, "pinned_ip": cam.PinnedIP()})
 
 	case action == "ignore" && r.Method == "POST":
 		// Drops the camera from the registry for good (persisted by
@@ -290,7 +290,7 @@ func (s *Server) handleAPICameraAction(w http.ResponseWriter, r *http.Request) {
 		if evLog := s.Events(); evLog != nil {
 			evLog.Record(Event{Kind: "ignore", Camera: name, Message: "ignored (" + entry.MAC + ")"})
 		}
-		writeJSON(w, map[string]interface{}{"status": "ok", "ignored": entry})
+		writeJSON(w, map[string]any{"status": "ok", "ignored": entry})
 
 	default:
 		writeJSONError(w, http.StatusNotFound, "not found")
@@ -334,7 +334,7 @@ func (s *Server) handlePTZ(w http.ResponseWriter, r *http.Request, cam *camera.C
 			writePTZError(w, err)
 			return
 		}
-		writeJSON(w, map[string]interface{}{"status": "ok", "camera": name, "position": pos})
+		writeJSON(w, map[string]any{"status": "ok", "camera": name, "position": pos})
 		return
 	}
 	if r.Method != http.MethodPost {
@@ -493,7 +493,7 @@ func (s *Server) handleAPIIgnoredAction(w http.ResponseWriter, r *http.Request) 
 	if s.onDiscoverReq != nil {
 		go s.onDiscoverReq(s.rootCtx)
 	}
-	writeJSON(w, map[string]interface{}{"status": "ok", "restored": entry})
+	writeJSON(w, map[string]any{"status": "ok", "restored": entry})
 }
 
 // recordingController is satisfied by recording.Manager. Kept as an
@@ -659,7 +659,7 @@ func (s *Server) handleStreamM3U8(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(w, "rtsp://%s:%d/%s\n", bridgeIP, s.cfg.Go2RTCRTSPPort, cam.Name())
 }
 
-func writeJSON(w http.ResponseWriter, data interface{}) {
+func writeJSON(w http.ResponseWriter, data any) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(data)
 }

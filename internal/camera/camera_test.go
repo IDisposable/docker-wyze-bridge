@@ -47,7 +47,7 @@ func TestBackoffDuration(t *testing.T) {
 	}
 
 	// Keep incrementing until we hit cap
-	for i := 0; i < 20; i++ {
+	for range 20 {
 		d = cam.IncrementError()
 	}
 	if d != 5*time.Minute {

@@ -168,9 +168,7 @@ func TestAPIClient_StreamTableCallsOneAtATime(t *testing.T) {
 	ctx := context.Background()
 	var wg sync.WaitGroup
 	for i := range 30 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			switch i % 4 {
 			case 0:
 				_ = c.AddStream(ctx, "cam", "wyze://x")
@@ -181,7 +179,7 @@ func TestAPIClient_StreamTableCallsOneAtATime(t *testing.T) {
 			case 3:
 				_, _ = c.GetStreamInfo(ctx, "cam")
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	if most != 1 {

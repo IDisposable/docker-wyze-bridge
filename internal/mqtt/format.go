@@ -63,15 +63,15 @@ func DiscoveryTopic(dtopic, component, id, suffix string) string {
 }
 
 // FormatDiscoveryCamera returns the HA discovery JSON for a camera entity.
-func FormatDiscoveryCamera(baseTopic, camName, nickname, mac, fwVer string) map[string]interface{} {
-	return map[string]interface{}{
+func FormatDiscoveryCamera(baseTopic, camName, nickname, mac, fwVer string) map[string]any {
+	return map[string]any{
 		"name":                  nickname,
 		"unique_id":             "wyze_" + mac,
 		"topic":                 fmt.Sprintf("%s/%s/thumbnail", baseTopic, camName),
 		"availability_topic":    fmt.Sprintf("%s/%s/state", baseTopic, camName),
 		"payload_available":     "connected",
 		"payload_not_available": "disconnected",
-		"device": map[string]interface{}{
+		"device": map[string]any{
 			"identifiers":  []string{"wyze_" + mac},
 			"name":         nickname,
 			"manufacturer": "Wyze",

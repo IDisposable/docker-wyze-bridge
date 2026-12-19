@@ -84,7 +84,7 @@ func (s *Server) handleShimKVSSignaling(w http.ResponseWriter, r *http.Request) 
 		clientID = s.authPhoneID()
 	}
 
-	payload := map[string]interface{}{
+	payload := map[string]any{
 		"ClientId":     clientID,
 		"cam":          streamID,
 		"result":       "ok",

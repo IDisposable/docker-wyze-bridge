@@ -46,7 +46,7 @@ func TestHandleAPICameraAction_AudioToggle(t *testing.T) {
 	if cam.GetAudioOn() {
 		t.Error("AudioOn not flipped to false")
 	}
-	var resp map[string]interface{}
+	var resp map[string]any
 	_ = json.NewDecoder(w.Body).Decode(&resp)
 	if resp["audio"] != false {
 		t.Errorf("response audio = %v, want false", resp["audio"])
@@ -166,7 +166,7 @@ func TestHandleAPIDiscover(t *testing.T) {
 		t.Errorf("with-hook status = %d", w.Code)
 	}
 	// The hook fires in a goroutine; poll briefly so the assert isn't flaky.
-	for i := 0; i < 100; i++ {
+	for range 100 {
 		if hit.Load() > 0 {
 			break
 		}
@@ -191,7 +191,7 @@ func TestHandleHealth_DegradedWhenIssuesOpen(t *testing.T) {
 	w := httptest.NewRecorder()
 	srv.handleHealth(w, req)
 
-	var body map[string]interface{}
+	var body map[string]any
 	_ = json.NewDecoder(w.Body).Decode(&body)
 	if body["status"] != "degraded" {
 		t.Errorf("status = %v, want degraded", body["status"])
@@ -199,7 +199,7 @@ func TestHandleHealth_DegradedWhenIssuesOpen(t *testing.T) {
 	if body["config_errors"] != float64(1) { // JSON numbers decode as float64
 		t.Errorf("config_errors = %v, want 1", body["config_errors"])
 	}
-	list, ok := body["issues"].([]interface{})
+	list, ok := body["issues"].([]any)
 	if !ok || len(list) != 1 {
 		t.Errorf("issues list shape wrong: %v", body["issues"])
 	}
@@ -243,7 +243,7 @@ func TestHandleShimKVSSignaling_HappyPath(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d, body=%s", w.Code, w.Body.String())
 	}
-	var got map[string]interface{}
+	var got map[string]any
 	_ = json.NewDecoder(w.Body).Decode(&got)
 	if got["signalingUrl"] != "wss://wyze-mars-webcsrv.wyzecam.com?token=xyz" {
 		t.Errorf("signalingUrl = %v", got["signalingUrl"])
@@ -251,24 +251,24 @@ func TestHandleShimKVSSignaling_HappyPath(t *testing.T) {
 	if got["result"] != "ok" {
 		t.Errorf("result = %v", got["result"])
 	}
-	servers, _ := got["servers"].([]interface{})
+	servers, _ := got["servers"].([]any)
 	if len(servers) != 2 {
 		t.Fatalf("servers count = %d, want 2", len(servers))
 	}
-	first, _ := servers[0].(map[string]interface{})
+	first, _ := servers[0].(map[string]any)
 	if first["urls"] != "stun:stun.kinesisvideo.us-west-2.amazonaws.com:443" {
 		t.Errorf("ice urls = %v", first["urls"])
 	}
 	if _, ok := first["url"]; ok {
 		t.Errorf("ice server used url key: %v", first)
 	}
-	second, _ := servers[1].(map[string]interface{})
+	second, _ := servers[1].(map[string]any)
 	if second["username"] != "u" || second["credential"] != "p" {
 		t.Errorf("turn auth = %v", second)
 	}
 	// go2rtc only reads "urls"; anything else leaves pion with no STUN/TURN (#150)
 	for i, s := range servers {
-		m, _ := s.(map[string]interface{})
+		m, _ := s.(map[string]any)
 		if _, ok := m["urls"].(string); !ok {
 			t.Errorf("servers[%d] has no \"urls\": %v", i, m)
 		}

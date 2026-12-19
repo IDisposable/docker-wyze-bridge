@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -230,8 +231,8 @@ func (m *Manager) prune() {
 	}
 
 	// Clean up empty directories (reverse order for depth-first)
-	for i := len(emptyDirs) - 1; i >= 0; i-- {
-		dir := emptyDirs[i]
+	for _, dir := range slices.Backward(emptyDirs) {
+
 		if dir == walkDir {
 			continue
 		}

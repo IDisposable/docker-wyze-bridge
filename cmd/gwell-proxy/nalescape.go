@@ -80,20 +80,11 @@ func (e *nalEscaper) Write(b []byte) (int, error) {
 	}
 	// Keep only the open NAL unit (or the bytes before the first start
 	// code). Keep 2 extra bytes: a start code can span two writes.
-	keepFrom := e.start
-	if keepFrom < 0 {
-		keepFrom = 0
-	}
+	keepFrom := max(e.start, 0)
 	if e.start >= 0 {
-		e.scan = len(e.pending) - 2
-		if e.scan < e.start {
-			e.scan = e.start
-		}
+		e.scan = max(len(e.pending)-2, e.start)
 	} else {
-		e.scan = len(e.pending) - 2
-		if e.scan < 0 {
-			e.scan = 0
-		}
+		e.scan = max(len(e.pending)-2, 0)
 	}
 	if len(e.pending)-keepFrom > nalEscaperMaxPending {
 		// No start code for too long: give up on this chunk.

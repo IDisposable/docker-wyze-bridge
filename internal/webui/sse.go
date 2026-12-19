@@ -126,7 +126,7 @@ func (h *SSEHub) Send(event, data string) {
 }
 
 // SendJSON broadcasts a JSON SSE event.
-func (h *SSEHub) SendJSON(event string, data interface{}) {
+func (h *SSEHub) SendJSON(event string, data any) {
 	b, err := json.Marshal(data)
 	if err != nil {
 		h.log.Error().Err(err).Str("event", event).Msg("SSE JSON marshal failed")

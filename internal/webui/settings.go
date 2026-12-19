@@ -59,7 +59,7 @@ func (s *Server) handleAPISettings(w http.ResponseWriter, r *http.Request) {
 
 // settingsJSON is the rules with lists never null, so the page's JS can
 // treat every field as an array.
-func settingsJSON(r wyzeapi.CameraRules) map[string]interface{} {
+func settingsJSON(r wyzeapi.CameraRules) map[string]any {
 	nonNil := func(l []string) []string {
 		if l == nil {
 			return []string{}
@@ -70,7 +70,7 @@ func settingsJSON(r wyzeapi.CameraRules) map[string]interface{} {
 	if scope == "" {
 		scope = "any"
 	}
-	return map[string]interface{}{
+	return map[string]any{
 		"scope":   scope,
 		"subnets": nonNil(r.Subnets),
 		"names":   nonNil(r.Names),
@@ -125,7 +125,7 @@ func (s *Server) handleSettingsPage(w http.ResponseWriter, r *http.Request) {
 		detected = append(detected, n.String())
 	}
 	env := s.envFilterSummary()
-	data := map[string]interface{}{
+	data := map[string]any{
 		"Version":    s.version,
 		"BasePath":   ingressBasePath(r),
 		"Scope":      settingsJSON(rules)["scope"],

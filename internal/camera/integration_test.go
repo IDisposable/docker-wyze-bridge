@@ -55,38 +55,38 @@ func mockGo2RTCServer(t *testing.T) (*httptest.Server, *go2rtcmgr.APIClient) {
 func mockWyzeAPIServer(t *testing.T) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]interface{}{
+		json.NewEncoder(w).Encode(map[string]any{
 			"code": "1",
-			"data": map[string]interface{}{
-				"device_list": []interface{}{
-					map[string]interface{}{
+			"data": map[string]any{
+				"device_list": []any{
+					map[string]any{
 						"product_type":  "Camera",
 						"product_model": "HL_CAM4",
 						"mac":           "AABB01",
 						"nickname":      "Front Door",
 						"enr":           "enr1",
 						"firmware_ver":  "4.52.9",
-						"device_params": map[string]interface{}{
+						"device_params": map[string]any{
 							"p2p_id":            "UID01234567890123456",
 							"p2p_type":          float64(4),
 							"ip":                "10.0.0.1",
 							"dtls":              float64(1),
-							"camera_thumbnails": map[string]interface{}{},
+							"camera_thumbnails": map[string]any{},
 						},
 					},
-					map[string]interface{}{
+					map[string]any{
 						"product_type":  "Camera",
 						"product_model": "WYZE_CAKP2JFUS",
 						"mac":           "AABB02",
 						"nickname":      "Backyard",
 						"enr":           "enr2",
 						"firmware_ver":  "4.36.14",
-						"device_params": map[string]interface{}{
+						"device_params": map[string]any{
 							"p2p_id":            "UID01234567890123457",
 							"p2p_type":          float64(4),
 							"ip":                "10.0.0.2",
 							"dtls":              float64(1),
-							"camera_thumbnails": map[string]interface{}{},
+							"camera_thumbnails": map[string]any{},
 						},
 					},
 				},

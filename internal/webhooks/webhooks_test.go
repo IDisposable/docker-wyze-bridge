@@ -79,7 +79,7 @@ func TestClient_Send(t *testing.T) {
 	}, zerolog.Nop())
 
 	ctx := context.Background()
-	c.Send(ctx, EventCameraOnline, "front_door", map[string]interface{}{
+	c.Send(ctx, EventCameraOnline, "front_door", map[string]any{
 		"ip":    "192.168.1.10",
 		"model": "HL_CAM4",
 	})
@@ -211,7 +211,7 @@ func TestPayload_JSON(t *testing.T) {
 		Event:     EventCameraOnline,
 		Camera:    "test",
 		Timestamp: time.Date(2026, 4, 16, 12, 0, 0, 0, time.UTC),
-		Data:      map[string]interface{}{"key": "val"},
+		Data:      map[string]any{"key": "val"},
 	}
 
 	data, err := json.Marshal(p)

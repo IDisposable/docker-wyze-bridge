@@ -22,10 +22,10 @@ const (
 
 // Payload is the JSON body sent to webhook URLs.
 type Payload struct {
-	Event     string                 `json:"event"`
-	Camera    string                 `json:"camera,omitempty"`
-	Timestamp time.Time              `json:"timestamp"`
-	Data      map[string]interface{} `json:"data,omitempty"`
+	Event     string         `json:"event"`
+	Camera    string         `json:"camera,omitempty"`
+	Timestamp time.Time      `json:"timestamp"`
+	Data      map[string]any `json:"data,omitempty"`
 }
 
 // Config holds webhook configuration.
@@ -40,7 +40,7 @@ func ParseURLs(raw string) []string {
 		return nil
 	}
 	var urls []string
-	for _, u := range strings.Split(raw, ",") {
+	for u := range strings.SplitSeq(raw, ",") {
 		u = strings.TrimSpace(u)
 		if u != "" {
 			urls = append(urls, u)
@@ -80,7 +80,7 @@ func (c *Client) URLs() []string {
 }
 
 // Send sends a webhook event to all configured URLs.
-func (c *Client) Send(ctx context.Context, event, camera string, data map[string]interface{}) {
+func (c *Client) Send(ctx context.Context, event, camera string, data map[string]any) {
 	if !c.Enabled() {
 		return
 	}
@@ -104,17 +104,17 @@ func (c *Client) Send(ctx context.Context, event, camera string, data map[string
 }
 
 // SendCameraOnline sends a camera_online event.
-func (c *Client) SendCameraOnline(ctx context.Context, camera string, data map[string]interface{}) {
+func (c *Client) SendCameraOnline(ctx context.Context, camera string, data map[string]any) {
 	c.Send(ctx, EventCameraOnline, camera, data)
 }
 
 // SendCameraOffline sends a camera_offline event.
-func (c *Client) SendCameraOffline(ctx context.Context, camera string, data map[string]interface{}) {
+func (c *Client) SendCameraOffline(ctx context.Context, camera string, data map[string]any) {
 	c.Send(ctx, EventCameraOffline, camera, data)
 }
 
 // SendCameraError sends a camera_error event.
-func (c *Client) SendCameraError(ctx context.Context, camera string, data map[string]interface{}) {
+func (c *Client) SendCameraError(ctx context.Context, camera string, data map[string]any) {
 	c.Send(ctx, EventCameraError, camera, data)
 }
 
@@ -160,8 +160,8 @@ func (c *Client) post(ctx context.Context, url string, body []byte, event, camer
 }
 
 // FormatCameraData creates common camera data for webhook payloads.
-func FormatCameraData(ip, model, fwVersion, mac, quality string) map[string]interface{} {
-	return map[string]interface{}{
+func FormatCameraData(ip, model, fwVersion, mac, quality string) map[string]any {
+	return map[string]any{
 		"ip":         ip,
 		"model":      model,
 		"fw_version": fwVersion,

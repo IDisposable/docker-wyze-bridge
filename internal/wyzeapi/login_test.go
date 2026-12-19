@@ -21,9 +21,9 @@ func testWyzeServer(t *testing.T) (*httptest.Server, *atomic.Int32, *atomic.Int3
 		switch r.URL.Path {
 		case "/api/user/login":
 			loginCalls.Add(1)
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			json.NewEncoder(w).Encode(map[string]any{
 				"code": "1",
-				"data": map[string]interface{}{
+				"data": map[string]any{
 					"access_token":  "access_tok_" + r.Header.Get("keyid"),
 					"refresh_token": "refresh_tok",
 					"user_id":       "uid_123",
@@ -31,17 +31,17 @@ func testWyzeServer(t *testing.T) (*httptest.Server, *atomic.Int32, *atomic.Int3
 			})
 		case "/app/user/refresh_token":
 			refreshCalls.Add(1)
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			json.NewEncoder(w).Encode(map[string]any{
 				"code": "1",
-				"data": map[string]interface{}{
+				"data": map[string]any{
 					"access_token":  "refreshed_access",
 					"refresh_token": "refreshed_refresh",
 				},
 			})
 		case "/app/user/get_user_info":
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			json.NewEncoder(w).Encode(map[string]any{
 				"code": "1",
-				"data": map[string]interface{}{
+				"data": map[string]any{
 					"email":        "user@example.com",
 					"nickname":     "TestUser",
 					"open_user_id": "ouid_456",
@@ -50,49 +50,49 @@ func testWyzeServer(t *testing.T) (*httptest.Server, *atomic.Int32, *atomic.Int3
 				},
 			})
 		case "/app/v2/home_page/get_object_list":
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			json.NewEncoder(w).Encode(map[string]any{
 				"code": "1",
-				"data": map[string]interface{}{
-					"device_list": []interface{}{
-						map[string]interface{}{
+				"data": map[string]any{
+					"device_list": []any{
+						map[string]any{
 							"product_type":  "Camera",
 							"product_model": "HL_CAM4",
 							"mac":           "AABBCCDDEEFF",
 							"nickname":      "TestCam",
 							"enr":           "test_enr",
 							"firmware_ver":  "4.52.9",
-							"device_params": map[string]interface{}{
+							"device_params": map[string]any{
 								"p2p_id":            "UIDTESTCAM123456789",
 								"p2p_type":          float64(4),
 								"ip":                "10.0.0.50",
 								"dtls":              float64(1),
-								"camera_thumbnails": map[string]interface{}{},
+								"camera_thumbnails": map[string]any{},
 							},
 						},
 					},
 				},
 			})
 		case "/app/v2/device/set_property":
-			json.NewEncoder(w).Encode(map[string]interface{}{
-				"code": "1", "data": map[string]interface{}{},
+			json.NewEncoder(w).Encode(map[string]any{
+				"code": "1", "data": map[string]any{},
 			})
 		case "/app/v2/auto/run_action":
-			json.NewEncoder(w).Encode(map[string]interface{}{
-				"code": "1", "data": map[string]interface{}{"result": "ok"},
+			json.NewEncoder(w).Encode(map[string]any{
+				"code": "1", "data": map[string]any{"result": "ok"},
 			})
 		case "/app/v2/device/get_device_Info":
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			json.NewEncoder(w).Encode(map[string]any{
 				"code": "1",
-				"data": map[string]interface{}{
-					"property_list": []interface{}{
-						map[string]interface{}{"pid": "P1", "value": "1"},
+				"data": map[string]any{
+					"property_list": []any{
+						map[string]any{"pid": "P1", "value": "1"},
 					},
 				},
 			})
 		case "/user/login": // MFA endpoint
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			json.NewEncoder(w).Encode(map[string]any{
 				"code": "1",
-				"data": map[string]interface{}{
+				"data": map[string]any{
 					"access_token":  "mfa_access",
 					"refresh_token": "mfa_refresh",
 					"user_id":       "uid_mfa",
@@ -128,7 +128,7 @@ func TestClient_Login_Flow(t *testing.T) {
 
 	// Simulate login by calling postJSON directly
 	headers := c.loginHeaders()
-	body := map[string]interface{}{
+	body := map[string]any{
 		"email":    "test@example.com",
 		"password": hashPassword("testpass"),
 	}
@@ -201,12 +201,12 @@ func TestClient_GetCameraList_Flow(t *testing.T) {
 		t.Fatalf("get_object_list: %v", err)
 	}
 
-	dl, ok := resp["device_list"].([]interface{})
+	dl, ok := resp["device_list"].([]any)
 	if !ok || len(dl) == 0 {
 		t.Fatal("device_list empty or missing")
 	}
 
-	dev := dl[0].(map[string]interface{})
+	dev := dl[0].(map[string]any)
 	if dev["mac"] != "AABBCCDDEEFF" {
 		t.Errorf("mac = %v", dev["mac"])
 	}
@@ -238,7 +238,7 @@ func TestClient_RunAction_Flow(t *testing.T) {
 	payload["action_key"] = "restart"
 	payload["instance_id"] = "AABB"
 	payload["provider_key"] = "HL_CAM4"
-	payload["action_params"] = map[string]interface{}{}
+	payload["action_params"] = map[string]any{}
 	payload["custom_string"] = ""
 
 	resp, err := c.postJSON(srv.URL+"/app/v2/auto/run_action", c.defaultHeaders(), payload)
@@ -260,7 +260,7 @@ func TestClient_GetDeviceInfo_Flow(t *testing.T) {
 		t.Fatalf("get_device_info: %v", err)
 	}
 
-	pl, ok := resp["property_list"].([]interface{})
+	pl, ok := resp["property_list"].([]any)
 	if !ok {
 		t.Fatal("missing property_list")
 	}
@@ -287,9 +287,9 @@ func TestClient_PostRaw(t *testing.T) {
 		b := make([]byte, 1024)
 		n, _ := r.Body.Read(b)
 		gotBody = string(b[:n])
-		json.NewEncoder(w).Encode(map[string]interface{}{
+		json.NewEncoder(w).Encode(map[string]any{
 			"code": "1",
-			"data": map[string]interface{}{"events": []interface{}{}},
+			"data": map[string]any{"events": []any{}},
 		})
 	}))
 	defer srv.Close()

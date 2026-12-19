@@ -18,9 +18,9 @@ func TestClient_PostJSON_Success(t *testing.T) {
 			t.Errorf("content-type = %q", ct)
 		}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]interface{}{
+		json.NewEncoder(w).Encode(map[string]any{
 			"code": "1",
-			"data": map[string]interface{}{
+			"data": map[string]any{
 				"result": "ok",
 			},
 		})
@@ -32,7 +32,7 @@ func TestClient_PostJSON_Success(t *testing.T) {
 		httpClient: server.Client(),
 	}
 
-	resp, err := c.postJSON(server.URL+"/test", map[string]string{"x-test": "1"}, map[string]interface{}{"key": "val"})
+	resp, err := c.postJSON(server.URL+"/test", map[string]string{"x-test": "1"}, map[string]any{"key": "val"})
 	if err != nil {
 		t.Fatalf("postJSON: %v", err)
 	}
@@ -43,7 +43,7 @@ func TestClient_PostJSON_Success(t *testing.T) {
 
 func TestClient_PostJSON_APIError(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]interface{}{
+		json.NewEncoder(w).Encode(map[string]any{
 			"code": "1000",
 			"msg":  "invalid credentials",
 		})
@@ -55,7 +55,7 @@ func TestClient_PostJSON_APIError(t *testing.T) {
 		httpClient: server.Client(),
 	}
 
-	_, err := c.postJSON(server.URL+"/test", nil, map[string]interface{}{})
+	_, err := c.postJSON(server.URL+"/test", nil, map[string]any{})
 	if err == nil {
 		t.Fatal("expected error for code 1000")
 	}
@@ -70,7 +70,7 @@ func TestClient_PostJSON_APIError(t *testing.T) {
 
 func TestClient_PostJSON_TokenExpired(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]interface{}{
+		json.NewEncoder(w).Encode(map[string]any{
 			"code": "2001",
 			"msg":  "access token expired",
 		})
@@ -82,7 +82,7 @@ func TestClient_PostJSON_TokenExpired(t *testing.T) {
 		httpClient: server.Client(),
 	}
 
-	_, err := c.postJSON(server.URL+"/test", nil, map[string]interface{}{})
+	_, err := c.postJSON(server.URL+"/test", nil, map[string]any{})
 	if err == nil {
 		t.Fatal("expected error for code 2001")
 	}
@@ -99,9 +99,9 @@ func TestClient_PostJSON_RateLimit(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-RateLimit-Limit", "5")
 		w.Header().Set("X-RateLimit-Reset-By", "Mon Apr 14 12:00:00 UTC 2026")
-		json.NewEncoder(w).Encode(map[string]interface{}{
+		json.NewEncoder(w).Encode(map[string]any{
 			"code": "1",
-			"data": map[string]interface{}{},
+			"data": map[string]any{},
 		})
 	}))
 	defer server.Close()
@@ -111,7 +111,7 @@ func TestClient_PostJSON_RateLimit(t *testing.T) {
 		httpClient: server.Client(),
 	}
 
-	_, err := c.postJSON(server.URL+"/test", nil, map[string]interface{}{})
+	_, err := c.postJSON(server.URL+"/test", nil, map[string]any{})
 	if err == nil {
 		t.Fatal("expected rate limit error")
 	}
@@ -123,7 +123,7 @@ func TestClient_PostJSON_RateLimit(t *testing.T) {
 
 func TestClient_PostJSON_NoDataField(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]interface{}{
+		json.NewEncoder(w).Encode(map[string]any{
 			"code":   "1",
 			"result": "direct",
 		})
@@ -135,7 +135,7 @@ func TestClient_PostJSON_NoDataField(t *testing.T) {
 		httpClient: server.Client(),
 	}
 
-	resp, err := c.postJSON(server.URL, nil, map[string]interface{}{})
+	resp, err := c.postJSON(server.URL, nil, map[string]any{})
 	if err != nil {
 		t.Fatalf("postJSON: %v", err)
 	}

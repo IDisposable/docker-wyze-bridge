@@ -3,6 +3,7 @@ package wyzeapi
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"sync"
@@ -59,9 +60,7 @@ func (sf *StateFile) SetLayout(l Layout) {
 	cp := Layout{Order: append([]string(nil), l.Order...), Locked: l.Locked}
 	if len(l.Rotation) > 0 {
 		cp.Rotation = make(map[string]int, len(l.Rotation))
-		for k, v := range l.Rotation {
-			cp.Rotation[k] = v
-		}
+		maps.Copy(cp.Rotation, l.Rotation)
 	}
 	sf.Layout = &cp
 	sf.writeMu.Unlock()
@@ -113,9 +112,7 @@ func (sf *StateFile) SetPinnedIPs(pins map[string]string) {
 		sf.PinnedIPs = nil
 	} else {
 		sf.PinnedIPs = make(map[string]string, len(pins))
-		for k, v := range pins {
-			sf.PinnedIPs[k] = v
-		}
+		maps.Copy(sf.PinnedIPs, pins)
 	}
 	sf.writeMu.Unlock()
 }
@@ -128,9 +125,7 @@ func (sf *StateFile) SetQualities(saved map[string]string) {
 		sf.Qualities = nil
 	} else {
 		sf.Qualities = make(map[string]string, len(saved))
-		for k, v := range saved {
-			sf.Qualities[k] = v
-		}
+		maps.Copy(sf.Qualities, saved)
 	}
 	sf.writeMu.Unlock()
 }

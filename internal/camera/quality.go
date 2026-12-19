@@ -3,6 +3,7 @@ package camera
 import (
 	"context"
 	"errors"
+	"maps"
 	"strings"
 )
 
@@ -63,9 +64,7 @@ func (m *Manager) SavedQualities() map[string]string {
 
 func (m *Manager) qualitiesLocked() map[string]string {
 	out := make(map[string]string, len(m.qualities))
-	for k, v := range m.qualities {
-		out[k] = v
-	}
+	maps.Copy(out, m.qualities)
 	return out
 }
 

@@ -114,7 +114,7 @@ func TestConfigBuilder_RecordingStream(t *testing.T) {
 	cfg := b.Build()
 
 	// front_door should be a map (recording enabled)
-	fd, ok := cfg.Streams["front_door"].(map[string]interface{})
+	fd, ok := cfg.Streams["front_door"].(map[string]any)
 	if !ok {
 		t.Fatalf("front_door should be a map, got %T", cfg.Streams["front_door"])
 	}

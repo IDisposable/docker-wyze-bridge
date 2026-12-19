@@ -272,7 +272,7 @@ func (c *Client) RotateByDegree(ctx context.Context, cam string, hDeg, vDeg int1
 	if vDeg < -128 || vDeg > 127 {
 		return fmt.Errorf("wyzectl: rotate_degree vDeg %d outside [-128, 127] (firmware limit, #862)", vDeg)
 	}
-	return c.postJSON(ctx, cam, "rotate_degree", map[string]interface{}{
+	return c.postJSON(ctx, cam, "rotate_degree", map[string]any{
 		"h":     hDeg,
 		"v":     vDeg,
 		"speed": speed,

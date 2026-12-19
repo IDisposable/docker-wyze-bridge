@@ -10,13 +10,13 @@ import (
 
 // Go2RTCConfig is the YAML config for go2rtc.
 type Go2RTCConfig struct {
-	Log     LogConfig              `yaml:"log"`
-	API     APIConfig              `yaml:"api"`
-	RTSP    RTSPConfig             `yaml:"rtsp"`
-	WebRTC  WebRTCConfig           `yaml:"webrtc"`
-	FFmpeg  map[string]string      `yaml:"ffmpeg,omitempty"`
-	Streams map[string]interface{} `yaml:"streams,omitempty"`
-	Record  *RecordGlobalConfig    `yaml:"record,omitempty"`
+	Log     LogConfig           `yaml:"log"`
+	API     APIConfig           `yaml:"api"`
+	RTSP    RTSPConfig          `yaml:"rtsp"`
+	WebRTC  WebRTCConfig        `yaml:"webrtc"`
+	FFmpeg  map[string]string   `yaml:"ffmpeg,omitempty"`
+	Streams map[string]any      `yaml:"streams,omitempty"`
+	Record  *RecordGlobalConfig `yaml:"record,omitempty"`
 }
 
 // LogConfig controls go2rtc logging.
@@ -216,7 +216,7 @@ func ParseExtraStreams(raw string) []StreamEntry {
 	// Normalize semicolons to commas so we accept either separator.
 	normalized := strings.ReplaceAll(raw, ";", ",")
 	var entries []StreamEntry
-	for _, tok := range strings.Split(normalized, ",") {
+	for tok := range strings.SplitSeq(normalized, ",") {
 		tok = strings.TrimSpace(tok)
 		if tok == "" {
 			continue
@@ -298,7 +298,7 @@ func ParseStreamAuth(raw string) []StreamAuthEntry {
 		return nil
 	}
 	var entries []StreamAuthEntry
-	for _, segment := range strings.Split(raw, "|") {
+	for segment := range strings.SplitSeq(raw, "|") {
 		segment = strings.TrimSpace(segment)
 		if segment == "" {
 			continue
@@ -309,7 +309,7 @@ func ParseStreamAuth(raw string) []StreamAuthEntry {
 		if atIdx := strings.Index(segment, "@"); atIdx >= 0 {
 			credPart = segment[:atIdx]
 			camStr := segment[atIdx+1:]
-			for _, c := range strings.Split(camStr, ",") {
+			for c := range strings.SplitSeq(camStr, ",") {
 				c = strings.TrimSpace(c)
 				if c != "" {
 					cams = append(cams, c)
@@ -375,7 +375,7 @@ func (b *ConfigBuilder) Build() *Go2RTCConfig {
 
 	total := len(b.streams) + len(b.extraStreams)
 	if total > 0 {
-		cfg.Streams = make(map[string]interface{}, total)
+		cfg.Streams = make(map[string]any, total)
 	}
 	// Extras first so a camera name always overrides an operator-defined
 	// stub — cameras are the primary product; extras are auxiliary.
@@ -401,7 +401,7 @@ func (b *ConfigBuilder) Build() *Go2RTCConfig {
 			sources = []string{}
 		}
 		if s.Record && s.RecordPath != "" {
-			cfg.Streams[s.Name] = map[string]interface{}{
+			cfg.Streams[s.Name] = map[string]any{
 				"sources":         sources,
 				"record":          true,
 				"record_path":     s.RecordPath,

@@ -94,7 +94,7 @@ func (c *Client) versionInfo() versionInfo {
 }
 
 // publishBridgeStatusDiscovery registers the bridge status entities.
-func (c *Client) publishBridgeStatusDiscovery(device map[string]interface{}) {
+func (c *Client) publishBridgeStatusDiscovery(device map[string]any) {
 	for topic, cfg := range c.bridgeStatusDiscovery(device) {
 		c.publishDiscoveryConfig(topic, cfg)
 	}
@@ -102,8 +102,8 @@ func (c *Client) publishBridgeStatusDiscovery(device map[string]interface{}) {
 
 // bridgeStatusDiscovery returns the version sensor and, per sidecar, a
 // problem binary_sensor and a restart counter, by discovery topic.
-func (c *Client) bridgeStatusDiscovery(device map[string]interface{}) map[string]map[string]interface{} {
-	out := map[string]map[string]interface{}{
+func (c *Client) bridgeStatusDiscovery(device map[string]any) map[string]map[string]any {
+	out := map[string]map[string]any{
 		fmt.Sprintf("%s/sensor/wyze_bridge_version/config", c.dtopic): {
 			"name":                  "Bridge Version",
 			"unique_id":             "wyze_bridge_version",
@@ -117,7 +117,7 @@ func (c *Client) bridgeStatusDiscovery(device map[string]interface{}) map[string
 	}
 	for _, sc := range c.status.sidecars {
 		topic := fmt.Sprintf("%s/bridge/%s", c.topic, sc.name)
-		out[fmt.Sprintf("%s/binary_sensor/wyze_bridge_%s_problem/config", c.dtopic, sc.name)] = map[string]interface{}{
+		out[fmt.Sprintf("%s/binary_sensor/wyze_bridge_%s_problem/config", c.dtopic, sc.name)] = map[string]any{
 			"name":                  "Bridge " + sc.label + " Problem",
 			"unique_id":             "wyze_bridge_" + sc.name + "_problem",
 			"state_topic":           topic,
@@ -127,7 +127,7 @@ func (c *Client) bridgeStatusDiscovery(device map[string]interface{}) map[string
 			"entity_category":       "diagnostic",
 			"device":                device,
 		}
-		out[fmt.Sprintf("%s/sensor/wyze_bridge_%s_restarts/config", c.dtopic, sc.name)] = map[string]interface{}{
+		out[fmt.Sprintf("%s/sensor/wyze_bridge_%s_restarts/config", c.dtopic, sc.name)] = map[string]any{
 			"name":                  "Bridge " + sc.label + " Restarts",
 			"unique_id":             "wyze_bridge_" + sc.name + "_restarts",
 			"state_topic":           topic,

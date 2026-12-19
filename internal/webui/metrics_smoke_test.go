@@ -23,12 +23,12 @@ func TestHandleMetricsJSON_Shape(t *testing.T) {
 		t.Fatalf("status = %d, want 200", w.Code)
 	}
 
-	var snap map[string]interface{}
+	var snap map[string]any
 	if err := json.NewDecoder(w.Body).Decode(&snap); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
 
-	bridge, ok := snap["bridge"].(map[string]interface{})
+	bridge, ok := snap["bridge"].(map[string]any)
 	if !ok {
 		t.Fatal("missing bridge object")
 	}

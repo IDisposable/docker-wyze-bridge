@@ -27,7 +27,7 @@ func (s *Server) handleAPIAlerts(w http.ResponseWriter, r *http.Request) {
 	if limit <= 0 || limit > 1000 {
 		limit = 200
 	}
-	writeJSON(w, map[string]interface{}{"alerts": s.alerts.List(r.URL.Query().Get("camera"), limit)})
+	writeJSON(w, map[string]any{"alerts": s.alerts.List(r.URL.Query().Get("camera"), limit)})
 }
 
 // GET /alerts/media/<camera>/<date>/<file> — serves stored snapshots/clips.
@@ -89,7 +89,7 @@ func (s *Server) handleAlertsPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	tmpl.Execute(w, map[string]interface{}{
+	tmpl.Execute(w, map[string]any{
 		"Version": s.version, "BasePath": base, "Alerts": views, "Cameras": cams,
 		"Camera": cam, "Enabled": s.alerts != nil && s.alerts.Enabled(),
 	})

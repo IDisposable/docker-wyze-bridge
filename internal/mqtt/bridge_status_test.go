@@ -48,7 +48,7 @@ func TestBridgeStatusDiscovery(t *testing.T) {
 	c := &Client{topic: "wyzebridge", dtopic: "homeassistant"}
 	c.AddSidecar("go2rtc", "go2rtc", &proc.Tracker{})
 	c.AddSidecar("gwell_proxy", "gwell-proxy", &proc.Tracker{})
-	device := map[string]interface{}{"identifiers": []string{"wyze_bridge"}}
+	device := map[string]any{"identifiers": []string{"wyze_bridge"}}
 
 	cfgs := c.bridgeStatusDiscovery(device)
 	if len(cfgs) != 5 {

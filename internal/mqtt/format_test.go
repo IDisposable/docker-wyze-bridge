@@ -145,7 +145,7 @@ func TestFormatDiscoveryCamera(t *testing.T) {
 		t.Errorf("available = %v", disc["payload_available"])
 	}
 
-	dev, ok := disc["device"].(map[string]interface{})
+	dev, ok := disc["device"].(map[string]any)
 	if !ok {
 		t.Fatal("device should be a map")
 	}
@@ -158,7 +158,7 @@ func TestFormatDiscoveryCamera(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
-	var parsed map[string]interface{}
+	var parsed map[string]any
 	json.Unmarshal(data, &parsed)
 	if parsed["unique_id"] != "wyze_AABBCCDDEEFF" {
 		t.Error("JSON round-trip failed")

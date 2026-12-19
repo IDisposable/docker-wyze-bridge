@@ -14,18 +14,18 @@ import (
 	"github.com/rs/zerolog"
 )
 
-func cameraListResponse(ip string) map[string]interface{} {
-	return map[string]interface{}{
+func cameraListResponse(ip string) map[string]any {
+	return map[string]any{
 		"code": "1",
-		"data": map[string]interface{}{
-			"device_list": []interface{}{
-				map[string]interface{}{
+		"data": map[string]any{
+			"device_list": []any{
+				map[string]any{
 					"product_type":  "Camera",
 					"product_model": "HL_CAM4",
 					"mac":           "AABBCCDDEEFF",
 					"nickname":      "Front Door",
 					"enr":           "secret_enr",
-					"device_params": map[string]interface{}{
+					"device_params": map[string]any{
 						"p2p_id": "UIDFRONTDOOR12345678",
 						"ip":     ip,
 					},
@@ -41,12 +41,12 @@ func TestEnsureAuth_EmptyRefreshTokenResponseLogsIn(t *testing.T) {
 		switch r.URL.Path {
 		case "/api/user/login":
 			loginCalls.Add(1)
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			json.NewEncoder(w).Encode(map[string]any{
 				"code": "1",
-				"data": map[string]interface{}{"access_token": "login_tok", "refresh_token": "login_ref"},
+				"data": map[string]any{"access_token": "login_tok", "refresh_token": "login_ref"},
 			})
 		case "/app/user/refresh_token":
-			json.NewEncoder(w).Encode(map[string]interface{}{"code": "1", "data": map[string]interface{}{}})
+			json.NewEncoder(w).Encode(map[string]any{"code": "1", "data": map[string]any{}})
 		}
 	}))
 	defer srv.Close()
@@ -102,15 +102,15 @@ func TestGetCameraList_ConcurrentCallersShareOneRelogin(t *testing.T) {
 		case "/api/user/login":
 			loginCalls.Add(1)
 			time.Sleep(20 * time.Millisecond)
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			json.NewEncoder(w).Encode(map[string]any{
 				"code": "1",
-				"data": map[string]interface{}{"access_token": "fresh", "refresh_token": "ref"},
+				"data": map[string]any{"access_token": "fresh", "refresh_token": "ref"},
 			})
 		case "/v2/home_page/get_object_list":
-			var body map[string]interface{}
+			var body map[string]any
 			json.NewDecoder(r.Body).Decode(&body)
 			if body["access_token"] != "fresh" {
-				json.NewEncoder(w).Encode(map[string]interface{}{"code": "2001", "msg": "access token expired"})
+				json.NewEncoder(w).Encode(map[string]any{"code": "2001", "msg": "access token expired"})
 				return
 			}
 			json.NewEncoder(w).Encode(cameraListResponse("192.168.1.100"))
@@ -129,15 +129,13 @@ func TestGetCameraList_ConcurrentCallersShareOneRelogin(t *testing.T) {
 	var wg sync.WaitGroup
 	errs := make(chan error, callers)
 	for range callers {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			if _, err := c.GetCameraList(); err != nil {
 				errs <- err
 			}
 			_ = c.Auth()
 			_ = c.NeedsRefresh()
-		}()
+		})
 	}
 	wg.Wait()
 	close(errs)
@@ -164,7 +162,7 @@ func TestGetCameraList_MissingP2PWarnsOnce(t *testing.T) {
 
 	warns := func() int {
 		n := 0
-		for _, line := range strings.Split(logs.String(), "\n") {
+		for line := range strings.SplitSeq(logs.String(), "\n") {
 			if strings.Contains(line, `"level":"warn"`) && strings.Contains(line, "missing P2P params") {
 				n++
 			}

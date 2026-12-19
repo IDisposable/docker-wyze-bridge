@@ -105,7 +105,7 @@ func (c *Client) publishMetricsDiscovery(cam *camera.Camera) {
 	// subscribe.go). State feedback comes back on
 	// <topic>/<cam>/recording as "ON"/"OFF", published by
 	// recording.Manager's OnChange.
-	c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_recording/config", c.dtopic, mac), map[string]interface{}{
+	c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_recording/config", c.dtopic, mac), map[string]any{
 		"name":          info.Nickname + " Recording",
 		"unique_id":     "wyze_" + mac + "_recording",
 		"state_topic":   fmt.Sprintf("%s/%s/recording", c.topic, name),
@@ -122,7 +122,7 @@ func (c *Client) publishMetricsDiscovery(cam *camera.Camera) {
 // PublishBridgeDiscovery registers HA discovery for the bridge-wide
 // gauges and control buttons. Called once, from PublishAllDiscovery.
 func (c *Client) PublishBridgeDiscovery() {
-	device := map[string]interface{}{
+	device := map[string]any{
 		"identifiers":  []string{"wyze_bridge"},
 		"name":         "Wyze Bridge",
 		"manufacturer": "IDisposable",
@@ -135,7 +135,7 @@ func (c *Client) PublishBridgeDiscovery() {
 
 	// Rediscover button — sends any payload to the MQTT command
 	// topic; the bridge treats any non-empty payload as "run it".
-	c.publishDiscoveryConfig(fmt.Sprintf("%s/button/wyze_bridge_discover/config", c.dtopic), map[string]interface{}{
+	c.publishDiscoveryConfig(fmt.Sprintf("%s/button/wyze_bridge_discover/config", c.dtopic), map[string]any{
 		"name":          "Wyze Bridge Rediscover",
 		"unique_id":     "wyze_bridge_discover",
 		"command_topic": fmt.Sprintf("%s/bridge/discover/set", c.topic),
@@ -154,7 +154,7 @@ func (c *Client) PublishBridgeDiscovery() {
 		{"recordings_bytes_total", "Bridge Recordings Size", "rec_bytes", "B", "data_size", "measurement", "mdi:harddisk"},
 	}
 	for _, s := range sensors {
-		cfg := map[string]interface{}{
+		cfg := map[string]any{
 			"name":        s.Name,
 			"unique_id":   "wyze_bridge_" + s.UniqueSuffix,
 			"state_topic": fmt.Sprintf("%s/bridge/%s", c.topic, s.Suffix),

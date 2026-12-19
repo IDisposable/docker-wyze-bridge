@@ -137,7 +137,7 @@ func (s *Server) renderIndex(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	data := map[string]interface{}{
+	data := map[string]any{
 		"Version":  s.version,
 		"Cameras":  cams,
 		"Ignored":  ignored,
@@ -166,7 +166,7 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 	}
 	snap := cam.Snapshot()
 	cloudIP, _ := cam.LanIPs()
-	data := map[string]interface{}{
+	data := map[string]any{
 		"Version":    s.version,
 		"BasePath":   basePath,
 		"Name":       name,

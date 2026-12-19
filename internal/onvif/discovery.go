@@ -129,7 +129,7 @@ func (w *discovery) message(action, relatesTo, to, body string) string {
 // typesMatch reports whether a probe's Types list asks for a device we
 // are. An empty list matches everything.
 func typesMatch(types string) bool {
-	for _, t := range strings.Fields(types) {
+	for t := range strings.FieldsSeq(types) {
 		if i := strings.LastIndexByte(t, ':'); i >= 0 {
 			t = t[i+1:]
 		}

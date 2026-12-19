@@ -89,9 +89,6 @@ func snippet(body, around string) string {
 	if i < 0 {
 		return "(not found)"
 	}
-	end := i + 80
-	if end > len(body) {
-		end = len(body)
-	}
+	end := min(i+80, len(body))
 	return body[i:end]
 }

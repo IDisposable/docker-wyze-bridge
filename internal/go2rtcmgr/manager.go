@@ -533,11 +533,11 @@ func (m *Manager) emitLogLine(line string) {
 // Lines without a stream= token (the mjpeg snapshot path, for one)
 // can't be attributed and return ok=false.
 func ParseStreamError(msg string) (stream, errText string, ok bool) {
-	i := strings.Index(msg, "stream=")
-	if i < 0 {
+	_, after, ok := strings.Cut(msg, "stream=")
+	if !ok {
 		return "", "", false
 	}
-	fields := strings.Fields(msg[i+len("stream="):])
+	fields := strings.Fields(after)
 	if len(fields) == 0 {
 		return "", "", false
 	}
@@ -545,10 +545,9 @@ func ParseStreamError(msg string) (stream, errText string, ok bool) {
 	if stream == "" {
 		return "", "", false
 	}
-	if j := strings.Index(msg, `error="`); j >= 0 {
-		rest := msg[j+len(`error="`):]
-		if k := strings.Index(rest, `"`); k >= 0 {
-			errText = rest[:k]
+	if _, rest, ok := strings.Cut(msg, `error="`); ok {
+		if quoted, _, ok := strings.Cut(rest, `"`); ok {
+			errText = quoted
 		}
 	}
 	if errText == "" {

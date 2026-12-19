@@ -2,6 +2,7 @@ package webui
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"sort"
 	"sync"
@@ -64,9 +65,7 @@ func copyLayout(l wyzeapi.Layout) wyzeapi.Layout {
 	cp := wyzeapi.Layout{Order: append([]string{}, l.Order...), Locked: l.Locked}
 	if len(l.Rotation) > 0 {
 		cp.Rotation = make(map[string]int, len(l.Rotation))
-		for k, v := range l.Rotation {
-			cp.Rotation[k] = v
-		}
+		maps.Copy(cp.Rotation, l.Rotation)
 	}
 	return cp
 }

@@ -578,7 +578,7 @@ func TestRecheckLanIPs_ManyCamerasInParallel(t *testing.T) {
 	// get checked, and -race catches any unsafe shared state.
 	r := &scriptedResolver{result: lanresolve.Result{Verified: true, Source: "cloud"}, checkOK: true}
 	mgr, _ := newLanIPTestManager(t, r)
-	for i := 0; i < 16; i++ {
+	for i := range 16 {
 		streamingV3(t, mgr, "cam"+string(rune('a'+i)), "10.0.0."+string(rune('1'+i%9)))
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

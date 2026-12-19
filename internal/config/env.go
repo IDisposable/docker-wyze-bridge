@@ -105,8 +105,8 @@ func envDuration(key string, fallback time.Duration) time.Duration {
 	v = strings.TrimSpace(v)
 
 	// Handle "Nd" (days) suffix
-	if strings.HasSuffix(v, "d") {
-		days, err := strconv.Atoi(strings.TrimSuffix(v, "d"))
+	if before, ok := strings.CutSuffix(v, "d"); ok {
+		days, err := strconv.Atoi(before)
 		if err == nil {
 			return time.Duration(days) * 24 * time.Hour
 		}

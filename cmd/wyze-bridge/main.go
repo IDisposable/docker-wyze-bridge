@@ -318,7 +318,7 @@ func main() {
 			msg = "started"
 		}
 		eventLog.Record(webui.Event{Kind: "record", Camera: camName, Message: msg})
-		webServer.SSE().SendJSON("recording_state", map[string]interface{}{
+		webServer.SSE().SendJSON("recording_state", map[string]any{
 			"name":      camName,
 			"recording": recording,
 		})
@@ -606,13 +606,13 @@ func wireCameraStateChanges(ctx context.Context, cfg *config.Config, camMgr *cam
 		if evLog := webServer.Events(); evLog != nil {
 			evLog.Record(webui.Event{Kind: "discover", Camera: name, Message: "removed (" + reason + ")"})
 		}
-		go webServer.SSE().SendJSON("camera_removed", map[string]interface{}{"name": name})
+		go webServer.SSE().SendJSON("camera_removed", map[string]any{"name": name})
 		if mqttClient != nil && mqttClient.IsConnected() {
 			go mqttClient.RemoveDiscovery(cam.GetInfo().MAC)
 		}
 	})
 	camMgr.OnCameraAdded(func(cam *camera.Camera) {
-		go webServer.SSE().SendJSON("camera_added", map[string]interface{}{"name": cam.Name()})
+		go webServer.SSE().SendJSON("camera_added", map[string]any{"name": cam.Name()})
 		if mqttClient != nil && mqttClient.IsConnected() {
 			go mqttClient.PublishDiscovery(cam)
 		}
@@ -623,7 +623,7 @@ func wireCameraStateChanges(ctx context.Context, cfg *config.Config, camMgr *cam
 	// stream dies or recovers, to the event log with go2rtc's reason.
 	pushVideo := func(cam *camera.Camera) {
 		snap := cam.Snapshot()
-		go webServer.SSE().SendJSON("camera_video", map[string]interface{}{
+		go webServer.SSE().SendJSON("camera_video", map[string]any{
 			"name":          cam.Name(),
 			"video":         snap.Video.String(),
 			"last_video":    snap.LastVideo,
@@ -682,7 +682,7 @@ func wireCameraStateChanges(ctx context.Context, cfg *config.Config, camMgr *cam
 		}
 		cloudIP, _ := cam.LanIPs()
 		lanSource, verifiedAt, misses := cam.LanStatus()
-		go webServer.SSE().SendJSON("camera_ip", map[string]interface{}{
+		go webServer.SSE().SendJSON("camera_ip", map[string]any{
 			"name":         name,
 			"ip":           newIP,
 			"cloud_ip":     cloudIP,
@@ -698,7 +698,7 @@ func wireCameraStateChanges(ctx context.Context, cfg *config.Config, camMgr *cam
 	// cleared the moment it verifies again).
 	camMgr.OnLanStatus(func(cam *camera.Camera) {
 		snap := cam.Snapshot()
-		go webServer.SSE().SendJSON("camera_lan", map[string]interface{}{
+		go webServer.SSE().SendJSON("camera_lan", map[string]any{
 			"name":         cam.Name(),
 			"absent":       snap.LanAbsent,
 			"sweep_misses": snap.LanMisses,
@@ -740,7 +740,7 @@ func recordStateEvent(webServer *webui.Server, name string, oldState, newState c
 }
 
 func pushStateSSE(webServer *webui.Server, name, quality string, newState camera.State) {
-	webServer.SSE().SendJSON("camera_state", map[string]interface{}{
+	webServer.SSE().SendJSON("camera_state", map[string]any{
 		"name":    name,
 		"state":   newState.String(),
 		"quality": quality,
@@ -870,7 +870,7 @@ func startBridgeHeartbeat(ctx context.Context, camMgr *camera.Manager, webServer
 						streaming++
 					}
 				}
-				webServer.SSE().SendJSON("bridge_status", map[string]interface{}{
+				webServer.SSE().SendJSON("bridge_status", map[string]any{
 					"uptime":    int(time.Since(webServer.StartTime()).Seconds()),
 					"streaming": streaming,
 					"total":     len(cams),

@@ -1,6 +1,7 @@
 package wyzeapi
 
 import (
+	"maps"
 	"strings"
 	"testing"
 )
@@ -204,9 +205,7 @@ func TestCameraInfo_PanDuo_IsWebRTC(t *testing.T) {
 func TestApplyModelOverrides(t *testing.T) {
 	// Snapshot + restore so test mutations don't leak.
 	saved := make(map[string]ModelSpec, len(modelRegistry))
-	for k, v := range modelRegistry {
-		saved[k] = v
-	}
+	maps.Copy(saved, modelRegistry)
 	t.Cleanup(func() {
 		modelRegistry = saved
 	})
