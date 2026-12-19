@@ -305,5 +305,12 @@ func (c CameraInfo) StreamURL(quality string) string {
 	if c.ParentMAC != "" {
 		u += "&parent_mac=" + c.ParentMAC + "&parent_enr=" + url.QueryEscape(c.ParentENR)
 	}
+	if VerboseStreams {
+		u += "&verbose=true"
+	}
 	return u
 }
+
+// VerboseStreams adds verbose=true to each wyze:// URL, so go2rtc logs the
+// Wyze handshake. Set once at startup from FORCE_IOTC_DETAIL.
+var VerboseStreams bool

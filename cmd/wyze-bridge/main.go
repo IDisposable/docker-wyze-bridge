@@ -423,6 +423,7 @@ func initLogging(cfg *config.Config) {
 
 	if cfg.ForceIOTCDetail {
 		zerolog.SetGlobalLevel(zerolog.TraceLevel)
+		wyzeapi.VerboseStreams = true
 	}
 }
 

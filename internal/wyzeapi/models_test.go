@@ -27,6 +27,18 @@ func TestCameraInfo_NormalizedName(t *testing.T) {
 	}
 }
 
+func TestCameraInfo_StreamURLVerbose(t *testing.T) {
+	cam := CameraInfo{LanIP: "192.168.1.10", P2PID: "UID", MAC: "AABBCCDDEEFF"}
+	if strings.Contains(cam.StreamURL("hd"), "verbose") {
+		t.Error("verbose set without VerboseStreams")
+	}
+	VerboseStreams = true
+	t.Cleanup(func() { VerboseStreams = false })
+	if !strings.Contains(cam.StreamURL("hd"), "&verbose=true") {
+		t.Error("VerboseStreams did not add verbose=true")
+	}
+}
+
 func TestCameraInfo_StreamURL(t *testing.T) {
 	cam := CameraInfo{
 		LanIP: "192.168.1.10",
