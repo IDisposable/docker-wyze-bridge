@@ -251,6 +251,13 @@ func (c *Camera) StreamURL() string {
 	return c.info().StreamURL(c.Quality)
 }
 
+// SubstreamURL is StreamURL on the camera's SD channel.
+func (c *Camera) SubstreamURL() string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.info().StreamURL("sd")
+}
+
 // UpdateInfo updates the camera info (e.g., after re-discovery with new IP).
 func (c *Camera) UpdateInfo(info wyzeapi.CameraInfo) {
 	c.mu.Lock()

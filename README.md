@@ -554,6 +554,7 @@ AUDIO_BACKYARD=false       # audio off for this camera
 RECORD_GARAGE=true         # recording on for just this camera
 WEBRTC_PROFILE_BULB=2k     # WebRTC profile for this camera
 SUBSTREAM_WIDTH_DOORBELL=480  # substream width for this camera, 0 = none
+SUBSTREAM_GARAGE=true      # SD channel substream for this camera
 ```
 
 Quality can also be set per camera at runtime: the **Video quality**
@@ -657,21 +658,29 @@ Wyze cameras. Any URL scheme go2rtc understands (`rtsp://`,
 GO2RTC_EXTRA_STREAMS=frigate_front=rtsp://frigate:8554/front,onvif_gate=onvif://user:pass@10.0.0.30
 ```
 
-**Substreams.** `SUBSTREAM_WIDTH=1280` adds a `<cam>_sub` stream to
-each camera at that width, for grid views and NVR substreams:
-`rtsp://HOST:8554/<cam>_sub`. go2rtc transcodes it with ffmpeg
-(H.264 baseline, 15 fps, at most 1.2 Mbps) only while it has a viewer,
-and reads it from the camera's own stream, so the camera has one
-connection. `SUBSTREAM_WIDTH_<CAM>` sets one camera's width; `0` turns
-it off for that camera. The width is rounded down to even, at most
-1280. Off by
-default, and not available with `GO2RTC_URL`. Each viewer costs one
-ffmpeg encode, so check the CPU of a small host.
+**Substreams.** A `<cam>_sub` stream for grid views and NVR detect
+streams: `rtsp://HOST:8554/<cam>_sub`. There are two kinds:
+
+| Setting | Source | Cost | Cameras |
+|---|---|---|---|
+| `SUBSTREAM=true` | The camera's own SD channel (360p) | A second session to the camera; no CPU | TUTK |
+| `SUBSTREAM_WIDTH=640` | go2rtc transcodes the camera's stream with ffmpeg (H.264 baseline, 15 fps, at most 1.2 Mbps) while it has a viewer | One ffmpeg encode per camera while watched | All |
+
+`SUBSTREAM_WIDTH` wins when both are set. `SUBSTREAM_<CAM>` and
+`SUBSTREAM_WIDTH_<CAM>` set one camera; `false` or `0` turns that kind
+off for the camera. The width is rounded down to even, at most 1280.
+Both are off by default. `SUBSTREAM_WIDTH` is not available with
+`GO2RTC_URL`.
+
+With `SUBSTREAM`, the camera sends two streams at once. Some models and
+firmware cannot do this. If the main stream drops to SD, turn it off
+for that camera and use `SUBSTREAM_WIDTH_<CAM>`. For Frigate detect,
+which watches all the time, `SUBSTREAM` costs the host nothing.
 
 ```bash
-SUBSTREAM_WIDTH=640
-SUBSTREAM_WIDTH_DOORBELL=480
-SUBSTREAM_WIDTH_GARAGE=0
+SUBSTREAM=true             # SD channel for each TUTK camera
+SUBSTREAM_GARAGE=false
+SUBSTREAM_WIDTH_DOORBELL=480  # a transcode for a WebRTC doorbell
 ```
 
 **Verbatim YAML escape hatch** — appended after the managed

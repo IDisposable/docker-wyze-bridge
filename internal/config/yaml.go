@@ -119,17 +119,21 @@ func (c *Config) loadYAML() error {
 
 // loadCamOverrides scans environment for QUALITY_{CAM}, AUDIO_{CAM},
 // RECORD_{CAM}, RECORD_CMD_{CAM}, WEBRTC_PROFILE_{CAM}, ONVIF_PORT_{CAM}
-// and SUBSTREAM_WIDTH_{CAM}. Prefix order matters: RECORD_CMD_
-// is listed before RECORD_ so a longer match wins (otherwise
-// RECORD_CMD_FRONT_DOOR=... would be interpreted as RECORD for camera
-// "CMD_FRONT_DOOR"). Breaks out of the inner loop after the first
-// matched prefix to prevent fallthrough.
+// SUBSTREAM_WIDTH_{CAM} and SUBSTREAM_{CAM}. Prefix order matters:
+// RECORD_CMD_ is listed before RECORD_ so a longer match wins
+// (otherwise RECORD_CMD_FRONT_DOOR=... would be interpreted as RECORD
+// for camera "CMD_FRONT_DOOR"), and SUBSTREAM_WIDTH_ before
+// SUBSTREAM_. Breaks out of the inner loop after the first matched
+// prefix to prevent fallthrough.
 func (c *Config) loadCamOverrides() {
 	for _, e := range os.Environ() {
-		for _, prefix := range []string{"QUALITY_", "AUDIO_", "RECORD_CMD_", "RECORD_", "WEBRTC_PROFILE_", "ONVIF_PORT_", "SUBSTREAM_WIDTH_"} {
+		for _, prefix := range []string{"QUALITY_", "AUDIO_", "RECORD_CMD_", "RECORD_", "WEBRTC_PROFILE_", "ONVIF_PORT_", "SUBSTREAM_WIDTH_", "SUBSTREAM_"} {
 			key, val, ok := cutEnvPrefix(e, prefix)
 			if !ok {
 				continue
+			}
+			if prefix == "SUBSTREAM_" && key == "WIDTH" {
+				break // the global SUBSTREAM_WIDTH
 			}
 			camKey := normalizeCamName(key)
 			ov := c.CamOverrides[camKey]
@@ -158,6 +162,9 @@ func (c *Config) loadCamOverrides() {
 					n = EvenWidth(n)
 					ov.SubstreamWidth = &n
 				}
+			case "SUBSTREAM_":
+				b := parseBool(val, false)
+				ov.Substream = &b
 			}
 			c.CamOverrides[camKey] = ov
 			break

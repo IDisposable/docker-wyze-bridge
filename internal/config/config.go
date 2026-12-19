@@ -156,6 +156,9 @@ type Config struct {
 	// SubstreamWidth > 0 adds a <cam>_sub stream per camera that go2rtc
 	// transcodes to this width on demand. 0 is off.
 	SubstreamWidth int
+	// Substream adds a <cam>_sub stream from the camera's SD channel to
+	// each TUTK camera with no SubstreamWidth.
+	Substream bool
 
 	// ONVIF server: one device per camera, all on ONVIFPort under
 	// /onvif/<cam_name>/. ONVIFUsername empty means the stream or
@@ -182,6 +185,7 @@ type CamOverride struct {
 	WebRTCProfile  *string // per-camera WEBRTC_PROFILE_<CAM>
 	ONVIFPort      *int    // per-camera ONVIF_PORT_<CAM>: a port of its own
 	SubstreamWidth *int    // per-camera SUBSTREAM_WIDTH_<CAM>; 0 is off
+	Substream      *bool   // per-camera SUBSTREAM_<CAM>
 }
 
 // Load reads configuration from environment variables, Docker secrets,
@@ -311,6 +315,7 @@ func Load() (*Config, error) {
 		ModelOverrides:      env("MODEL_OVERRIDES", ""),
 		WebRTCProfile:       env("WEBRTC_PROFILE", ""),
 		SubstreamWidth:      EvenWidth(envInt("SUBSTREAM_WIDTH", 0)),
+		Substream:           envBool("SUBSTREAM", false),
 		ONVIFEnabled:        envBool("ONVIF_ENABLED", false),
 		ONVIFPort:           envInt("ONVIF_PORT", 8600),
 		ONVIFDiscovery:      envBool("ONVIF_DISCOVERY", true),
@@ -401,6 +406,15 @@ func (c *Config) CamSubstreamWidth(camName string) int {
 		return *ov.SubstreamWidth
 	}
 	return c.SubstreamWidth
+}
+
+// CamSubstream says whether the camera wants a substream from its SD
+// channel. CamSubstreamWidth wins when it is above 0.
+func (c *Config) CamSubstream(camName string) bool {
+	if ov, ok := c.CamOverrides[normalizeCamName(camName)]; ok && ov.Substream != nil {
+		return *ov.Substream
+	}
+	return c.Substream
 }
 
 // MaxSubstreamWidth caps SUBSTREAM_WIDTH. The preset's 1.2 Mbps and

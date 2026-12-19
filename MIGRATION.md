@@ -105,6 +105,10 @@ When `GO2RTC_API_USERNAME` and `GO2RTC_API_PASSWORD` are not set, the first `STR
 
 The Python bridge replaced spaces in camera names with a hyphen (`-`); the Go bridge replaces them with an underscore (`_`). So camera `Front Door` is now published at `rtsp://…/front_door` (not `front-door`). Adjust anything that hard-codes the old URL — Frigate `cameras.*.ffmpeg.inputs.path`, Home Assistant `camera:` platform entries, Lovelace dashboards, Node-RED nodes, and any browser bookmarks.
 
+### Changed: Substreams
+
+`SUBSTREAM=true` and `SUBSTREAM_<CAM>` work again for TUTK cameras: the stream is the camera's SD channel, at `<cam>_sub` (not `<cam>-sub`). The quality is fixed at 360p, and `SUB_QUALITY` and `SUB_RECORD` are ignored. The old firmware check is gone: if the main stream drops to SD, turn `SUBSTREAM` off for that camera. `SUBSTREAM_WIDTH` is new: a transcoded substream for any camera, WebRTC and Gwell too. See the README.
+
 ### Changed: WebUI Appearance
 
 The WebUI is a complete rewrite — dark theme, grid layout, WebRTC player via go2rtc. The URL structure is similar, but the default port moved from 5000 to **5080** (to avoid conflicting with Frigate, AirPlay, and Flask's dev default), and the look and feel is different. Override with `WB_PORT` if you need 5000 back.
@@ -291,4 +295,4 @@ rely on an earlier behavior, set the env var explicitly.
 
 ### Ignored Variables (silently dropped)
 
-`MTX_*`, `ON_DEMAND`, `CONNECT_TIMEOUT`, `OFFLINE_ERRNO`, `IGNORE_OFFLINE`, `SUBSTREAM`, `RTSP_FW`, `LLHLS`, `SUBJECT_ALT_NAME`, `FRESH_DATA`, `SUPERVISOR_TOKEN`
+`MTX_*`, `ON_DEMAND`, `CONNECT_TIMEOUT`, `OFFLINE_ERRNO`, `IGNORE_OFFLINE`, `SUB_QUALITY`, `SUB_RECORD`, `RTSP_FW`, `LLHLS`, `SUBJECT_ALT_NAME`, `FRESH_DATA`, `SUPERVISOR_TOKEN`

@@ -89,9 +89,12 @@ services:
             # last-resort escape hatch (custom publish:, hass:, etc.).
             # Not validated by us; a syntax error crashes go2rtc.
             # - GO2RTC_EXTRA_YAML="publish:\n  wyze_v3: rtmp://youtube/live/KEY\n"
-            # <cam>_sub streams at this width, transcoded by go2rtc's
-            # ffmpeg only while watched. SUBSTREAM_WIDTH_<CAM>=0 turns
+            # <cam>_sub streams: SUBSTREAM uses each TUTK camera's SD
+            # channel (no CPU); SUBSTREAM_WIDTH transcodes with go2rtc's
+            # ffmpeg only while watched, and wins when both are set.
+            # SUBSTREAM_<CAM>=false or SUBSTREAM_WIDTH_<CAM>=0 turns
             # one camera's off.
+            # - SUBSTREAM=true
             # - SUBSTREAM_WIDTH=640
 
             # ── MQTT (optional) ──────────────────────────────────

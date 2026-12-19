@@ -75,6 +75,8 @@ camera:
 
 **go2rtc.substream_width** (for example 640, at most 1280) adds a `<cam_name>_sub` stream to each camera at that width, for grid views and NVR substreams: `rtsp://<HA host>:8554/<cam_name>_sub`. go2rtc transcodes it with ffmpeg only while it has a viewer, and each viewer costs one encode, so check the CPU of a small host. **camera.options[].substream_width** sets one camera's width; `0` turns it off for that camera.
 
+**go2rtc.substream** adds the `<cam_name>_sub` stream from each TUTK camera's own SD channel (360p) instead, with no transcode and no CPU cost. Use it for Frigate detect. It opens a second session to the camera; if the main stream drops to SD, turn it off for that camera with **camera.options[].substream: false**. Substream Width wins when both are set, and is the only kind for WebRTC and Gwell cameras.
+
 Camera names are matched case-insensitively; spaces become underscores. Only letters, digits, and underscores are preserved — cameras with other punctuation in their Wyze-account names can't be matched via this option.
 
 ## Location (sunrise/sunset snapshots)

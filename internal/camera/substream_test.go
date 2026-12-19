@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -77,5 +79,40 @@ func TestDeleteStreamsRemovesSubstream(t *testing.T) {
 	defer rec.mu.Unlock()
 	if len(rec.deleted) != 2 || rec.deleted[0] != "garage" || rec.deleted[1] != "garage_sub" {
 		t.Errorf("deleted = %v, want [garage garage_sub]", rec.deleted)
+	}
+}
+
+func TestRegisterStreamAddsNativeSubstream(t *testing.T) {
+	rec, client := newStreamRecorder(t)
+	mgr, _ := newTestManager(t)
+	mgr.cfg.Substream = true
+	width := 640
+	mgr.cfg.CamOverrides["PATIO"] = config.CamOverride{SubstreamWidth: &width}
+
+	tutk := NewCamera(wyzeapi.CameraInfo{Name: "garage", Model: "HL_CAM4", MAC: "80482CAE6301", LanIP: "192.0.2.5"}, "hd", true, false)
+	patio := NewCamera(wyzeapi.CameraInfo{Name: "patio", Model: "HL_CAM4", MAC: "80482CAE6302", LanIP: "192.0.2.6"}, "hd", true, false)
+	webrtc := NewCamera(wyzeapi.CameraInfo{Name: "porch", Model: "HL_CFL2", MAC: "80482CAE6303"}, "hd", true, false)
+	webrtc.SetForceWebRTC(true)
+	for _, cam := range []*Camera{tutk, patio, webrtc} {
+		mgr.cameras[cam.Name()] = cam
+		mgr.registerStream(context.Background(), client, cam)
+	}
+
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if got, want := rec.put["garage_sub"], tutk.SubstreamURL(); got != want || !strings.Contains(got, "subtype=sd") {
+		t.Errorf("garage_sub src = %q, want %q with subtype=sd", got, want)
+	}
+	if got, want := rec.put["patio_sub"], "ffmpeg:patio#video=h264/sub640#audio=copy"; got != want {
+		t.Errorf("patio_sub src = %q, want the width transcode %q", got, want)
+	}
+	if _, ok := rec.put["porch_sub"]; ok {
+		t.Error("WebRTC camera got a native substream")
+	}
+	if !slices.Contains(rec.deleted, "porch_sub") {
+		t.Errorf("deleted = %v, want porch_sub removed", rec.deleted)
+	}
+	if !mgr.HasSubstream("garage") || mgr.HasSubstream("porch") {
+		t.Error("HasSubstream: want garage true, porch false")
 	}
 }

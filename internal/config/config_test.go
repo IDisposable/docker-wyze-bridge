@@ -255,6 +255,24 @@ func TestCamSubstreamWidth(t *testing.T) {
 	}
 }
 
+func TestCamSubstream(t *testing.T) {
+	t.Setenv("SUBSTREAM", "true")
+	t.Setenv("SUBSTREAM_GARAGE", "false")
+	t.Setenv("SUBSTREAM_WIDTH", "640")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for cam, want := range map[string]bool{"driveway": true, "garage": false} {
+		if got := cfg.CamSubstream(cam); got != want {
+			t.Errorf("CamSubstream(%s) = %v, want %v", cam, got, want)
+		}
+	}
+	if _, ok := cfg.CamOverrides["WIDTH"]; ok {
+		t.Error("SUBSTREAM_WIDTH made an override for camera WIDTH")
+	}
+}
+
 func TestEvenWidth(t *testing.T) {
 	for in, want := range map[int]int{-5: 0, 0: 0, 1: 0, 2: 2, 641: 640, 1280: 1280, 1281: 1280, 7680: 1280} {
 		if got := EvenWidth(in); got != want {

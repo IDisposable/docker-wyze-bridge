@@ -57,6 +57,10 @@
 	has a viewer. `camera.options[].substream_width`
 	(`SUBSTREAM_WIDTH_<CAM>`) sets one camera's width; `0` turns it
 	off. Off by default. From Sam Teasdale's fork.
+- **SD substreams** (#103): `go2rtc.substream` (`SUBSTREAM`) and
+	`camera.options[].substream` (`SUBSTREAM_<CAM>`) add `<cam>_sub`
+	from each TUTK camera's SD channel, with no transcode. Substream
+	Width wins when both are set.
 - **Bridge status in Home Assistant**: MQTT sends the bridge and
 	go2rtc versions, and the health and restart count of go2rtc and
 	gwell-proxy. Home Assistant gets a version sensor, and for each

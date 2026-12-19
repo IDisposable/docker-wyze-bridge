@@ -507,7 +507,7 @@ func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, 
 		RTSPPort:       cfg.Go2RTCRTSPPort,
 		APIPort:        cfg.Go2RTCAPIPort,
 		Version:        Version,
-		Substream:      func(cam string) bool { return cfg.CamSubstreamWidth(cam) > 0 },
+		Substream:      camMgr.HasSubstream,
 	}
 	mqttLog := log.With().Str("c", "mqtt").Logger()
 	mqttClient := mqtt.NewClient(ctx, mqttCfg, camMgr, apiClient, cfg.BridgeIP, mqttLog)

@@ -394,18 +394,52 @@ func (m *Manager) registerStream(ctx context.Context, go2rtc *go2rtcmgr.APIClien
 		Str("cam", cam.Name()).
 		Str("protocol", protocol).
 		Msg("camera connected successfully")
-	m.addSubstream(ctx, go2rtc, cam.Name())
+	m.addSubstream(ctx, go2rtc, cam)
 	m.changeState(cam, StateStreaming)
 }
 
-// addSubstream adds name's SUBSTREAM_WIDTH stream when it is on.
-func (m *Manager) addSubstream(ctx context.Context, go2rtc *go2rtcmgr.APIClient, name string) {
-	width := m.cfg.CamSubstreamWidth(name)
-	if width <= 0 {
+// substreamWanted says whether the config asks for a substream of name.
+func (m *Manager) substreamWanted(name string) bool {
+	return m.cfg.CamSubstreamWidth(name) > 0 || m.cfg.CamSubstream(name)
+}
+
+// substreamSource is the go2rtc source of cam's substream, or "" for
+// none: the SUBSTREAM_WIDTH transcode, else for a TUTK camera with
+// SUBSTREAM its SD channel.
+func (m *Manager) substreamSource(cam *Camera) string {
+	name := cam.Name()
+	if width := m.cfg.CamSubstreamWidth(name); width > 0 {
+		return go2rtcmgr.SubstreamSource(name, width)
+	}
+	if !m.cfg.CamSubstream(name) {
+		return ""
+	}
+	if _, protocol := m.streamSourceFor(cam); protocol != "tutk" {
+		return ""
+	}
+	return cam.SubstreamURL()
+}
+
+// HasSubstream says whether camera name has a <name>_sub stream.
+func (m *Manager) HasSubstream(name string) bool {
+	cam := m.GetCamera(name)
+	return cam != nil && m.substreamSource(cam) != ""
+}
+
+// addSubstream adds cam's substream when it has one. It removes one
+// left from a protocol that had it, such as TUTK before the WebRTC
+// fallback.
+func (m *Manager) addSubstream(ctx context.Context, go2rtc *go2rtcmgr.APIClient, cam *Camera) {
+	name := cam.Name()
+	sub := name + go2rtcmgr.SubstreamSuffix
+	src := m.substreamSource(cam)
+	if src == "" {
+		if m.substreamWanted(name) {
+			_ = go2rtc.DeleteStream(ctx, sub)
+		}
 		return
 	}
-	sub := name + go2rtcmgr.SubstreamSuffix
-	if err := go2rtc.AddStream(ctx, sub, go2rtcmgr.SubstreamSource(name, width)); err != nil {
+	if err := go2rtc.AddStream(ctx, sub, src); err != nil {
 		m.log.Warn().Err(err).Str("cam", name).Str("stream", sub).Msg("failed to add substream to go2rtc")
 	}
 }
@@ -413,7 +447,7 @@ func (m *Manager) addSubstream(ctx context.Context, go2rtc *go2rtcmgr.APIClient,
 // deleteStreams removes name's go2rtc stream and its substream.
 func (m *Manager) deleteStreams(ctx context.Context, go2rtc *go2rtcmgr.APIClient, name string) {
 	_ = go2rtc.DeleteStream(ctx, name)
-	if m.cfg.CamSubstreamWidth(name) > 0 {
+	if m.substreamWanted(name) {
 		_ = go2rtc.DeleteStream(ctx, name+go2rtcmgr.SubstreamSuffix)
 	}
 }
@@ -440,7 +474,7 @@ func (m *Manager) Reregister(ctx context.Context) {
 	var wg sync.WaitGroup
 	for _, cam := range cams {
 		if _, protocol := m.streamSourceFor(cam); protocol == "gwell" {
-			m.addSubstream(ctx, go2rtc, cam.Name())
+			m.addSubstream(ctx, go2rtc, cam)
 			continue
 		}
 		wg.Add(1)

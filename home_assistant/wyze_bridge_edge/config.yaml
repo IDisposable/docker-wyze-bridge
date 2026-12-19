@@ -101,6 +101,7 @@ schema:
         webrtc_profile: str?
         onvif_port: port?
         substream_width: int(0,1280)?
+        substream: bool?
         record_cmd: str?
   snapshot:
     path: str?
@@ -174,6 +175,7 @@ schema:
     rtsp_port: port?
     webrtc_port: port?
     substream_width: int(0,1280)?
+    substream: bool?
     extra_streams:
       - name: str?
         source: str?
