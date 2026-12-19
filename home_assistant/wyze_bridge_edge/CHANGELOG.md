@@ -71,7 +71,9 @@
 	`camera.refresh_interval`, `bridge.stun_server` and
 	`gwell.ffmpeg_log_level`. A Home Assistant install whose add-on
 	store tracks `main` gets the options of the edge image it runs,
-	`onvif` included.
+	`onvif` included. After the update, reload the Configuration page
+	before you save: a page loaded before the update has no `alerts`
+	or `onvif` section, and the save fails with `Missing option`.
 
 ## 5.1.0-edge
 

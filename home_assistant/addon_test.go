@@ -160,6 +160,56 @@ func TestNestedOptionsHaveDefaults(t *testing.T) {
 	}
 }
 
+// sections are the schema's dicts and lists of dicts. The Configuration
+// tab keeps the options it loaded before an add-on update, and a save
+// that leaves out a section fails ("Missing option") until the page is
+// loaded again. A new optional leaf in an existing section does not
+// fail. So add new options as leaves; add a section here only when it
+// must be one, and tell users to reload the page in the CHANGELOG.
+var sections = []string{
+	"alerts", "bridge", "camera", "camera.options", "debug", "filter",
+	"go2rtc", "go2rtc.extra_streams", "gwell", "gwell.manual_ips",
+	"location", "models", "models.overrides", "mqtt", "onvif", "record",
+	"snapshot", "webhooks", "wyze",
+}
+
+func TestSectionsArePinned(t *testing.T) {
+	pinned := map[string]bool{}
+	for _, s := range sections {
+		pinned[s] = true
+	}
+	for _, name := range addons {
+		a := loadAddon(t, name)
+		got := map[string]bool{}
+		var walk func(schema map[string]any, path []string)
+		walk = func(schema map[string]any, path []string) {
+			for _, k := range sortedKeys(schema) {
+				v := schema[k]
+				if e, ok := listElem(v); ok {
+					v = e
+				}
+				if sub, ok := v.(map[string]any); ok {
+					got[join(path, k)] = true
+					walk(sub, append(path, k))
+				}
+			}
+		}
+		walk(a.schema, nil)
+		for s := range got {
+			if !pinned[s] {
+				t.Errorf("%s: schema.%s is a new section; a stale Configuration tab cannot save without it. Make it a leaf in an existing section, or add it to sections (see the comment)", name, s)
+			}
+		}
+		if name == edgeAddon {
+			for _, s := range sections {
+				if !got[s] {
+					t.Errorf("%s: section %s is pinned but not in the schema; remove it from sections", name, s)
+				}
+			}
+		}
+	}
+}
+
 // checkElem rejects a dict or a list of dicts in a list element: a new
 // element in the form has no default for it.
 func checkElem(t *testing.T, name string, elem map[string]any, path []string) {

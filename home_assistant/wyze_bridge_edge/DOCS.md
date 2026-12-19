@@ -15,7 +15,7 @@ Stream your Wyze cameras locally via WebRTC, RTSP, and HLS — no cloud required
 4. Start the add-on
 5. Open the WebUI from the sidebar
 
-The Configuration tab is grouped into collapsible sections: **wyze**, **bridge**, **camera**, **snapshot**, **record**, **mqtt**, **filter**, **location**, **webhooks**, **alerts**, **onvif**, **gwell**, **models**, **go2rtc**, **debug**. Anything beyond the fields above is optional. Click "Show unused optional configuration options" to see the rest.
+The Configuration tab is grouped into collapsible sections: **wyze**, **bridge**, **camera**, **snapshot**, **record**, **mqtt**, **filter**, **location**, **webhooks**, **alerts**, **onvif**, **gwell**, **models**, **go2rtc**, **debug**. Anything beyond the fields above is optional. Click "Show unused optional configuration options" to see the rest. After an add-on update, reload the Configuration page before you save: a page loaded before the update can fail with `Missing option`.
 
 ## MQTT Auto-Detection
 

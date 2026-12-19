@@ -207,11 +207,16 @@ internal/
 1. Add the field to `Config` struct in `internal/config/config.go`
 2. Set its default in `Load()`
 3. Add it to the edge add-on, `home_assistant/wyze_bridge_edge/`:
-   - `config.yaml` schema: a `type?` leaf. Every leaf is optional.
-   - `config.yaml` options: a new section needs `name: {}`, and a new
-     list of dicts needs `name: []`. The supervisor rejects a save that
-     leaves one out, so users who saved options before the update
-     cannot save.
+   - `config.yaml` schema: a `type?` leaf in an existing section.
+     Every leaf is optional.
+   - Do not add a section (a dict or a list of dicts) unless it must
+     be one. The supervisor rejects a save that leaves a section out.
+     After an update, the Configuration tab keeps the options it
+     loaded before, so its save fails until the user reloads the page.
+     A missing leaf does not fail. A new section needs `name: {}` or
+     `name: []` in the options, an entry in `sections` in
+     `home_assistant/addon_test.go`, and a CHANGELOG line that tells
+     users to reload the Configuration page before they save.
    - `translations/en.yaml`: `name` and `description`. A nested key
      goes under its section's `fields:`, not as `section.key`.
    - `run.sh`: export the option to the env var.
