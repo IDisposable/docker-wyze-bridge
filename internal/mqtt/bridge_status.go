@@ -18,6 +18,7 @@ type sidecar struct {
 	name    string // topic and unique_id part, e.g. "go2rtc"
 	label   string // HA entity name part, e.g. "go2rtc"
 	tracker *proc.Tracker
+	restart func() error // nil: no restart button
 }
 
 // versionInfo is the bridge/version payload.
@@ -44,9 +45,11 @@ func (c *Client) SetGo2RTCInfo(fn func(ctx context.Context) (version, revision s
 }
 
 // AddSidecar reports t on <topic>/bridge/<name> and registers HA
-// entities for it. It takes the tracker's OnChange. Call before Connect.
-func (c *Client) AddSidecar(name, label string, t *proc.Tracker) {
-	sc := sidecar{name: name, label: label, tracker: t}
+// entities for it. It takes the tracker's OnChange. A non-nil restart
+// runs on <topic>/bridge/<name>/restart and gets a restart button.
+// Call before Connect.
+func (c *Client) AddSidecar(name, label string, t *proc.Tracker, restart func() error) {
+	sc := sidecar{name: name, label: label, tracker: t, restart: restart}
 	c.status.sidecars = append(c.status.sidecars, sc)
 	t.OnChange(func(s proc.Status) { c.publishSidecar(sc, s) })
 }
@@ -137,6 +140,17 @@ func (c *Client) bridgeStatusDiscovery(device map[string]any) map[string]map[str
 			"entity_category":       "diagnostic",
 			"icon":                  "mdi:restart",
 			"device":                device,
+		}
+		if sc.restart != nil {
+			out[fmt.Sprintf("%s/button/wyze_bridge_%s_restart/config", c.dtopic, sc.name)] = map[string]any{
+				"name":            "Bridge " + sc.label + " Restart",
+				"unique_id":       "wyze_bridge_" + sc.name + "_restart",
+				"command_topic":   topic + "/restart",
+				"payload_press":   "PRESS",
+				"device_class":    "restart",
+				"entity_category": "config",
+				"device":          device,
+			}
 		}
 	}
 	return out

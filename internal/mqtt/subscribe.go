@@ -33,6 +33,14 @@ func (c *Client) subscribeCommands() {
 	discoverTopic := fmt.Sprintf("%s/bridge/discover/set", c.topic)
 	c.subscribe(discoverTopic, c.handleDiscoverCommand)
 
+	for _, sc := range c.status.sidecars {
+		if sc.restart != nil {
+			c.subscribe(fmt.Sprintf("%s/bridge/%s/restart", c.topic, sc.name), func(paho.Client, paho.Message) {
+				c.restartSidecar(sc)
+			})
+		}
+	}
+
 	c.log.Debug().Str("pattern", pattern).Msg("subscribed to command topics")
 }
 
@@ -232,6 +240,16 @@ func (c *Client) handleDiscoverCommand(_ paho.Client, _ paho.Message) {
 	if c.onDiscover != nil {
 		go c.onDiscover(c.rootCtx)
 	}
+}
+
+// restartSidecar runs the sidecar's restart on its own goroutine.
+func (c *Client) restartSidecar(sc sidecar) {
+	c.log.Info().Str("sidecar", sc.name).Msg("sidecar restart requested via MQTT")
+	go func() {
+		if err := sc.restart(); err != nil {
+			c.log.Warn().Err(err).Str("sidecar", sc.name).Msg("sidecar restart failed")
+		}
+	}()
 }
 
 // cloudPower turns the camera on or off with the Wyze cloud power_on /

@@ -396,6 +396,63 @@ func TestManager_KillsGo2RTCWithDeadAPI(t *testing.T) {
 	_ = m.Stop()
 }
 
+func TestManager_Restart(t *testing.T) {
+	if _, err := os.Stat("/bin/sh"); err != nil {
+		t.Skip("needs /bin/sh")
+	}
+	script := t.TempDir() + "/go2rtc"
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nexec sleep 30\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("{}"))
+	}))
+	defer api.Close()
+
+	var logs syncBuffer
+	m := NewManager(script, "/dev/null", 0, zerolog.New(&logs))
+	m.apiURL = api.URL
+	m.restartMin = 10 * time.Millisecond
+	restarted := make(chan struct{}, 4)
+	m.OnRestart(func() { restarted <- struct{}{} })
+
+	if err := m.Restart(); err == nil {
+		t.Error("Restart with no process: want an error")
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	m.mu.Lock()
+	m.cancel = cancel
+	err := m.spawnLocked(ctx)
+	first := m.cmd
+	m.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Restart(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-restarted:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("go2rtc was not restarted; log:\n%s", logs.String())
+	}
+	m.mu.Lock()
+	second := m.cmd
+	m.mu.Unlock()
+	if second == nil || second == first {
+		t.Error("no new go2rtc process after Restart")
+	}
+	if s := m.Health().Status(); !s.Healthy || s.Restarts != 1 || s.LastRestartReason != requestedReason {
+		t.Errorf("health = %+v, want healthy after 1 restart for %q", s, requestedReason)
+	}
+	if strings.Contains(logs.String(), "exited unexpectedly") {
+		t.Errorf("a requested restart logged as a crash:\n%s", logs.String())
+	}
+	_ = m.Stop()
+}
+
 func TestManager_NextRestartDelay(t *testing.T) {
 	// A go2rtc that keeps dying right after start waits twice as long each
 	// time, capped at 60s, so a crash loop doesn't spin. After a run that

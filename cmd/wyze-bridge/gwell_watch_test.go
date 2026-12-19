@@ -117,7 +117,7 @@ func TestRunGwellProxyOncePassesStatusFD(t *testing.T) {
 		t.Fatal(err)
 	}
 	var health proc.Tracker
-	if err := runGwellProxyOnce(context.Background(), bin, "http://127.0.0.1:1/internal/wyze", "127.0.0.1", 8554, "", "", 0, nil, &health, zerolog.Nop()); err != nil {
+	if err := runGwellProxyOnce(context.Background(), bin, "http://127.0.0.1:1/internal/wyze", "127.0.0.1", 8554, "", "", 0, nil, nil, &health, zerolog.Nop()); err != nil {
 		t.Errorf("err = %v, want the script to find fd 3", err)
 	}
 }

@@ -4,6 +4,7 @@ package go2rtcmgr
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -207,7 +208,26 @@ func (m *Manager) watchAPI(ctx context.Context) {
 	}
 }
 
-const apiDeadReason = "API not answering"
+const (
+	apiDeadReason   = "API not answering"
+	requestedReason = "restart requested"
+)
+
+// Restart kills go2rtc. The exit watcher starts it again after
+// restartMin, and OnRestart adds the streams back.
+func (m *Manager) Restart() error {
+	m.mu.Lock()
+	cmd := m.cmd
+	if cmd == nil {
+		m.mu.Unlock()
+		return errors.New("go2rtc is not running")
+	}
+	m.restartDelay = 0
+	m.mu.Unlock()
+	m.log.Info().Msg("go2rtc restart requested")
+	m.kill(cmd, requestedReason)
+	return nil
+}
 
 // kill kills cmd and records why, for the exit watcher.
 func (m *Manager) kill(cmd *exec.Cmd, reason string) {
@@ -302,7 +322,10 @@ func (m *Manager) spawnLocked(ctx context.Context) error {
 		reason := m.killReason
 		m.killReason = ""
 		m.mu.Unlock()
-		if err != nil && ctx.Err() == nil {
+		if reason == requestedReason && ctx.Err() == nil {
+			m.health.Restarting(reason)
+			go m.restartAfterCrash(ctx)
+		} else if err != nil && ctx.Err() == nil {
 			m.log.Error().Err(err).Msg("go2rtc exited unexpectedly")
 			if reason == "" {
 				reason = "exited: " + err.Error()

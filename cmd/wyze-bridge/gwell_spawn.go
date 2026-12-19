@@ -29,7 +29,10 @@ import (
 // PATH for "gwell-proxy". If nothing found, log once and return —
 // there's no value in spamming reconnect attempts when the binary is
 // simply not shipped (e.g. during local dev before a container rebuild).
-func spawnGwellProxy(ctx context.Context, cfg *config.Config, health *proc.Tracker, log zerolog.Logger) {
+//
+// A receive on restart kills the running proxy and starts a new one
+// after gwellRestartMin.
+func spawnGwellProxy(ctx context.Context, cfg *config.Config, restart <-chan struct{}, health *proc.Tracker, log zerolog.Logger) {
 	bin := cfg.GwellBinary
 	if bin == "" {
 		if resolved, err := exec.LookPath("gwell-proxy"); err == nil {
@@ -93,12 +96,16 @@ func spawnGwellProxy(ctx context.Context, cfg *config.Config, health *proc.Track
 	var backoff time.Duration
 	for ctx.Err() == nil {
 		started := time.Now()
-		err := runGwellProxyOnce(ctx, bin, shimURL, rtspHost, rtspPort, dumpDir, ffmpegLogLevel, deadmanTimeout, extraArgs, health, log)
+		err := runGwellProxyOnce(ctx, bin, shimURL, rtspHost, rtspPort, dumpDir, ffmpegLogLevel, deadmanTimeout, extraArgs, restart, health, log)
 		if ctx.Err() != nil {
 			return
 		}
 		backoff = nextGwellBackoff(backoff, time.Since(started))
-		if killed, ok := errors.AsType[*gwellKilledError](err); ok {
+		if killed, ok := errors.AsType[*gwellKilledError](err); ok && killed.reason == gwellRestartRequested {
+			backoff = gwellRestartMin
+			log.Info().Dur("backoff", backoff).Msg("gwell-proxy restart requested")
+			health.Restarting(killed.reason)
+		} else if ok {
 			log.Warn().Dur("backoff", backoff).Msg("gwell-proxy killed; restarting")
 			health.Restarting(killed.reason)
 		} else if err != nil {
@@ -111,10 +118,14 @@ func spawnGwellProxy(ctx context.Context, cfg *config.Config, health *proc.Track
 		select {
 		case <-ctx.Done():
 			return
+		case <-restart:
 		case <-time.After(backoff):
 		}
 	}
 }
+
+// gwellRestartRequested is the kill reason for a restart from MQTT.
+const gwellRestartRequested = "restart requested"
 
 // gwell-proxy restart backoff: gwellRestartMin after a run that lasted
 // gwellRestartStable, otherwise double the last, up to gwellRestartMax.
@@ -135,7 +146,7 @@ func nextGwellBackoff(prev, ran time.Duration) time.Duration {
 // the parent context cancels. Its output goes to the bridge log at
 // debug, except a crash dump, which goes at error. A non-nil error
 // carries the last line the proxy printed.
-func runGwellProxyOnce(ctx context.Context, bin, shimURL, rtspHost string, rtspPort int, dumpDir, ffmpegLogLevel string, deadmanTimeout time.Duration, extraArgs []string, health *proc.Tracker, log zerolog.Logger) error {
+func runGwellProxyOnce(ctx context.Context, bin, shimURL, rtspHost string, rtspPort int, dumpDir, ffmpegLogLevel string, deadmanTimeout time.Duration, extraArgs []string, restart <-chan struct{}, health *proc.Tracker, log zerolog.Logger) error {
 	args := []string{
 		"--shim-url", shimURL,
 		"--rtsp-host", rtspHost,
@@ -216,6 +227,17 @@ func runGwellProxyOnce(ctx context.Context, bin, shimURL, rtspHost string, rtspP
 		}()
 		go watchGwell(cmd, watch, gwellWatchEvery, exited, killed, health, log)
 	}
+	go func() {
+		select {
+		case <-exited:
+		case <-restart:
+			select {
+			case killed <- gwellRestartRequested:
+			default:
+			}
+			_ = proc.Kill(cmd)
+		}
+	}()
 
 	err = cmd.Wait()
 	close(exited)

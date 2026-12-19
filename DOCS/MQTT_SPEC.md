@@ -50,6 +50,8 @@ Legend used in this document:
 | `{topic}/bridge/go2rtc` | Publish | JSON: sidecar status, see below | Retained. On connect, each change and metrics tick |
 | `{topic}/bridge/gwell_proxy` | Publish | JSON: sidecar status, see below | Same as `go2rtc`. Only when gwell-proxy runs |
 | `{topic}/bridge/discover/set` | Subscribe | any | Trigger bridge-wide rediscovery |
+| `{topic}/bridge/go2rtc/restart` | Subscribe | any | Kill go2rtc; it starts again after 2s and the bridge adds its streams again. Not with `GO2RTC_URL` |
+| `{topic}/bridge/gwell_proxy/restart` | Subscribe | any | Kill gwell-proxy; it starts again after 2s. Only when gwell-proxy runs |
 
 Sidecar status payload:
 
@@ -141,7 +143,7 @@ wyze-sdk and wyzeapy: `P1` notifications, `P3` power, `P5` online.
 | `{topic}/{cam}/state/set` | `start` / `stop` | Start or disable camera stream |
 | `{topic}/{cam}/power/set` | `on` / `off` / `restart` | `on`: cloud `power_on`, then start the stream. `off`: stop the stream, then cloud `power_off`. `restart`: cloud `restart` and reconnect |
 | `{topic}/{cam}/snapshot/take` | any | Trigger snapshot |
-| `{topic}/{cam}/stream/restart` | any | `camera.Manager.RestartStream` |
+| `{topic}/{cam}/stream/restart` | any | `camera.Manager.RestartStream`: drop and open the stream. The camera keeps running |
 | `{topic}/{cam}/record/set` | `start`/`ON`/`1`/`true` → start, else stop | Toggle bridge recording |
 
 ### GET commands — `{topic}/{cam}/{property}/get`
@@ -189,6 +191,7 @@ All entities use availability from `{topic}/{cam}/state` (connected/disconnected
 | `stream` | `switch` | `{base}state` | `{base}state/set` | `payload_on=start`, `state_on=connected`, `payload_off=stop`, `state_off=disconnected` |
 | `power` | `switch` | `{base}power` | `{base}power/set` | `payload_on=on`, `payload_off=off` |
 | `reboot` | `button` | — | `{base}power/set` | `payload_press=restart` |
+| `reconnect` | `button` | — | `{base}stream/restart` | `payload_press=PRESS` |
 | `update_snapshot` | `button` | — | `{base}update_snapshot/get` | |
 | `quality` | `select` | `{base}quality` | `{base}set/quality` | options: `hd`, `sd` |
 | `audio` | `switch` | `{base}audio` | `{base}set/audio` | `payload_on=true`, `payload_off=false` |

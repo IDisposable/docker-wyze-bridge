@@ -92,6 +92,16 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 		"device":        device,
 	})
 
+	// Reconnect drops and opens the stream; the camera keeps running.
+	c.publishDiscoveryConfig(fmt.Sprintf("%s/button/%s_reconnect/config", c.dtopic, mac), map[string]any{
+		"name":          info.Nickname + " Reconnect",
+		"unique_id":     "wyze_" + mac + "_reconnect",
+		"command_topic": fmt.Sprintf("%s/%s/stream/restart", c.topic, name),
+		"payload_press": "PRESS",
+		"icon":          "mdi:connection",
+		"device":        device,
+	})
+
 	// Snapshot button entity
 	c.publishDiscoveryConfig(fmt.Sprintf("%s/button/%s_snapshot/config", c.dtopic, mac), map[string]any{
 		"name":          info.Nickname + " Snapshot",
@@ -364,6 +374,7 @@ func (c *Client) RemoveDiscovery(mac string) {
 		{"switch", "_stream"},
 		{"switch", "_power"},
 		{"button", "_reboot"},
+		{"button", "_reconnect"},
 		{"button", "_snapshot"},
 		{"select", "_quality"},
 		{"select", "_night_vision"},

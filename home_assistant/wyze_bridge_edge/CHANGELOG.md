@@ -61,6 +61,13 @@
 	the cloud `power_on` / `power_off`, and its state comes from the
 	Wyze device list at each refresh (`camera.refresh_interval`, or the
 	Rediscover button).
+- **Reconnect and sidecar restart buttons**: each camera has a
+	Reconnect button that drops and opens its stream; the camera keeps
+	running. The bridge device has "Bridge go2rtc Restart" and, when
+	gwell-proxy runs, "Bridge gwell-proxy Restart". go2rtc comes back
+	in 2 seconds and the bridge adds its streams again. Topics:
+	`wyzebridge/bridge/go2rtc/restart` and
+	`wyzebridge/bridge/gwell_proxy/restart`.
 - **Camera settings go local first**: night vision, IR LED and flip go
 	over the camera's local session; spotlight and siren go local, then
 	to the Wyze cloud. Motion detection and notifications use the right

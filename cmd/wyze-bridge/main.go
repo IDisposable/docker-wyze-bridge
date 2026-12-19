@@ -436,9 +436,20 @@ func loadOrInitState(stateDir string) *wyzeapi.StateFile {
 }
 
 type gwellProxyHandle struct {
-	cancel context.CancelFunc
-	done   chan struct{}
-	health proc.Tracker
+	cancel  context.CancelFunc
+	done    chan struct{}
+	restart chan struct{}
+	health  proc.Tracker
+}
+
+// Restart asks for a new gwell-proxy process. A request that is
+// already waiting absorbs this one.
+func (h *gwellProxyHandle) Restart() error {
+	select {
+	case h.restart <- struct{}{}:
+	default:
+	}
+	return nil
 }
 
 func startGwellProxyIfEnabled(ctx context.Context, cfg *config.Config, camMgr *camera.Manager) *gwellProxyHandle {
@@ -466,13 +477,14 @@ func startGwellProxyIfEnabled(ctx context.Context, cfg *config.Config, camMgr *c
 	log.Info().Msg("GWELL_ENABLED=true; spawning gwell-proxy")
 	proxyCtx, proxyCancel := context.WithCancel(ctx)
 	handle := &gwellProxyHandle{
-		cancel: proxyCancel,
-		done:   make(chan struct{}),
+		cancel:  proxyCancel,
+		done:    make(chan struct{}),
+		restart: make(chan struct{}, 1),
 	}
 	gwellLog := log.With().Str("c", "gwell-proxy").Logger()
 	go func() {
 		defer close(handle.done)
-		spawnGwellProxy(proxyCtx, cfg, &handle.health, gwellLog)
+		spawnGwellProxy(proxyCtx, cfg, handle.restart, &handle.health, gwellLog)
 	}()
 	return handle
 }
@@ -538,10 +550,10 @@ func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, 
 		return info.Version, info.Revision, nil
 	})
 	if go2rtcMgr != nil {
-		mqttClient.AddSidecar("go2rtc", "go2rtc", go2rtcMgr.Health())
+		mqttClient.AddSidecar("go2rtc", "go2rtc", go2rtcMgr.Health(), go2rtcMgr.Restart)
 	}
 	if gwellProxy != nil {
-		mqttClient.AddSidecar("gwell_proxy", "gwell-proxy", &gwellProxy.health)
+		mqttClient.AddSidecar("gwell_proxy", "gwell-proxy", &gwellProxy.health, gwellProxy.Restart)
 	}
 
 	if err := mqttClient.Connect(); err != nil {

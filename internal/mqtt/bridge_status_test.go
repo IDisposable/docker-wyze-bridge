@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/proc"
 )
@@ -46,13 +47,20 @@ func TestSidecarPayload(t *testing.T) {
 
 func TestBridgeStatusDiscovery(t *testing.T) {
 	c := &Client{topic: "wyzebridge", dtopic: "homeassistant"}
-	c.AddSidecar("go2rtc", "go2rtc", &proc.Tracker{})
-	c.AddSidecar("gwell_proxy", "gwell-proxy", &proc.Tracker{})
+	c.AddSidecar("go2rtc", "go2rtc", &proc.Tracker{}, func() error { return nil })
+	c.AddSidecar("gwell_proxy", "gwell-proxy", &proc.Tracker{}, nil)
 	device := map[string]any{"identifiers": []string{"wyze_bridge"}}
 
 	cfgs := c.bridgeStatusDiscovery(device)
-	if len(cfgs) != 5 {
-		t.Fatalf("got %d configs, want 5: %v", len(cfgs), cfgs)
+	if len(cfgs) != 6 {
+		t.Fatalf("got %d configs, want 6: %v", len(cfgs), cfgs)
+	}
+	btn := cfgs["homeassistant/button/wyze_bridge_go2rtc_restart/config"]
+	if btn["command_topic"] != "wyzebridge/bridge/go2rtc/restart" || btn["device_class"] != "restart" {
+		t.Errorf("go2rtc restart button: %v", btn)
+	}
+	if _, ok := cfgs["homeassistant/button/wyze_bridge_gwell_proxy_restart/config"]; ok {
+		t.Error("restart button for a sidecar with no restart func")
 	}
 	ver := cfgs["homeassistant/sensor/wyze_bridge_version/config"]
 	if ver["state_topic"] != "wyzebridge/bridge/version" {
@@ -67,11 +75,25 @@ func TestBridgeStatusDiscovery(t *testing.T) {
 		t.Errorf("go2rtc restarts: %v", rs)
 	}
 	for topic, cfg := range cfgs {
-		if cfg["entity_category"] != "diagnostic" {
+		if _, button := cfg["command_topic"]; !button && cfg["entity_category"] != "diagnostic" {
 			t.Errorf("%s: not diagnostic", topic)
 		}
 		if _, ok := cfg["device"]; !ok {
 			t.Errorf("%s: no device", topic)
 		}
+	}
+}
+
+func TestRestartSidecar(t *testing.T) {
+	c := &Client{}
+	ran := make(chan struct{}, 1)
+	c.restartSidecar(sidecar{name: "go2rtc", restart: func() error {
+		ran <- struct{}{}
+		return errors.New("not running")
+	}})
+	select {
+	case <-ran:
+	case <-time.After(2 * time.Second):
+		t.Fatal("restart func did not run")
 	}
 }

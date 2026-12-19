@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -63,11 +64,37 @@ func TestRunGwellProxyOnceReportsLastLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	var health proc.Tracker
-	err := runGwellProxyOnce(context.Background(), bin, "http://127.0.0.1:1/internal/wyze", "127.0.0.1", 8554, "", "", 0, nil, &health, zerolog.Nop())
+	err := runGwellProxyOnce(context.Background(), bin, "http://127.0.0.1:1/internal/wyze", "127.0.0.1", 8554, "", "", 0, nil, nil, &health, zerolog.Nop())
 	if err == nil || !strings.Contains(err.Error(), "Initial discovery failed: no cameras") {
 		t.Errorf("err = %v, want the last output line", err)
 	}
 	if !health.Status().Healthy {
 		t.Error("health not up after the proxy started")
+	}
+}
+
+func TestRunGwellProxyOnceRestart(t *testing.T) {
+	if _, err := os.Stat("/bin/sh"); err != nil {
+		t.Skip("needs /bin/sh")
+	}
+	bin := t.TempDir() + "/gwell-proxy"
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\nexec sleep 30\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	restart := make(chan struct{}, 1)
+	restart <- struct{}{}
+	var health proc.Tracker
+	done := make(chan error, 1)
+	go func() {
+		done <- runGwellProxyOnce(context.Background(), bin, "http://127.0.0.1:1/internal/wyze", "127.0.0.1", 8554, "", "", 0, nil, restart, &health, zerolog.Nop())
+	}()
+	select {
+	case err := <-done:
+		killed, ok := errors.AsType[*gwellKilledError](err)
+		if !ok || killed.reason != gwellRestartRequested {
+			t.Errorf("err = %v, want a kill for %q", err, gwellRestartRequested)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("restart did not kill the proxy")
 	}
 }

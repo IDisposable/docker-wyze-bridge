@@ -108,7 +108,10 @@ func watchGwell(cmd *exec.Cmd, w *gwellWatch, every time.Duration, exited <-chan
 		if reason := w.verdict(time.Now()); reason != "" {
 			log.Error().Str("reason", reason).Msg("gwell-proxy is stuck; killing it")
 			health.Down(reason)
-			killed <- reason
+			select {
+			case killed <- reason:
+			default:
+			}
 			_ = proc.Kill(cmd)
 			return
 		}
