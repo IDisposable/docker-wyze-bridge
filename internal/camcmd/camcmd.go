@@ -5,9 +5,10 @@
 // Cloud IDs come from wyze-sdk and wyzeapy: P1 notifications, P3
 // power, P5 online, P1047 and P1001 motion detection, P1056 the
 // spotlight or floodlight accessory, and the siren_on / siren_off
-// actions. Night vision, IR LED and flip have no known cloud command.
-// Status light, motion tagging, bitrate and fps have no known cloud
-// command, so Set routes them through go2rtc's local TUTK session.
+// actions. Night vision, IR LED, flip, status light, motion tagging,
+// bitrate and fps have no known cloud command, so Set sends them only
+// through go2rtc's local TUTK session, with Sender.Wake so go2rtc
+// dials a camera that has no viewer.
 package camcmd
 
 import (
@@ -32,6 +33,7 @@ type Local interface {
 	SetSpotlight(ctx context.Context, cam string, on bool) error
 	SetSiren(ctx context.Context, cam string, on bool) error
 	SetStatusLight(ctx context.Context, cam string, on bool) error
+	SetMotionDetection(ctx context.Context, cam string, on bool) error
 	SetMotionTagging(ctx context.Context, cam string, on bool) error
 	SetBitrate(ctx context.Context, cam string, kbps int) error
 	SetFPS(ctx context.Context, cam string, fps int) error
@@ -102,6 +104,9 @@ var settings = map[string]setting{
 	},
 	"motion_detection": {
 		parse: parseSwitch,
+		local: func(ctx context.Context, l Local, cam string, v value) error {
+			return l.SetMotionDetection(ctx, cam, v.n == 1)
+		},
 		cloud: func(c Cloud, info wyzeapi.CameraInfo, v value) error {
 			pv := zeroOff(v)
 			if err := c.SetProperty(info, "P1047", pv); err != nil {
@@ -179,9 +184,14 @@ func Parse(property, raw string) (publish string, ok bool) {
 	return v.publish, ok
 }
 
-// Sender sends settings. Local and Cloud can be nil.
+// Sender sends settings. Local, Wake and Cloud can be nil.
 type Sender struct {
 	Local Local
+	// Wake is Local for a setting with no cloud command: it dials the
+	// camera when no viewer holds a session (wyzectl.Client.Woken).
+	// A setting with a cloud command uses Local, so a camera with no
+	// session goes to the cloud without the wait.
+	Wake  Local
 	Cloud Cloud
 	Log   zerolog.Logger
 }
@@ -211,10 +221,14 @@ func (s *Sender) Set(ctx context.Context, t Target, property, raw string, applie
 			}
 		}
 	}
+	local := s.Local
+	if spec.cloud == nil && s.Wake != nil {
+		local = s.Wake
+	}
 	tried := false
-	if spec.local != nil && s.Local != nil && t.TUTK {
+	if spec.local != nil && local != nil && t.TUTK {
 		tried = true
-		if err := spec.local(ctx, s.Local, t.Name, v); err != nil {
+		if err := spec.local(ctx, local, t.Name, v); err != nil {
 			errs = append(errs, fmt.Errorf("local: %w", err))
 		} else {
 			mark()

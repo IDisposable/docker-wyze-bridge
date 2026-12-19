@@ -81,20 +81,20 @@ property is set from the WebUI's camera controls
 | `{topic}/{cam}/power` | `on` / `off` | switch | The Wyze cloud `power_switch` from the device list (1 on, 0 off), published at each refresh that changes it (`REFRESH_INTERVAL`, or Rediscover). Without it, `on` while streaming |
 | `{topic}/{cam}/quality` | `hd` / `sd` | select | Configurable via `set` |
 | `{topic}/{cam}/audio` | `true` / `false` | switch | |
-| `{topic}/{cam}/night_vision` | `auto` / `on` / `off` | select | Mapped from PID P3: `3`/`1`/`2` |
+| `{topic}/{cam}/night_vision` | `auto` / `on` / `off` | select | `param_info` 2: `3`/`1`/`2` |
 | `{topic}/{cam}/net_mode` | `lan` / `p2p` | sensor | |
-| `{topic}/{cam}/irled` | `on` / `off` | switch | PID P50; `1`=on, `2`=off |
-| `{topic}/{cam}/status_light` | `on` / `off` | switch | PID P1; `1`=on, `2`=off |
+| `{topic}/{cam}/irled` | `on` / `off` | switch | `param_info` 50; `1`=on, `2`=off |
+| `{topic}/{cam}/status_light` | `on` / `off` | switch | `param_info` 1; `1`=on, `2`=off |
 | `{topic}/{cam}/motion` | `1` / `2` | binary_sensor | `1`=motion, `2`=clear |
-| `{topic}/{cam}/motion_detection` | `1` / `2` | switch | PID P13; `1`=on, `2`=off |
+| `{topic}/{cam}/motion_detection` | `1` / `2` | switch | `param_info` 13; `1`=on, `2`=off |
 | `{topic}/{cam}/notifications` | `1` / `2` | switch | `1`=on, `2`=off |
-| `{topic}/{cam}/motion_tagging` | `1` / `2` | switch | PID P21; `1`=on, `2`=off |
-| `{topic}/{cam}/bitrate` | integer (kbps) | number | PID P3; range 1–1000 |
-| `{topic}/{cam}/fps` | integer | number | PID P5; range 1–30 |
-| `{topic}/{cam}/res` | string (e.g. `1080p`) | sensor | PID P4 |
+| `{topic}/{cam}/motion_tagging` | `1` / `2` | switch | `param_info` 21; `1`=on, `2`=off |
+| `{topic}/{cam}/bitrate` | integer (kbps) | number | `param_info` 3; range 1 to 1000 |
+| `{topic}/{cam}/fps` | integer | number | `param_info` 5; range 1 to 30 |
+| `{topic}/{cam}/res` | string (e.g. `1080p`) | sensor | `param_info` 4 |
 | `{topic}/{cam}/wifi` | integer (dBm or %) | sensor | PID P50 (wifi signal) |
-| `{topic}/{cam}/hor_flip` | `1` / `2` | switch | PID P6; `1`=on, `2`=off |
-| `{topic}/{cam}/ver_flip` | `1` / `2` | switch | PID P7; `1`=on, `2`=off |
+| `{topic}/{cam}/hor_flip` | `1` / `2` | switch | `param_info` 6; `1`=on, `2`=off |
+| `{topic}/{cam}/ver_flip` | `1` / `2` | switch | `param_info` 7; `1`=on, `2`=off |
 | `{topic}/{cam}/alarm` | `1` / `2` | siren | `1`=on, `2`=off |
 | `{topic}/{cam}/recording` | `ON` / `OFF` | switch | Bridge-managed recording |
 | `{topic}/{cam}/camera_info` | JSON object | — | `{ip, model, fw_version, mac}` |
@@ -125,18 +125,21 @@ property is set from the WebUI's camera controls
 | `ver_flip` | `on` / `off` / `1` / `2` | Local K10052 |
 | `spotlight` | `on` / `off` | Local K10646, then cloud `P1056` (`HL_BC`: `floodlight_on` / `floodlight_off`) |
 | `alarm` | `on` / `off` | Local K10630, then cloud `siren_on` / `siren_off`. Needs `SIREN_ENABLED=true` |
-| `motion_detection` | `on` / `off` / `1` / `2` | Cloud `P1047` and `P1001` (`1` / `0`) |
+| `motion_detection` | `on` / `off` / `1` / `2` | Local K10202 or K10206 (by model), then cloud `P1047` and `P1001` (`1` / `0`) |
 | `notifications` | `on` / `off` / `1` / `2` | Cloud `P1` (`1` / `0`) |
 | `status_light` | `on` / `off` / `1` / `2` | Local K10032 |
 | `motion_tagging` | `on` / `off` / `1` / `2` | Local K10292 |
-| `bitrate` | integer 1–1000 | Local K10052 |
-| `fps` | integer 1–30 | Local K10052 |
+| `bitrate` | integer 1 to 1000 | Local K10052 |
+| `fps` | integer 1 to 30 | Local K10052 |
 
 `internal/camcmd` sends each setting. Local goes through the go2rtc
 fork's `/api/wyze/*` control endpoints and needs a TUTK camera with a
 live session. For properties with both local and cloud routes, the cloud
-command follows the local one. Properties with no cloud route are only
-available to TUTK cameras. The state topic updates when a command path
+command follows the local one; local is tried only when the camera has
+a live session, so a camera with no viewer goes to the cloud at once.
+Properties with no cloud route are only available to TUTK cameras;
+they send `wake=1`, so go2rtc dials a camera with no viewer for the
+command (up to 45s). The state topic updates when a command path
 succeeds. Cloud IDs come from wyze-sdk and wyzeapy: `P1` notifications,
 `P3` power, `P5` online.
 

@@ -43,6 +43,9 @@ func (f *fakeLocal) SetSiren(_ context.Context, cam string, on bool) error {
 func (f *fakeLocal) SetStatusLight(_ context.Context, cam string, on bool) error {
 	return f.hit(fmt.Sprintf("%s:status_light=%v", cam, on))
 }
+func (f *fakeLocal) SetMotionDetection(_ context.Context, cam string, on bool) error {
+	return f.hit(fmt.Sprintf("%s:motion_detection=%v", cam, on))
+}
 func (f *fakeLocal) SetMotionTagging(_ context.Context, cam string, on bool) error {
 	return f.hit(fmt.Sprintf("%s:motion_tagging=%v", cam, on))
 }
@@ -88,7 +91,7 @@ func TestSetRoutes(t *testing.T) {
 		{"irled", "on", []string{"garage:irled=true"}, nil, "1", ""},
 		{"hor_flip", "OFF", []string{"garage:hor_flip=false"}, nil, "2", ""},
 		{"ver_flip", "1", []string{"garage:ver_flip=true"}, nil, "1", ""},
-		{"motion_detection", "off", nil, []string{"P1047=0", "P1001=0"}, "2", ""},
+		{"motion_detection", "off", []string{"garage:motion_detection=false"}, []string{"P1047=0", "P1001=0"}, "2", ""},
 		{"notifications", "on", nil, []string{"P1=1"}, "1", ""},
 		{"spotlight", "on", []string{"garage:spotlight=true"}, []string{"P1056=1"}, "on", ""},
 		{"spotlight", "off", []string{"garage:spotlight=false"}, []string{"floodlight_off"}, "off", "HL_BC"},
@@ -128,6 +131,22 @@ func TestSetNonTUTKUsesCloudOnly(t *testing.T) {
 	}
 	if _, err := send(t, s, webrtc, "hor_flip", "on"); !errors.Is(err, ErrNoRoute) {
 		t.Errorf("flip on WebRTC: err = %v, want ErrNoRoute", err)
+	}
+}
+
+func TestSetWakesOnlyLocalOnlySettings(t *testing.T) {
+	l, w, cl := &fakeLocal{}, &fakeLocal{}, &fakeCloud{}
+	s := &Sender{Local: l, Wake: w, Cloud: cl, Log: zerolog.Nop()}
+	for _, c := range []struct{ prop, raw string }{{"hor_flip", "on"}, {"siren", "on"}, {"bitrate", "120"}, {"motion_detection", "on"}} {
+		if _, err := send(t, s, tutk, c.prop, c.raw); err != nil {
+			t.Fatalf("%s: %v", c.prop, err)
+		}
+	}
+	if want := []string{"garage:hor_flip=true", "garage:bitrate=120"}; !slices.Equal(w.calls, want) {
+		t.Errorf("woken calls %v, want %v", w.calls, want)
+	}
+	if want := []string{"garage:siren=true", "garage:motion_detection=true"}; !slices.Equal(l.calls, want) {
+		t.Errorf("plain local calls %v, want %v", l.calls, want)
 	}
 }
 

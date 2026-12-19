@@ -68,12 +68,13 @@
 	in 2 seconds and the bridge adds its streams again. Topics:
 	`wyzebridge/bridge/go2rtc/restart` and
 	`wyzebridge/bridge/gwell_proxy/restart`.
-- **Camera settings go local first**: night vision, IR LED and flip go
-	over the camera's local session; spotlight and siren go local, then
-	to the Wyze cloud. Motion detection and notifications use the right
-	cloud IDs. Night vision and bitrate used to write cloud `P3`, which
-	is camera power. Status light, motion tagging, bitrate and fps are
-	refused until there is a local or cloud command for them.
+- **Camera settings go local first**: night vision, IR LED, flip,
+	status light, motion tagging, bitrate and fps go over the camera's
+	local session, and go2rtc connects to a camera with no viewer for
+	the command. Spotlight, siren and motion detection go local when the
+	camera has a live session, then to the Wyze cloud. Motion detection
+	and notifications use the right cloud IDs. Night vision and bitrate
+	used to write cloud `P3`, which is camera power.
 - **SD substreams** (#103): `go2rtc.substream` (`SUBSTREAM`) and
 	`camera.options[].substream` (`SUBSTREAM_<CAM>`) add `<cam>_sub`
 	from each TUTK camera's SD channel, with no transcode. A WebRTC

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -114,8 +115,9 @@ func TestHandleAPICameraAction_Property(t *testing.T) {
 }
 
 func TestHandleAPICameraAction_PropertyGoesLocal(t *testing.T) {
-	// With go2rtc attached, flip goes over the camera's local session
-	// and not to the cloud.
+	// With go2rtc attached, flip goes over the camera's local session,
+	// woken because it has no cloud command, and not to the cloud.
+	// Motion detection goes local without the wake, then to the cloud.
 	var hits []string
 	var mu sync.Mutex
 	g2r := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -134,13 +136,17 @@ func TestHandleAPICameraAction_PropertyGoesLocal(t *testing.T) {
 	if w := postProperty(srv, `{"property":"hor_flip","value":"on"}`); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"value":"1"`) {
 		t.Fatalf("status = %d body=%s", w.Code, w.Body.String())
 	}
-	mu.Lock()
-	defer mu.Unlock()
-	if len(hits) != 1 || hits[0] != "/api/wyze/hor_flip?src=kitchen" {
-		t.Errorf("go2rtc hits = %v", hits)
-	}
 	if got := cloud.propCalls(); len(got) != 0 {
 		t.Errorf("flip reached the cloud: %v", got)
+	}
+	if w := postProperty(srv, `{"property":"motion_detection","value":"on"}`); w.Code != http.StatusOK {
+		t.Fatalf("motion_detection: status = %d body=%s", w.Code, w.Body.String())
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	want := []string{"/api/wyze/hor_flip?src=kitchen&wake=1", "/api/wyze/motion_detection?src=kitchen"}
+	if !slices.Equal(hits, want) {
+		t.Errorf("go2rtc hits = %v, want %v", hits, want)
 	}
 }
 

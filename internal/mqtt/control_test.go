@@ -74,6 +74,10 @@ func (f *fakeControl) SetStatusLight(_ context.Context, cam string, on bool) err
 	f.settings = append(f.settings, fmt.Sprintf("%s:status_light=%t", cam, on))
 	return nil
 }
+func (f *fakeControl) SetMotionDetection(_ context.Context, cam string, on bool) error {
+	f.settings = append(f.settings, fmt.Sprintf("%s:motion_detection=%t", cam, on))
+	return nil
+}
 func (f *fakeControl) SetMotionTagging(_ context.Context, cam string, on bool) error {
 	f.settings = append(f.settings, fmt.Sprintf("%s:motion_tagging=%t", cam, on))
 	return nil

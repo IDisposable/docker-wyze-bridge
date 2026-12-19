@@ -15,6 +15,7 @@ func (s *Server) setCameraProperty(cam *camera.Camera, property, raw string) (st
 	sender := &camcmd.Sender{Log: s.log}
 	if ctl := s.ptz.Load(); ctl != nil {
 		sender.Local = ctl
+		sender.Wake = ctl.Woken()
 	}
 	if s.cloud != nil {
 		sender.Cloud = s.cloud
