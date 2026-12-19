@@ -6,7 +6,7 @@ description: >-
 slug: wyze_bridge_edge
 url: https://github.com/IDisposable/docker-wyze-bridge/tree/dev
 image: ghcr.io/idisposable/docker-wyze-bridge-homeassistant-edge
-version: 5.2.0-edge202612190637
+version: 5.3.0-edge202612190817
 stage: experimental
 arch:
   - amd64
@@ -94,6 +94,7 @@ schema:
     lan_ip_recheck: 'match(^\d+[smhd]?$)?'
     tutk_fallback_threshold: int(0,)?
     refresh_interval: 'match(^\d+[smhd]?$)?'
+    ha_stream_cameras: bool?
     options:
       - cam_name: str?
         quality: list(hd|sd)?

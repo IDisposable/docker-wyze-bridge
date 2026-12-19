@@ -1,5 +1,37 @@
 # Changelog
 
+## 5.3.0-edge
+
+Edge builds are numbered `5.3.0-edgeYYYYMMDDHHMM`.
+
+The add-on now has `homeassistant_api` access. The bridge uses it to
+read the entity registry for the dashboard and, when
+`camera.ha_stream_cameras` is on, to add the live cameras.
+
+**New**
+
+- **Live video in Home Assistant**: turn on
+	`camera.ha_stream_cameras` and the bridge adds a Generic Camera
+	for each camera, `camera.wyze_<mac>_live`, with its RTSP stream.
+	Home Assistant plays it live in its own cards and with its own
+	go2rtc; the MQTT camera has snapshots only. The bridge adds each
+	camera when it starts to stream and never deletes one. Off by
+	default.
+- **Dashboard download**: the Web UI's Settings page has a **Download
+	dashboard.yaml** link when MQTT is on.
+
+**Fixes**
+
+- **Ready-made dashboard** (`/dashboard.yaml`): the entity IDs come
+	from Home Assistant's entity registry, so the cards show your
+	entities, also renamed ones. The recording entity is a switch. A
+	camera with a live camera plays live. The **Diagnostics** card
+	opens the add-on's Web UI at `/app/<slug>`; the old
+	`/hassio/ingress` link opened the default dashboard.
+- **MQTT entity IDs**: discovery sends `default_entity_id`, for
+	example `camera.wyze_<mac>`. Home Assistant uses it only for new
+	entities; the entities you have keep their IDs.
+
 ## 5.2.0-edge
 
 Edge builds are numbered `5.2.0-edgeYYYYMMDDHHMM`.
@@ -111,13 +143,6 @@ section, and the save fails with `Missing option`.
 	`audio: false` and `record: false` were ignored. They now apply.
 - **`/api/version`**: `go2rtc_version` and `go2rtc_revision` come from
 	the running go2rtc. The field said `1.9.14` in all builds.
-- **Ready-made dashboard** (`/dashboard.yaml`): the entity IDs come
-	from Home Assistant's entity registry, so the cards show your
-	entities. The **Diagnostics** card opens the add-on's Web UI. The
-	add-on now has `homeassistant_api` access to read the registry.
-- **MQTT entity IDs**: discovery sends `default_entity_id`, for
-	example `camera.wyze_<mac>`. Home Assistant uses it only for new
-	entities; the entities you have keep their IDs.
 
 **Supervision**
 
