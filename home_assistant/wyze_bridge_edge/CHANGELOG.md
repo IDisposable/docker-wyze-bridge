@@ -25,7 +25,9 @@
 	`/onvif/<cam_name>/device_service` on port 8600, with WS-Discovery,
 	a stable UUID from its MAC, and PTZ for pan cameras on TUTK.
 	`camera.options[].onvif_port` gives a camera a port of its own. Off
-	by default. Not tested on an NVR yet; reports are welcome.
+	by default. When the ONVIF user is the `STREAM_AUTH` user, the
+	stream URI carries it, for NVRs such as UniFi Protect. Not tested
+	on an NVR yet; reports are welcome.
 - **Stream health in Home Assistant** (#189): each camera gets a
 	`Stream OK` binary sensor and a `Video` sensor (`unknown`, `idle`,
 	`live`, `no_video`) with the last go2rtc error as attributes. The

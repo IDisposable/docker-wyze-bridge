@@ -48,6 +48,7 @@ func setupONVIF(ctx context.Context, cfg *config.Config, camMgr *camera.Manager,
 		}
 	}
 
+	rtspUser, rtspPass := onvifRTSPCreds(cfg, user, pass)
 	srv := onvif.New(onvif.Config{
 		Port:      cfg.ONVIFPort,
 		Discovery: cfg.ONVIFDiscovery,
@@ -56,6 +57,8 @@ func setupONVIF(ctx context.Context, cfg *config.Config, camMgr *camera.Manager,
 		HostIP:    cfg.BridgeIP,
 		RTSPHost:  rtspHost,
 		RTSPPort:  rtspPort,
+		RTSPUser:  rtspUser,
+		RTSPPass:  rtspPass,
 		SnapshotURI: func(host, stream string) string {
 			return snapshotBase(host) + "/api/frame.jpeg?src=" + url.QueryEscape(stream)
 		},
@@ -98,6 +101,20 @@ func onvifCreds(cfg *config.Config) (string, string) {
 		return cfg.BridgeUsername, cfg.BridgePassword
 	}
 	return "", ""
+}
+
+// onvifRTSPCreds returns the credentials for the ONVIF stream URI: the
+// RTSP user, only when go2rtc's RTSP asks for one and it is also the
+// ONVIF user. An external go2rtc has its own auth.
+func onvifRTSPCreds(cfg *config.Config, onvifUser, onvifPass string) (string, string) {
+	if cfg.Go2RTCURL != "" || onvifUser == "" {
+		return "", ""
+	}
+	u, p := go2rtcmgr.RTSPCreds(go2rtcmgr.ParseStreamAuth(cfg.StreamAuth))
+	if u == "" || u != onvifUser || p != onvifPass {
+		return "", ""
+	}
+	return u, p
 }
 
 func onvifCameras(camMgr *camera.Manager) []onvif.Camera {

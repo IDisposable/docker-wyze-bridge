@@ -248,6 +248,16 @@ func (b *ConfigBuilder) SetStreamAuth(entries []StreamAuthEntry) {
 	b.streamAuth = entries
 }
 
+// RTSPCreds returns the user that go2rtc's RTSP server asks for: the
+// STREAM_AUTH entry when there is exactly one and it has no camera
+// list. Otherwise RTSP has no auth and both are empty.
+func RTSPCreds(entries []StreamAuthEntry) (username, password string) {
+	if len(entries) == 1 && len(entries[0].Cameras) == 0 {
+		return entries[0].Username, entries[0].Password
+	}
+	return "", ""
+}
+
 // ParseStreamAuth parses the STREAM_AUTH format: "user:pass@cam1,cam2|user2:pass2"
 func ParseStreamAuth(raw string) []StreamAuthEntry {
 	if raw == "" {
@@ -317,12 +327,7 @@ func (b *ConfigBuilder) Build() *Go2RTCConfig {
 		}
 	}
 
-	// Apply STREAM_AUTH to RTSP config
-	// If there's a single global auth entry (no per-camera restriction), set it on RTSP
-	if len(b.streamAuth) == 1 && len(b.streamAuth[0].Cameras) == 0 {
-		cfg.RTSP.Username = b.streamAuth[0].Username
-		cfg.RTSP.Password = b.streamAuth[0].Password
-	}
+	cfg.RTSP.Username, cfg.RTSP.Password = RTSPCreds(b.streamAuth)
 
 	total := len(b.streams) + len(b.extraStreams)
 	if total > 0 {

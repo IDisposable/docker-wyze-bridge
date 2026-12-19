@@ -51,6 +51,12 @@ type Config struct {
 	HostIP    string // address put in URIs; empty uses the address the client dialed
 	RTSPHost  string // RTSP server host when it is not this host (external go2rtc)
 	RTSPPort  int
+	// RTSPUser and RTSPPass go into the stream URI. Some NVRs (UniFi
+	// Protect) do not send the ONVIF user to RTSP on their own. Set them
+	// only to the ONVIF user, so a client gets no credential it did not
+	// already give.
+	RTSPUser string
+	RTSPPass string
 	// SnapshotURI returns the JPEG snapshot URI for a stream, given the
 	// host the client dialed.
 	SnapshotURI func(host, stream string) string

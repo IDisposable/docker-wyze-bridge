@@ -105,7 +105,7 @@ Under the **bridge** section:
 
 Turn on **onvif.enabled** to serve each camera as its own ONVIF device, at `http://<HA host>:8600/onvif/<cam_name>/device_service` (**onvif.port** sets the port). The add-on log lists each URL (`ONVIF device up`). For a client that takes only a host and a port, **camera.options[].onvif_port** gives one camera a port of its own. With **onvif.discovery** on (the default), NVRs find the cameras through WS-Discovery on UDP 3702.
 
-The ONVIF user is **onvif.username** / **onvif.password**, else the first **bridge.stream_auth** user, else the WebUI user when **bridge.auth** is on. Clients use the same user for RTSP and snapshots, so keep it the same as the stream user. Pan cameras on TUTK get PTZ: continuous, absolute and relative moves, stop and home. There are no presets and no events yet.
+The ONVIF user is **onvif.username** / **onvif.password**, else the first **bridge.stream_auth** user, else the WebUI user when **bridge.auth** is on. Clients use the same user for RTSP and snapshots, so keep it the same as the stream user. When the ONVIF user is the **stream_auth** user (one user, no camera list), the stream URI carries it, for NVRs such as UniFi Protect. Pan cameras on TUTK get PTZ: continuous, absolute and relative moves, stop and home. There are no presets and no events yet.
 
 go2rtc also has an ONVIF server, at `http://<HA host>:1984/onvif/device_service`. It is one ONVIF device, with one profile for each stream. There is no WS-Discovery. Auth is WS-Security, with the **stream_auth** user (one user, no camera list), else **go2rtc.api_username** / **go2rtc.api_password**, else the first **stream_auth** user. There is no PTZ, and a client that takes one camera per device sees one camera only.
 

@@ -35,7 +35,11 @@ func (d *device) streamURI(r *http.Request) string {
 	if host == "" {
 		host = d.host(r)
 	}
-	return "rtsp://" + net.JoinHostPort(host, strconv.Itoa(d.srv.cfg.RTSPPort)) + "/" + url.PathEscape(d.camera().Name)
+	user := ""
+	if d.srv.cfg.RTSPUser != "" {
+		user = url.UserPassword(d.srv.cfg.RTSPUser, d.srv.cfg.RTSPPass).String() + "@"
+	}
+	return "rtsp://" + user + net.JoinHostPort(host, strconv.Itoa(d.srv.cfg.RTSPPort)) + "/" + url.PathEscape(d.camera().Name)
 }
 
 func (d *device) snapshotURI(r *http.Request) string {

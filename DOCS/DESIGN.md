@@ -950,6 +950,7 @@ client that takes one camera per device sees every camera. `cmd/wyze-bridge/onvi
 | Services | Device (ver10), Media (ver10), Media2 (ver20), PTZ (ver20, pan cameras on TUTK only). Dispatch is by the namespace of the body element, so any service path works. |
 | Identity | UUID v5 of the MAC; serial number and `GetNetworkInterfaces` HwAddress are the MAC. |
 | Profile | One profile, `main`. Stream URI is go2rtc RTSP; snapshot URI is go2rtc `/api/frame.jpeg`. Resolution is nominal: 1920x1080 HD, 640x360 SD. |
+| Stream URI user | `go2rtcmgr.RTSPCreds` gives the RTSP user (one `STREAM_AUTH` entry, no camera list). When it is also the ONVIF user, the URI carries it (`rtsp://user:pass@host`), for clients such as UniFi Protect that do not send it to RTSP. The caller already authenticated with it. Never with an external go2rtc. |
 | Auth | WS-Security UsernameToken (digest or text) or HTTP Basic. The ONVIF core pre-auth operations (`GetSystemDateAndTime`, `GetCapabilities`, `GetServices`, `GetServiceCapabilities`, `GetHostname`, `GetWsdlUrl`) need none. |
 | PTZ | Through `wyzectl` to go2rtc's `/api/wyze/*`. ContinuousMove takes the larger velocity axis and speed 1-9, and stops after its Timeout (default 5 s). Generic space x = -1 is full left (Wyze horizontal 359), y = 1 is full up (Wyze vertical 0). No presets. |
 | WS-Discovery | UDP 3702 on 239.255.255.250. One ProbeMatch per device for an ONVIF probe, Hello when a device comes up, Bye when it goes. Needs host networking. |

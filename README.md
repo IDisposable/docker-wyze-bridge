@@ -461,8 +461,11 @@ camera `ONVIF_PORT_<CAM>`.
 
 Auth is WS-Security UsernameToken (digest or text) or HTTP Basic.
 Clients use the same user for RTSP and the snapshot, so keep it the
-same as the `STREAM_AUTH` user. The startup log lists each camera's
-URL (`ONVIF device up`).
+same as the `STREAM_AUTH` user. When the ONVIF user is the RTSP user
+(`STREAM_AUTH` with one user and no camera list), the stream URI
+carries it, `rtsp://user:pass@HOST:8554/<camera_name>`, for clients
+such as UniFi Protect that do not send it to RTSP on their own. The
+startup log lists each camera's URL (`ONVIF device up`).
 
 WS-Discovery needs host networking (`network_mode: host`). The profile
 reports the nominal size of the quality (1920x1080 for HD, 640x360 for

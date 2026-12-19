@@ -70,9 +70,9 @@ func freePort(t *testing.T) int {
 	return ln.Addr().(*net.TCPAddr).Port
 }
 
-func newTestServer(t *testing.T, cams []Camera, user, pass string) *Server {
+func newTestServer(t *testing.T, cams []Camera, user, pass string, mods ...func(*Config)) *Server {
 	t.Helper()
-	s := New(Config{
+	cfg := Config{
 		Port:     freePort(t),
 		Username: user,
 		Password: pass,
@@ -83,13 +83,27 @@ func newTestServer(t *testing.T, cams []Camera, user, pass string) *Server {
 		},
 		Cameras: func() []Camera { return cams },
 		Version: "test",
-	}, zerolog.Nop())
+	}
+	for _, mod := range mods {
+		mod(&cfg)
+	}
+	s := New(cfg, zerolog.Nop())
 	if err := s.Start(); err != nil {
 		t.Fatal(err)
 	}
 	s.Sync()
 	t.Cleanup(s.stopAll)
 	return s
+}
+
+func TestStreamURICarriesRTSPUser(t *testing.T) {
+	s := newTestServer(t, testCams, "viewer", "p@ss", func(c *Config) {
+		c.RTSPUser, c.RTSPPass = "viewer", "p@ss"
+	})
+	_, body := post(t, devURL(t, s, "front_door"), soapReq(nsMedia, `<x:GetStreamUri><x:ProfileToken>main</x:ProfileToken></x:GetStreamUri>`, usernameToken("viewer", "p@ss")))
+	if !strings.Contains(body, "rtsp://viewer:p%40ss@192.0.2.10:8554/front_door") {
+		t.Errorf("stream URI: %s", body)
+	}
 }
 
 // devURL is the device service URL of a camera on 127.0.0.1.
