@@ -6,7 +6,7 @@ description: >-
 slug: wyze_bridge_edge
 url: https://github.com/IDisposable/docker-wyze-bridge/tree/dev
 image: ghcr.io/idisposable/docker-wyze-bridge-homeassistant-edge
-version: 5.2.0-edge202612190553
+version: 5.2.0-edge202612190637
 stage: experimental
 arch:
   - amd64
@@ -15,6 +15,7 @@ startup: application
 boot: auto
 init: false
 hassio_api: true
+homeassistant_api: true
 host_network: true
 ingress: true
 ingress_port: 5080
