@@ -1,15 +1,17 @@
 // Package wyzectl talks to go2rtc's Wyze device-control HTTP endpoints
 // (part of our private go2rtc fork's `pkg/wyze/control.go` surface).
 //
-// The endpoints are send-only: every call returns error only on transport
-// or 4xx/5xx response; the camera's actual state change is not
-// synchronously confirmed. Live property readback is a separate SSE
-// subscription (planned Phase 2.1, not yet exposed).
+// The set endpoints are send-only: every call returns error only on
+// transport or 4xx/5xx response; the camera's actual state change is
+// not synchronously confirmed. GetParams and GetVideoParam read the
+// current settings back.
 //
 // All calls require the camera to have an active streaming session (a
 // Wyze TUTK producer inside go2rtc). Absent that, endpoints 404; the
 // caller should treat 404 as "camera offline" and either wait for
-// reconnect or surface the failure to MQTT.
+// reconnect or surface the failure to MQTT. A client from Woken sends
+// wake=1, so go2rtc dials the camera for the command when no viewer
+// holds a session.
 //
 // Scoping: TUTK cameras only. Doorbell / OG / floodlight-pro cameras
 // route through mars-webcsrv WebRTC and don't share this control
@@ -47,6 +49,7 @@ type Client struct {
 	baseURL    string
 	httpClient *http.Client
 	log        zerolog.Logger
+	wake       bool
 
 	// Basic-auth credentials matching what go2rtc's api.username /
 	// api.password expect (see GO2RTC_API_USERNAME / GO2RTC_API_PASSWORD
@@ -66,6 +69,21 @@ func NewClient(baseURL string, log zerolog.Logger) *Client {
 		httpClient: &http.Client{Timeout: 5 * time.Second},
 		log:        log,
 	}
+}
+
+// wakeTimeout caps a call that may dial the camera first. A dozing
+// camera can take 40s to answer.
+const wakeTimeout = 45 * time.Second
+
+// Woken returns a copy of c that sends wake=1, so go2rtc dials the
+// camera when no viewer holds a session, and keeps it for a short time
+// after the command. Calls wait up to wakeTimeout. Call after
+// SetBasicAuth.
+func (c *Client) Woken() *Client {
+	w := *c
+	w.wake = true
+	w.httpClient = &http.Client{Timeout: wakeTimeout}
+	return &w
 }
 
 // SetBasicAuth attaches credentials to every request. Empty username
@@ -88,6 +106,10 @@ var ErrCameraOffline = errors.New("wyzectl: camera has no active TUTK session")
 // endpoint was removed. Different from ErrCameraOffline because the
 // operator can fix this one (rebuild against the fork).
 var ErrControlNotSupported = errors.New("wyzectl: go2rtc build lacks this control endpoint")
+
+// ErrModelNotSupported is returned when go2rtc refuses the command for
+// the camera model (HTTP 501), such as bitrate on WYZEDB3.
+var ErrModelNotSupported = errors.New("wyzectl: command not supported on this camera model")
 
 // NightVisionMode is the tri-state accepted by SetNightVision.
 // Byte values match K10042SetNightVisionStatus (wyzecam
@@ -272,7 +294,7 @@ func (c *Client) RotateByDegree(ctx context.Context, cam string, hDeg, vDeg int1
 	if vDeg < -128 || vDeg > 127 {
 		return fmt.Errorf("wyzectl: rotate_degree vDeg %d outside [-128, 127] (firmware limit, #862)", vDeg)
 	}
-	return c.postJSON(ctx, cam, "rotate_degree", map[string]interface{}{
+	return c.postJSON(ctx, cam, "rotate_degree", map[string]any{
 		"h":     hDeg,
 		"v":     vDeg,
 		"speed": speed,
@@ -366,6 +388,107 @@ func (c *Client) SetMotionTracking(ctx context.Context, cam string, on bool) err
 	return c.postJSON(ctx, cam, "motion_tracking", map[string]bool{"on": on})
 }
 
+// SetStatusLight turns the status LED on or off. K10032, `[v]`, 1 on,
+// 2 off.
+func (c *Client) SetStatusLight(ctx context.Context, cam string, on bool) error {
+	return c.postJSON(ctx, cam, "status_light", map[string]bool{"on": on})
+}
+
+// SetMotionDetection turns the camera's motion alarm on or off. go2rtc
+// picks K10202 or K10206 by model, `[v, 0]`, 1 on, 2 off.
+func (c *Client) SetMotionDetection(ctx context.Context, cam string, on bool) error {
+	return c.postJSON(ctx, cam, "motion_detection", map[string]bool{"on": on})
+}
+
+// SetMotionTagging turns the motion box overlay on or off. K10292,
+// `[v]`, 1 on, 2 off.
+func (c *Client) SetMotionTagging(ctx context.Context, cam string, on bool) error {
+	return c.postJSON(ctx, cam, "motion_tagging", map[string]bool{"on": on})
+}
+
+// SetBitrate sets the video bitrate in kbps, 1 to 65535. K10052.
+func (c *Client) SetBitrate(ctx context.Context, cam string, kbps int) error {
+	if kbps < 1 || kbps > 0xFFFF {
+		return fmt.Errorf("wyzectl: bitrate %d outside [1, 65535]", kbps)
+	}
+	return c.postJSON(ctx, cam, "bitrate", map[string]int{"value": kbps})
+}
+
+// SetFPS sets the frame rate, 1 to 255. K10052.
+func (c *Client) SetFPS(ctx context.Context, cam string, fps int) error {
+	if fps < 1 || fps > 0xFF {
+		return fmt.Errorf("wyzectl: fps %d outside [1, 255]", fps)
+	}
+	return c.postJSON(ctx, cam, "fps", map[string]int{"value": fps})
+}
+
+// GetParams reads the camera's settings with K10020. The keys are the
+// param_info ids as strings ("1" status light, "2" night vision, "3"
+// bitrate, "4" resolution, "5" fps, "6" and "7" flip, "13" motion
+// detection, "21" motion tagging, "50" IR LED). Some firmware leaves
+// out bitrate and resolution; GetVideoParam has them.
+func (c *Client) GetParams(ctx context.Context, cam string) (map[string]any, error) {
+	var params map[string]any
+	if err := c.getJSON(ctx, cam, "params", &params); err != nil {
+		return nil, err
+	}
+	return params, nil
+}
+
+// VideoParam is the K10050 reply.
+type VideoParam struct {
+	Bitrate int `json:"bitrate"`
+	Res     int `json:"res"`
+	FPS     int `json:"fps"`
+	HorFlip int `json:"hor_flip"`
+	VerFlip int `json:"ver_flip"`
+}
+
+// GetVideoParam reads bitrate, resolution, fps and flip with K10050.
+func (c *Client) GetVideoParam(ctx context.Context, cam string) (VideoParam, error) {
+	var vp VideoParam
+	err := c.getJSON(ctx, cam, "video_param", &vp)
+	return vp, err
+}
+
+// getJSON GETs {baseURL}/api/wyze/{command}?src={cam} and decodes the
+// reply into out.
+func (c *Client) getJSON(ctx context.Context, cam, command string, out any) error {
+	if cam == "" {
+		return errors.New("wyzectl: camera name required")
+	}
+	req, err := http.NewRequestWithContext(ctx, "GET", c.url(command, cam), nil)
+	if err != nil {
+		return fmt.Errorf("wyzectl: build %s: %w", command, err)
+	}
+	if c.authUsername != "" && c.authPassword != "" {
+		req.SetBasicAuth(c.authUsername, c.authPassword)
+	}
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("wyzectl: %s %s: %w", command, cam, err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	if err := mapStatus(resp.StatusCode, body, command, cam); err != nil {
+		return err
+	}
+	if err := json.Unmarshal(body, out); err != nil {
+		return fmt.Errorf("wyzectl: %s %s: decode: %w", command, cam, err)
+	}
+	return nil
+}
+
+// url is the endpoint URL for command on cam, with wake=1 on a Woken
+// client.
+func (c *Client) url(command, cam string) string {
+	u := fmt.Sprintf("%s/api/wyze/%s?src=%s", c.baseURL, command, url.QueryEscape(cam))
+	if c.wake {
+		u += "&wake=1"
+	}
+	return u
+}
+
 // postJSON marshals body (or sends empty), POSTs to
 // {baseURL}/api/wyze/{command}?src={cam}, and maps the go2rtc response
 // into the typed errors above. Callers should not use this directly;
@@ -387,10 +510,7 @@ func (c *Client) postJSON(ctx context.Context, cam, command string, body any) er
 		payload = b
 	}
 
-	u := fmt.Sprintf("%s/api/wyze/%s?src=%s",
-		c.baseURL, command, url.QueryEscape(cam))
-
-	req, err := http.NewRequestWithContext(ctx, "POST", u, bytes.NewReader(payload))
+	req, err := http.NewRequestWithContext(ctx, "POST", c.url(command, cam), bytes.NewReader(payload))
 	if err != nil {
 		return fmt.Errorf("wyzectl: build %s: %w", command, err)
 	}
@@ -430,6 +550,8 @@ func mapStatus(status int, body []byte, command, cam string) error {
 			return ErrCameraOffline
 		}
 		return ErrControlNotSupported
+	case http.StatusNotImplemented:
+		return fmt.Errorf("%w: %s %s: %s", ErrModelNotSupported, command, cam, strings.TrimSpace(string(body)))
 	default:
 		return fmt.Errorf("wyzectl: %s %s: %d %s", command, cam, status, strings.TrimSpace(string(body)))
 	}

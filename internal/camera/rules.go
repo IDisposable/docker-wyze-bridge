@@ -324,7 +324,7 @@ func (m *Manager) dropExcludedLocked(ctx context.Context, dropped []Excluded) []
 			continue
 		}
 		if go2rtc := m.go2rtcClient(); go2rtc != nil {
-			_ = go2rtc.DeleteStream(ctx, name)
+			m.deleteStreams(ctx, go2rtc, name)
 		}
 		m.changeState(cam, StateOffline)
 		delete(m.cameras, name)

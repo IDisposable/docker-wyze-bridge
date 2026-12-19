@@ -3,6 +3,7 @@ package wyzeapi
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"sync"
@@ -35,8 +36,11 @@ type StateFile struct {
 	// Rules are the WebUI's runtime camera rules (network scope, name /
 	// MAC / model lists), applied after the env filters on every
 	// discovery. See camera.Manager.SetRules.
-	Rules   *CameraRules `json:"rules,omitempty"`
-	Updated time.Time    `json:"updated"`
+	Rules *CameraRules `json:"rules,omitempty"`
+	// HAStreamCameras maps MAC to the HA Generic Camera config entry
+	// the bridge made for it (HA_STREAM_CAMERAS).
+	HAStreamCameras map[string]string `json:"ha_stream_cameras,omitempty"`
+	Updated         time.Time         `json:"updated"`
 
 	writeMu sync.Mutex
 }
@@ -59,9 +63,7 @@ func (sf *StateFile) SetLayout(l Layout) {
 	cp := Layout{Order: append([]string(nil), l.Order...), Locked: l.Locked}
 	if len(l.Rotation) > 0 {
 		cp.Rotation = make(map[string]int, len(l.Rotation))
-		for k, v := range l.Rotation {
-			cp.Rotation[k] = v
-		}
+		maps.Copy(cp.Rotation, l.Rotation)
 	}
 	sf.Layout = &cp
 	sf.writeMu.Unlock()
@@ -113,9 +115,7 @@ func (sf *StateFile) SetPinnedIPs(pins map[string]string) {
 		sf.PinnedIPs = nil
 	} else {
 		sf.PinnedIPs = make(map[string]string, len(pins))
-		for k, v := range pins {
-			sf.PinnedIPs[k] = v
-		}
+		maps.Copy(sf.PinnedIPs, pins)
 	}
 	sf.writeMu.Unlock()
 }
@@ -128,9 +128,19 @@ func (sf *StateFile) SetQualities(saved map[string]string) {
 		sf.Qualities = nil
 	} else {
 		sf.Qualities = make(map[string]string, len(saved))
-		for k, v := range saved {
-			sf.Qualities[k] = v
-		}
+		maps.Copy(sf.Qualities, saved)
+	}
+	sf.writeMu.Unlock()
+}
+
+// SetHAStreamCameras replaces the MAC to config entry map under the
+// same lock Save uses. An empty map clears the field from the file.
+func (sf *StateFile) SetHAStreamCameras(entries map[string]string) {
+	sf.writeMu.Lock()
+	if len(entries) == 0 {
+		sf.HAStreamCameras = nil
+	} else {
+		sf.HAStreamCameras = maps.Clone(entries)
 	}
 	sf.writeMu.Unlock()
 }

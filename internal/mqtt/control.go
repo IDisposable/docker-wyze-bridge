@@ -6,16 +6,16 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/IDisposable/docker-wyze-bridge/internal/camcmd"
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
 )
 
 // cameraControl is the go2rtc fork surface used by MQTT. *wyzectl.Client
 // implements it. Commands need a live TUTK producer. WebRTC and Gwell
-// cameras do not have one.
+// cameras do not have one. The camcmd.Local part sends settings.
 type cameraControl interface {
-	SetSpotlight(ctx context.Context, cam string, on bool) error
-	SetSiren(ctx context.Context, cam string, on bool) error
+	camcmd.Local
 	TakePhoto(ctx context.Context, cam string) error
 	RotateByAction(ctx context.Context, cam string, dir wyzectl.RotationDirection, speed uint8) error
 	RotateByDegree(ctx context.Context, cam string, hDeg, vDeg int16, speed uint8) error
@@ -30,6 +30,48 @@ type cameraControl interface {
 func (c *Client) SetCameraControl(ctl cameraControl, sirenEnabled bool) {
 	c.ctl = ctl
 	c.sirenEnabled = sirenEnabled
+	c.cmd = &camcmd.Sender{Log: c.log}
+	if ctl != nil {
+		c.cmd.Local = ctl
+		if r, ok := ctl.(paramReader); ok {
+			c.reader, c.wokenReader = r, r
+		}
+		if w, ok := ctl.(interface{ Woken() *wyzectl.Client }); ok {
+			woken := w.Woken()
+			c.cmd.Wake = woken
+			c.wokenReader = woken
+		}
+	}
+	if c.wyzeAPI != nil {
+		c.cmd.Cloud = c.wyzeAPI
+	}
+}
+
+// applySetting sends a camera setting through camcmd and publishes the
+// value when it is applied. topic is the MQTT state topic name.
+func (c *Client) applySetting(camName string, cam *camera.Camera, property, topic, raw string) {
+	if c.cmd == nil {
+		c.log.Warn().Str("cam", camName).Str("property", property).Msg("camera control client is not configured")
+		return
+	}
+	if _, ok := camcmd.Parse(property, raw); !ok {
+		c.rejectPayload(camName, property, raw)
+		return
+	}
+	info := cam.GetInfo()
+	target := camcmd.Target{Name: camName, Info: info, TUTK: cam.UsesTUTK()}
+	ctx := c.rootCtx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	c.runOrdered(camName, func() {
+		err := c.cmd.Set(ctx, target, property, raw, func(publish string) {
+			c.publish(fmt.Sprintf("%s/%s/%s", c.topic, camName, topic), publish, true)
+		})
+		if err != nil {
+			c.log.Warn().Err(err).Str("cam", camName).Str("property", property).Msg("camera setting failed")
+		}
+	})
 }
 
 func (c *Client) applyTutkSet(camName string, cam *camera.Camera, property, raw string) {
@@ -38,7 +80,7 @@ func (c *Client) applyTutkSet(camName string, cam *camera.Camera, property, raw 
 		return
 	}
 	info := cam.GetInfo()
-	if cam.ForceWebRTC() || info.IsWebRTCStreamer() || info.IsGwell() {
+	if !cam.UsesTUTK() {
 		c.log.Warn().Str("cam", camName).Str("property", property).Msg("command needs a live TUTK session")
 		return
 	}
@@ -50,30 +92,6 @@ func (c *Client) applyTutkSet(camName string, cam *camera.Camera, property, raw 
 
 	var err error
 	switch property {
-	case "spotlight":
-		on, ok := parseOnOff(raw)
-		if !ok {
-			c.rejectPayload(camName, property, raw)
-			return
-		}
-		err = c.ctl.SetSpotlight(ctx, camName, on)
-		if err == nil {
-			c.publish(fmt.Sprintf("%s/%s/spotlight", c.topic, camName), onOffWord(on), true)
-		}
-	case "alarm", "siren":
-		if !c.sirenEnabled {
-			c.log.Warn().Str("cam", camName).Msg("set/alarm ignored; set SIREN_ENABLED=true to allow it")
-			return
-		}
-		on, ok := parseOnOff(raw)
-		if !ok {
-			c.rejectPayload(camName, property, raw)
-			return
-		}
-		err = c.ctl.SetSiren(ctx, camName, on)
-		if err == nil {
-			c.publish(fmt.Sprintf("%s/%s/alarm", c.topic, camName), onOffWord(on), true)
-		}
 	case "take_photo":
 		err = c.ctl.TakePhoto(ctx, camName)
 	case "pan_cruise":

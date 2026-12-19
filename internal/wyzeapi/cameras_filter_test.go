@@ -28,18 +28,18 @@ func TestIsSupportedProductType(t *testing.T) {
 
 func TestGetCameraList_IncludesDoorbells(t *testing.T) {
 	// Simulates the parsing logic with a doorbell device
-	devices := []map[string]interface{}{
+	devices := []map[string]any{
 		{
 			"product_type":  "Camera",
 			"product_model": "HL_CAM4",
 			"mac":           "AABB01",
 			"nickname":      "Front Door",
 			"enr":           "enr1",
-			"device_params": map[string]interface{}{
+			"device_params": map[string]any{
 				"p2p_id":            "UID01234567890123456",
 				"ip":                "10.0.0.1",
 				"dtls":              float64(1),
-				"camera_thumbnails": map[string]interface{}{},
+				"camera_thumbnails": map[string]any{},
 			},
 		},
 		{
@@ -48,11 +48,11 @@ func TestGetCameraList_IncludesDoorbells(t *testing.T) {
 			"mac":           "AABB02",
 			"nickname":      "Front Doorbell",
 			"enr":           "enr2",
-			"device_params": map[string]interface{}{
+			"device_params": map[string]any{
 				"p2p_id":            "UID01234567890123457",
 				"ip":                "10.0.0.2",
 				"dtls":              float64(1),
-				"camera_thumbnails": map[string]interface{}{},
+				"camera_thumbnails": map[string]any{},
 			},
 		},
 		{
@@ -69,7 +69,7 @@ func TestGetCameraList_IncludesDoorbells(t *testing.T) {
 		if !isSupportedProductType(pt) {
 			continue
 		}
-		params, _ := dev["device_params"].(map[string]interface{})
+		params, _ := dev["device_params"].(map[string]any)
 		if params == nil {
 			continue
 		}
@@ -101,17 +101,17 @@ func TestGetCameraList_IncludesDoorbells(t *testing.T) {
 
 func TestGetCameraList_DoorbellMissingIP(t *testing.T) {
 	// Doorbell with missing IP should be skipped (not crash)
-	devices := []map[string]interface{}{
+	devices := []map[string]any{
 		{
 			"product_type":  "Doorbell",
 			"product_model": "WYZEDB3",
 			"mac":           "AABB02",
 			"nickname":      "Doorbell No IP",
 			"enr":           "enr2",
-			"device_params": map[string]interface{}{
+			"device_params": map[string]any{
 				"p2p_id":            "UID01234567890123457",
 				"ip":                "", // empty IP
-				"camera_thumbnails": map[string]interface{}{},
+				"camera_thumbnails": map[string]any{},
 			},
 		},
 	}
@@ -122,7 +122,7 @@ func TestGetCameraList_DoorbellMissingIP(t *testing.T) {
 		if !isSupportedProductType(pt) {
 			continue
 		}
-		params, _ := dev["device_params"].(map[string]interface{})
+		params, _ := dev["device_params"].(map[string]any)
 		if params == nil {
 			continue
 		}

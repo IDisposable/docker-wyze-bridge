@@ -70,7 +70,7 @@ func TestRecordTUTKFailure_ResetsOnSuccessfulStreaming(t *testing.T) {
 	cam := newTUTKCam(t, "v4", "HL_CAM4")
 
 	// 4 failures then a successful Streaming — streak resets.
-	for i := 0; i < 4; i++ {
+	for range 4 {
 		mgr.recordTUTKFailure(cam, "tutk")
 	}
 	if cam.TUTKFailStreak() != 4 {
@@ -81,7 +81,7 @@ func TestRecordTUTKFailure_ResetsOnSuccessfulStreaming(t *testing.T) {
 		t.Fatalf("streak should reset on Streaming, got %d", cam.TUTKFailStreak())
 	}
 	// Now 4 more failures — should NOT promote (would take a full 5).
-	for i := 0; i < 4; i++ {
+	for range 4 {
 		mgr.recordTUTKFailure(cam, "tutk")
 	}
 	if cam.ForceWebRTC() {
@@ -96,7 +96,7 @@ func TestRecordTUTKFailure_IgnoresNonTUTKProtocols(t *testing.T) {
 	// A Gwell camera (Window Cam) — its failure surface is different
 	// (gwell-proxy handshake, not go2rtc TUTK). No promotion.
 	gwell := newTUTKCam(t, "wc", "GW_WC")
-	for i := 0; i < 10; i++ {
+	for range 10 {
 		mgr.recordTUTKFailure(gwell, "gwell")
 	}
 	if gwell.TUTKFailStreak() != 0 || gwell.ForceWebRTC() {
@@ -106,7 +106,7 @@ func TestRecordTUTKFailure_IgnoresNonTUTKProtocols(t *testing.T) {
 
 	// Already-WebRTC camera — same story.
 	webrtc := newTUTKCam(t, "bell", "GW_BE1")
-	for i := 0; i < 10; i++ {
+	for range 10 {
 		mgr.recordTUTKFailure(webrtc, "webrtc")
 	}
 	if webrtc.TUTKFailStreak() != 0 || webrtc.ForceWebRTC() {
@@ -118,7 +118,7 @@ func TestRecordTUTKFailure_ThresholdZeroDisables(t *testing.T) {
 	mgr, _ := newTestManager(t)
 	mgr.cfg.TUTKFallbackThreshold = 0
 	cam := newTUTKCam(t, "v4", "HL_CAM4")
-	for i := 0; i < 100; i++ {
+	for range 100 {
 		mgr.recordTUTKFailure(cam, "tutk")
 	}
 	if cam.ForceWebRTC() {
@@ -138,7 +138,7 @@ func TestRecordTUTKFailure_AlreadyPromotedIsNoOp(t *testing.T) {
 	var called int
 	mgr.OnProtocolFallback(func(string, string, string, int) { called++ })
 
-	for i := 0; i < 20; i++ {
+	for range 20 {
 		mgr.recordTUTKFailure(cam, "tutk")
 	}
 	if called != 0 {
@@ -595,7 +595,7 @@ func TestRecordPromotedWebRTCFailure_IgnoresNativeWebRTCCamera(t *testing.T) {
 	cam := newTUTKCam(t, "bell", "GW_BE1") // natively WebRTC
 	cam.SetForceWebRTC(true)               // even if flag were somehow set
 
-	for i := 0; i < 5; i++ {
+	for range 5 {
 		if mgr.recordPromotedWebRTCFailureAt(cam, "webrtc", time.Now()) {
 			t.Fatal("natively WebRTC camera must never be demoted")
 		}

@@ -206,9 +206,29 @@ internal/
 
 1. Add the field to `Config` struct in `internal/config/config.go`
 2. Set its default in `Load()`
-3. Add to the schema in BOTH `home_assistant/wyze_bridge/config.yaml` and `home_assistant/wyze_bridge_edge/config.yaml` if applicable
-4. Add to BOTH `home_assistant/wyze_bridge/translations/en.yaml` and `home_assistant/wyze_bridge_edge/translations/en.yaml`
-5. Document in README.md
+3. Add it to the edge add-on, `home_assistant/wyze_bridge_edge/`:
+   - `config.yaml` schema: a `type?` leaf in an existing section.
+     Every leaf is optional.
+   - Do not add a section (a dict or a list of dicts) unless it must
+     be one. The supervisor rejects a save that leaves a section out.
+     After an update, the Configuration tab keeps the options it
+     loaded before, so its save fails until the user reloads the page.
+     A missing leaf does not fail. A new section needs `name: {}` or
+     `name: []` in the options, an entry in `sections` in
+     `home_assistant/addon_test.go`, and a CHANGELOG line that tells
+     users to reload the Configuration page before they save.
+   - `translations/en.yaml`: `name` and `description`. A nested key
+     goes under its section's `fields:`, not as `section.key`.
+   - `run.sh`: export the option to the env var.
+4. Document in README.md
+
+The stable add-on gets the change at the next release. Keep its files
+in step with the stable code.
+
+`go test ./home_assistant/` checks the two add-ons. It fails when the
+bridge reads an env var that the edge add-on does not export. An env
+var that must stay out of the add-on goes in `notInAddon` in
+`home_assistant/addon_test.go`, with the reason.
 
 ### Adding a new camera command via MQTT
 
@@ -283,8 +303,12 @@ stable still lands on `dev` first and ships in a release PR.
 3. CI's `addon-edge` job sets
    `home_assistant/wyze_bridge_edge/config.yaml` `version:` to the same
    timestamped string and pushes an `edge: publish ... [skip ci]`
-   commit to `main` and to `dev`. No merge back from `main` is
-   needed. Pull `dev` before your next push, or the push is rejected.
+   commit to `main` and to `dev`. On `main` the commit also copies
+   the `home_assistant/wyze_bridge_edge/` folder of the built commit:
+   a store that HA cloned before `dev` was the default branch reads
+   the schema and translations off `main`. No merge back from `main`
+   is needed. Pull `dev` before your next push, or the push is
+   rejected.
 4. HA users on the edge channel see an "update available" within
    minutes.
 
@@ -339,8 +363,7 @@ the stable `config.yaml` version already matches the tag, `version-bump`
 is a no-op; if it doesn't, `version-bump` writes the tag's version
 into `config.yaml` and commits it back to `main` with `[skip ci]`.
 
-**Conflict note:** PR merges rarely conflict on
-`home_assistant/wyze_bridge_edge/config.yaml` because `dev` doesn't
-touch the timestamped suffix — CI only bumps it on `main`. If a
-conflict does appear, take `main`'s (timestamped) version; the merge
-commit should leave `dev`'s base edge version intact otherwise.
+**Conflict note:** `main`'s edge folder is a copy of the last built
+`dev` commit, so the release merge is clean when the last `dev` push
+built. If `home_assistant/wyze_bridge_edge/` conflicts, take `dev`'s
+files.

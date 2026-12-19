@@ -2,6 +2,7 @@ package recording
 
 import (
 	"context"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -167,8 +168,6 @@ func walkRoot(template string) string {
 
 func cloneMap(in map[string]int64) map[string]int64 {
 	out := make(map[string]int64, len(in))
-	for k, v := range in {
-		out[k] = v
-	}
+	maps.Copy(out, in)
 	return out
 }

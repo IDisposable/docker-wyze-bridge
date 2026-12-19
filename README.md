@@ -289,6 +289,16 @@ camera also triggers an immediate LAN IP recheck (see above). The
 detail page shows when video last flowed and the last error; the
 `/metrics` event log records every drop and recovery.
 
+For scripts, read the health from these fields, not from `state`:
+
+| Field (`/api/cameras`) | MQTT topic | Meaning |
+| ---------------------- | ---------- | ------- |
+| `state` | `<cam>/state` (`connected` / `disconnected`) | go2rtc accepted the stream. Says nothing about video |
+| `stream_ok` | `<cam>/stream_ok` (`ON` / `OFF`) | Streaming, video is not `no_video`, and no fresh connect error |
+| `video` | `<cam>/video` | `live`, `idle`, `no_video` or `unknown` |
+| `last_error`, `last_error_at`, `last_video` | `<cam>/video_attrs` (JSON) | The last go2rtc error for the camera and when video last flowed |
+| `error_count` | | Failed connects plus failed dials |
+
 ## Quick Start
 
 ```bash
@@ -375,6 +385,10 @@ services:
 
 Then `docker compose pull && docker compose up -d`.
 
+The image has a `HEALTHCHECK` on `/api/health` (every 30s, after a 60s
+start period). `docker ps` shows `unhealthy` when the WebUI stops
+answering. A tool such as autoheal can then restart the container.
+
 **Option B — build from source**. Clone the repo and use the shipped
 [`docker-compose.yml`](docker-compose.yml) — it's already wired to
 build the image locally from the current `docker/Dockerfile`:
@@ -410,6 +424,64 @@ Each camera is available at:
 Camera names are normalized: lowercase, spaces replaced with underscores
 (`Front Door` → `front_door`).
 
+### ONVIF
+
+Set `ONVIF_ENABLED=true` to serve each camera as its own ONVIF device.
+All cameras share one port; each camera has its own path:
+
+```text
+http://HOST:8600/onvif/<camera_name>/device_service
+```
+
+A client that takes one camera per ONVIF device sees every camera.
+
+| Setting | Default | Purpose |
+| ------- | ------- | ------- |
+| `ONVIF_ENABLED` | `false` | Turn the ONVIF devices on |
+| `ONVIF_PORT` | `8600` | Port for all cameras |
+| `ONVIF_PORT_<CAM>` | | A port of its own for one camera, at `/onvif/device_service`. Use it for a client that ignores the path |
+| `ONVIF_DISCOVERY` | `true` | Answer WS-Discovery on UDP 3702 and announce each device |
+| `ONVIF_USERNAME` / `ONVIF_PASSWORD` | | ONVIF user. Empty uses the first `STREAM_AUTH` user, else the WebUI user when `BRIDGE_AUTH` is on, else no auth |
+
+Each device has:
+
+- the Device, Media, Media2 and PTZ services under its path. The
+  camera MAC works in place of the name,
+- a stable UUID made from the camera MAC, and the MAC as serial number
+  and network interface address,
+- one profile with the stream URI `rtsp://HOST:8554/<camera_name>` and
+  the snapshot URI `http://HOST:1984/api/frame.jpeg?src=<camera_name>`,
+- PTZ for pan cameras on TUTK: continuous, absolute and relative moves,
+  stop, home and status. Pan/tilt needs an open stream.
+
+WS-Discovery and `GetServices` give each device's full URL, so a
+client that discovers the cameras needs no path. Add a camera by hand
+with its full URL. If the client takes only a host and a port, give the
+camera `ONVIF_PORT_<CAM>`.
+
+Auth is WS-Security UsernameToken (digest or text) or HTTP Basic.
+PasswordDigest tokens must have a `Created` timestamp within five
+minutes of the bridge clock and a unique nonce (16–64 decoded bytes);
+the same nonce cannot be reused while its timestamp is valid.
+Clients use the same user for RTSP and the snapshot, so keep it the
+same as the `STREAM_AUTH` user. When the ONVIF user is the RTSP user
+(`STREAM_AUTH` with one user and no camera list), the stream URI
+carries it, `rtsp://user:pass@HOST:8554/<camera_name>`, for clients
+such as UniFi Protect that do not send it to RTSP on their own. The
+startup log lists each camera's URL (`ONVIF device up`).
+
+WS-Discovery needs host networking (`network_mode: host`). The profile
+reports the nominal size of the quality (1920x1080 for HD, 640x360 for
+SD); the bridge does not probe the stream. There are no presets and no
+events yet. A camera renamed in the Wyze app gets a new path; its UUID
+stays the same.
+
+go2rtc also has an ONVIF server, at
+`http://HOST:1984/onvif/device_service`. It is one device with every
+stream as a profile, no WS-Discovery and no PTZ. Its user is the
+single `STREAM_AUTH` user with no camera list, else
+`GO2RTC_API_USERNAME`, else the first `STREAM_AUTH` user.
+
 ## Home Assistant
 
 [![Open your Home Assistant instance and show the add add-on repository dialog with a specific repository URL pre-filled.](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FIDisposable%2Fdocker-wyze-bridge)
@@ -423,25 +495,76 @@ open the add-on store with this repo pre-filled. Then pick a channel:
 the Mosquitto broker add-on, cameras appear automatically via MQTT
 discovery.
 
-Auto-created entities per camera:
+Auto-created entities per camera. `<mac>` is the camera MAC,
+lowercased. HA gives these IDs to new entities. Entities that HA
+already has keep their IDs, which HA made from the names.
 
-- `camera.<mac>` — live stream + snapshot
-- `select.<mac>_quality` (HD / SD, saved like the Settings page
-  choice and kept in step with it), `switch.<mac>_audio` — runtime
+- `camera.wyze_<mac>`: live stream + snapshot
+- `select.wyze_<mac>_quality` (HD / SD, saved like the Settings page
+  choice and kept in step with it), `switch.wyze_<mac>_audio`: runtime
   controls
-- `binary_sensor.<mac>_recording` — flips with the record button
+- `switch.wyze_<mac>_recording`: starts and stops recording, and
+  flips with the record button
+- `binary_sensor.wyze_<mac>_stream_ok` (Stream OK) and
+  `sensor.wyze_<mac>_video` (Video: `unknown`, `idle`, `live`,
+  `no_video`, with `last_error`, `last_error_at` and `last_video` as
+  attributes). These stay available when the camera is down, so
+  automations can trigger on them. See
+  [What the badges mean](#what-the-badges-mean)
 
 Bridge-wide entities:
 
-- `sensor.bridge_cameras` / `sensor.bridge_streaming` / `sensor.bridge_errored` — counts
-- `sensor.bridge_uptime` — seconds since start
-- `sensor.bridge_recordings_size` — total MP4 bytes
-- `sensor.bridge_config_errors` — non-zero = check the `/metrics` page
+- `sensor.wyze_bridge_cam_count` / `sensor.wyze_bridge_streaming` /
+  `sensor.wyze_bridge_err_count`: counts
+- `sensor.wyze_bridge_uptime`: seconds since start
+- `sensor.wyze_bridge_rec_bytes`: total MP4 bytes
+- `sensor.wyze_bridge_cfg_err`: non-zero = check the `/metrics` page
+- `sensor.wyze_bridge_version` (diagnostic): the bridge version, with
+  the go2rtc version and revision as attributes
+- `binary_sensor.wyze_bridge_go2rtc_problem` and
+  `sensor.wyze_bridge_go2rtc_restarts` (diagnostic): on when go2rtc
+  does not answer, and the count of restarts since the bridge started.
+  The attributes give the last restart reason and time. Not created
+  with an external `GO2RTC_URL`
+- `binary_sensor.wyze_bridge_gwell_proxy_problem` and
+  `sensor.wyze_bridge_gwell_proxy_restarts`: the same for gwell-proxy,
+  only when it runs
 
-The add-on's `run.sh` also drops an auto-generated Lovelace dashboard
-at `/config/wyze_bridge_dashboard.yaml` at startup — add it as a
-dashboard resource in HA and you get a ready-made view with glance
-cards for every camera, no manual config.
+**Snapshot on a dashboard.** The `camera` entity shows the last
+snapshot, so it has no image until one is taken. Set
+`SNAPSHOT_INTERVAL` (for example `60`) or press the camera's Snapshot
+button, then use a Picture Entity or Picture Glance card. For a fresh
+frame on each refresh, use the Generic Camera integration with the
+still image URL `http://HOST:5080/api/snapshot/<camera_name>` and the
+bridge user, if auth is on.
+
+**Ready-made dashboard.** `GET /dashboard.yaml` returns a full
+Lovelace dashboard: a bridge status card and a picture-glance card for
+each camera. To add it in HA:
+
+1. On the WebUI's Settings page, click **Download dashboard.yaml**
+   (or open `http://HOST:5080/dashboard.yaml`). Copy all of the text.
+   The link shows only when MQTT is on.
+2. Go to Settings > Dashboards > Add dashboard > New dashboard from
+   scratch, and open the new dashboard.
+3. Click the pencil, then the three-dot menu > Raw configuration
+   editor. Replace all of the text with the copied text and save.
+
+In the HA add-on, the entity IDs come from HA's entity registry, so
+they match your entities. Elsewhere they are the IDs listed above; if
+HA gave yours other IDs, change them in the text before you save.
+
+This is a copy. After you add or rename a camera, do it again.
+
+**Live video in HA (add-on only).** The MQTT camera has snapshots
+only; MQTT cannot carry a stream. With `HA_STREAM_CAMERAS=true`
+(add-on option `camera.ha_stream_cameras`), the bridge adds a Generic
+Camera in HA for each camera when it starts to stream:
+`camera.wyze_<mac>_live`, stream `rtsp://127.0.0.1:8554/<cam_name>`.
+It has the name of the MQTT camera's device with ` (generic)` after
+it, and the same area. HA plays it with its own go2rtc, and the ready-made dashboard uses it.
+The bridge never deletes these; turning the option off leaves them in
+HA.
 
 ## Configuration
 
@@ -469,6 +592,8 @@ QUALITY_FRONT_DOOR=sd      # hd (default) or sd
 AUDIO_BACKYARD=false       # audio off for this camera
 RECORD_GARAGE=true         # recording on for just this camera
 WEBRTC_PROFILE_BULB=2k     # WebRTC profile for this camera
+SUBSTREAM_WIDTH_DOORBELL=480  # substream width for this camera, 0 = none
+SUBSTREAM_GARAGE=true      # SD channel substream for this camera
 ```
 
 Quality can also be set per camera at runtime: the **Video quality**
@@ -572,8 +697,38 @@ Wyze cameras. Any URL scheme go2rtc understands (`rtsp://`,
 GO2RTC_EXTRA_STREAMS=frigate_front=rtsp://frigate:8554/front,onvif_gate=onvif://user:pass@10.0.0.30
 ```
 
+**Substreams.** A `<cam>_sub` stream for grid views and NVR detect
+streams: `rtsp://HOST:8554/<cam>_sub`. There are two kinds:
+
+| Setting | Source | Cost | Cameras |
+|---|---|---|---|
+| `SUBSTREAM=true` | TUTK: the camera's own SD channel (360p). WebRTC: a second Wyze session that asks for no profile, so the camera sends its lowest | A second session to the camera; no CPU | TUTK, WebRTC |
+| `SUBSTREAM_WIDTH=640` | go2rtc transcodes the camera's stream with ffmpeg (H.264 baseline, 15 fps, at most 1.2 Mbps) while it has a viewer | One ffmpeg encode per camera while watched | All |
+
+`SUBSTREAM_WIDTH` wins when both are set. `SUBSTREAM_<CAM>` and
+`SUBSTREAM_WIDTH_<CAM>` set one camera; `false` or `0` turns that kind
+off for the camera. The width is rounded down to even, at most 1280.
+Both are off by default. `SUBSTREAM_WIDTH` is not available with
+`GO2RTC_URL`.
+
+With `SUBSTREAM`, the camera sends two streams at once. Some models and
+firmware cannot do this. If the main stream drops to SD, turn it off
+for that camera and use `SUBSTREAM_WIDTH_<CAM>`. For Frigate detect,
+which watches all the time, `SUBSTREAM` costs the host nothing. A
+WebRTC substream is lower than the main stream only when the main
+stream has a `WEBRTC_PROFILE`, such as `2k` on the Bulb Cam. Gwell
+P2P cameras (`GW_GC1`, `GW_GC2`, `GW_WC`) have no `SUBSTREAM`.
+
+```bash
+SUBSTREAM=true             # SD channel for each TUTK and WebRTC camera
+SUBSTREAM_GARAGE=false
+SUBSTREAM_WIDTH_DOORBELL=480  # a transcode for a WebRTC doorbell
+```
+
 **Verbatim YAML escape hatch** — appended after the managed
-section. Use for anything the knobs above don't cover:
+section. Use for anything the knobs above don't cover. With
+substreams on, the managed section has an `ffmpeg:` key, so do not put
+one here:
 
 ```bash
 GO2RTC_EXTRA_YAML="publish:
@@ -596,6 +751,17 @@ SNAPSHOT_KEEP=14d                           # retention; 0 = keep forever
 SNAPSHOT_CAMERAS=front_door,backyard        # optional allowlist
 LATITUDE=37.7749                            # enables sunrise/sunset capture
 LONGITUDE=-122.4194
+```
+
+### Alerts
+
+The bridge copies the motion and sound events of the Wyze cloud, with
+their snapshots and clips, to local storage. The WebUI shows them.
+
+```bash
+ALERTS_INTERVAL=1m                          # poll interval; 0 disables
+ALERTS_PATH=/media/alerts
+ALERTS_KEEP=7d                              # retention; 0 = keep forever
 ```
 
 ### Recording
@@ -652,7 +818,8 @@ Supported tokens:
 ### Authentication
 
 - `BRIDGE_AUTH=true` + `BRIDGE_USERNAME` + `BRIDGE_PASSWORD` — gates the
-  WebUI + REST API.
+  WebUI + REST API. In the Home Assistant add-on, requests from the
+  Supervisor ingress gateway (`172.30.32.2`) do not need them.
 - `STREAM_AUTH=viewer:secret` — RTSP / HLS / WebRTC streams require
   these credentials. Per-camera auth is not supported in this rewrite.
   When `GO2RTC_API_USERNAME` / `GO2RTC_API_PASSWORD` are not set, the
@@ -668,6 +835,8 @@ Supported tokens:
 | 8888 | HLS |
 | 8889 | WebRTC HTTP |
 | 8189/udp | WebRTC ICE |
+| 8600 | ONVIF, all cameras (when `ONVIF_ENABLED=true`) |
+| 3702/udp | ONVIF WS-Discovery (when `ONVIF_ENABLED=true`) |
 
 ## Observability
 
@@ -709,7 +878,7 @@ warning to the log. The registry feeds three surfaces:
 | ------- | ------------ |
 | `/metrics` HTML | A red **Issues** panel at the top of the page lists every open entry: severity, scope, camera (if camera-specific), one-line message, longer detail, and the offending raw value where useful. |
 | `/api/health` JSON | `config_errors` is the open issue count; `issues` is the full list; `status` flips to `"degraded"` when non-empty. Suitable for a HA `rest` sensor or a uptime monitor. |
-| HA MQTT discovery | `sensor.wyze_bridge_config_errors` exposes the count for HA dashboards/automations. Auto-published when MQTT is configured. |
+| HA MQTT discovery | `sensor.wyze_bridge_cfg_err` exposes the count for HA dashboards/automations. Auto-published when MQTT is configured. |
 
 Current categories that report:
 

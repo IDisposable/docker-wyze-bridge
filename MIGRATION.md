@@ -105,6 +105,10 @@ When `GO2RTC_API_USERNAME` and `GO2RTC_API_PASSWORD` are not set, the first `STR
 
 The Python bridge replaced spaces in camera names with a hyphen (`-`); the Go bridge replaces them with an underscore (`_`). So camera `Front Door` is now published at `rtsp://…/front_door` (not `front-door`). Adjust anything that hard-codes the old URL — Frigate `cameras.*.ffmpeg.inputs.path`, Home Assistant `camera:` platform entries, Lovelace dashboards, Node-RED nodes, and any browser bookmarks.
 
+### Changed: Substreams
+
+`SUBSTREAM=true` and `SUBSTREAM_<CAM>` work again, at `<cam>_sub` (not `<cam>-sub`). For a TUTK camera the stream is its SD channel at 360p; for a WebRTC camera it is a second session that asks for no profile. `SUB_QUALITY` and `SUB_RECORD` are ignored. The old firmware check is gone: if the main stream drops to SD, turn `SUBSTREAM` off for that camera. `SUBSTREAM_WIDTH` is new: a transcoded substream for any camera, WebRTC and Gwell too. See the README.
+
 ### Changed: WebUI Appearance
 
 The WebUI is a complete rewrite — dark theme, grid layout, WebRTC player via go2rtc. The URL structure is similar, but the default port moved from 5000 to **5080** (to avoid conflicting with Frigate, AirPlay, and Flask's dev default), and the look and feel is different. Override with `WB_PORT` if you need 5000 back.
@@ -138,6 +142,7 @@ Set `GO2RTC_URL=http://host:1984` (or `bridge.go2rtc_url` in the HA addon) to ha
 - Streams are registered via the remote go2rtc's `/api/streams` endpoint (same code path as embedded mode).
 - **Recording (`RECORD_*`) is ignored** — the remote yaml controls recording; a warning is logged at startup if you have `RECORD_ALL=true` or any `RECORD_<CAM>=true` while `GO2RTC_URL` is set.
 - **`STREAM_AUTH` is ignored** — same reason; configure RTSP auth on the remote.
+- **OG-family Gwell cameras** (`GW_GC1`, `GW_GC2`): the bridge's gwell-proxy publishes them over RTSP to the `GO2RTC_URL` host on `GO2RTC_RTSP_PORT` (default `8554`). That port must be reachable from the bridge, and the remote must accept publishes without RTSP credentials.
 - Stream name collisions: if the remote go2rtc already has a stream named `front_door`, our `PUT /api/streams?name=front_door` overwrites it. Namespace your Wyze camera names (or the remote's) if this is a concern.
 
 The bridge probes the URL with a `ListStreams` call at startup and fails fast if unreachable, so a bad URL shows up as a clear boot error instead of silent "no cameras."
@@ -291,4 +296,4 @@ rely on an earlier behavior, set the env var explicitly.
 
 ### Ignored Variables (silently dropped)
 
-`MTX_*`, `ON_DEMAND`, `CONNECT_TIMEOUT`, `OFFLINE_ERRNO`, `IGNORE_OFFLINE`, `SUBSTREAM`, `RTSP_FW`, `LLHLS`, `SUBJECT_ALT_NAME`, `FRESH_DATA`, `SUPERVISOR_TOKEN`
+`MTX_*`, `ON_DEMAND`, `CONNECT_TIMEOUT`, `OFFLINE_ERRNO`, `IGNORE_OFFLINE`, `SUB_QUALITY`, `SUB_RECORD`, `RTSP_FW`, `LLHLS`, `SUBJECT_ALT_NAME`, `FRESH_DATA`, `SUPERVISOR_TOKEN`

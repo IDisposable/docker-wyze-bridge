@@ -78,7 +78,7 @@ type ProducerInfo struct {
 	Source     string         `json:"source,omitempty"`
 	RemoteAddr string         `json:"remote_addr,omitempty"`
 	BytesRecv  int            `json:"bytes_recv,omitempty"`
-	Medias     []interface{}  `json:"medias,omitempty"`
+	Medias     []any          `json:"medias,omitempty"`
 	Receivers  []ReceiverInfo `json:"receivers,omitempty"`
 }
 
@@ -86,7 +86,7 @@ type ProducerInfo struct {
 type ReceiverInfo struct {
 	Bytes   int       `json:"bytes,omitempty"`
 	Packets int       `json:"packets,omitempty"`
-	Codec   CodecInfo `json:"codec,omitempty"`
+	Codec   CodecInfo `json:"codec"`
 }
 
 // CodecInfo names what a receiver carries; Type is "video" or "audio".
@@ -182,8 +182,8 @@ func (s *StreamInfo) HasVideoReceiver() bool {
 
 // ConsumerInfo describes a stream consumer.
 type ConsumerInfo struct {
-	URL    string        `json:"url,omitempty"`
-	Medias []interface{} `json:"medias,omitempty"`
+	URL    string `json:"url,omitempty"`
+	Medias []any  `json:"medias,omitempty"`
 }
 
 // NewAPIClient creates a new go2rtc API client.
@@ -229,6 +229,37 @@ func (c *APIClient) BasicAuthCreds() (username, password string) {
 // this client's method surface (HLS segments, etc).
 func (c *APIClient) BaseURL() string {
 	return c.baseURL
+}
+
+// Info is go2rtc's build information from GET /api.
+type Info struct {
+	Version  string `json:"version"`
+	Revision string `json:"revision"`
+}
+
+// GetInfo returns the version and VCS revision of the running go2rtc.
+func (c *APIClient) GetInfo(ctx context.Context) (*Info, error) {
+	req, err := http.NewRequestWithContext(ctx, "GET", c.baseURL+"/api", nil)
+	if err != nil {
+		return nil, err
+	}
+	c.applyAuth(req)
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("get info: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("get info: %d", resp.StatusCode)
+	}
+
+	var info Info
+	if err := json.NewDecoder(resp.Body).Decode(&info); err != nil {
+		return nil, fmt.Errorf("decode info: %w", err)
+	}
+	return &info, nil
 }
 
 // ListStreams returns all configured streams.

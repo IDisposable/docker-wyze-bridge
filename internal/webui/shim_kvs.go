@@ -57,15 +57,12 @@ func (s *Server) handleShimKVSSignaling(w http.ResponseWriter, r *http.Request) 
 		http.NotFound(w, r)
 		return
 	}
-	info := cam.GetInfo()
-	// Camera.ForceWebRTC lets the manager promote a runtime-flipped
-	// camera (see TUTK→WebRTC auto-fallback) even when the registry
-	// still marks the model as TUTK-only.
-	if !info.IsWebRTCStreamer() && !cam.ForceWebRTC() {
+	if !cam.UsesWebRTC() {
 		http.Error(w, "camera does not use WebRTC streaming", http.StatusNotFound)
 		return
 	}
 
+	info := cam.GetInfo()
 	signalingURL, iceServers, _, err := s.kvs.GetCameraStream(r.Context(), info.MAC, info.Model)
 	if err != nil {
 		s.log.Warn().Err(err).Str("cam", streamID).Msg("kvs get_streams failed")
@@ -84,7 +81,7 @@ func (s *Server) handleShimKVSSignaling(w http.ResponseWriter, r *http.Request) 
 		clientID = s.authPhoneID()
 	}
 
-	payload := map[string]interface{}{
+	payload := map[string]any{
 		"ClientId":     clientID,
 		"cam":          streamID,
 		"result":       "ok",

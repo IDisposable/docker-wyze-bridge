@@ -55,16 +55,14 @@ func wyzeErrorHint(code string) string {
 // that distinguishes DNS failures, timeouts, connection refused,
 // etc. so the operator can act on what they see in the log.
 func classifyNetworkError(err error) error {
-	var dnsErr *net.DNSError
-	if errors.As(err, &dnsErr) {
+	if _, ok := errors.AsType[*net.DNSError](err); ok {
 		return fmt.Errorf("Wyze cloud DNS lookup failed (%v) — check network / DNS resolver", err)
 	}
 	var netErr net.Error
 	if errors.As(err, &netErr) && netErr.Timeout() {
 		return fmt.Errorf("Wyze cloud request timed out — cloud may be slow or unreachable: %w", err)
 	}
-	var opErr *net.OpError
-	if errors.As(err, &opErr) {
+	if opErr, ok := errors.AsType[*net.OpError](err); ok {
 		return fmt.Errorf("Wyze cloud network error (%s) — check connectivity to api.wyzecam.com: %w", opErr.Op, err)
 	}
 	return fmt.Errorf("Wyze cloud request failed: %w", err)
@@ -83,7 +81,7 @@ func isAccessTokenExpired(err error) bool {
 // withFreshAuth runs an authenticated call with a snapshot of the auth
 // state. On code 2001 it logs in again and retries the call once with a
 // new snapshot.
-func (c *Client) withFreshAuth(call func(auth *AuthState) (map[string]interface{}, error)) (map[string]interface{}, error) {
+func (c *Client) withFreshAuth(call func(auth *AuthState) (map[string]any, error)) (map[string]any, error) {
 	if err := c.EnsureAuth(); err != nil {
 		return nil, err
 	}
@@ -116,7 +114,7 @@ func (e *RateLimitError) Error() string {
 }
 
 // postJSON sends a JSON POST request and validates the response.
-func (c *Client) postJSON(url string, headers map[string]string, body map[string]interface{}) (map[string]interface{}, error) {
+func (c *Client) postJSON(url string, headers map[string]string, body map[string]any) (map[string]any, error) {
 	jsonBody, err := json.Marshal(body)
 	if err != nil {
 		return nil, fmt.Errorf("marshal: %w", err)
@@ -152,7 +150,7 @@ func (c *Client) postJSON(url string, headers map[string]string, body map[string
 }
 
 // postRaw sends a raw string body POST request and validates the response.
-func (c *Client) postRaw(url string, headers map[string]string, body string) (map[string]interface{}, error) {
+func (c *Client) postRaw(url string, headers map[string]string, body string) (map[string]any, error) {
 	req, err := http.NewRequest("POST", url, bytes.NewReader([]byte(body)))
 	if err != nil {
 		return nil, fmt.Errorf("new request: %w", err)
@@ -181,7 +179,7 @@ func (c *Client) postRaw(url string, headers map[string]string, body string) (ma
 	return result, vErr
 }
 
-func (c *Client) validateResponse(resp *http.Response) (map[string]interface{}, error) {
+func (c *Client) validateResponse(resp *http.Response) (map[string]any, error) {
 	// Check rate limiting
 	if remaining := resp.Header.Get("X-RateLimit-Limit"); remaining != "" {
 		n, _ := strconv.Atoi(remaining)
@@ -204,7 +202,7 @@ func (c *Client) validateResponse(resp *http.Response) (map[string]interface{}, 
 		Str("body", string(bodyBytes)).
 		Msg("response")
 
-	var result map[string]interface{}
+	var result map[string]any
 	if err := json.Unmarshal(bodyBytes, &result); err != nil {
 		return nil, fmt.Errorf("json decode (status %d): %w", resp.StatusCode, err)
 	}
@@ -255,7 +253,7 @@ func (c *Client) validateResponse(resp *http.Response) (map[string]interface{}, 
 	}
 
 	// Return the "data" sub-object if present, otherwise the whole thing
-	if data, ok := result["data"].(map[string]interface{}); ok {
+	if data, ok := result["data"].(map[string]any); ok {
 		return data, nil
 	}
 	return result, nil

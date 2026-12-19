@@ -1,6 +1,7 @@
 package wyzeapi
 
 import (
+	"maps"
 	"strings"
 	"testing"
 )
@@ -23,6 +24,18 @@ func TestCameraInfo_NormalizedName(t *testing.T) {
 		if got != tt.want {
 			t.Errorf("NormalizedName(%q) = %q, want %q", tt.nickname, got, tt.want)
 		}
+	}
+}
+
+func TestCameraInfo_StreamURLVerbose(t *testing.T) {
+	cam := CameraInfo{LanIP: "192.168.1.10", P2PID: "UID", MAC: "AABBCCDDEEFF"}
+	if strings.Contains(cam.StreamURL("hd"), "verbose") {
+		t.Error("verbose set without VerboseStreams")
+	}
+	VerboseStreams = true
+	t.Cleanup(func() { VerboseStreams = false })
+	if !strings.Contains(cam.StreamURL("hd"), "&verbose=true") {
+		t.Error("VerboseStreams did not add verbose=true")
 	}
 }
 
@@ -204,9 +217,7 @@ func TestCameraInfo_PanDuo_IsWebRTC(t *testing.T) {
 func TestApplyModelOverrides(t *testing.T) {
 	// Snapshot + restore so test mutations don't leak.
 	saved := make(map[string]ModelSpec, len(modelRegistry))
-	for k, v := range modelRegistry {
-		saved[k] = v
-	}
+	maps.Copy(saved, modelRegistry)
 	t.Cleanup(func() {
 		modelRegistry = saved
 	})

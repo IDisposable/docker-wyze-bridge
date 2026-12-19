@@ -143,7 +143,7 @@ func TestMarsRegisterGWUser_HappyPath(t *testing.T) {
 	}
 
 	// Body must include ttl_minutes + unique_id + a nonce.
-	var parsed map[string]interface{}
+	var parsed map[string]any
 	if err := json.Unmarshal(gotBody, &parsed); err != nil {
 		t.Fatalf("body not valid JSON: %v (%s)", err, gotBody)
 	}

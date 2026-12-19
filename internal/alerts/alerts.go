@@ -32,7 +32,7 @@ const pageSize = 20
 
 // EventLister is satisfied by *wyzeapi.Client.
 type EventLister interface {
-	GetEventList(macs []string, beginTimeMS, endTimeMS int64) ([]map[string]interface{}, error)
+	GetEventList(macs []string, beginTimeMS, endTimeMS int64) ([]map[string]any, error)
 }
 
 // Camera identifies a camera whose events we mirror.
@@ -196,21 +196,21 @@ type event struct {
 	clips   []string
 }
 
-func parseEvent(raw map[string]interface{}) (event, bool) {
+func parseEvent(raw map[string]any) (event, bool) {
 	var ev event
 	ev.id, _ = raw["event_id"].(string)
 	ev.mac, _ = raw["device_id"].(string)
 	ev.mac = strings.ToUpper(ev.mac)
 	ev.ts = int64(num(raw["event_ts"]))
 	ev.value = int(num(raw["event_value"]))
-	if tl, ok := raw["tag_list"].([]interface{}); ok {
+	if tl, ok := raw["tag_list"].([]any); ok {
 		for _, t := range tl {
 			ev.tags = append(ev.tags, int(num(t)))
 		}
 	}
-	if fl, ok := raw["file_list"].([]interface{}); ok {
+	if fl, ok := raw["file_list"].([]any); ok {
 		for _, f := range fl {
-			fm, ok := f.(map[string]interface{})
+			fm, ok := f.(map[string]any)
 			if !ok {
 				continue
 			}
@@ -236,7 +236,7 @@ func parseEvent(raw map[string]interface{}) (event, bool) {
 	return ev, ev.ts > 0 && ev.mac != ""
 }
 
-func num(v interface{}) float64 {
+func num(v any) float64 {
 	switch t := v.(type) {
 	case float64:
 		return t

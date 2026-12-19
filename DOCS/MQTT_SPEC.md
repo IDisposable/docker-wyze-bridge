@@ -9,12 +9,21 @@ for the Go implementation and for Home Assistant MQTT discovery.
 This spec includes the long-term target MQTT surface from the Python bridge and the
 current Go rewrite implementation plan.
 
-- Phase 1 goal: ship a stable MQTT baseline using bridge-owned controls and Wyze cloud
-	API calls only.
-- Constraint: go2rtc owns the live TUTK session for most cameras, and go2rtc does not
-	expose a property-control API for Wyze (K10xxx/K11xxx IoT commands).
-- Consequence: Phase 1 can support stream controls and cloud-backed property writes, but
-	cannot provide full live property readback parity with Python's direct TUTK control loop.
+- The bridge uses cloud commands for supported cloud-backed properties and the
+	go2rtc fork's local `/api/wyze/*` endpoints for properties supported through a
+	live TUTK session.
+- Local property writes require a camera routed through TUTK. WebRTC and Gwell
+	cameras do not have a local TUTK control session.
+- The bridge reads a TUTK camera's settings back with K10020 (`param_info`),
+	and K10050 when K10020 leaves out bitrate and resolution, and publishes them
+	on the state topics: every 60s for a camera with a live session (it never
+	wakes a camera for this), and on `{topic}/{cam}/{property}/get` (it wakes the
+	camera).
+- The bridge reads each camera's cloud properties with `get_property_list`
+	every 5 min (first read 30s after start) and publishes notifications, siren,
+	light and, for a camera with no TUTK session, motion detection. Devicemgmt
+	models (`LD_CFP`, `AN_RSCW`, `GW_GC1`, `GW_GC2`, `HL_PAN4`) are skipped: their
+	settings are on a Wyze service the bridge has no client for.
 
 Legend used in this document:
 
@@ -44,9 +53,27 @@ Legend used in this document:
 | `{topic}/bridge/camera_count` | Publish | integer | Metrics tick |
 | `{topic}/bridge/streaming_count` | Publish | integer | Metrics tick |
 | `{topic}/bridge/error_count` | Publish | integer | Metrics tick |
-| `{topic}/bridge/issue_count` | Publish | integer | Metrics tick |
-| `{topic}/bridge/recordings_bytes` | Publish | integer bytes | Metrics tick |
+| `{topic}/bridge/config_errors` | Publish | integer | Metrics tick |
+| `{topic}/bridge/recordings_bytes_total` | Publish | integer bytes | Metrics tick |
+| `{topic}/bridge/version` | Publish | JSON: `{version, go2rtc_version, go2rtc_revision}` | Retained. On connect and metrics tick |
+| `{topic}/bridge/go2rtc` | Publish | JSON: sidecar status, see below | Retained. On connect, each change and metrics tick |
+| `{topic}/bridge/gwell_proxy` | Publish | JSON: sidecar status, see below | Same as `go2rtc`. Only when gwell-proxy runs |
 | `{topic}/bridge/discover/set` | Subscribe | any | Trigger bridge-wide rediscovery |
+| `{topic}/bridge/go2rtc/restart` | Subscribe | any | Kill go2rtc; it starts again after 2s and the bridge adds its streams again. Not with `GO2RTC_URL` |
+| `{topic}/bridge/gwell_proxy/restart` | Subscribe | any | Kill gwell-proxy; it starts again after 2s. Only when gwell-proxy runs |
+
+Sidecar status payload:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `healthy` | bool | go2rtc: it runs and its API answers. gwell-proxy: it runs and is not stuck |
+| `problem` | string | Why it is not healthy. Not sent when healthy |
+| `restarts` | integer | Restarts after an exit or a kill, since the bridge started |
+| `last_restart_reason` | string | For example `API not answering`, `exited on its own` or `no video from any camera for 5m0s` |
+| `last_restart_at` | RFC 3339 UTC | Time of the last restart |
+
+The `go2rtc` topic is not sent when `GO2RTC_URL` points to an external
+go2rtc, because the bridge does not supervise it.
 
 ---
 
@@ -60,27 +87,29 @@ property is set from the WebUI's camera controls
 | Topic | Payload | HA entity type | Notes |
 |---|---|---|---|
 | `{topic}/{cam}/state` | `connected` / `disconnected` | availability | Core streaming state |
-| `{topic}/{cam}/power` | `on` / `off` | switch | Published with state; `connected`→`on` |
+| `{topic}/{cam}/power` | `on` / `off` | switch | The Wyze cloud `power_switch` from the device list (1 on, 0 off), published at each refresh that changes it (`REFRESH_INTERVAL`, or Rediscover). Without it, `on` while streaming |
 | `{topic}/{cam}/quality` | `hd` / `sd` | select | Configurable via `set` |
 | `{topic}/{cam}/audio` | `true` / `false` | switch | |
-| `{topic}/{cam}/night_vision` | `auto` / `on` / `off` | select | Mapped from PID P3: `3`/`1`/`2` |
+| `{topic}/{cam}/night_vision` | `auto` / `on` / `off` | select | `param_info` 2: `3`/`1`/`2` |
 | `{topic}/{cam}/net_mode` | `lan` / `p2p` | sensor | |
-| `{topic}/{cam}/irled` | `on` / `off` | switch | PID P50; `1`=on, `2`=off |
-| `{topic}/{cam}/status_light` | `on` / `off` | switch | PID P1; `1`=on, `2`=off |
+| `{topic}/{cam}/irled` | `1` / `2` | switch | `param_info` 50; `1`=on, `2`=off |
+| `{topic}/{cam}/status_light` | `1` / `2` | switch | `param_info` 1; `1`=on, `2`=off |
 | `{topic}/{cam}/motion` | `1` / `2` | binary_sensor | `1`=motion, `2`=clear |
-| `{topic}/{cam}/motion_detection` | `1` / `2` | switch | PID P13; `1`=on, `2`=off |
-| `{topic}/{cam}/notifications` | `1` / `2` | switch | `1`=on, `2`=off |
-| `{topic}/{cam}/motion_tagging` | `1` / `2` | switch | PID P21; `1`=on, `2`=off |
-| `{topic}/{cam}/bitrate` | integer (kbps) | number | PID P3; range 1–1000 |
-| `{topic}/{cam}/fps` | integer | number | PID P5; range 1–30 |
-| `{topic}/{cam}/res` | string (e.g. `1080p`) | sensor | PID P4 |
-| `{topic}/{cam}/wifi` | integer (dBm or %) | sensor | PID P50 (wifi signal) |
-| `{topic}/{cam}/hor_flip` | `1` / `2` | switch | PID P6; `1`=on, `2`=off |
-| `{topic}/{cam}/ver_flip` | `1` / `2` | switch | PID P7; `1`=on, `2`=off |
-| `{topic}/{cam}/alarm` | `1` / `2` | siren | `1`=on, `2`=off |
+| `{topic}/{cam}/motion_detection` | `1` / `2` | switch | `param_info` 13; `1`=on, `2`=off. A camera with no TUTK session: cloud `P1047` (`P1029` on `WVOD1`, `HL_WCO2`) every 5 min |
+| `{topic}/{cam}/notifications` | `1` / `2` | switch | Cloud `P1` (`1` on, `0` off), read every 5 min. No entity on devicemgmt models (`LD_CFP`, `AN_RSCW`, `GW_GC1`, `GW_GC2`, `HL_PAN4`) |
+| `{topic}/{cam}/motion_tagging` | `1` / `2` | switch | `param_info` 21; `1`=on, `2`=off |
+| `{topic}/{cam}/bitrate` | integer (kbps) | number | `param_info` 3; range 1 to 1000 |
+| `{topic}/{cam}/fps` | integer | number | `param_info` 5; range 1 to 30 |
+| `{topic}/{cam}/res` | integer (camera resolution code) | none | `param_info` 4, or K10050 `res` |
+| `{topic}/{cam}/wifi` | integer, unit not known | sensor | Device list `signal_strength`, each 30s from the last refresh. Only when the device list has it |
+| `{topic}/{cam}/rssi` | integer (dBm) | sensor | Device list `rssi`, each 30s from the last refresh. Only when the device list has it |
+| `{topic}/{cam}/hor_flip` | `1` / `2` | switch | `param_info` 6; `1`=on, `2`=off |
+| `{topic}/{cam}/ver_flip` | `1` / `2` | switch | `param_info` 7; `1`=on, `2`=off |
+| `{topic}/{cam}/alarm` | `on` / `off` | siren | Cloud `P1049` (`1` on, `2` off), read every 5 min |
+| `{topic}/{cam}/spotlight` | `on` / `off` | switch | Cloud `P1056` (`1` on, `2` off), read every 5 min. Not on a camera with the garage door controller (`HL_CGDC`) |
 | `{topic}/{cam}/recording` | `ON` / `OFF` | switch | Bridge-managed recording |
 | `{topic}/{cam}/camera_info` | JSON object | — | `{ip, model, fw_version, mac}` |
-| `{topic}/{cam}/stream_info` | JSON object | — | `{rtsp_url, webrtc_url, hls_url}` |
+| `{topic}/{cam}/stream_info` | JSON object | — | `{rtsp_url, webrtc_url, hls_url}`, and `rtsp_sub_url` when the camera has a substream |
 | `{topic}/{cam}/thumbnail` | binary JPEG | camera | From snapshot manager |
 
 ### Pan-cam additional topics (IsPanCam)
@@ -101,46 +130,54 @@ property is set from the WebUI's camera controls
 |---|---|---|
 | `quality` | `hd` / `sd` | `camera.Manager.SetQuality` + reconnect |
 | `audio` | `true` / `false` | `camera.SetAudioOn` |
-| `night_vision` | `auto` / `on` / `off` | `wyzeapi.SetProperty(P3, 3/1/2)` |
-| `irled` | `on` / `off` / `1` / `2` | `wyzeapi.SetProperty(P50, 1/2)` via K10046 |
-| `status_light` | `on` / `off` / `1` / `2` | `wyzeapi.SetProperty(P1, 1/2)` via K10032 |
-| `motion_detection` | `on` / `off` / `1` / `2` | `wyzeapi.SetProperty(P13, 1/2)` |
-| `notifications` | `on` / `off` / `1` / `2` | `wyzeapi.SetProperty(…)` |
-| `motion_tagging` | `on` / `off` / `1` / `2` | `wyzeapi.SetProperty(P21, 1/2)` via K10292 |
-| `alarm` | `on` / `off` / `1` / `2` | K10630SetAlarmFlashing |
-| `bitrate` | integer string | `wyzeapi.SetProperty(P3, value)` |
-| `fps` | integer string | `wyzeapi.SetProperty(P5, value)` |
-| `hor_flip` | `on` / `off` / `1` / `2` | `wyzeapi.SetProperty(P6, 1/2)` via K10052 |
-| `ver_flip` | `on` / `off` / `1` / `2` | `wyzeapi.SetProperty(P7, 1/2)` via K10052 |
+| `night_vision` | `auto` / `on` / `off` | Local K10042 |
+| `irled` | `on` / `off` / `1` / `2` | Local K10046 |
+| `hor_flip` | `on` / `off` / `1` / `2` | Local K10052 |
+| `ver_flip` | `on` / `off` / `1` / `2` | Local K10052 |
+| `spotlight` | `on` / `off` | Local K10646, then cloud `P1056` (`HL_BC`: `floodlight_on` / `floodlight_off`). No cloud write with the garage door controller (`HL_CGDC`), where `P1056` is the door |
+| `alarm` | `on` / `off` | Local K10630, then cloud `siren_on` / `siren_off`. Needs `SIREN_ENABLED=true` |
+| `motion_detection` | `on` / `off` / `1` / `2` | Local K10202 or K10206 (by model), then cloud `P1047` and `P1001` (`1` / `0`); `WVOD1` and `HL_WCO2`: cloud `P1029` alone |
+| `notifications` | `on` / `off` / `1` / `2` | Cloud `P1` (`1` / `0`) |
+| `status_light` | `on` / `off` / `1` / `2` | Local K10032 |
+| `motion_tagging` | `on` / `off` / `1` / `2` | Local K10292 |
+| `bitrate` | integer 1 to 1000 | Local K10052 |
+| `fps` | integer 1 to 30 | Local K10052 |
+
+`internal/camcmd` sends each setting. Local goes through the go2rtc
+fork's `/api/wyze/*` control endpoints and needs a TUTK camera with a
+live session. For properties with both local and cloud routes, the cloud
+command follows the local one; local is tried only when the camera has
+a live session, so a camera with no viewer goes to the cloud at once.
+Properties with no cloud route are only available to TUTK cameras;
+they send `wake=1`, so go2rtc dials a camera with no viewer for the
+command (up to 45s). The state topic updates when a command path
+succeeds. Cloud IDs come from wyze-sdk and wyzeapy: `P1` notifications,
+`P3` power, `P5` online.
 
 ### Dedicated command topics
 
 | Topic | Payload | Action |
 |---|---|---|
 | `{topic}/{cam}/state/set` | `start` / `stop` | Start or disable camera stream |
-| `{topic}/{cam}/power/set` | `on` / `off` / `restart` | Power on/off or reboot via `wyzeapi.RunAction` |
+| `{topic}/{cam}/power/set` | `on` / `off` / `restart` | `on`: cloud `power_on`, then start the stream. `off`: stop the stream, then cloud `power_off`. `restart`: cloud `restart` and reconnect |
 | `{topic}/{cam}/snapshot/take` | any | Trigger snapshot |
-| `{topic}/{cam}/stream/restart` | any | `camera.Manager.RestartStream` |
+| `{topic}/{cam}/stream/restart` | any | `camera.Manager.RestartStream`: drop and open the stream. The camera keeps running |
 | `{topic}/{cam}/record/set` | `start`/`ON`/`1`/`true` → start, else stop | Toggle bridge recording |
 
 ### GET commands — `{topic}/{cam}/{property}/get`
 
-Sends a GET query to the camera and publishes the result to the corresponding state topic.
+Any payload. A camera setting reads all of the camera's settings over its
+local TUTK session with `wake=1` (go2rtc dials a camera with no viewer) and
+publishes each one on its state topic. TUTK cameras only.
 
 | Property | Wyze command | Notes |
 |---|---|---|
-| `state` | — | Re-publish current state |
-| `power` | — | Re-publish current power state |
-| `irled` | K10044GetIRLEDStatus | |
-| `night_vision` | K10040GetNightVisionStatus | |
-| `status_light` | K10030GetNetworkLightStatus | |
-| `motion_detection` | K10200GetMotionAlarm | |
-| `motion_tagging` | K10290GetMotionTagging | |
-| `notifications` | — | |
-| `alarm` | K10632GetAlarmFlashing | |
-| `camera_info` | K10020CheckCameraInfo | Re-publishes camera_info JSON |
-| `update_snapshot` | — | Trigger snapshot refresh |
-| `param_info` | K10020CheckCameraParams | Bulk param fetch; payload = param list |
+| `state`, `power` | none | Re-publish the bridge's state and power |
+| `camera_info` | none | Re-publish camera_info JSON |
+| `update_snapshot` | none | Take a snapshot |
+| `status_light`, `night_vision`, `bitrate`, `res`, `fps`, `hor_flip`, `ver_flip`, `motion_detection`, `motion_tagging`, `irled`, `param_info` | K10020 CheckCameraParams, then K10050 GetVideoParam when K10020 has no bitrate or resolution | Publishes all of them |
+
+Other properties have no readback and are ignored.
 
 ### Pan-cam command topics
 
@@ -168,6 +205,7 @@ All entities use availability from `{topic}/{cam}/state` (connected/disconnected
 | `stream` | `switch` | `{base}state` | `{base}state/set` | `payload_on=start`, `state_on=connected`, `payload_off=stop`, `state_off=disconnected` |
 | `power` | `switch` | `{base}power` | `{base}power/set` | `payload_on=on`, `payload_off=off` |
 | `reboot` | `button` | — | `{base}power/set` | `payload_press=restart` |
+| `reconnect` | `button` | — | `{base}stream/restart` | `payload_press=PRESS` |
 | `update_snapshot` | `button` | — | `{base}update_snapshot/get` | |
 | `quality` | `select` | `{base}quality` | `{base}set/quality` | options: `hd`, `sd` |
 | `audio` | `switch` | `{base}audio` | `{base}set/audio` | `payload_on=true`, `payload_off=false` |
@@ -208,15 +246,15 @@ All opcodes cross-referenced against wyzecam Python
 Response opcode is **always request + 1** — encoded in the `TutkWyzeProtocolMessage`
 base class. Verified across 9 request/response pairs in the source.
 
-| Property | PID | GET command | SET command | SET payload | Notes |
+| Property | param_info ID (not a cloud PID) | GET command | SET command | SET payload | Notes |
 |---|---|---|---|---|---|
-| status_light | P1 | K10030 GetNetworkLightStatus | K10032 SetNetworkLightStatus | `[value:1]` (1=on, 2=off) | |
-| night_vision | P2 / P3 | K10040 GetNightVisionStatus | K10042 SetNightVisionStatus | `[status:1]` (1=on, 2=off, **3=auto**) | |
-| bitrate | P3 | K10050 GetVideoParam | K10052 SetBitrate | `<HBBBB` = `bitrate:u16 LE + 4 zero bytes` | K10050 for GET only on FW 4.51+ |
-| res | P4 | — | K10056 SetResolvingBit (WYZEDB3 uses K10052 variant) | multi-field | |
-| fps | P5 | — | K10052 SetFPS | `[0,0,0,fps,0,0]` (6 bytes; fps at [3]) | |
-| hor_flip | P6 | — | K10052 HorizontalFlip | `[0,0,0,0,h,0]` (6 bytes; horizontal at [4]) | Shares opcode 10052 with FPS/bitrate/ver_flip |
-| ver_flip | P7 | — | K10052 VerticalFlip | `[0,0,0,0,0,v]` (6 bytes; vertical at [5]) | Shares opcode 10052 |
+| status_light | 1 | K10030 GetNetworkLightStatus | K10032 SetNetworkLightStatus | `[value:1]` (1=on, 2=off) | |
+| night_vision | 2 | K10040 GetNightVisionStatus | K10042 SetNightVisionStatus | `[status:1]` (1=on, 2=off, **3=auto**) | |
+| bitrate | 3 | K10050 GetVideoParam | K10052 SetBitrate | `<HBBBB` = `bitrate:u16 LE + 4 zero bytes` | K10050 for GET only on FW 4.51+ |
+| res | 4 | — | K10056 SetResolvingBit (WYZEDB3 uses K10052 variant) | multi-field | |
+| fps | 5 | — | K10052 SetFPS | `[0,0,0,fps,0,0]` (6 bytes; fps at [3]) | |
+| hor_flip | 6 | — | K10052 HorizontalFlip | `[0,0,0,0,h,0]` (6 bytes; horizontal at [4]) | Shares opcode 10052 with FPS/bitrate/ver_flip |
+| ver_flip | 7 | — | K10052 VerticalFlip | `[0,0,0,0,0,v]` (6 bytes; vertical at [5]) | Shares opcode 10052 |
 | motion_detection | P13 | K10200 GetMotionAlarm | K10202 (WYZEDB3/WVOD1/HL_WCO2/WYZEC1) or K10206 SetMotionAlarm | `[value:1, 0]` | Model-branched SET |
 | motion_tagging | P21 | K10290 GetMotionTagging | K10292 SetMotionTagging | `[value:1]` | |
 | irled | P50 | K10044 GetIRLEDStatus | K10046 SetIRLEDStatus | `[status:1]` (1=850nm long-range/on, 2=940nm short-range/off) | |
@@ -284,8 +322,8 @@ Fork PR to correct all 7 tracked in `DOCS/fork-control-plane-patch.md`.
 | Bridge rediscovery | Implemented |
 | `power` state + `power/set` (on/off/restart) | Phase 1 |
 | `state/set` start/stop stream | Phase 1 |
-| SET: irled, status_light, motion_detection, motion_tagging, bitrate, fps, hor_flip, ver_flip | Phase 1 (Write-only) |
-| Property publish mirror for the above SET commands | Phase 1 (Write-only) |
+| SET: irled, status_light, motion_detection, motion_tagging, bitrate, fps, hor_flip, ver_flip | Implemented |
+| Property publish mirror for the above SET commands | Implemented. The readback poll corrects it from the camera |
 | HA discovery: stream, power, reboot, update_snapshot, ir, status_light, motion_detection, motion_tagging, bitrate, fps, flip_h/v, recording | Phase 1 |
 | Notifications (`set/notifications`, discovery entity) | Deferred |
 
@@ -295,8 +333,8 @@ The private go2rtc fork's `pkg/wyze/` exposes IOCtrl transport +
 HL K-command encoders. Fork PR (see `DOCS/fork-control-plane-patch.md`)
 adds HTTP endpoints so the bridge can send commands via
 `internal/wyzectl/` — one endpoint per Wyze-semantic command
-(Shape A). Send-only for Phase 2.0; property readback (SSE
-subscription) deferred to Phase 2.1.
+(Shape A). Settings are read back with K10020 and K10050
+(`GET /api/wyze/params`, `GET /api/wyze/video_param`).
 
 Scoping: TUTK cameras only. Doorbell / OG / floodlight-pro
 route through mars-webcsrv WebRTC and use the Wyze cloud API
@@ -362,9 +400,9 @@ for reasonable command cadence.
 | Phase 2: fork opcodes + HTTP endpoints | On `IDisposable/go2rtc` `2045fd8`. `pan_cruise` and `motion_tracking` are not in that commit. |
 | Phase 2: `internal/wyzectl/` HTTP client | Implemented |
 | Phase 2: MQTT `set/<control>` subscribers | Implemented. Needs a live TUTK session. |
-| Phase 2: HA discovery for Phase 2 controls | Implemented for spotlight, siren, take photo, pan cruise, motion tracking, reset rotation |
+| Phase 2: HA discovery for Phase 2 controls | Implemented for TUTK-only controls, including status light, motion tagging, bitrate, and fps |
 | Phase 2: `SIREN_ENABLED` safety env | Implemented. Default false. |
-| Phase 2.1: SSE readback subscription | Deferred |
-| Property state from live TUTK polling (`param_info`, `K10050`) | Deferred |
+| Property state from live TUTK polling (`param_info`, `K10050`) | Implemented: 60s poll of live sessions, and `{cam}/{property}/get` |
 | Motion event parity (`{cam}/motion`) from camera alarm stream | Deferred |
-| Sensors requiring live readback (`res`, `wifi`) | Deferred |
+| `res` from readback | Implemented, raw camera code |
+| `wifi` / `rssi` sensors | Implemented from the device list |

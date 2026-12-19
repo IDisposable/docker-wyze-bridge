@@ -63,7 +63,7 @@ func TestManager_Cameras_StableOrder(t *testing.T) {
 	// Run several times because map iteration randomness means a
 	// broken implementation could coincidentally produce the sorted
 	// result on a single iteration.
-	for i := 0; i < 20; i++ {
+	for i := range 20 {
 		cams := m.Cameras()
 		for idx, name := range want {
 			if cams[idx].Name() != name {

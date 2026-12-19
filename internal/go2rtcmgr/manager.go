@@ -4,6 +4,7 @@ package go2rtcmgr
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -15,6 +16,8 @@ import (
 	"time"
 
 	"github.com/rs/zerolog"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/proc"
 )
 
 // Manager manages the go2rtc subprocess lifecycle.
@@ -51,6 +54,18 @@ type Manager struct {
 	restartMax    time.Duration
 	restartStable time.Duration
 	readyTimeout  time.Duration
+
+	// A go2rtc whose process runs but whose API fails apiFailLimit
+	// checks in a row, apiCheckEvery apart, is killed; the exit watcher
+	// then restarts it like a crash.
+	apiCheckEvery time.Duration
+	apiFailLimit  int
+
+	// health is go2rtc's status for the bridge's MQTT entities.
+	// killReason, set before the supervisor kills go2rtc, is the
+	// restart reason the exit watcher records.
+	health     proc.Tracker
+	killReason string
 
 	// crashLines counts down the lines after a "panic:" or "fatal
 	// error:" that are logged at error level. Those lines carry no
@@ -112,6 +127,8 @@ func NewManager(binaryPath, configPath string, apiPort int, log zerolog.Logger) 
 		restartMax:    time.Minute,
 		restartStable: 5 * time.Minute,
 		readyTimeout:  15 * time.Second,
+		apiCheckEvery: 30 * time.Second,
+		apiFailLimit:  3,
 	}
 }
 
@@ -145,14 +162,100 @@ func (m *Manager) Start(ctx context.Context) error {
 		cancel()
 		return err
 	}
+	go m.watchAPI(ctx)
 	return nil
+}
+
+// watchAPI kills go2rtc when its process runs but its API stops
+// answering. It checks only a go2rtc that answered once (ready closed),
+// so a start or restart in progress is left to WaitReady.
+func (m *Manager) watchAPI(ctx context.Context) {
+	t := time.NewTicker(m.apiCheckEvery)
+	defer t.Stop()
+	fails := 0
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		m.mu.Lock()
+		cmd, ready := m.cmd, m.ready
+		m.mu.Unlock()
+		if cmd == nil || !isClosed(ready) {
+			fails = 0
+			continue
+		}
+		if m.IsHealthy(ctx) {
+			if fails > 0 {
+				m.health.Up()
+			}
+			fails = 0
+			continue
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		fails++
+		m.health.Down(apiDeadReason)
+		if fails < m.apiFailLimit {
+			m.log.Warn().Int("failed_checks", fails).Msg("go2rtc API not answering")
+			continue
+		}
+		m.log.Error().Int("failed_checks", fails).Msg("go2rtc API not answering; killing go2rtc")
+		m.kill(cmd, apiDeadReason)
+		fails = 0
+	}
+}
+
+const (
+	apiDeadReason   = "API not answering"
+	requestedReason = "restart requested"
+)
+
+// Restart kills go2rtc. The exit watcher starts it again after
+// restartMin, and OnRestart adds the streams back.
+func (m *Manager) Restart() error {
+	m.mu.Lock()
+	cmd := m.cmd
+	if cmd == nil {
+		m.mu.Unlock()
+		return errors.New("go2rtc is not running")
+	}
+	m.restartDelay = 0
+	m.mu.Unlock()
+	m.log.Info().Msg("go2rtc restart requested")
+	m.kill(cmd, requestedReason)
+	return nil
+}
+
+// kill kills cmd and records why, for the exit watcher.
+func (m *Manager) kill(cmd *exec.Cmd, reason string) {
+	m.mu.Lock()
+	m.killReason = reason
+	m.mu.Unlock()
+	_ = proc.Kill(cmd)
+}
+
+// Health returns go2rtc's status tracker.
+func (m *Manager) Health() *proc.Tracker {
+	return &m.health
+}
+
+func isClosed(ch chan struct{}) bool {
+	select {
+	case <-ch:
+		return true
+	default:
+		return false
+	}
 }
 
 // spawnLocked starts one go2rtc process under ctx and watches it. The
 // caller holds m.mu.
 func (m *Manager) spawnLocked(ctx context.Context) error {
 	cmd := exec.CommandContext(ctx, m.binaryPath, "-config", m.configPath)
-	configureProcess(cmd)
+	proc.Configure(cmd)
 
 	// Our own pipes rather than StdoutPipe/StderrPipe: Wait closes
 	// those as soon as the process exits, which can cut off the end of
@@ -216,14 +319,27 @@ func (m *Manager) spawnLocked(ctx context.Context) error {
 		if m.cmd == cmd {
 			m.cmd = nil
 		}
+		reason := m.killReason
+		m.killReason = ""
 		m.mu.Unlock()
-		if err != nil && ctx.Err() == nil {
+		if reason == requestedReason && ctx.Err() == nil {
+			m.health.Restarting(reason)
+			go m.restartAfterCrash(ctx)
+		} else if err != nil && ctx.Err() == nil {
 			m.log.Error().Err(err).Msg("go2rtc exited unexpectedly")
+			if reason == "" {
+				reason = "exited: " + err.Error()
+			}
+			m.health.Restarting(reason)
 			go m.restartAfterCrash(ctx)
 		} else if ctx.Err() == nil {
 			// Exit status 0 without being asked to stop is still go2rtc
 			// gone; bring it back the same way.
 			m.log.Warn().Msg("go2rtc exited on its own")
+			if reason == "" {
+				reason = "exited on its own"
+			}
+			m.health.Restarting(reason)
 			go m.restartAfterCrash(ctx)
 		} else {
 			m.log.Info().Msg("go2rtc stopped")
@@ -280,7 +396,7 @@ func (m *Manager) restartAfterCrash(ctx context.Context) {
 		}
 		// Kill it; the exit watcher schedules the next attempt.
 		m.log.Error().Err(err).Msg("restarted go2rtc never answered; killing it")
-		_ = cmd.Process.Kill()
+		m.kill(cmd, "no answer after restart")
 		return
 	}
 
@@ -330,6 +446,7 @@ func (m *Manager) WaitReady(ctx context.Context, timeout time.Duration) error {
 					close(ready)
 				}
 				m.log.Info().Msg("go2rtc is ready")
+				m.health.Up()
 				return nil
 			}
 		}
@@ -439,11 +556,11 @@ func (m *Manager) emitLogLine(line string) {
 // Lines without a stream= token (the mjpeg snapshot path, for one)
 // can't be attributed and return ok=false.
 func ParseStreamError(msg string) (stream, errText string, ok bool) {
-	i := strings.Index(msg, "stream=")
-	if i < 0 {
+	_, after, ok := strings.Cut(msg, "stream=")
+	if !ok {
 		return "", "", false
 	}
-	fields := strings.Fields(msg[i+len("stream="):])
+	fields := strings.Fields(after)
 	if len(fields) == 0 {
 		return "", "", false
 	}
@@ -451,10 +568,9 @@ func ParseStreamError(msg string) (stream, errText string, ok bool) {
 	if stream == "" {
 		return "", "", false
 	}
-	if j := strings.Index(msg, `error="`); j >= 0 {
-		rest := msg[j+len(`error="`):]
-		if k := strings.Index(rest, `"`); k >= 0 {
-			errText = rest[:k]
+	if _, rest, ok := strings.Cut(msg, `error="`); ok {
+		if quoted, _, ok := strings.Cut(rest, `"`); ok {
+			errText = quoted
 		}
 	}
 	if errText == "" {

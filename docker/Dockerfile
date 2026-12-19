@@ -9,7 +9,7 @@ FROM golang:1.27.5-alpine AS go2rtc-build
 # (Portainer, NAS apps) don't, so fall back to the build host's arch.
 ARG TARGETARCH
 ARG GO2RTC_REPO=https://github.com/IDisposable/go2rtc.git
-ARG GO2RTC_REF=394ef7631fdc7ece21ab7097f2184149c9f8e071
+ARG GO2RTC_REF=7f610fc869d737f9ba2fc47589e25af7eb450b40
 WORKDIR /src
 ADD ${GO2RTC_REPO}#${GO2RTC_REF} /src
 RUN set -eu; \
@@ -67,5 +67,9 @@ EXPOSE 8889
 EXPOSE 8189/udp
 
 VOLUME ["/config", "/media"]
+
+# /api/health needs no auth and answers 200 while the WebUI serves.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+    CMD wget -q -O /dev/null "http://127.0.0.1:${BRIDGE_PORT:-5080}/api/health" || exit 1
 
 ENTRYPOINT ["/usr/local/bin/wyze-bridge"]

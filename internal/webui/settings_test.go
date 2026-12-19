@@ -42,21 +42,21 @@ func TestHandleAPISettings_RoundTripValidateAndApply(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("PUT = %d %s", w.Code, w.Body.String())
 	}
-	var got map[string]interface{}
+	var got map[string]any
 	_ = json.Unmarshal(w.Body.Bytes(), &got)
 	if got["scope"] != "local" || got["block"] != true {
 		t.Errorf("echo = %v", got)
 	}
-	if s, _ := got["subnets"].([]interface{}); len(s) != 1 || s[0] != "192.168.20.0/24" {
+	if s, _ := got["subnets"].([]any); len(s) != 1 || s[0] != "192.168.20.0/24" {
 		t.Errorf("subnets normalized = %v", got["subnets"])
 	}
-	if n, _ := got["names"].([]interface{}); len(n) != 1 || n[0] != "Pet Cam*" {
+	if n, _ := got["names"].([]any); len(n) != 1 || n[0] != "Pet Cam*" {
 		t.Errorf("names = %v", got["names"])
 	}
-	if m, _ := got["macs"].([]interface{}); len(m) != 1 || m[0] != "D0:3F:27:00:CA:04" {
+	if m, _ := got["macs"].([]any); len(m) != 1 || m[0] != "D0:3F:27:00:CA:04" {
 		t.Errorf("macs = %v", got["macs"])
 	}
-	if m, _ := got["models"].([]interface{}); len(m) != 1 || m[0] != "V4" {
+	if m, _ := got["models"].([]any); len(m) != 1 || m[0] != "V4" {
 		t.Errorf("models = %v", got["models"])
 	}
 	if len(persisted) != 1 || persisted[0].Scope != "local" {
@@ -77,7 +77,7 @@ func TestHandleAPISettings_RoundTripValidateAndApply(t *testing.T) {
 	for i := range huge {
 		huge[i] = "x"
 	}
-	hugeJSON, _ := json.Marshal(map[string]interface{}{"names": huge})
+	hugeJSON, _ := json.Marshal(map[string]any{"names": huge})
 	for _, bad := range []string{`{"scope":"lan"}`, `{"subnets":["192.168.4.0"]}`, `{"subnets":["fd00::/64"]}`, `not json`, string(hugeJSON)} {
 		w := httptest.NewRecorder()
 		srv.handleAPISettings(w, httptest.NewRequest("PUT", "/api/settings", strings.NewReader(bad)))
@@ -178,13 +178,13 @@ func TestSettingsPageAndExcludedStrip(t *testing.T) {
 // Settings table have something to show.
 func TestRenderIndex_ExcludedStrip(t *testing.T) {
 	wyzeSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		_ = json.NewEncoder(w).Encode(map[string]any{
 			"code": "1",
-			"data": map[string]interface{}{"device_list": []interface{}{
-				map[string]interface{}{"product_type": "Camera", "product_model": "WYZE_CAKP2JFUS", "mac": "AABB09", "nickname": "Mom's Porch", "enr": "e", "firmware_ver": "4.36.14",
-					"device_params": map[string]interface{}{"p2p_id": "UID01234567890123458", "p2p_type": float64(4), "ip": "192.168.1.20", "dtls": float64(1), "camera_thumbnails": map[string]interface{}{}}},
-				map[string]interface{}{"product_type": "Camera", "product_model": "WYZE_CAKP2JFUS", "mac": "AABB10", "nickname": "Side Garage", "enr": "e", "firmware_ver": "4.36.14",
-					"device_params": map[string]interface{}{"p2p_id": "UID01234567890123459", "p2p_type": float64(4), "ip": "10.0.0.5", "dtls": float64(1), "camera_thumbnails": map[string]interface{}{}}},
+			"data": map[string]any{"device_list": []any{
+				map[string]any{"product_type": "Camera", "product_model": "WYZE_CAKP2JFUS", "mac": "AABB09", "nickname": "Mom's Porch", "enr": "e", "firmware_ver": "4.36.14",
+					"device_params": map[string]any{"p2p_id": "UID01234567890123458", "p2p_type": float64(4), "ip": "192.168.1.20", "dtls": float64(1), "camera_thumbnails": map[string]any{}}},
+				map[string]any{"product_type": "Camera", "product_model": "WYZE_CAKP2JFUS", "mac": "AABB10", "nickname": "Side Garage", "enr": "e", "firmware_ver": "4.36.14",
+					"device_params": map[string]any{"p2p_id": "UID01234567890123459", "p2p_type": float64(4), "ip": "10.0.0.5", "dtls": float64(1), "camera_thumbnails": map[string]any{}}},
 			}},
 		})
 	}))
@@ -272,5 +272,23 @@ func TestSettingsPage_QualityTable(t *testing.T) {
 	}
 	if w := post("front_door", `{"quality":"sd"}`); w.Code != http.StatusBadRequest {
 		t.Errorf("doorbell quality: %d, want 400", w.Code)
+	}
+}
+
+// The dashboard link shows only with MQTT on, because the dashboard
+// uses the MQTT entities.
+func TestSettingsPage_DashboardLink(t *testing.T) {
+	srv, _ := testServer(t)
+	get := func() string {
+		w := httptest.NewRecorder()
+		srv.handleSettingsPage(w, httptest.NewRequest("GET", "/settings", nil))
+		return between(w.Body.String(), `id="ha-dashboard-card"`, "</section>")
+	}
+	if card := get(); strings.Contains(card, "/dashboard.yaml") || !strings.Contains(card, "MQTT is off") {
+		t.Errorf("MQTT off:\n%s", card)
+	}
+	srv.cfg.MQTTEnabled = true
+	if card := get(); !strings.Contains(card, `href="/dashboard.yaml"`) {
+		t.Errorf("MQTT on:\n%s", card)
 	}
 }

@@ -6,9 +6,9 @@ import (
 
 // RunAction sends a run_action command to a camera via the Wyze cloud API.
 func (c *Client) RunAction(cam CameraInfo, action string) error {
-	_, err := c.withFreshAuth(func(auth *AuthState) (map[string]interface{}, error) {
+	_, err := c.withFreshAuth(func(auth *AuthState) (map[string]any, error) {
 		payload := authenticatedPayload(auth, "run_action")
-		payload["action_params"] = map[string]interface{}{}
+		payload["action_params"] = map[string]any{}
 		payload["action_key"] = action
 		payload["instance_id"] = cam.MAC
 		payload["provider_key"] = cam.Model
@@ -22,7 +22,7 @@ func (c *Client) RunAction(cam CameraInfo, action string) error {
 }
 
 // GetEventList fetches recent events for the given MAC addresses.
-func (c *Client) GetEventList(macs []string, beginTimeMS, endTimeMS int64) ([]map[string]interface{}, error) {
+func (c *Client) GetEventList(macs []string, beginTimeMS, endTimeMS int64) ([]map[string]any, error) {
 	// Deduplicate MACs
 	macSet := make(map[string]bool)
 	for _, m := range macs {
@@ -33,15 +33,15 @@ func (c *Client) GetEventList(macs []string, beginTimeMS, endTimeMS int64) ([]ma
 		uniqueMACs = append(uniqueMACs, m)
 	}
 
-	resp, err := c.withFreshAuth(func(auth *AuthState) (map[string]interface{}, error) {
+	resp, err := c.withFreshAuth(func(auth *AuthState) (map[string]any, error) {
 		payload := authenticatedPayload(auth, "get_event_list")
 		payload["count"] = 20
 		payload["order_by"] = 1
 		payload["begin_time"] = beginTimeMS
 		payload["end_time"] = endTimeMS
 		payload["device_id_list"] = uniqueMACs
-		payload["event_value_list"] = []interface{}{}
-		payload["event_tag_list"] = []interface{}{}
+		payload["event_value_list"] = []any{}
+		payload["event_tag_list"] = []any{}
 		sorted := sortDict(payload)
 		headers := signPayloadHeaders(auth, "9319141212m2ik", sorted)
 		return c.postRaw(c.CloudURL+"/v4/device/get_event_list", headers, sorted)
@@ -50,14 +50,14 @@ func (c *Client) GetEventList(macs []string, beginTimeMS, endTimeMS int64) ([]ma
 		return nil, fmt.Errorf("get_event_list: %w", err)
 	}
 
-	eventList, ok := resp["event_list"].([]interface{})
+	eventList, ok := resp["event_list"].([]any)
 	if !ok {
 		return nil, nil
 	}
 
-	var result []map[string]interface{}
+	var result []map[string]any
 	for _, e := range eventList {
-		if m, ok := e.(map[string]interface{}); ok {
+		if m, ok := e.(map[string]any); ok {
 			result = append(result, m)
 		}
 	}

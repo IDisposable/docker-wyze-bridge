@@ -49,6 +49,9 @@ type Manager struct {
 	// onProtocolFallback fires when a camera is auto-promoted from TUTK
 	// to WebRTC or demoted back from promoted WebRTC to TUTK.
 	onProtocolFallback func(camName string, oldProtocol, newProtocol string, failStreak int)
+	// onPowerChange fires when discovery reports a new Wyze cloud power
+	// state for a camera.
+	onPowerChange func(cam *Camera, power string)
 	// resolver verifies TUTK cameras' LAN addresses before go2rtc dials
 	// them; nil disables. onLanIPChange fires when a camera's effective
 	// address changes, onLanStatus after every resolve. See lanip.go.
@@ -129,6 +132,12 @@ func (m *Manager) SetGo2RTCAPI(api *go2rtcmgr.APIClient) {
 // if none is attached yet. Callers must handle nil.
 func (m *Manager) go2rtcClient() *go2rtcmgr.APIClient {
 	return m.go2rtc.Load()
+}
+
+// OnPowerChange registers a callback for a camera whose Wyze cloud
+// power state changes at discovery.
+func (m *Manager) OnPowerChange(fn func(cam *Camera, power string)) {
+	m.onPowerChange = fn
 }
 
 // OnStateChange registers a callback for camera state changes.
@@ -228,7 +237,11 @@ func (m *Manager) Discover(ctx context.Context) error {
 
 		if existing, ok := m.cameras[name]; ok {
 			// Update info (IP may have changed)
+			oldPower := existing.GetInfo().Power
 			existing.UpdateInfo(info)
+			if info.Power != "" && info.Power != oldPower && m.onPowerChange != nil {
+				go m.onPowerChange(existing, info.Power)
+			}
 			m.log.Debug().Str("cam", name).Str("ip", info.LanIP).Msg("camera info updated")
 		} else {
 			// New camera
@@ -394,7 +407,66 @@ func (m *Manager) registerStream(ctx context.Context, go2rtc *go2rtcmgr.APIClien
 		Str("cam", cam.Name()).
 		Str("protocol", protocol).
 		Msg("camera connected successfully")
+	m.addSubstream(ctx, go2rtc, cam)
 	m.changeState(cam, StateStreaming)
+}
+
+// substreamWanted says whether the config asks for a substream of name.
+func (m *Manager) substreamWanted(name string) bool {
+	return m.cfg.CamSubstreamWidth(name) > 0 || m.cfg.CamSubstream(name)
+}
+
+// substreamSource is the go2rtc source of cam's substream, or "" for
+// none: the SUBSTREAM_WIDTH transcode, else with SUBSTREAM the SD
+// channel of a TUTK camera, or a second WebRTC session that asks for
+// no profile, which gives the camera's default (lowest) profile.
+func (m *Manager) substreamSource(cam *Camera) string {
+	name := cam.Name()
+	if width := m.cfg.CamSubstreamWidth(name); width > 0 {
+		return go2rtcmgr.SubstreamSource(name, width)
+	}
+	if !m.cfg.CamSubstream(name) {
+		return ""
+	}
+	switch _, protocol := m.streamSourceFor(cam); protocol {
+	case "tutk":
+		return cam.SubstreamURL()
+	case "webrtc":
+		return m.webrtcSource(cam.Name(), "")
+	}
+	return ""
+}
+
+// HasSubstream says whether camera name has a <name>_sub stream.
+func (m *Manager) HasSubstream(name string) bool {
+	cam := m.GetCamera(name)
+	return cam != nil && m.substreamSource(cam) != ""
+}
+
+// addSubstream adds cam's substream when it has one. It removes one
+// left from a protocol that had it, such as TUTK before the WebRTC
+// fallback.
+func (m *Manager) addSubstream(ctx context.Context, go2rtc *go2rtcmgr.APIClient, cam *Camera) {
+	name := cam.Name()
+	sub := name + go2rtcmgr.SubstreamSuffix
+	src := m.substreamSource(cam)
+	if src == "" {
+		if m.substreamWanted(name) {
+			_ = go2rtc.DeleteStream(ctx, sub)
+		}
+		return
+	}
+	if err := go2rtc.AddStream(ctx, sub, src); err != nil {
+		m.log.Warn().Err(err).Str("cam", name).Str("stream", sub).Msg("failed to add substream to go2rtc")
+	}
+}
+
+// deleteStreams removes name's go2rtc stream and its substream.
+func (m *Manager) deleteStreams(ctx context.Context, go2rtc *go2rtcmgr.APIClient, name string) {
+	_ = go2rtc.DeleteStream(ctx, name)
+	if m.substreamWanted(name) {
+		_ = go2rtc.DeleteStream(ctx, name+go2rtcmgr.SubstreamSuffix)
+	}
 }
 
 // Reregister adds every camera's stream to go2rtc again, all at once.
@@ -402,7 +474,8 @@ func (m *Manager) registerStream(ctx context.Context, go2rtc *go2rtcmgr.APIClien
 // after go2rtc restarts they're gone; without this each camera would
 // wait for the health poll to notice and its reconnect backoff to run
 // out. Addresses haven't changed, so the LAN resolver isn't asked.
-// Gwell slots come back from go2rtc.yaml and are left to gwell-proxy.
+// Gwell slots come back from go2rtc.yaml and are left to gwell-proxy;
+// only their substreams are added again.
 func (m *Manager) Reregister(ctx context.Context) {
 	go2rtc := m.go2rtcClient()
 	if go2rtc == nil {
@@ -418,6 +491,7 @@ func (m *Manager) Reregister(ctx context.Context) {
 	var wg sync.WaitGroup
 	for _, cam := range cams {
 		if _, protocol := m.streamSourceFor(cam); protocol == "gwell" {
+			m.addSubstream(ctx, go2rtc, cam)
 			continue
 		}
 		wg.Add(1)
@@ -434,20 +508,22 @@ func (m *Manager) Reregister(ctx context.Context) {
 // streaming protocol. Empty URL means publish-only slot (Gwell OG
 // cameras receiving an RTSP PUSH from gwell-proxy).
 func (m *Manager) streamSourceFor(cam *Camera) (url, protocol string) {
-	info := cam.GetInfo()
-	switch {
-	case cam.ForceWebRTC() || info.IsWebRTCStreamer():
-		src := fmt.Sprintf("webrtc:http://127.0.0.1:%d/internal/wyze/webrtc/%s#format=wyze", m.cfg.BridgePort, cam.Name())
-		// go2rtc sends #profile= to the camera over the KVS data channel.
-		if p := m.cfg.CamWebRTCProfile(cam.Name()); p != "" && p != "none" {
-			src += "#profile=" + p
-		}
-		return src, "webrtc"
-	case info.IsGwell():
-		return "", "gwell"
-	default:
-		return cam.StreamURL(), "tutk"
+	name, url, protocol := cam.streamRoute()
+	if protocol == "webrtc" {
+		url = m.webrtcSource(name, m.cfg.CamWebRTCProfile(name))
 	}
+	return url, protocol
+}
+
+// webrtcSource is cam's go2rtc #format=wyze source. go2rtc sends a
+// profile other than "" or "none" to the camera over the KVS data
+// channel.
+func (m *Manager) webrtcSource(name, profile string) string {
+	src := fmt.Sprintf("webrtc:http://127.0.0.1:%d/internal/wyze/webrtc/%s#format=wyze", m.cfg.BridgePort, name)
+	if profile != "" && profile != "none" {
+		src += "#profile=" + profile
+	}
+	return src
 }
 
 // HealthCheck polls go2rtc for stream status and reconnects dead streams.
@@ -632,7 +708,7 @@ func (m *Manager) reapRenameOrphans(ctx context.Context, filtered []wyzeapi.Came
 			Str("mac", info.MAC).
 			Msg("camera rename detected, dropping orphan entry")
 		if go2rtc := m.go2rtcClient(); go2rtc != nil {
-			_ = go2rtc.DeleteStream(ctx, oldName)
+			m.deleteStreams(ctx, go2rtc, oldName)
 		}
 		delete(m.cameras, oldName)
 		removed = append(removed, existing)
@@ -712,7 +788,7 @@ func (m *Manager) StopStream(ctx context.Context, name string) {
 		return
 	}
 	if go2rtc := m.go2rtcClient(); go2rtc != nil {
-		_ = go2rtc.DeleteStream(ctx, name)
+		m.deleteStreams(ctx, go2rtc, name)
 	}
 	m.changeState(cam, StateOffline)
 }

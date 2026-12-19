@@ -5,10 +5,14 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/rs/zerolog"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 )
 
@@ -20,18 +24,14 @@ type fakeCloud struct {
 	fail    error
 }
 
-func (f *fakeCloud) SetNamedProperty(cam wyzeapi.CameraInfo, property, raw string) (string, error) {
+func (f *fakeCloud) SetProperty(cam wyzeapi.CameraInfo, pid, pvalue string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.fail != nil {
-		return "", f.fail
+		return f.fail
 	}
-	_, published, ok := wyzeapi.ParsePropertyValue(property, raw)
-	if !ok {
-		return "", errors.New("bad value")
-	}
-	f.props = append(f.props, cam.Name+":"+property+"="+raw)
-	return published, nil
+	f.props = append(f.props, cam.Name+":"+pid+"="+pvalue)
+	return nil
 }
 
 func (f *fakeCloud) RunAction(cam wyzeapi.CameraInfo, action string) error {
@@ -44,64 +44,109 @@ func (f *fakeCloud) RunAction(cam wyzeapi.CameraInfo, action string) error {
 	return nil
 }
 
+func (f *fakeCloud) propCalls() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.props...)
+}
+
+func postProperty(srv *Server, body string) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	srv.handleAPICameraAction(w, httptest.NewRequest("POST", "/api/cameras/kitchen/property", bytes.NewBufferString(body)))
+	return w
+}
+
 func TestHandleAPICameraAction_Property(t *testing.T) {
-	// A property change goes to the cloud, and Wyze's normalized value is
-	// what gets echoed, mirrored to MQTT and logged. Bad input is a 400
-	// before the cloud is called; cloud failure is 502, no cloud is 503.
+	// A cloud-only setting goes to the cloud with the right IDs. The
+	// published value is echoed, mirrored to MQTT and logged. Bad input
+	// is a 400 before anything is sent; a cloud failure is a 502; a
+	// setting with no path for the camera is a 503.
 	srv, _ := testServer(t)
 	cloud := &fakeCloud{}
 	srv.cloud = cloud
 	srv.SetMetricsSources(nil, nil, nil, NewEventLog(10))
 	injectStreamingCamera(srv, "kitchen")
+	var mu sync.Mutex
 	var mirrored []string
 	done := make(chan struct{}, 4)
-	srv.OnPropertySet(func(cam, prop, val string) { mirrored = append(mirrored, cam+":"+prop+"="+val); done <- struct{}{} })
+	srv.OnPropertySet(func(cam, prop, val string) {
+		mu.Lock()
+		mirrored = append(mirrored, cam+":"+prop+"="+val)
+		mu.Unlock()
+		done <- struct{}{}
+	})
 
-	w := httptest.NewRecorder()
-	srv.handleAPICameraAction(w, httptest.NewRequest("POST", "/api/cameras/kitchen/property", bytes.NewBufferString(`{"property":"hor_flip","value":"on"}`)))
-	if w.Code != http.StatusOK {
+	w := postProperty(srv, `{"property":"motion_detection","value":"on"}`)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"value":"1"`) {
 		t.Fatalf("status = %d body=%s", w.Code, w.Body.String())
 	}
-	if !strings.Contains(w.Body.String(), `"value":"1"`) {
-		t.Errorf("response should carry Wyze's normalized value: %s", w.Body.String())
-	}
 	<-done
-	if len(cloud.props) != 1 || cloud.props[0] != "kitchen:hor_flip=on" {
-		t.Errorf("cloud got %v", cloud.props)
+	if got := cloud.propCalls(); len(got) != 2 || got[0] != "kitchen:P1047=1" || got[1] != "kitchen:P1001=1" {
+		t.Errorf("cloud got %v", got)
 	}
-	if len(mirrored) != 1 || mirrored[0] != "kitchen:hor_flip=1" {
+	mu.Lock()
+	if len(mirrored) != 1 || mirrored[0] != "kitchen:motion_detection=1" {
 		t.Errorf("MQTT mirror got %v", mirrored)
 	}
+	mu.Unlock()
 	if ev := srv.Events().Snapshot(); len(ev) != 1 || ev[0].Kind != "command" {
 		t.Errorf("events = %+v", ev)
 	}
 
-	// Validation happens before the cloud is touched.
 	for _, body := range []string{`{"property":"nope","value":"on"}`, `{"property":"hor_flip","value":"sideways"}`, `not json`} {
-		w := httptest.NewRecorder()
-		srv.handleAPICameraAction(w, httptest.NewRequest("POST", "/api/cameras/kitchen/property", bytes.NewBufferString(body)))
-		if w.Code != http.StatusBadRequest {
+		if w := postProperty(srv, body); w.Code != http.StatusBadRequest {
 			t.Errorf("%s: status = %d, want 400", body, w.Code)
 		}
 	}
-	if len(cloud.props) != 1 {
-		t.Errorf("invalid requests reached the cloud: %v", cloud.props)
+	if got := cloud.propCalls(); len(got) != 2 {
+		t.Errorf("invalid requests reached the cloud: %v", got)
 	}
 
-	// Cloud failure → 502, nothing mirrored.
 	cloud.fail = errors.New("wyze said no")
-	w = httptest.NewRecorder()
-	srv.handleAPICameraAction(w, httptest.NewRequest("POST", "/api/cameras/kitchen/property", bytes.NewBufferString(`{"property":"ver_flip","value":"off"}`)))
-	if w.Code != http.StatusBadGateway || len(mirrored) != 1 {
-		t.Errorf("cloud failure: status=%d mirrored=%v", w.Code, mirrored)
+	if w := postProperty(srv, `{"property":"motion_detection","value":"off"}`); w.Code != http.StatusBadGateway {
+		t.Errorf("cloud failure: status = %d, want 502", w.Code)
 	}
 
-	// No cloud wired → 503.
-	srv.cloud = nil
-	w = httptest.NewRecorder()
-	srv.handleAPICameraAction(w, httptest.NewRequest("POST", "/api/cameras/kitchen/property", bytes.NewBufferString(`{"property":"ver_flip","value":"off"}`)))
-	if w.Code != http.StatusServiceUnavailable {
-		t.Errorf("no cloud: status = %d", w.Code)
+	// Flip has no cloud command, and no go2rtc is attached.
+	srv.SetGo2RTCAPI(nil)
+	if w := postProperty(srv, `{"property":"hor_flip","value":"on"}`); w.Code != http.StatusServiceUnavailable {
+		t.Errorf("no route: status = %d, want 503", w.Code)
+	}
+}
+
+func TestHandleAPICameraAction_PropertyGoesLocal(t *testing.T) {
+	// With go2rtc attached, flip goes over the camera's local session,
+	// woken because it has no cloud command, and not to the cloud.
+	// Motion detection goes local without the wake, then to the cloud.
+	var hits []string
+	var mu sync.Mutex
+	g2r := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		hits = append(hits, r.URL.Path+"?"+r.URL.RawQuery)
+		mu.Unlock()
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(g2r.Close)
+	srv, _ := testServer(t)
+	cloud := &fakeCloud{}
+	srv.cloud = cloud
+	srv.SetGo2RTCAPI(go2rtcmgr.NewAPIClient(g2r.URL, zerolog.Nop()))
+	injectStreamingCamera(srv, "kitchen")
+
+	if w := postProperty(srv, `{"property":"hor_flip","value":"on"}`); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"value":"1"`) {
+		t.Fatalf("status = %d body=%s", w.Code, w.Body.String())
+	}
+	if got := cloud.propCalls(); len(got) != 0 {
+		t.Errorf("flip reached the cloud: %v", got)
+	}
+	if w := postProperty(srv, `{"property":"motion_detection","value":"on"}`); w.Code != http.StatusOK {
+		t.Fatalf("motion_detection: status = %d body=%s", w.Code, w.Body.String())
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	want := []string{"/api/wyze/hor_flip?src=kitchen&wake=1", "/api/wyze/motion_detection?src=kitchen"}
+	if !slices.Equal(hits, want) {
+		t.Errorf("go2rtc hits = %v, want %v", hits, want)
 	}
 }
 

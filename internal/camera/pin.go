@@ -3,6 +3,7 @@ package camera
 import (
 	"context"
 	"errors"
+	"maps"
 	"net"
 	"strings"
 )
@@ -49,9 +50,7 @@ func (m *Manager) PinnedIPs() map[string]string {
 
 func (m *Manager) pinsLocked() map[string]string {
 	out := make(map[string]string, len(m.pins))
-	for k, v := range m.pins {
-		out[k] = v
-	}
+	maps.Copy(out, m.pins)
 	return out
 }
 

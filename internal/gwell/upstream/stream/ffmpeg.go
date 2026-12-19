@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"os/exec"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -28,11 +30,16 @@ type FFmpegPublisher struct {
 // "warning" — the debug setting produces dozens of lines per frame
 // which drowns out everything else in the bridge log; flip to debug
 // only when diagnosing ffmpeg itself.
-func StartFFmpegPublisher(streamPath, rtspHost string, rtspPort int, logLevel string) (*FFmpegPublisher, error) {
+//
+// fps is the camera's frame rate for -r; zero means 15.
+func StartFFmpegPublisher(streamPath, rtspHost string, rtspPort int, logLevel string, fps int) (*FFmpegPublisher, error) {
 	if logLevel == "" {
 		logLevel = "info"
 	}
-	rtspURL := fmt.Sprintf("rtsp://%s:%d/%s", rtspHost, rtspPort, streamPath)
+	if fps <= 0 {
+		fps = 15
+	}
+	rtspURL := "rtsp://" + net.JoinHostPort(rtspHost, strconv.Itoa(rtspPort)) + "/" + streamPath
 	log.Printf("[ffmpeg] Publishing to %s (loglevel=%s)", rtspURL, logLevel)
 
 	// Timestamp dance for raw H.264 Annex B → RTSP PUSH, go2rtc-compatible:
@@ -67,7 +74,7 @@ func StartFFmpegPublisher(streamPath, rtspHost string, rtspPort int, logLevel st
 	// Timestamp handling for raw H.264 → RTSP copy:
 	//   -use_wallclock_as_timestamps 1 + -fflags +genpts+igndts
 	//     assigns monotonic PTS from wallclock, ignoring absent DTS.
-	//   -r 15 hints the frame rate so the RTP muxer can compute
+	//   -r <fps> hints the frame rate so the RTP muxer can compute
 	//     correct timestamp increments.
 	//   -bsf:v dump_extra forces SPS/PPS into the first keyframe
 	//     so go2rtc can build the SDP without sprop-parameter-sets.
@@ -78,7 +85,7 @@ func StartFFmpegPublisher(streamPath, rtspHost string, rtspPort int, logLevel st
 		"-loglevel", logLevel,
 		"-use_wallclock_as_timestamps", "1",
 		"-fflags", "+genpts+igndts+nobuffer",
-		"-r", "15",
+		"-r", strconv.Itoa(fps),
 		"-f", "h264",
 		"-i", "pipe:0",
 		"-c:v", "copy",

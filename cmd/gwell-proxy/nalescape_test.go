@@ -15,10 +15,7 @@ func escapeAll(t *testing.T, data []byte, chunk int) []byte {
 		chunk = len(data)
 	}
 	for i := 0; i < len(data); i += chunk {
-		end := i + chunk
-		if end > len(data) {
-			end = len(data)
-		}
+		end := min(i+chunk, len(data))
 		n, err := e.Write(data[i:end])
 		if err != nil || n != end-i {
 			t.Fatalf("Write = %d, %v", n, err)

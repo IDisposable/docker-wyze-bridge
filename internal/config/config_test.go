@@ -113,6 +113,26 @@ func TestCamWebRTCProfile(t *testing.T) {
 	}
 }
 
+func TestCamONVIFPort(t *testing.T) {
+	t.Setenv("ONVIF_PORT", "8700")
+	t.Setenv("ONVIF_PORT_GARAGE", "8650")
+	t.Setenv("ONVIF_PORT_PORCH", "nope")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error: %v", err)
+	}
+	if cfg.ONVIFPort != 8700 || cfg.ONVIFEnabled || !cfg.ONVIFDiscovery {
+		t.Errorf("globals: port=%d enabled=%v discovery=%v", cfg.ONVIFPort, cfg.ONVIFEnabled, cfg.ONVIFDiscovery)
+	}
+	if p, ok := cfg.CamONVIFPort("garage"); !ok || p != 8650 {
+		t.Errorf("CamONVIFPort(garage) = %d %v, want 8650", p, ok)
+	}
+	if _, ok := cfg.CamONVIFPort("porch"); ok {
+		t.Error("CamONVIFPort(porch) took a non-number")
+	}
+}
+
 func TestNormalizeCamName(t *testing.T) {
 	tests := []struct {
 		in, want string
@@ -209,5 +229,54 @@ func TestMQTTEnabledFalseWinsOverHost(t *testing.T) {
 	}
 	if cfg.MQTTEnabled {
 		t.Error("MQTT_ENABLED=false should keep MQTT off even when MQTT_HOST is set")
+	}
+}
+
+func TestCamSubstreamWidth(t *testing.T) {
+	t.Setenv("SUBSTREAM_WIDTH", "1920")
+	t.Setenv("SUBSTREAM_WIDTH_DOORBELL", "641")
+	t.Setenv("SUBSTREAM_WIDTH_GARAGE", "0")
+	t.Setenv("SUBSTREAM_WIDTH_PORCH", "nope")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for cam, want := range map[string]int{"driveway": 1280, "doorbell": 640, "garage": 0, "porch": 1280} {
+		if got := cfg.CamSubstreamWidth(cam); got != want {
+			t.Errorf("CamSubstreamWidth(%s) = %d, want %d", cam, got, want)
+		}
+	}
+	if got := cfg.SubstreamWidths(); len(got) != 2 || got[0] != 640 || got[1] != 1280 {
+		t.Errorf("SubstreamWidths = %v, want [640 1280]", got)
+	}
+	cfg.DisableSubstreams()
+	if len(cfg.SubstreamWidths()) != 0 || cfg.CamSubstreamWidth("doorbell") != 0 {
+		t.Errorf("after DisableSubstreams: %v", cfg.SubstreamWidths())
+	}
+}
+
+func TestCamSubstream(t *testing.T) {
+	t.Setenv("SUBSTREAM", "true")
+	t.Setenv("SUBSTREAM_GARAGE", "false")
+	t.Setenv("SUBSTREAM_WIDTH", "640")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for cam, want := range map[string]bool{"driveway": true, "garage": false} {
+		if got := cfg.CamSubstream(cam); got != want {
+			t.Errorf("CamSubstream(%s) = %v, want %v", cam, got, want)
+		}
+	}
+	if _, ok := cfg.CamOverrides["WIDTH"]; ok {
+		t.Error("SUBSTREAM_WIDTH made an override for camera WIDTH")
+	}
+}
+
+func TestEvenWidth(t *testing.T) {
+	for in, want := range map[int]int{-5: 0, 0: 0, 1: 0, 2: 2, 641: 640, 1280: 1280, 1281: 1280, 7680: 1280} {
+		if got := EvenWidth(in); got != want {
+			t.Errorf("EvenWidth(%d) = %d, want %d", in, got, want)
+		}
 	}
 }

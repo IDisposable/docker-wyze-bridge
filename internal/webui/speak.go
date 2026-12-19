@@ -39,7 +39,7 @@ func (s *Server) handleSpeak(w http.ResponseWriter, r *http.Request, cam *camera
 		writeJSONError(w, http.StatusMethodNotAllowed, "POST required")
 		return
 	}
-	if protocolFor(cam.GetInfo(), cam.ForceWebRTC()) != "tutk" {
+	if !cam.UsesTUTK() {
 		writeJSONError(w, http.StatusNotImplemented, "voice messages are only available for TUTK cameras")
 		return
 	}
@@ -116,7 +116,7 @@ func (s *Server) handleSpeak(w http.ResponseWriter, r *http.Request, cam *camera
 	}
 	s.log.Info().Str("cam", name).Float64("seconds", seconds).Str("codec", codec).Msg("voice message playing")
 	time.AfterFunc(keep, done)
-	writeJSON(w, map[string]interface{}{"status": "ok", "camera": name, "seconds": seconds})
+	writeJSON(w, map[string]any{"status": "ok", "camera": name, "seconds": seconds})
 }
 
 func saveUpload(src io.Reader, path string) error {

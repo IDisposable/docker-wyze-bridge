@@ -193,6 +193,41 @@ func (c *Camera) ForceWebRTC() bool {
 	return c.forceWebRTC
 }
 
+// UsesTUTK reports whether the camera is routed through TUTK, accounting
+// for runtime fallback to WebRTC.
+func (c *Camera) UsesTUTK() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return !c.forceWebRTC && c.Info.IsTutkStreamer()
+}
+
+// UsesWebRTC reports whether the camera defaults to WebRTC or has fallen back to it.
+func (c *Camera) UsesWebRTC() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.usesWebRTCLocked()
+}
+
+func (c *Camera) usesWebRTCLocked() bool {
+	return c.forceWebRTC || c.Info.IsWebRTCStreamer()
+}
+
+// streamRoute captures the camera name, protocol, and any TUTK source URL
+// under one lock so the routing decision and URL use the same camera state.
+func (c *Camera) streamRoute() (name, url, protocol string) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	name = c.Info.Name
+	switch {
+	case c.usesWebRTCLocked():
+		return name, "", "webrtc"
+	case c.Info.IsGwell():
+		return name, "", "gwell"
+	default:
+		return name, c.info().StreamURL(c.Quality), "tutk"
+	}
+}
+
 // SetForceWebRTC pins (or unpins) this camera to the WebRTC path.
 // Idempotent; returns true when the flag actually changed.
 func (c *Camera) SetForceWebRTC(on bool) bool {
@@ -249,6 +284,20 @@ func (c *Camera) StreamURL() string {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.info().StreamURL(c.Quality)
+}
+
+// SubstreamURL is StreamURL on the camera's SD channel.
+func (c *Camera) SubstreamURL() string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.info().StreamURL("sd")
+}
+
+// SetPower records the Wyze cloud power state after a power command.
+func (c *Camera) SetPower(power string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.Info.Power = power
 }
 
 // UpdateInfo updates the camera info (e.g., after re-discovery with new IP).
@@ -512,10 +561,10 @@ func (c *Camera) Snapshot() Snapshot {
 }
 
 // StatusJSON returns a JSON-friendly status map.
-func (c *Camera) StatusJSON() map[string]interface{} {
+func (c *Camera) StatusJSON() map[string]any {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	return map[string]interface{}{
+	return map[string]any{
 		"name":          c.Info.Name,
 		"nickname":      c.Info.Nickname,
 		"model":         c.Info.Model,

@@ -33,8 +33,7 @@ func TestNewClient_Defaults(t *testing.T) {
 // TestNewClient_StoresProvidedContext verifies the constructor
 // stores the ctx argument as rootCtx for use by subscribe handlers.
 func TestNewClient_StoresProvidedContext(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	c := NewClient(ctx, Config{}, nil, nil, "", zerolog.Nop())
 	if c.rootCtx != ctx {
 		t.Error("rootCtx didn't match the ctx passed to NewClient")
@@ -69,7 +68,7 @@ func TestPublishGuarded_DropsWhenSaturated(t *testing.T) {
 	c := NewClient(context.Background(), Config{}, nil, nil, "", zerolog.Nop())
 
 	// Fill every slot so the next acquire fails.
-	for i := 0; i < maxInflightPublishes; i++ {
+	for range maxInflightPublishes {
 		c.publishSem <- struct{}{}
 	}
 
@@ -94,7 +93,7 @@ func TestPublishGuarded_AcquireAccounting(t *testing.T) {
 	// We can't safely call publishGuarded with a nil paho — it would
 	// panic inside Publish. Instead, directly verify the semaphore
 	// blocks when full (which publishGuarded's select relies on).
-	for i := 0; i < maxInflightPublishes; i++ {
+	for i := range maxInflightPublishes {
 		select {
 		case c.publishSem <- struct{}{}:
 		default:

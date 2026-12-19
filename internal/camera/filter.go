@@ -1,6 +1,7 @@
 package camera
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
@@ -65,10 +66,5 @@ func (f *Filter) matches(cam wyzeapi.CameraInfo) bool {
 }
 
 func contains(slice []string, val string) bool {
-	for _, s := range slice {
-		if s == val {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(slice, val)
 }

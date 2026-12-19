@@ -62,28 +62,16 @@ declaration, not across module paths.
    When rebasing, re-apply the signature + the `-loglevel logLevel`
    substitution in the exec.Command.
 
-4. **`stream/ffmpeg.go`: switched from `-c:v copy` to libx264
-   re-encode.** Upstream targets mediamtx with a stream-copy
-   pipeline; go2rtc's RTSP server is stricter about first-packet
-   RTP timestamps and the gwell camera's raw H.264 Annex B arrives
-   with wallclock-microsecond-origin timestamps (~2×10¹⁵) that no
-   combination of `-use_wallclock_as_timestamps`, `-copyts`,
-   `-start_at_zero`, `-avoid_negative_ts`, `+genpts`, `+igndts`
-   could rebase fast enough — go2rtc closed the publish on the very
-   first RTP packet every time.
-
-   Re-encoding with `libx264 -preset ultrafast -tune zerolatency`
-   decodes the camera stream and emits fresh monotonic PTS/DTS
-   from 0, which go2rtc accepts cleanly. Costs ~10-15% of one CPU
-   core per 1440×1440@15fps camera — acceptable for a doorbell
-   that's mostly a single stream, cheaper than fighting timestamp
-   semantics any further.
-
-   Also added `-g 30` (keyframe every 2s at 15fps) and explicit
-   `-pix_fmt yuv420p` for compatibility with browser-side decoders.
-
-   When rebasing upstream, re-apply this swap. If upstream adopts
-   go2rtc too and sorts out the copy path, drop this diff entry.
+4. **`stream/ffmpeg.go`: stream copy with timestamp rebase.**
+   Upstream targets mediamtx. go2rtc's RTSP server is stricter about
+   first-packet RTP timestamps, and the camera's raw H.264 Annex B
+   has no usable timing. We remux with `-c:v copy` and set
+   `-use_wallclock_as_timestamps 1`, `-fflags +genpts+igndts+nobuffer`,
+   `-r <fps>`, `-bsf:v dump_extra` and `-avoid_negative_ts make_zero`,
+   so the first RTP packet has timestamp 0 and SPS/PPS are in band.
+   Copy mode uses no encode CPU and does not fail on residual
+   IoTVideo framing bytes at GOP boundaries.
+   When rebasing upstream, re-apply these flags.
 
 5. **`gwell/session.go`: CALLING ACK `0.0.0.0:0` — NO fast-fail (reverted).**
    For relay-only cameras (GW_BE1 Doorbell Pro), the CALLING ACK always
@@ -126,6 +114,20 @@ declaration, not across module paths.
    When rebasing, re-apply `replyFrame` in the UDP receive path, the
    stall check at the top of the stream loop and `lastMediaAt` in
    `drainKCPRecv`.
+
+9. **Offline cameras and frame rate.**
+   - `gwell/certify.go`: `ParseInitInfoResp` reads the device count
+     as 16 bits (`payload[4:6]`). Bytes `[6:8]` are flags; a non-zero
+     value is logged. Upstream reads 32 bits, so an offline-flag
+     value gives a very large count and the parse fails for all
+     cameras on the account.
+   - `gwell/session.go`: `SessionConfig.Discovery` marks a list-only
+     session. Otherwise, when the named device is not in
+     InitInfoResp, `initInfo` fails. Upstream falls back to
+     `devices[0]`, which streams a different camera.
+   - `stream/ffmpeg.go`: `StartFFmpegPublisher` takes `fps` (0 means
+     15). `cmd/gwell-proxy` passes 20 for `GW_WC`.
+   When rebasing, re-apply all three.
 
 ## Updating
 

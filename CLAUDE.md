@@ -71,6 +71,9 @@ go2rtc handles all TUTK cameras and all WebRTC (doorbell-lineage) cameras. For O
 | `internal/snapshot/` | Interval + sunrise/sunset snapshot capture via go2rtc API, file pruning |
 | `internal/recording/` | Recording config generation for go2rtc, mp4 file pruning |
 | `internal/webhooks/` | HTTP POST notifications on camera state changes |
+| `internal/proc/` | Sidecar child setup: Pdeathsig, own process group, group kill (go2rtc, gwell-proxy) |
+| `internal/hacore/` | HA Core client via the Supervisor proxy (add-on only): websocket (entity registry, config entries) and REST config flows; `StreamCameras` makes a Generic Camera per camera when `HA_STREAM_CAMERAS` is on |
+| `internal/onvif/` | Optional ONVIF server: one device per camera at `/onvif/<cam>/` on one port (Device, Media, Media2, PTZ), WS-Discovery |
 
 ### Key Design Patterns
 
@@ -99,7 +102,7 @@ All env vars documented in `DOCS/DESIGN.md` section 5.8. Key ones:
 - `FORCE_IOTC_DETAIL` — verbose go2rtc + bridge logging
 - `WEBHOOK_URLS` — comma-separated URLs for state change notifications
 - `GWELL_ENABLED` — master switch for Gwell protocol proxy (default `true`)
-- `GWELL_BINARY` / `GWELL_RTSP_PORT` (`8564`) / `GWELL_CONTROL_PORT` (`18564`) / `GWELL_LOG_LEVEL` — gwell-proxy sidecar knobs (only relevant for OG-family cameras)
+- `GWELL_BINARY` / `GWELL_FFMPEG_LOGLEVEL` / `GWELL_DUMP_DIR` — gwell-proxy sidecar knobs (only relevant for OG-family cameras)
 
 ## Dependencies
 

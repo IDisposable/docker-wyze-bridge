@@ -587,7 +587,8 @@ type DeviceInfo struct {
 // Payload structure (from live traffic analysis, verified with 2-device payload):
 //
 //	[0:4]   opt_flags
-//	[4:8]   device_count (uint32 LE)
+//	[4:6]   device_count (uint16 LE)
+//	[6:8]   flags: 0 when every device is online, 1 when one is not
 //	Per device (44 bytes each):
 //	  [0:4]  TID low 32 bits
 //	  [4:8]  TID high 32 bits (account ID fragment)
@@ -599,11 +600,14 @@ func ParseInitInfoResp(payload []byte) []DeviceInfo {
 		return nil
 	}
 
-	count := int(binary.LittleEndian.Uint32(payload[4:8]))
+	count := int(binary.LittleEndian.Uint16(payload[4:6]))
 	if count < 1 || count > 32 {
 		// Implausible count — likely a foreign-session frame that passed TryDecrypt
 		// with the wrong key; caller will silently skip it.
 		return nil
+	}
+	if flags := binary.LittleEndian.Uint16(payload[6:8]); flags != 0 {
+		log.Printf("[InitInfoResp] count=%d flags=%d, some devices may be offline", count, flags)
 	}
 
 	const nameFieldLen = 32                   // Fixed 32-byte name field (null-padded)

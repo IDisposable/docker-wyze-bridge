@@ -81,7 +81,7 @@ func (c *wyzeShimClient) GetCameraToken(deviceID string) (*shimAccessCredential,
 	return &out, nil
 }
 
-func (c *wyzeShimClient) getJSON(path string, out interface{}) error {
+func (c *wyzeShimClient) getJSON(path string, out any) error {
 	resp, err := c.httpClient.Get(c.baseURL + path)
 	if err != nil {
 		return fmt.Errorf("shim GET %s: %w", path, err)

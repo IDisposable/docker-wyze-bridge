@@ -96,7 +96,7 @@ func RegisterModel(model string, spec ModelSpec) {
 // successful entries are applied regardless.
 func ApplyModelOverrides(raw string) []ModelOverrideError {
 	var errs []ModelOverrideError
-	for _, entry := range strings.Split(raw, ";") {
+	for entry := range strings.SplitSeq(raw, ";") {
 		entry = strings.TrimSpace(entry)
 		if entry == "" {
 			continue
@@ -109,7 +109,7 @@ func ApplyModelOverrides(raw string) []ModelOverrideError {
 		}
 		spec := modelRegistry[model] // start from existing or zero
 		entryErr := false
-		for _, kv := range strings.Split(tail, ",") {
+		for kv := range strings.SplitSeq(tail, ",") {
 			kv = strings.TrimSpace(kv)
 			if kv == "" {
 				continue
@@ -180,6 +180,39 @@ type CameraInfo struct {
 	Online      bool   `json:"online"`
 	ProductType string `json:"product_type"`
 	Thumbnail   string `json:"thumbnail,omitempty"`
+	// Power is the Wyze cloud power_switch: "on", "off", or "" when the
+	// device list does not say.
+	Power string `json:"power,omitempty"`
+	// Dongle is device_params.dongle_product_model, the accessory on the
+	// camera: HL_CFL floodlight, HL_CAM3SS lamp socket, HL_CGDC garage
+	// door controller. "" is none.
+	Dongle string `json:"dongle,omitempty"`
+	// SignalStrength and RSSI are device_params.signal_strength and
+	// rssi, the Wi-Fi signal the camera last reported to the cloud. nil
+	// is not reported. RSSI is in dBm; the unit of SignalStrength is not
+	// known.
+	SignalStrength *int `json:"signal_strength,omitempty"`
+	RSSI           *int `json:"rssi,omitempty"`
+}
+
+// HasGarageDongle says whether the camera has the garage door
+// controller, which takes P1056 for the door, not a light.
+func (c CameraInfo) HasGarageDongle() bool {
+	return c.Dongle == "HL_CGDC"
+}
+
+// devicemgmtModels take their cloud commands from Wyze's devicemgmt
+// service, not set_property and run_action (wyzeapy
+// DEVICEMGMT_API_MODELS, wyze-api adds GW_GC2). The bridge has no
+// devicemgmt client yet.
+var devicemgmtModels = map[string]bool{
+	"LD_CFP": true, "AN_RSCW": true, "GW_GC1": true, "GW_GC2": true, "HL_PAN4": true,
+}
+
+// UsesDeviceMgmt says whether the camera's cloud settings are on the
+// devicemgmt service, so P-id reads and writes do not reach it.
+func (c CameraInfo) UsesDeviceMgmt() bool {
+	return devicemgmtModels[c.Model]
 }
 
 // ModelName returns the human-friendly model name, falling back to
@@ -229,6 +262,11 @@ func (c CameraInfo) IsWebRTCStreamer() bool {
 	return false
 }
 
+// IsTutkStreamer reports whether the camera defaults to the TUTK path.
+func (c CameraInfo) IsTutkStreamer() bool {
+	return !(c.IsWebRTCStreamer() || c.IsGwell())
+}
+
 // IsPanCam returns true if this is a pan/tilt camera.
 func (c CameraInfo) IsPanCam() bool {
 	return modelRegistry[c.Model].IsPan
@@ -267,13 +305,12 @@ func (c CameraInfo) StreamURL(quality string) string {
 	if c.ParentMAC != "" {
 		u += "&parent_mac=" + c.ParentMAC + "&parent_enr=" + url.QueryEscape(c.ParentENR)
 	}
+	if VerboseStreams {
+		u += "&verbose=true"
+	}
 	return u
 }
 
-// Property IDs for Wyze cloud API commands.
-const (
-	PIDResolution  = "P2"
-	PIDAudio       = "P1"
-	PIDNightVision = "P3"
-	PIDMotionAlert = "P1047"
-)
+// VerboseStreams adds verbose=true to each wyze:// URL, so go2rtc logs the
+// Wyze handshake. Set once at startup from FORCE_IOTC_DETAIL.
+var VerboseStreams bool

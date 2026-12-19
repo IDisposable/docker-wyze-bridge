@@ -106,6 +106,7 @@ type writeTracker struct {
 	lastWrite atomic.Int64   // unix nano
 	bytesIn   atomic.Uint64  // raw bytes received from the P2P pipeline
 	bytesOut  atomic.Uint64  // bytes actually forwarded to ffmpeg
+	stats     *camStats      // the camera's counters for the status stream
 }
 
 func (w *writeTracker) Write(p []byte) (int, error) {
@@ -120,6 +121,9 @@ func (w *writeTracker) Write(p []byte) (int, error) {
 	if n > 0 {
 		w.lastWrite.Store(time.Now().UnixNano())
 		w.bytesOut.Add(uint64(n))
+		if w.stats != nil {
+			w.stats.add(n)
+		}
 	}
 	return n, err
 }
@@ -179,7 +183,11 @@ func main() {
 	flag.DurationVar(&opts.stallTimeout, "stall-timeout", 0, "end a session when no media arrives for this long after streaming starts (0 = rely on -deadman-timeout only); a stalled relay never recovers, so a few seconds gives a fast reconnect")
 	flag.DurationVar(&opts.reconnectDelay, "reconnect-delay", reconnectDelay, "wait between a session end and the next attempt (doubles on consecutive failed handshakes, max 1m)")
 	flag.BoolVar(&opts.keepPublisher, "keep-publisher", false, "keep the ffmpeg RTSP publisher (and so the go2rtc producer) alive across P2P reconnects; viewers see a short freeze instead of a stream restart")
+	statusFD := flag.Int("status-fd", 0, "if set, write a JSON status line with per-camera data counters to this inherited fd every 10s")
 	flag.Parse()
+	if *statusFD > 0 {
+		go runStatus(openStatusFD(*statusFD))
+	}
 	log.Printf("[main] deadman=%s stall=%s reconnect-delay=%s keep-publisher=%v", *deadmanTimeout, opts.stallTimeout, opts.reconnectDelay, opts.keepPublisher)
 
 	log.SetFlags(log.Ldate | log.Ltime | log.Lmicroseconds)
@@ -230,6 +238,9 @@ func main() {
 	var wg sync.WaitGroup
 	stopCh := make(chan struct{})
 
+	for _, camID := range cameraIDs {
+		statsFor(camID)
+	}
 	for i, camID := range cameraIDs {
 		if i > 0 {
 			log.Printf("[main] Staggering camera start (%s)...", cameraStagger)
@@ -439,7 +450,7 @@ func streamCamera(client *wyzeShimClient, cameraID string, pub *publisher,
 	log.Printf("[%s] Starting stream: %s (LAN IP: %s)", cameraID, streamPath, info.LanIP)
 
 	// Start (or reuse) the ffmpeg publisher
-	ffmpeg, err := pub.get(streamPath, rtspHost, rtspPort, ffmpegLogLevel)
+	ffmpeg, err := pub.get(streamPath, rtspHost, rtspPort, ffmpegLogLevel, publishFPS(cameraID))
 	if err != nil {
 		return false, fmt.Errorf("start ffmpeg: %w", err)
 	}
@@ -454,7 +465,7 @@ func streamCamera(client *wyzeShimClient, cameraID string, pub *publisher,
 	if escapeNAL {
 		sink = newNALEscaper(ffmpeg)
 	}
-	tracker := &writeTracker{inner: sink}
+	tracker := &writeTracker{inner: sink, stats: statsFor(cameraID)}
 	defer tracker.Close()
 	// Session-end summary — one log line tells you whether the session
 	// produced any video without having to `stat` the dump file.
@@ -612,12 +623,12 @@ type publisher struct {
 	ff *stream.FFmpegPublisher
 }
 
-func (p *publisher) get(streamPath, rtspHost string, rtspPort int, logLevel string) (*stream.FFmpegPublisher, error) {
+func (p *publisher) get(streamPath, rtspHost string, rtspPort int, logLevel string, fps int) (*stream.FFmpegPublisher, error) {
 	if p.ff != nil && p.ff.Alive() {
 		return p.ff, nil
 	}
 	p.close()
-	ff, err := stream.StartFFmpegPublisher(streamPath, rtspHost, rtspPort, logLevel)
+	ff, err := stream.StartFFmpegPublisher(streamPath, rtspHost, rtspPort, logLevel, fps)
 	if err != nil {
 		return nil, err
 	}
@@ -630,4 +641,14 @@ func (p *publisher) close() {
 		p.ff.Close()
 		p.ff = nil
 	}
+}
+
+// publishFPS returns the frame rate ffmpeg stamps on a camera's stream.
+// The Window Cam sends 20 fps; at -r 15 every third frame gets a 1-tick
+// duration.
+func publishFPS(cameraID string) int {
+	if strings.HasPrefix(cameraID, "GW_WC") {
+		return 20
+	}
+	return 15
 }

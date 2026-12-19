@@ -10,12 +10,13 @@ import (
 
 // Go2RTCConfig is the YAML config for go2rtc.
 type Go2RTCConfig struct {
-	Log     LogConfig              `yaml:"log"`
-	API     APIConfig              `yaml:"api"`
-	RTSP    RTSPConfig             `yaml:"rtsp"`
-	WebRTC  WebRTCConfig           `yaml:"webrtc"`
-	Streams map[string]interface{} `yaml:"streams,omitempty"`
-	Record  *RecordGlobalConfig    `yaml:"record,omitempty"`
+	Log     LogConfig           `yaml:"log"`
+	API     APIConfig           `yaml:"api"`
+	RTSP    RTSPConfig          `yaml:"rtsp"`
+	WebRTC  WebRTCConfig        `yaml:"webrtc"`
+	FFmpeg  map[string]string   `yaml:"ffmpeg,omitempty"`
+	Streams map[string]any      `yaml:"streams,omitempty"`
+	Record  *RecordGlobalConfig `yaml:"record,omitempty"`
 }
 
 // LogConfig controls go2rtc logging.
@@ -79,12 +80,13 @@ type StreamAuthEntry struct {
 
 // ConfigBuilder builds go2rtc YAML configuration.
 type ConfigBuilder struct {
-	logLevel       string
-	webrtcLogLevel string
-	stunServer     string
-	wbIP           string
-	streams        []StreamEntry
-	streamAuth     []StreamAuthEntry
+	logLevel        string
+	webrtcLogLevel  string
+	substreamWidths []int
+	stunServer      string
+	wbIP            string
+	streams         []StreamEntry
+	streamAuth      []StreamAuthEntry
 
 	// Listener ports (defaults populated by NewConfigBuilder).
 	apiPort    int
@@ -214,7 +216,7 @@ func ParseExtraStreams(raw string) []StreamEntry {
 	// Normalize semicolons to commas so we accept either separator.
 	normalized := strings.ReplaceAll(raw, ";", ",")
 	var entries []StreamEntry
-	for _, tok := range strings.Split(normalized, ",") {
+	for tok := range strings.SplitSeq(normalized, ",") {
 		tok = strings.TrimSpace(tok)
 		if tok == "" {
 			continue
@@ -248,13 +250,55 @@ func (b *ConfigBuilder) SetStreamAuth(entries []StreamAuthEntry) {
 	b.streamAuth = entries
 }
 
+// SetSubstreamWidths adds a go2rtc ffmpeg preset for each substream
+// width in use.
+func (b *ConfigBuilder) SetSubstreamWidths(widths []int) {
+	b.substreamWidths = widths
+}
+
+// SubstreamSuffix is added to a camera name for its substream.
+const SubstreamSuffix = "_sub"
+
+// substreamPreset is the go2rtc ffmpeg template for one width. The
+// width is in the template, not in #width=: go2rtc scales to W:-1,
+// which can give an odd height, and libx264 refuses that.
+func substreamPreset(width int) string {
+	return fmt.Sprintf("h264/sub%d", width)
+}
+
+// SubstreamSource is the go2rtc source of cam's substream. go2rtc runs
+// ffmpeg only while the substream has a viewer, and feeds it from the
+// camera's own stream, so the camera has one connection.
+func SubstreamSource(cam string, width int) string {
+	return "ffmpeg:" + cam + "#video=" + substreamPreset(width) + "#audio=copy"
+}
+
+// substreamArgs is a light H.264 encode for many small tiles at once:
+// baseline, 15 fps, 1.2 Mbps cap. scale=W:-2 keeps the aspect with an
+// even height. width must be even (config.EvenWidth).
+func substreamArgs(width int) string {
+	return "-c:v libx264 -g 30 -profile:v baseline -preset:v ultrafast -tune:v zerolatency" +
+		" -crf 28 -maxrate 1200k -bufsize 1200k -r 15 -threads 2 -pix_fmt:v yuv420p" +
+		fmt.Sprintf(" -vf scale=%d:-2", width)
+}
+
+// RTSPCreds returns the user that go2rtc's RTSP server asks for: the
+// STREAM_AUTH entry when there is exactly one and it has no camera
+// list. Otherwise RTSP has no auth and both are empty.
+func RTSPCreds(entries []StreamAuthEntry) (username, password string) {
+	if len(entries) == 1 && len(entries[0].Cameras) == 0 {
+		return entries[0].Username, entries[0].Password
+	}
+	return "", ""
+}
+
 // ParseStreamAuth parses the STREAM_AUTH format: "user:pass@cam1,cam2|user2:pass2"
 func ParseStreamAuth(raw string) []StreamAuthEntry {
 	if raw == "" {
 		return nil
 	}
 	var entries []StreamAuthEntry
-	for _, segment := range strings.Split(raw, "|") {
+	for segment := range strings.SplitSeq(raw, "|") {
 		segment = strings.TrimSpace(segment)
 		if segment == "" {
 			continue
@@ -265,7 +309,7 @@ func ParseStreamAuth(raw string) []StreamAuthEntry {
 		if atIdx := strings.Index(segment, "@"); atIdx >= 0 {
 			credPart = segment[:atIdx]
 			camStr := segment[atIdx+1:]
-			for _, c := range strings.Split(camStr, ",") {
+			for c := range strings.SplitSeq(camStr, ",") {
 				c = strings.TrimSpace(c)
 				if c != "" {
 					cams = append(cams, c)
@@ -317,16 +361,21 @@ func (b *ConfigBuilder) Build() *Go2RTCConfig {
 		}
 	}
 
-	// Apply STREAM_AUTH to RTSP config
-	// If there's a single global auth entry (no per-camera restriction), set it on RTSP
-	if len(b.streamAuth) == 1 && len(b.streamAuth[0].Cameras) == 0 {
-		cfg.RTSP.Username = b.streamAuth[0].Username
-		cfg.RTSP.Password = b.streamAuth[0].Password
+	cfg.RTSP.Username, cfg.RTSP.Password = RTSPCreds(b.streamAuth)
+
+	for _, w := range b.substreamWidths {
+		if w <= 0 {
+			continue
+		}
+		if cfg.FFmpeg == nil {
+			cfg.FFmpeg = map[string]string{}
+		}
+		cfg.FFmpeg[substreamPreset(w)] = substreamArgs(w)
 	}
 
 	total := len(b.streams) + len(b.extraStreams)
 	if total > 0 {
-		cfg.Streams = make(map[string]interface{}, total)
+		cfg.Streams = make(map[string]any, total)
 	}
 	// Extras first so a camera name always overrides an operator-defined
 	// stub — cameras are the primary product; extras are auxiliary.
@@ -352,7 +401,7 @@ func (b *ConfigBuilder) Build() *Go2RTCConfig {
 			sources = []string{}
 		}
 		if s.Record && s.RecordPath != "" {
-			cfg.Streams[s.Name] = map[string]interface{}{
+			cfg.Streams[s.Name] = map[string]any{
 				"sources":         sources,
 				"record":          true,
 				"record_path":     s.RecordPath,

@@ -435,7 +435,7 @@ func TestResolve_SweepBackoffCapsAndResets(t *testing.T) {
 	// the miss count.
 	p := newFakeProber(map[string]string{})
 	r, clock := testResolver(t, p, true)
-	for i := 0; i < 12; i++ {
+	for range 12 {
 		r.noteSweep(camNrm, false)
 		clock.advance(time.Millisecond)
 	}
@@ -558,7 +558,7 @@ func TestResolve_Concurrent_OneSweepAtATime(t *testing.T) {
 	// this also checks the locking.
 	at := map[string]string{}
 	var targets []Target
-	for i := 0; i < 20; i++ {
+	for i := range 20 {
 		mac := fmt.Sprintf("d03f27a8%04x", i)
 		at[fmt.Sprintf("10.0.0.%d", 100+i)] = mac
 		targets = append(targets, Target{Name: fmt.Sprintf("cam%d", i), MAC: mac, CloudIP: fmt.Sprintf("10.0.0.%d", 30+i)})

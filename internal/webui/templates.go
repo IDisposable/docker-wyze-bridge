@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
+	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 )
 
@@ -136,7 +137,7 @@ func (s *Server) renderIndex(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	data := map[string]interface{}{
+	data := map[string]any{
 		"Version":  s.version,
 		"Cameras":  cams,
 		"Ignored":  ignored,
@@ -165,7 +166,7 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 	}
 	snap := cam.Snapshot()
 	cloudIP, _ := cam.LanIPs()
-	data := map[string]interface{}{
+	data := map[string]any{
 		"Version":    s.version,
 		"BasePath":   basePath,
 		"Name":       name,
@@ -187,6 +188,7 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 		"FWVersion":  snap.Info.FWVersion,
 		"RTSPURL":    template.URL(fmt.Sprintf("rtsp://%s:%d/%s", bridgeIP, s.cfg.Go2RTCRTSPPort, name)),
 		"HLSURL":     fmt.Sprintf("http://%s:%d/hls/%s.m3u8", bridgeIP, s.cfg.BridgePort, name),
+		"RTSPSubURL": rtspSubURL(s.camMgr.HasSubstream(name), bridgeIP, s.cfg.Go2RTCRTSPPort, name),
 		"Go2RTCURL":  fmt.Sprintf("%s/ws?src=%s", basePath, name),
 		"BridgeIP":   bridgeIP,
 		// Network box: how the LAN resolver found (or didn't find) the
@@ -266,6 +268,14 @@ func videoTitle(snap camera.Snapshot) string {
 }
 
 // formatWhen renders a timestamp as a short relative age, or "never".
+// rtspSubURL is the substream URL, or "" when there is none.
+func rtspSubURL(has bool, host string, port int, name string) template.URL {
+	if !has {
+		return ""
+	}
+	return template.URL(fmt.Sprintf("rtsp://%s:%d/%s%s", host, port, name, go2rtcmgr.SubstreamSuffix))
+}
+
 func formatWhen(t time.Time) string {
 	if t.IsZero() {
 		return "never"
@@ -542,6 +552,7 @@ const cameraHTML = `<!DOCTYPE html>
                 <h3>Stream URLs <small>(click to copy)</small></h3>
                 <code class="copy-btn" data-url="{{.RTSPURL}}" title="Click to copy">{{.RTSPURL}}</code>
                 <code class="copy-btn" data-url="{{.HLSURL}}" title="Click to copy">{{.HLSURL}}</code>
+                {{if .RTSPSubURL}}<code class="copy-btn" data-url="{{.RTSPSubURL}}" title="Click to copy (substream)">{{.RTSPSubURL}}</code>{{end}}
             </div>
             <div class="actions">
                 <button onclick="restartStream('{{.Name}}')" title="Delete and re-add the go2rtc stream">Restart Stream</button>
@@ -653,6 +664,16 @@ const settingsHTML = `<!DOCTYPE html>
                 {{end}}
                 </tbody>
             </table>
+        </section>
+
+        <section class="settings-card" id="ha-dashboard-card">
+            <h2>Home Assistant dashboard</h2>
+            {{if .MQTT}}
+            <p class="settings-intro">A full Lovelace dashboard for the cameras the bridge has now, with the MQTT entities it publishes. In Home Assistant, add a new dashboard from scratch, open it, click the pencil, then the three-dot menu &gt; <b>Raw configuration editor</b>. Replace all of the text with the file's text and save.</p>
+            <p><a href="{{.BasePath}}/dashboard.yaml" download="wyze_bridge_dashboard.yaml">Download dashboard.yaml</a></p>
+            {{else}}
+            <p class="settings-intro">The dashboard uses the entities the bridge publishes over MQTT. MQTT is off, so there is no dashboard.</p>
+            {{end}}
         </section>
     </main>
     <script src="{{.BasePath}}/static/app.js"></script>

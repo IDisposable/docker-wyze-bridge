@@ -18,6 +18,10 @@ func (c *Client) PublishCameraState(cam *camera.Camera) {
 		stateStr = "connected"
 		powerStr = "on"
 	}
+	// The Wyze cloud power state wins when the device list gave one.
+	if p := cam.GetInfo().Power; p != "" {
+		powerStr = p
+	}
 
 	c.publish(fmt.Sprintf("%s/%s/state", c.topic, name), stateStr, true)
 	c.publish(fmt.Sprintf("%s/%s/power", c.topic, name), powerStr, true)
@@ -50,8 +54,16 @@ func (c *Client) PublishCameraInfo(cam *camera.Camera) {
 		"webrtc_url": fmt.Sprintf("http://%s:8889/%s", c.bridgeIP, name),
 		"hls_url":    fmt.Sprintf("http://%s:%d/api/stream.m3u8?src=%s", c.bridgeIP, c.apiPort, name),
 	}
+	if c.substream != nil && c.substream(name) {
+		streamInfo["rtsp_sub_url"] = fmt.Sprintf("rtsp://%s:%d/%s_sub", c.bridgeIP, c.rtspPort, name)
+	}
 	data, _ = json.Marshal(streamInfo)
 	c.publish(fmt.Sprintf("%s/%s/stream_info", c.topic, name), string(data), true)
+}
+
+// PublishPower publishes a camera's Wyze cloud power state.
+func (c *Client) PublishPower(camName, power string) {
+	c.publish(fmt.Sprintf("%s/%s/power", c.topic, camName), power, true)
 }
 
 // PublishThumbnail publishes a JPEG snapshot to the camera's thumbnail topic.

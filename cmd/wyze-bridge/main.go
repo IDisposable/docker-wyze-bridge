@@ -18,9 +18,11 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/config"
 	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
+	"github.com/IDisposable/docker-wyze-bridge/internal/hacore"
 	"github.com/IDisposable/docker-wyze-bridge/internal/issues"
 	"github.com/IDisposable/docker-wyze-bridge/internal/lanresolve"
 	"github.com/IDisposable/docker-wyze-bridge/internal/mqtt"
+	"github.com/IDisposable/docker-wyze-bridge/internal/proc"
 	"github.com/IDisposable/docker-wyze-bridge/internal/recording"
 	"github.com/IDisposable/docker-wyze-bridge/internal/snapshot"
 	"github.com/IDisposable/docker-wyze-bridge/internal/webhooks"
@@ -29,10 +31,13 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
 )
 
-// Version is set at build time via ldflags.
-var Version = "4.7.0-dev"
+// Version is set at build time with -ldflags "-X main.Version=...".
+// A build without it reports "dev", plus the VCS revision when known.
+var Version = "dev"
 
 func main() {
+	Version = resolveVersion(Version)
+
 	// Load configuration
 	cfg, err := config.Load()
 	if err != nil {
@@ -169,7 +174,7 @@ func main() {
 				info := cam.GetInfo()
 				switch info.Model {
 				case "HL_CAM4":
-					if !info.IsWebRTCStreamer() && !cam.ForceWebRTC() {
+					if !cam.UsesWebRTC() {
 						detail = "V4 on newer Wyze firmware (~2025-02+) blocks TUTK. Try MODEL_OVERRIDES=HL_CAM4:is_webrtc=true (HA: Camera Model Registry → Model Overrides → model=HL_CAM4, is_webrtc=true). See MIGRATION.md → Known Issues."
 					}
 				}
@@ -273,8 +278,9 @@ func main() {
 	// Gwell slots.
 	gwellProxy := startGwellProxyIfEnabled(ctx, cfg, camMgr)
 
-	mqttClient := setupMQTT(ctx, cfg, camMgr, apiClient, go2rtcAPI)
+	mqttClient := setupMQTT(ctx, cfg, camMgr, apiClient, go2rtcAPI, go2rtcMgr, gwellProxy)
 	webhookClient := setupWebhooks(cfg)
+	setupONVIF(ctx, cfg, camMgr, go2rtcAPI)
 
 	// A property set from the WebUI (flip, night vision) is mirrored to
 	// the MQTT state topic so HA's switches don't show the old value.
@@ -313,7 +319,7 @@ func main() {
 			msg = "started"
 		}
 		eventLog.Record(webui.Event{Kind: "record", Camera: camName, Message: msg})
-		webServer.SSE().SendJSON("recording_state", map[string]interface{}{
+		webServer.SSE().SendJSON("recording_state", map[string]any{
 			"name":      camName,
 			"recording": recording,
 		})
@@ -322,7 +328,9 @@ func main() {
 		}
 	})
 
-	wireCameraStateChanges(ctx, cfg, camMgr, webServer, mqttClient, webhookClient, apiClient, recMgr, state)
+	streamCams := newHAStreamCameras(cfg, state, apiClient)
+	webServer.SetStreamCameras(streamCams)
+	wireCameraStateChanges(ctx, cfg, camMgr, webServer, mqttClient, webhookClient, apiClient, recMgr, state, streamCams)
 
 	snapLog := log.With().Str("c", "snapshot").Logger()
 	snapMgr := snapshot.NewManager(cfg, camMgr, go2rtcAPI, snapLog)
@@ -359,6 +367,8 @@ func main() {
 	go storageSampler.Run(ctx)
 	if mqttClient != nil {
 		startedAt := time.Now()
+		go mqttClient.RunParamPoller(ctx, 0)
+		go mqttClient.RunCloudPoller(ctx, 0)
 		go mqttClient.RunMetricsPublisher(ctx, 30*time.Second,
 			func() int { return int(time.Since(startedAt).Seconds()) },
 			func() int {
@@ -413,6 +423,7 @@ func initLogging(cfg *config.Config) {
 
 	if cfg.ForceIOTCDetail {
 		zerolog.SetGlobalLevel(zerolog.TraceLevel)
+		wyzeapi.VerboseStreams = true
 	}
 }
 
@@ -431,8 +442,20 @@ func loadOrInitState(stateDir string) *wyzeapi.StateFile {
 }
 
 type gwellProxyHandle struct {
-	cancel context.CancelFunc
-	done   chan struct{}
+	cancel  context.CancelFunc
+	done    chan struct{}
+	restart chan struct{}
+	health  proc.Tracker
+}
+
+// Restart asks for a new gwell-proxy process. A request that is
+// already waiting absorbs this one.
+func (h *gwellProxyHandle) Restart() error {
+	select {
+	case h.restart <- struct{}{}:
+	default:
+	}
+	return nil
 }
 
 func startGwellProxyIfEnabled(ctx context.Context, cfg *config.Config, camMgr *camera.Manager) *gwellProxyHandle {
@@ -460,13 +483,14 @@ func startGwellProxyIfEnabled(ctx context.Context, cfg *config.Config, camMgr *c
 	log.Info().Msg("GWELL_ENABLED=true; spawning gwell-proxy")
 	proxyCtx, proxyCancel := context.WithCancel(ctx)
 	handle := &gwellProxyHandle{
-		cancel: proxyCancel,
-		done:   make(chan struct{}),
+		cancel:  proxyCancel,
+		done:    make(chan struct{}),
+		restart: make(chan struct{}, 1),
 	}
 	gwellLog := log.With().Str("c", "gwell-proxy").Logger()
 	go func() {
 		defer close(handle.done)
-		spawnGwellProxy(proxyCtx, cfg, gwellLog)
+		spawnGwellProxy(proxyCtx, cfg, handle.restart, &handle.health, gwellLog)
 	}()
 	return handle
 }
@@ -486,7 +510,7 @@ func (h *gwellProxyHandle) Stop(ctx context.Context) error {
 	}
 }
 
-func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, apiClient *wyzeapi.Client, go2rtcAPI *go2rtcmgr.APIClient) *mqtt.Client {
+func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, apiClient *wyzeapi.Client, go2rtcAPI *go2rtcmgr.APIClient, go2rtcMgr *go2rtcmgr.Manager, gwellProxy *gwellProxyHandle) *mqtt.Client {
 	if !cfg.MQTTEnabled {
 		return nil
 	}
@@ -500,6 +524,8 @@ func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, 
 		DiscoveryTopic: cfg.MQTTDiscoveryTopic,
 		RTSPPort:       cfg.Go2RTCRTSPPort,
 		APIPort:        cfg.Go2RTCAPIPort,
+		Version:        Version,
+		Substream:      camMgr.HasSubstream,
 	}
 	mqttLog := log.With().Str("c", "mqtt").Logger()
 	mqttClient := mqtt.NewClient(ctx, mqttCfg, camMgr, apiClient, cfg.BridgeIP, mqttLog)
@@ -516,10 +542,28 @@ func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, 
 	ctl := wyzectl.NewClient(ctlBase, mqttLog)
 	ctl.SetBasicAuth(go2rtcAPI.BasicAuthCreds())
 	mqttClient.SetCameraControl(ctl, cfg.SirenEnabled)
+	camMgr.OnPowerChange(func(cam *camera.Camera, power string) {
+		if mqttClient.IsConnected() {
+			mqttClient.PublishPower(cam.Name(), power)
+		}
+	})
+
+	mqttClient.SetGo2RTCInfo(func(ctx context.Context) (string, string, error) {
+		info, err := go2rtcAPI.GetInfo(ctx)
+		if err != nil {
+			return "", "", err
+		}
+		return info.Version, info.Revision, nil
+	})
+	if go2rtcMgr != nil {
+		mqttClient.AddSidecar("go2rtc", "go2rtc", go2rtcMgr.Health(), go2rtcMgr.Restart)
+	}
+	if gwellProxy != nil {
+		mqttClient.AddSidecar("gwell_proxy", "gwell-proxy", &gwellProxy.health, gwellProxy.Restart)
+	}
 
 	if err := mqttClient.Connect(); err != nil {
-		log.Error().Err(err).Msg("MQTT connect failed (non-fatal)")
-		return nil
+		log.Warn().Err(err).Msg("MQTT connect failed; retrying in the background")
 	}
 
 	return mqttClient
@@ -538,7 +582,7 @@ func setupWebhooks(cfg *config.Config) *webhooks.Client {
 	return webhookClient
 }
 
-func wireCameraStateChanges(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, webServer *webui.Server, mqttClient *mqtt.Client, webhookClient *webhooks.Client, apiClient *wyzeapi.Client, recMgr *recording.Manager, state *wyzeapi.StateFile) {
+func wireCameraStateChanges(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, webServer *webui.Server, mqttClient *mqtt.Client, webhookClient *webhooks.Client, apiClient *wyzeapi.Client, recMgr *recording.Manager, state *wyzeapi.StateFile, streamCams *hacore.StreamCameras) {
 	camMgr.OnStateChange(func(cam *camera.Camera, oldState, newState camera.State) {
 		name := cam.Name()
 		snap := cam.Snapshot()
@@ -549,6 +593,7 @@ func wireCameraStateChanges(ctx context.Context, cfg *config.Config, camMgr *cam
 		go publishStateMQTT(mqttClient, cam)
 		go sendStateWebhook(ctx, webhookClient, name, snap, newState)
 		go persistState(state, apiClient, cfg.StateDir)
+		go ensureHAStreamCamera(ctx, streamCams, cam, newState)
 	})
 
 	// Ignore-list edits persist immediately; a crash between the click
@@ -585,13 +630,13 @@ func wireCameraStateChanges(ctx context.Context, cfg *config.Config, camMgr *cam
 		if evLog := webServer.Events(); evLog != nil {
 			evLog.Record(webui.Event{Kind: "discover", Camera: name, Message: "removed (" + reason + ")"})
 		}
-		go webServer.SSE().SendJSON("camera_removed", map[string]interface{}{"name": name})
+		go webServer.SSE().SendJSON("camera_removed", map[string]any{"name": name})
 		if mqttClient != nil && mqttClient.IsConnected() {
 			go mqttClient.RemoveDiscovery(cam.GetInfo().MAC)
 		}
 	})
 	camMgr.OnCameraAdded(func(cam *camera.Camera) {
-		go webServer.SSE().SendJSON("camera_added", map[string]interface{}{"name": cam.Name()})
+		go webServer.SSE().SendJSON("camera_added", map[string]any{"name": cam.Name()})
 		if mqttClient != nil && mqttClient.IsConnected() {
 			go mqttClient.PublishDiscovery(cam)
 		}
@@ -602,7 +647,7 @@ func wireCameraStateChanges(ctx context.Context, cfg *config.Config, camMgr *cam
 	// stream dies or recovers, to the event log with go2rtc's reason.
 	pushVideo := func(cam *camera.Camera) {
 		snap := cam.Snapshot()
-		go webServer.SSE().SendJSON("camera_video", map[string]interface{}{
+		go webServer.SSE().SendJSON("camera_video", map[string]any{
 			"name":          cam.Name(),
 			"video":         snap.Video.String(),
 			"last_video":    snap.LastVideo,
@@ -613,6 +658,9 @@ func wireCameraStateChanges(ctx context.Context, cfg *config.Config, camMgr *cam
 	}
 	camMgr.OnVideoChange(func(cam *camera.Camera, old, cur camera.Video) {
 		pushVideo(cam)
+		if mqttClient != nil {
+			go mqttClient.PublishCameraHealth(cam)
+		}
 		if cur != camera.VideoNoVideo && old != camera.VideoNoVideo {
 			return // live ↔ idle is routine
 		}
@@ -628,6 +676,9 @@ func wireCameraStateChanges(ctx context.Context, cfg *config.Config, camMgr *cam
 	})
 	camMgr.OnStreamError(func(cam *camera.Camera, msg string) {
 		pushVideo(cam)
+		if mqttClient != nil {
+			go mqttClient.PublishCameraHealth(cam)
+		}
 	})
 	// A stream was replaced (gone silent, quality changed); players still
 	// on the old one have to reconnect to reach it.
@@ -655,7 +706,7 @@ func wireCameraStateChanges(ctx context.Context, cfg *config.Config, camMgr *cam
 		}
 		cloudIP, _ := cam.LanIPs()
 		lanSource, verifiedAt, misses := cam.LanStatus()
-		go webServer.SSE().SendJSON("camera_ip", map[string]interface{}{
+		go webServer.SSE().SendJSON("camera_ip", map[string]any{
 			"name":         name,
 			"ip":           newIP,
 			"cloud_ip":     cloudIP,
@@ -671,7 +722,7 @@ func wireCameraStateChanges(ctx context.Context, cfg *config.Config, camMgr *cam
 	// cleared the moment it verifies again).
 	camMgr.OnLanStatus(func(cam *camera.Camera) {
 		snap := cam.Snapshot()
-		go webServer.SSE().SendJSON("camera_lan", map[string]interface{}{
+		go webServer.SSE().SendJSON("camera_lan", map[string]any{
 			"name":         cam.Name(),
 			"absent":       snap.LanAbsent,
 			"sweep_misses": snap.LanMisses,
@@ -713,7 +764,7 @@ func recordStateEvent(webServer *webui.Server, name string, oldState, newState c
 }
 
 func pushStateSSE(webServer *webui.Server, name, quality string, newState camera.State) {
-	webServer.SSE().SendJSON("camera_state", map[string]interface{}{
+	webServer.SSE().SendJSON("camera_state", map[string]any{
 		"name":    name,
 		"state":   newState.String(),
 		"quality": quality,
@@ -725,6 +776,7 @@ func publishStateMQTT(mqttClient *mqtt.Client, cam *camera.Camera) {
 		return
 	}
 	mqttClient.PublishCameraState(cam)
+	mqttClient.PublishCameraHealth(cam)
 }
 
 func sendStateWebhook(ctx context.Context, webhookClient *webhooks.Client, name string, snap camera.Snapshot, newState camera.State) {
@@ -842,7 +894,7 @@ func startBridgeHeartbeat(ctx context.Context, camMgr *camera.Manager, webServer
 						streaming++
 					}
 				}
-				webServer.SSE().SendJSON("bridge_status", map[string]interface{}{
+				webServer.SSE().SendJSON("bridge_status", map[string]any{
 					"uptime":    int(time.Since(webServer.StartTime()).Seconds()),
 					"streaming": streaming,
 					"total":     len(cams),
@@ -898,6 +950,10 @@ func setupGo2RTC(ctx context.Context, cfg *config.Config, camMgr *camera.Manager
 		if cfg.StreamAuth != "" {
 			log.Warn().Msg("STREAM_AUTH is ignored in external go2rtc mode — configure auth in the remote go2rtc yaml")
 		}
+		if len(cfg.SubstreamWidths()) > 0 {
+			log.Warn().Msg("SUBSTREAM_WIDTH is ignored in external go2rtc mode: the remote go2rtc has no substream preset")
+			cfg.DisableSubstreams()
+		}
 
 		go2rtcAPI := go2rtcmgr.NewAPIClient(cfg.Go2RTCURL, go2rtcLog)
 		// GO2RTC_API_USERNAME/PASSWORD apply to external mode too when
@@ -939,6 +995,7 @@ func setupGo2RTC(ctx context.Context, cfg *config.Config, camMgr *camera.Manager
 	configBuilder.SetRTSPPort(cfg.Go2RTCRTSPPort)
 	configBuilder.SetWebRTCPort(cfg.Go2RTCWebRTCPort)
 	configBuilder.SetAPIAuth(cfg.Go2RTCAPIUsername, cfg.Go2RTCAPIPassword)
+	configBuilder.SetSubstreamWidths(cfg.SubstreamWidths())
 
 	if cfg.StreamAuth != "" {
 		entries := go2rtcmgr.ParseStreamAuth(cfg.StreamAuth)

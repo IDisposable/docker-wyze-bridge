@@ -1,0 +1,96 @@
+package main
+
+import (
+	"encoding/json"
+	"io"
+	"log"
+	"os"
+	"sort"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+// statusEvery is the interval between status lines.
+const statusEvery = 10 * time.Second
+
+// camStats counts one camera's data over all its sessions in this run.
+type camStats struct {
+	lastData atomic.Int64 // unix nano, 0 = no data yet
+	bytes    atomic.Uint64
+}
+
+func (s *camStats) add(n int) {
+	s.bytes.Add(uint64(n))
+	s.lastData.Store(time.Now().UnixNano())
+}
+
+var (
+	statsMu sync.Mutex
+	stats   = map[string]*camStats{}
+)
+
+// statsFor returns the counters for cameraID and creates them on first use.
+func statsFor(cameraID string) *camStats {
+	statsMu.Lock()
+	defer statsMu.Unlock()
+	s, ok := stats[cameraID]
+	if !ok {
+		s = &camStats{}
+		stats[cameraID] = s
+	}
+	return s
+}
+
+// statusLine is one line of the status stream. The bridge reads it.
+type statusLine struct {
+	Cameras map[string]camStatus `json:"cameras"`
+}
+
+type camStatus struct {
+	Bytes      uint64    `json:"bytes"`
+	LastDataAt time.Time `json:"last_data_at,omitzero"`
+}
+
+func snapshotStatus() statusLine {
+	statsMu.Lock()
+	ids := make([]string, 0, len(stats))
+	for id := range stats {
+		ids = append(ids, id)
+	}
+	statsMu.Unlock()
+	sort.Strings(ids)
+
+	out := statusLine{Cameras: make(map[string]camStatus, len(ids))}
+	for _, id := range ids {
+		s := statsFor(id)
+		cs := camStatus{Bytes: s.bytes.Load()}
+		if ns := s.lastData.Load(); ns != 0 {
+			cs.LastDataAt = time.Unix(0, ns).UTC()
+		}
+		out.Cameras[id] = cs
+	}
+	return out
+}
+
+// runStatus writes a status line to w at once and then every
+// statusEvery, until a write fails.
+func runStatus(w io.Writer) {
+	enc := json.NewEncoder(w)
+	t := time.NewTicker(statusEvery)
+	defer t.Stop()
+	for {
+		if err := enc.Encode(snapshotStatus()); err != nil {
+			log.Printf("[status] write failed, status stream stops: %v", err)
+			return
+		}
+		<-t.C
+	}
+}
+
+// openStatusFD opens the inherited status fd and keeps it out of the
+// ffmpeg children.
+func openStatusFD(fd int) *os.File {
+	closeOnExec(fd)
+	return os.NewFile(uintptr(fd), "status")
+}

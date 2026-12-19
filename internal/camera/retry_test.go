@@ -95,7 +95,7 @@ func TestRetryIfStalled_IdleCameraLeftAlone(t *testing.T) {
 	mgr, cam, puts := newRetryMgr(t)
 	now := time.Now()
 
-	for i := 0; i < stuckPollsForRetry+3; i++ {
+	for i := range stuckPollsForRetry + 3 {
 		mgr.retryIfStalled(cam, false, 0, now.Add(time.Duration(i)*30*time.Second))
 	}
 
@@ -114,7 +114,7 @@ func TestRetryIfStalled_ConsumersButNoVideoWaitsThenRestarts(t *testing.T) {
 	mgr, cam, _ := newRetryMgr(t)
 	base := time.Now()
 
-	for i := 0; i < stuckPollsForRetry-1; i++ {
+	for i := range stuckPollsForRetry - 1 {
 		mgr.retryIfStalled(cam, false, 1, base.Add(time.Duration(i)*30*time.Second))
 	}
 	if _, _, restart := cam.retryState(); !restart.IsZero() {
@@ -133,7 +133,7 @@ func TestRetryIfStalled_VideoArrivingIsNotStuck(t *testing.T) {
 	mgr, cam, _ := newRetryMgr(t)
 	base := time.Now()
 
-	for i := 0; i < stuckPollsForRetry+2; i++ {
+	for i := range stuckPollsForRetry + 2 {
 		mgr.retryIfStalled(cam, true, 2, base.Add(time.Duration(i)*30*time.Second))
 	}
 

@@ -4,8 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	paho "github.com/eclipse/paho.mqtt.golang"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 )
 
 // subscribeCommands subscribes to all camera command topics.
@@ -29,8 +30,25 @@ func (c *Client) subscribeCommands() {
 	recordPattern := fmt.Sprintf("%s/+/record/set", c.topic)
 	c.subscribe(recordPattern, c.handleRecordCommand)
 
+	getPattern := fmt.Sprintf("%s/+/+/get", c.topic)
+	c.subscribe(getPattern, func(_ paho.Client, msg paho.Message) {
+		parts := strings.Split(msg.Topic(), "/")
+		if len(parts) < 4 || parts[len(parts)-3] == "bridge" {
+			return
+		}
+		c.handleGetCommand(parts[len(parts)-3], parts[len(parts)-2])
+	})
+
 	discoverTopic := fmt.Sprintf("%s/bridge/discover/set", c.topic)
 	c.subscribe(discoverTopic, c.handleDiscoverCommand)
+
+	for _, sc := range c.status.sidecars {
+		if sc.restart != nil {
+			c.subscribe(fmt.Sprintf("%s/bridge/%s/restart", c.topic, sc.name), func(paho.Client, paho.Message) {
+				c.restartSidecar(sc)
+			})
+		}
+	}
 
 	c.log.Debug().Str("pattern", pattern).Msg("subscribed to command topics")
 }
@@ -52,7 +70,11 @@ func (c *Client) handleSetCommand(_ paho.Client, msg paho.Message) {
 		Str("property", property).
 		Str("value", value).
 		Msg("MQTT command received")
+	c.dispatchSet(camName, property, value)
+}
 
+// dispatchSet runs a set/{property} command for camName.
+func (c *Client) dispatchSet(camName, property, value string) {
 	cam := c.camMgr.GetCamera(camName)
 	if cam == nil {
 		c.log.Warn().Str("cam", camName).Msg("unknown camera in MQTT command")
@@ -75,42 +97,20 @@ func (c *Client) handleSetCommand(_ paho.Client, msg paho.Message) {
 	case "audio":
 		cam.SetAudioOn(value == "true")
 		c.publish(fmt.Sprintf("%s/%s/audio", c.topic, camName), value, true)
-	case "night_vision":
-		fallthrough
-	case "irled", "status_light", "motion_detection", "motion_tagging", "hor_flip", "ver_flip", "bitrate", "fps":
-		c.applyCloudSetProperty(camName, cam, property, value)
-	case "spotlight", "alarm", "siren", "take_photo",
+	case "night_vision", "irled", "status_light", "motion_detection", "motion_tagging", "notifications",
+		"hor_flip", "ver_flip", "bitrate", "fps", "spotlight":
+		c.applySetting(camName, cam, property, property, value)
+	case "alarm", "siren":
+		if !c.sirenEnabled {
+			c.log.Warn().Str("cam", camName).Msg("set/alarm ignored; set SIREN_ENABLED=true to allow it")
+			return
+		}
+		c.applySetting(camName, cam, "siren", "alarm", value)
+	case "take_photo",
 		"pan_cruise", "motion_tracking",
 		"rotary_action", "rotary_degree", "ptz_position", "reset_rotation":
 		c.runOrdered(camName, func() { c.applyTutkSet(camName, cam, property, value) })
 	}
-}
-
-func (c *Client) applyCloudSetProperty(camName string, cam *camera.Camera, property, rawValue string) {
-	pid, hasPID := cloudSetProperty[property]
-	if !hasPID {
-		return
-	}
-
-	pvalue, publishValue, ok := parseSetPropertyValue(property, rawValue)
-	if !ok {
-		c.log.Warn().Str("cam", camName).Str("property", property).Str("value", rawValue).Msg("invalid MQTT property payload")
-		return
-	}
-
-	if c.wyzeAPI == nil {
-		c.log.Warn().Str("cam", camName).Str("property", property).Msg("Wyze API unavailable for MQTT property command")
-		return
-	}
-
-	info := cam.GetInfo()
-	c.runOrdered(camName, func() {
-		if err := c.wyzeAPI.SetProperty(info, pid, pvalue); err != nil {
-			c.log.Error().Err(err).Str("cam", camName).Str("property", property).Msg("MQTT property command failed")
-			return
-		}
-		c.publish(fmt.Sprintf("%s/%s/%s", c.topic, camName, property), publishValue, true)
-	})
 }
 
 // handleStateCommand handles <topic>/<cam>/state/set commands.
@@ -130,12 +130,8 @@ func (c *Client) handleStateCommand(_ paho.Client, msg paho.Message) {
 	switch payload {
 	case "start", "on", "1", "true":
 		go c.camMgr.StartStream(c.rootCtx, camName)
-		c.publish(fmt.Sprintf("%s/%s/state", c.topic, camName), "connected", true)
-		c.publish(fmt.Sprintf("%s/%s/power", c.topic, camName), "on", true)
 	case "stop", "off", "0", "false":
 		go c.camMgr.StopStream(c.rootCtx, camName)
-		c.publish(fmt.Sprintf("%s/%s/state", c.topic, camName), "disconnected", true)
-		c.publish(fmt.Sprintf("%s/%s/power", c.topic, camName), "off", true)
 	default:
 		c.log.Warn().Str("cam", camName).Str("payload", payload).Msg("invalid MQTT state command payload")
 	}
@@ -158,13 +154,15 @@ func (c *Client) handlePowerCommand(_ paho.Client, msg paho.Message) {
 
 	switch payload {
 	case "on", "start", "1", "true":
-		go c.camMgr.StartStream(c.rootCtx, camName)
-		c.publish(fmt.Sprintf("%s/%s/power", c.topic, camName), "on", true)
-		c.publish(fmt.Sprintf("%s/%s/state", c.topic, camName), "connected", true)
+		c.runOrdered(camName, func() {
+			c.cloudPower(cam, "on")
+			c.camMgr.StartStream(c.rootCtx, camName)
+		})
 	case "off", "stop", "0", "false":
-		go c.camMgr.StopStream(c.rootCtx, camName)
-		c.publish(fmt.Sprintf("%s/%s/power", c.topic, camName), "off", true)
-		c.publish(fmt.Sprintf("%s/%s/state", c.topic, camName), "disconnected", true)
+		c.runOrdered(camName, func() {
+			c.cloudPower(cam, "off")
+			c.camMgr.StopStream(c.rootCtx, camName)
+		})
 	case "restart":
 		go c.camMgr.RestartStream(c.rootCtx, camName)
 		if c.wyzeAPI != nil {
@@ -243,4 +241,31 @@ func (c *Client) handleDiscoverCommand(_ paho.Client, _ paho.Message) {
 	if c.onDiscover != nil {
 		go c.onDiscover(c.rootCtx)
 	}
+}
+
+// restartSidecar runs the sidecar's restart on its own goroutine.
+func (c *Client) restartSidecar(sc sidecar) {
+	c.log.Info().Str("sidecar", sc.name).Msg("sidecar restart requested via MQTT")
+	go func() {
+		if err := sc.restart(); err != nil {
+			c.log.Warn().Err(err).Str("sidecar", sc.name).Msg("sidecar restart failed")
+		}
+	}()
+}
+
+// cloudPower turns the camera on or off with the Wyze cloud power_on /
+// power_off action, which the Wyze app also uses.
+func (c *Client) cloudPower(cam *camera.Camera, power string) {
+	if c.wyzeAPI == nil {
+		return
+	}
+	if err := c.wyzeAPI.RunAction(cam.GetInfo(), "power_"+power); err != nil {
+		c.log.Error().Err(err).Str("cam", cam.Name()).Str("power", power).Msg("power command failed")
+		if current := cam.GetInfo().Power; current != "" {
+			c.PublishPower(cam.Name(), current)
+		}
+		return
+	}
+	cam.SetPower(power)
+	c.PublishPower(cam.Name(), power)
 }

@@ -60,7 +60,7 @@ func TestSignMsg(t *testing.T) {
 }
 
 func TestSortDict(t *testing.T) {
-	payload := map[string]interface{}{
+	payload := map[string]any{
 		"z_key": "last",
 		"a_key": "first",
 		"m_key": 42,
@@ -74,7 +74,7 @@ func TestSortDict(t *testing.T) {
 }
 
 func TestSortDict_Empty(t *testing.T) {
-	got := sortDict(map[string]interface{}{})
+	got := sortDict(map[string]any{})
 	if got != "{}" {
 		t.Errorf("sortDict(empty) = %q, want {}", got)
 	}

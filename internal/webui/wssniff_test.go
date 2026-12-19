@@ -237,3 +237,59 @@ func TestDropStreamSockets_ClosesOnlyThatCamerasPlayers(t *testing.T) {
 		t.Errorf("pullers = %d after drop", cam.Pullers())
 	}
 }
+
+func TestHandleWSProxy_Substream(t *testing.T) {
+	// A <cam>_sub viewer goes upstream as the substream, counts as a
+	// puller of its camera, and its errors do not land on the camera.
+	srv, _ := testServer(t)
+	srv.cfg.SubstreamWidth = 640
+	cam := injectStreamingCamera(srv, "garage")
+	upstreamURL, gotRequest, release := fakeGo2rtcWS(t,
+		wsFrame(1, []byte(`{"type":"error","value":"mse: streams: exec/ffmpeg: exit status 1"}`)),
+	)
+	srv.SetGo2RTCAPI(go2rtcmgr.NewAPIClient(upstreamURL, zerolog.Nop()))
+
+	front := httptest.NewServer(http.HandlerFunc(srv.handleWSProxy))
+	t.Cleanup(front.Close)
+	client, err := net.Dial("tcp", strings.TrimPrefix(front.URL, "http://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	client.Write([]byte("GET /ws?src=garage_sub HTTP/1.1\r\nHost: bridge\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: x\r\nSec-WebSocket-Version: 13\r\n\r\n"))
+
+	select {
+	case u := <-gotRequest:
+		if u != "/api/ws?src=garage_sub" {
+			t.Errorf("upstream request = %s", u)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("upstream never saw the upgrade")
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) && cam.Pullers() != 1 {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if cam.Pullers() != 1 {
+		t.Errorf("pullers = %d, want 1", cam.Pullers())
+	}
+	time.Sleep(50 * time.Millisecond) // let the error frame pass the sniffer
+	if snap := cam.Snapshot(); snap.LastError != "" {
+		t.Errorf("substream error landed on the camera: %q", snap.LastError)
+	}
+	close(release)
+}
+
+func TestStreamCamera(t *testing.T) {
+	srv, _ := testServer(t)
+	injectStreamingCamera(srv, "garage")
+	if got := srv.streamCamera("garage_sub"); got != "" {
+		t.Errorf("substreams off: streamCamera(garage_sub) = %q", got)
+	}
+	srv.cfg.SubstreamWidth = 640
+	for src, want := range map[string]string{"garage": "garage", "garage_sub": "garage", "porch_sub": "", "garage_sub_sub": ""} {
+		if got := srv.streamCamera(src); got != want {
+			t.Errorf("streamCamera(%s) = %q, want %q", src, got, want)
+		}
+	}
+}

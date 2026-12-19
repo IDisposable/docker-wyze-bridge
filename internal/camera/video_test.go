@@ -123,18 +123,18 @@ func newFlowMock(t *testing.T) (*go2rtcFlowMock, *go2rtcmgr.APIClient) {
 		}
 		m.mu.Lock()
 		defer m.mu.Unlock()
-		out := map[string]interface{}{}
+		out := map[string]any{}
 		for name := range m.connected {
-			prod := map[string]interface{}{"url": "wyze://10.0.0.1"}
+			prod := map[string]any{"url": "wyze://10.0.0.1"}
 			if m.connected[name] {
 				prod["remote_addr"] = "10.0.0.1:32761"
 				prod["receivers"] = []map[string]int{{"bytes": m.bytes[name]}}
 			}
-			var cons []map[string]interface{}
+			var cons []map[string]any
 			for i := 0; i < m.consumers[name]; i++ {
-				cons = append(cons, map[string]interface{}{"format_name": "rtsp"})
+				cons = append(cons, map[string]any{"format_name": "rtsp"})
 			}
-			out[name] = map[string]interface{}{"producers": []interface{}{prod}, "consumers": cons}
+			out[name] = map[string]any{"producers": []any{prod}, "consumers": cons}
 		}
 		json.NewEncoder(w).Encode(out)
 	}))
@@ -332,7 +332,7 @@ func TestObserveVideo_LeavesPulledDeadStreamAlone(t *testing.T) {
 	dead := &go2rtcmgr.StreamInfo{Producers: []go2rtcmgr.ProducerInfo{{URL: cam.StreamURL()}}}
 	cam.AddPuller(1)
 	now := time.Now()
-	for i := 0; i < 4; i++ {
+	for i := range 4 {
 		mgr.observeVideo(cam, dead, now.Add(time.Duration(i)*30*time.Second), true)
 	}
 	if cam.Video() != VideoNoVideo {

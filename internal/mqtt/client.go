@@ -11,6 +11,7 @@ import (
 	paho "github.com/eclipse/paho.mqtt.golang"
 	"github.com/rs/zerolog"
 
+	"github.com/IDisposable/docker-wyze-bridge/internal/camcmd"
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 )
@@ -24,17 +25,26 @@ const maxInflightPublishes = 1024
 // to the bridge's shutdown so fire-and-forget work cancels cleanly.
 // publishSem bounds concurrent publish-waiter goroutines.
 type Client struct {
-	log          zerolog.Logger
-	paho         paho.Client
-	topic        string // MQTT_TOPIC, default "wyzebridge"
-	dtopic       string // MQTT_DISCOVERY_TOPIC, default "homeassistant"
-	camMgr       *camera.Manager
-	wyzeAPI      *wyzeapi.Client
-	ctl          cameraControl
+	log     zerolog.Logger
+	paho    paho.Client
+	topic   string // MQTT_TOPIC, default "wyzebridge"
+	dtopic  string // MQTT_DISCOVERY_TOPIC, default "homeassistant"
+	camMgr  *camera.Manager
+	wyzeAPI camcmd.Cloud
+	ctl     cameraControl
+	cmd     *camcmd.Sender
+	// reader reads settings from a live session; wokenReader also dials
+	// a camera with no viewer. polling holds the cameras with a poll
+	// read waiting (readback.go).
+	reader       paramReader
+	wokenReader  paramReader
+	polling      sync.Map
+	publishHook  func(topic, payload string, retained bool)
 	sirenEnabled bool
 	bridgeIP     string
 	rtspPort     int
 	apiPort      int
+	substream    func(cam string) bool
 	rootCtx      context.Context
 	publishSem   chan struct{}
 	droppedPubs  atomic.Uint64
@@ -43,9 +53,15 @@ type Client struct {
 	onDiscover   func(ctx context.Context)                         // bridge-wide rediscovery trigger
 	mu           sync.Mutex
 	connected    bool
+	// dial makes one broker connect attempt. retryEvery is the wait
+	// between attempts until the first connect succeeds.
+	dial       func() error
+	retryEvery time.Duration
 	// camQueues holds one ordered command queue per camera (order.go).
 	queueMu   sync.Mutex
 	camQueues map[string]chan func()
+	// status feeds the bridge/version and sidecar topics (bridge_status.go).
+	status bridgeStatus
 }
 
 // Config holds MQTT connection settings.
@@ -59,24 +75,37 @@ type Config struct {
 	// RTSPPort and APIPort are go2rtc's listeners, for the stream URLs.
 	RTSPPort int
 	APIPort  int
+	// Version is the bridge version, for bridge/version and the HA device.
+	Version string
+	// Substream says whether a camera has a SUBSTREAM_WIDTH stream, for
+	// rtsp_sub_url in stream_info. nil is none.
+	Substream func(cam string) bool
 }
 
 // NewClient creates a new MQTT client. ctx is the bridge's
 // signal-cancellable root context; subscribe-handler fire-and-forget
 // goroutines derive from it so they cancel on shutdown.
 func NewClient(ctx context.Context, cfg Config, camMgr *camera.Manager, api *wyzeapi.Client, bridgeIP string, log zerolog.Logger) *Client {
+	var cloudAPI camcmd.Cloud
+	if api != nil {
+		cloudAPI = api
+	}
 	c := &Client{
 		log:        log,
 		topic:      cfg.Topic,
 		dtopic:     cfg.DiscoveryTopic,
 		camMgr:     camMgr,
-		wyzeAPI:    api,
+		wyzeAPI:    cloudAPI,
 		bridgeIP:   bridgeIP,
 		rtspPort:   cfg.RTSPPort,
 		apiPort:    cfg.APIPort,
+		substream:  cfg.Substream,
 		rootCtx:    ctx,
 		publishSem: make(chan struct{}, maxInflightPublishes),
+		retryEvery: connectRetryEvery,
+		status:     bridgeStatus{version: cfg.Version},
 	}
+	c.dial = c.connectOnce
 
 	opts := paho.NewClientOptions()
 	opts.AddBroker(fmt.Sprintf("tcp://%s:%d", cfg.Host, cfg.Port))
@@ -120,14 +149,52 @@ func NewClient(ctx context.Context, cfg Config, camMgr *camera.Manager, api *wyz
 	return c
 }
 
-// Connect initiates the MQTT broker connection.
+// connectRetryEvery is the wait between first-connect attempts.
+const connectRetryEvery = 15 * time.Second
+
+// Connect connects to the broker. When the first attempt fails, it
+// returns that error and keeps trying in the background until a
+// connect succeeds or the root context ends. paho's auto-reconnect
+// covers drops after that. onConnect publishes state and discovery on
+// the attempt that succeeds.
 func (c *Client) Connect() error {
+	err := c.dial()
+	if err != nil {
+		go c.retryConnect(err)
+	}
+	return err
+}
+
+func (c *Client) connectOnce() error {
 	token := c.paho.Connect()
 	token.Wait()
 	if err := token.Error(); err != nil {
 		return fmt.Errorf("mqtt connect: %w", err)
 	}
 	return nil
+}
+
+// retryConnect logs a new error at once and a repeated one on retry
+// 1, 2, 4, 8 and so on.
+func (c *Client) retryConnect(last error) {
+	t := time.NewTicker(c.retryEvery)
+	defer t.Stop()
+	for n := uint64(1); ; n++ {
+		select {
+		case <-c.rootCtx.Done():
+			return
+		case <-t.C:
+		}
+		err := c.dial()
+		if err == nil {
+			c.log.Info().Uint64("attempts", n+1).Msg("MQTT connected after retry")
+			return
+		}
+		if err.Error() != last.Error() || n&(n-1) == 0 {
+			c.log.Warn().Err(err).Uint64("attempt", n+1).Dur("retry_in", c.retryEvery).Msg("MQTT connect failed")
+		}
+		last = err
+	}
 }
 
 // Disconnect gracefully disconnects from the MQTT broker.
@@ -176,9 +243,15 @@ func (c *Client) onConnect() {
 
 	// Publish HA discovery
 	c.PublishAllDiscovery()
+
+	c.PublishBridgeStatus()
 }
 
 func (c *Client) publish(topic, payload string, retained bool) {
+	if c.publishHook != nil {
+		c.publishHook(topic, payload, retained)
+		return
+	}
 	c.publishGuarded(topic, payload, retained)
 }
 

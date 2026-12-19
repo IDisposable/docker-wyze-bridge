@@ -81,6 +81,7 @@ Docker Container
 │   ├── WebUI                — HTTP server, REST API, SSE, embedded UI (port 5080)
 │   ├── Snapshot Manager     — periodic capture, sunrise/sunset, pruning
 │   ├── Recording Manager    — per-camera ffmpeg supervisors, segment pruning
+│   ├── ONVIF                — one ONVIF device per camera, WS-Discovery (optional)
 │   └── Config               — env vars, config.yml, Docker secrets
 ├── go2rtc (managed subprocess)
 │   ├── wyze://    source    — pure-Go TUTK P2P
@@ -234,7 +235,11 @@ go2rtc stdout/stderr is captured and re-emitted through zerolog:
 
 `WaitReady` polls `GET /api/streams` until it returns 200 or times out. On startup this gives go2rtc up to 10 seconds to be ready before cameras are added.
 
-**Supervision (4.7+):** go2rtc is the whole streaming plane, so an unexpected exit (a Go panic exits with status 2) no longer leaves the bridge serving "connection refused" until someone restarts the container. The exit watcher starts it again after 2s, doubling to a 1 min ceiling while it keeps dying and starting over once a run lasts 5 min; a restarted go2rtc that doesn't answer its API within 15s is killed and goes round again. Once it answers, `OnRestart` fires and `camera.Manager.Reregister` adds every runtime stream back at once (Gwell slots return from `go2rtc.yaml`). A crash dump has no level prefix, so the `panic:` / `fatal error:` line and the next 60 lines are logged at error instead of trace, and go2rtc's output goes through plain `os.Pipe`s read to EOF so `Wait` can't cut the dump short. While go2rtc is down, `AddStream` fails with a dial error (`go2rtcmgr.Unreachable`); those don't count toward the chronic-error report or the TUTK → WebRTC fallback.
+**Supervision (4.7+):** go2rtc is the whole streaming plane, so an unexpected exit (a Go panic exits with status 2) no longer leaves the bridge serving "connection refused" until someone restarts the container. The exit watcher starts it again after 2s, doubling to a 1 min ceiling while it keeps dying and starting over once a run lasts 5 min; a restarted go2rtc that doesn't answer its API within 15s is killed and goes round again. A go2rtc that answered once but then fails 3 API checks in a row, 30s apart (`watchAPI`), is killed too, and the exit watcher restarts it the same way: the process can stay up while its API is dead. Once it answers, `OnRestart` fires and `camera.Manager.Reregister` adds every runtime stream back at once (Gwell slots return from `go2rtc.yaml`). A crash dump has no level prefix, so the `panic:` / `fatal error:` line and the next 60 lines are logged at error instead of trace, and go2rtc's output goes through plain `os.Pipe`s read to EOF so `Wait` can't cut the dump short. While go2rtc is down, `AddStream` fails with a dial error (`go2rtcmgr.Unreachable`); those don't count toward the chronic-error report or the TUTK → WebRTC fallback.
+
+**Sidecar processes (`internal/proc`):** go2rtc and gwell-proxy both start through `proc.Configure`. On Linux the child gets SIGTERM when the bridge dies (`Pdeathsig`) and runs in its own process group, and a kill (context cancel, `proc.Kill`) sends SIGKILL to the whole group, so a sidecar's own children (gwell-proxy's ffmpeg publishers, go2rtc's snapshot ffmpeg) do not outlive it. gwell-proxy is supervised like go2rtc: after an exit it starts again after 2s, doubling to 1 min and starting over once a run lasts 5 min; its output is read to EOF, logged at debug except a crash dump at error, and the exit error carries the last line it printed.
+
+**gwell-proxy status (`gwell_watch.go`):** the bridge gives gwell-proxy a pipe as fd 3 (`--status-fd 3`, not on Windows), and gwell-proxy writes one JSON line to it every 10s: `{"cameras":{"<id>":{"bytes":N,"last_data_at":"<RFC 3339>"}}}`, counted over all sessions of the run. The fd is close-on-exec in gwell-proxy, so its ffmpeg children do not hold it. No port and no socket file are used. The bridge kills the proxy, and the normal restart follows, when no line comes for 1 min, or when every camera's last data is older than 5 min and at least one camera sent data in this run. One live camera keeps the proxy running: gwell-proxy reconnects each camera on its own (deadman and stall timeouts). When no camera sent data since the start, the cameras are offline and a new proxy cannot help, so the bridge does not kill it.
 
 #### 5.2.2 Config Generation
 
@@ -383,6 +388,8 @@ The tile order and lock flag are server-side (`StateFile.Layout`), not a browser
 
 **Saved quality (`quality.go`):** `Manager.SetQuality` (Settings page table, detail page buttons, MQTT `set/quality`, `POST /api/cameras/{name}/quality`) stores the operator's `hd` / `sd` by MAC, persisted as `qualities` in the state file through `OnQualityChange` and installed with `SetSavedQualities` before the first discovery; `""` deletes the entry and the camera falls back to `CamQuality` (`QUALITY_<CAM>`, then `QUALITY`). Only TUTK cameras take it (`ErrQualityNotTUTK` otherwise; the `subtype` in the `wyze://` URL is the only knob, and go2rtc maps `hd` to the model's best frame size and `sd` to 360p at a low bitrate). A change that alters the effective quality of a streaming camera re-registers it (`registerStream`, no delete) and fires `OnStreamRestart` with the reason, so its players reconnect to the new stream.
 
+**Substreams (`SUBSTREAM_WIDTH`, `SUBSTREAM`):** `Manager.substreamSource` picks the `<cam>_sub` source. A camera with a width (`CamSubstreamWidth`: `SUBSTREAM_WIDTH_<CAM>`, then `SUBSTREAM_WIDTH`, rounded down to even, at most 1280) gets `ffmpeg:<cam>#video=h264/sub<W>#audio=copy`. Else a TUTK camera with `CamSubstream` (`SUBSTREAM_<CAM>`, then `SUBSTREAM`) gets its own `wyze://` URL with `subtype=sd`: a second camera session on the SD channel, with no transcode. A WebRTC camera with `CamSubstream` gets `webrtcSource` with no profile: a second KVS session from the same shim path, so the camera sends its default (lowest) profile. A Gwell P2P camera gets no `SUBSTREAM` substream; `addSubstream` deletes one left from another protocol. `HasSubstream` feeds the WebUI and MQTT `rtsp_sub_url`. `registerStream` adds the substream after the camera's own stream; `Reregister` also adds it for Gwell cameras, whose own slots come from the YAML. `deleteStreams` removes both on ignore, exclusion, removal and rename. For the transcode, go2rtc runs ffmpeg only while the substream has a viewer, and feeds it the camera's stream through a pipe, so it works with RTSP auth and the camera keeps one connection. The `ffmpeg:` presets are in `go2rtc.yaml`, one per width in use: libx264 baseline, 15 fps, 1.2 Mbps cap, `-vf scale=W:-2`. The width is in the preset because go2rtc's `#width=` scales to `W:-1`, which can give an odd height that libx264 refuses. The WebUI proxies accept `<cam>_sub` for a camera with a substream; a substream viewer counts as a puller of the camera, but its errors are not recorded on the camera, because they can be the transcode's. `SUBSTREAM_WIDTH` is off with an external go2rtc, which has no presets; `SUBSTREAM` still works there.
+
 ### 5.4 MQTT (`internal/mqtt/`)
 
 #### 5.4.1 Connection
@@ -397,7 +404,7 @@ type Client struct {
 }
 ```
 
-Uses `github.com/eclipse/paho.mqtt.golang`. Auto-reconnect with exponential backoff. On reconnect: re-publish all camera states, re-subscribe to command topics, re-publish bridge LWT online.
+Uses `github.com/eclipse/paho.mqtt.golang`. When the first connect fails (for example, the broker starts after the bridge), `Connect` tries again every 15s until it connects or the bridge stops, and logs each new error. After the first connect, paho's auto-reconnect with exponential backoff handles drops. On connect and reconnect: re-publish all camera states, re-subscribe to command topics, re-publish bridge LWT online.
 
 LWT: `{topic}/bridge/state` = `"offline"` on disconnect.
 
@@ -405,8 +412,14 @@ LWT: `{topic}/bridge/state` = `"offline"` on disconnect.
 
 ```goat
 {topic}/bridge/state                  "online" | "offline"
+{topic}/bridge/version                JSON: {version, go2rtc_version, go2rtc_revision}
+{topic}/bridge/go2rtc                 JSON: proc.Status
+{topic}/bridge/gwell_proxy            JSON: proc.Status (only when gwell-proxy runs)
 
 {topic}/{cam}/state                   "connected" | "disconnected"
+{topic}/{cam}/stream_ok               "ON" | "OFF"
+{topic}/{cam}/video                   "unknown" | "idle" | "live" | "no_video"
+{topic}/{cam}/video_attrs             JSON: {last_error, last_error_at, last_video}
 {topic}/{cam}/net_mode                "lan"  (always in new bridge)
 {topic}/{cam}/quality                 "hd" | "sd"
 {topic}/{cam}/audio                   "true" | "false"
@@ -418,6 +431,10 @@ LWT: `{topic}/bridge/state` = `"offline"` on disconnect.
 ```
 
 State messages are only published on change (no spam). On reconnect, full state is republished.
+
+The bridge status topics are retained and sent on connect and on the metrics tick. Each sidecar topic is also sent when its `proc.Tracker` changes: the supervisor calls `Up` when the sidecar answers (gwell-proxy: when it starts), `Down` when the go2rtc API stops answering or gwell-proxy is stuck, and `Restarting` on an exit or a kill. A failed go2rtc version lookup keeps the last version. HA gets a diagnostic version sensor, and per sidecar a `problem` binary_sensor and a `restarts` sensor. The bridge device carries `sw_version`.
+
+`stream_ok`, `video` and `video_attrs` are retained. They are sent on each state change, video change and stream error, and on the metrics tick. `stream_ok` is the same verdict as `/api/cameras`: streaming, video is not `no_video`, and no fresh connect error.
 
 #### 5.4.3 Topics Subscribed (Commands)
 
@@ -470,6 +487,8 @@ Published on startup and on camera add/remove to `{dtopic}/...`:
 
 **Select entity** for quality (`hd`/`sd`), **switch entity** for audio, **select entity** for night vision — matching current bridge HA entities for backward compatibility.
 
+**Health entities**, on every camera: `binary_sensor/{mac}_stream_ok/config` (device class `connectivity`) and `sensor/{mac}_video/config` (device class `enum`, attributes from `video_attrs`). They have no availability topic, so they report while the camera is down.
+
 ### 5.5 WebUI (`internal/webui/`)
 
 **Complete rewrite.** No Flask, no Jinja2, no Python template porting.
@@ -497,7 +516,7 @@ POST /api/cameras/{name}/quality body: {"quality":"hd"|"sd"}
 POST /api/cameras/{name}/audio   body: {"enabled":true|false}
 POST /api/cameras/{name}/record  body: {"action":"start"|"stop"} — toggles ffmpeg recorder
 POST /api/cameras/{name}/snapshot Force capture to SNAPSHOT_PATH
-POST /api/cameras/{name}/property body: {"property":"hor_flip","value":"on"} — camera-side setting via Wyze cloud (wyzeapi.CloudProperties, same table as MQTT set topics); mirrored to the MQTT state topic
+POST /api/cameras/{name}/property body: {"property":"hor_flip","value":"on"} — camera-side setting through internal/camcmd (local first, then cloud; same as MQTT set topics); mirrored to the MQTT state topic
 POST /api/cameras/{name}/reboot   Reboot the camera itself (Wyze run_action "restart"), then re-register the stream
 POST /api/cameras/{name}/pin      body: {"ip":"192.168.4.151"} — pin the LAN address (TUTK only; "" unpins); persisted by MAC
 POST /api/cameras/{name}/ignore   Drop the camera + remember its MAC (persisted; see 5.3.2)
@@ -520,7 +539,7 @@ GET  /cams.m3u8                  Backward-compat alias for /api/streams
 GET  /stream/{name}.m3u8         Backward-compat alias
 
 GET  /api/health                 {"status":"ok"|"degraded","version":..,"uptime":..,"config_errors":N,"issues":[...]}
-GET  /api/version                {"version":"x.y.z","go2rtc_version":"1.11.0"}
+GET  /api/version                {"version":"x.y.z","go2rtc_version":..,"go2rtc_revision":..}  (go2rtc fields from its GET /api; absent when go2rtc does not answer)
 GET  /api/metrics                Full MetricsSnapshot JSON (same data backing /metrics)
 
 GET  /metrics                    HTML dashboard — issues / cameras / API / storage / events
@@ -555,6 +574,12 @@ type AuthMiddleware struct {
 ```
 
 All routes except `/api/health` are behind auth when `BRIDGE_AUTH=true`.
+
+When `SUPERVISOR_TOKEN` is set (Home Assistant add-on), a request that
+has `X-Ingress-Path` and whose TCP peer is the Supervisor ingress gateway
+`172.30.32.2` passes without credentials. The add-on uses
+`host_network`, so any LAN client can send the header; the peer address
+is the check.
 
 Default password: derived from the username part of `WYZE_EMAIL` (same as current bridge behavior — backward compatible).
 
@@ -792,9 +817,33 @@ Fed from `wireCameraStateChanges` (state flips) and
 
 Emits a ready-to-paste Home Assistant Lovelace dashboard that
 references the MQTT discovery entities. One `glance` card for
-bridge-wide status + one `picture-glance` per camera. HA add-on's
-`run.sh` auto-fetches this at startup and drops it at
-`/config/wyze_bridge_dashboard.yaml`.
+bridge-wide status + one `picture-glance` per camera. Users get it
+from the WebUI Settings page and paste it into a UI dashboard's raw
+configuration editor. Nothing writes it to disk.
+
+Entity IDs: in the add-on, the generator reads HA's entity registry
+(`config/entity_registry/list` over `ws://supervisor/core/websocket`,
+needs `homeassistant_api`) and maps each MQTT `unique_id` to its real
+`entity_id`. Elsewhere, or for an entity not in the registry, it uses
+`mqtt.EntityID`, the value discovery sends as `default_entity_id`.
+
+HA stream cameras (`HA_STREAM_CAMERAS`, `internal/hacore`): an MQTT
+camera has no stream source, so HA cannot play it. When a camera
+enters `streaming`, the bridge runs HA's Generic Camera config flow
+over the REST API (`/api/config/config_entries/flow`, user step with
+`stream_source` only, then `confirmed_ok`). The flow has no unique_id,
+so the MAC to entry ID map is kept in the state file
+(`ha_stream_cameras`). HA names the entry and its device from the URL
+host. Over the websocket API the bridge then gives them the name of
+the MQTT camera's device (`wyze_<mac>`; `name_by_user`, else `name`,
+else the Wyze nickname) plus ` (generic)`, and that device's area
+(entity area, else device area). It renames the entity (unique_id =
+entry ID) to `camera.wyze_<mac>_live` and sets no entity name, so the
+entity shows the device name. For an existing entry it sets the
+device name and area once per run. A device name or area that the
+user set is kept. A failed flow is aborted and retried after 10
+minutes. The bridge never deletes an entry. The dashboard uses the
+live entity with `camera_view: live`.
 
 ### 5.8 Configuration (`internal/config/`)
 
@@ -840,7 +889,7 @@ FILTER_BLOCKS       bool     invert: listed cameras are excluded
 # ── Camera Defaults ───────────────────────────────────────────────────────────
 QUALITY             string   "hd" | "sd", default "hd"
 AUDIO               bool     default true
-OFFLINE_TIME        int      seconds before marked offline, default 30
+HA_STREAM_CAMERAS   bool     add-on only: a Generic Camera in HA per camera, with its RTSP stream, default false
 
 # ── LAN IP resolution (TUTK cameras; see 5.3.1) ───────────────────────────────
 LAN_IP_RESOLVE      bool     verify LAN IPs by MAC over ARP before go2rtc dials, default true
@@ -872,6 +921,18 @@ AUDIO_{CAM_NAME}    bool
 RECORD_{CAM_NAME}   bool
 WEBRTC_PROFILE      string   KVS profile for WebRTC cameras, e.g. "2k"; "none" = no request
 WEBRTC_PROFILE_{CAM_NAME}  string
+ONVIF_PORT_{CAM_NAME}      int      a port of its own for one camera, at /onvif/device_service
+SUBSTREAM_WIDTH     int      adds <cam>_sub, transcoded by go2rtc's ffmpeg to this width on demand; 0 = off
+SUBSTREAM_WIDTH_{CAM_NAME} int      per camera; 0 = no substream for this camera
+SUBSTREAM           bool     adds <cam>_sub from the SD channel (TUTK) or a no-profile session (WebRTC) when SUBSTREAM_WIDTH is 0; default false
+SUBSTREAM_{CAM_NAME} bool    per camera
+
+# ── ONVIF (see 5.10) ─────────────────────────────────────────────────────────
+ONVIF_ENABLED       bool     one ONVIF device per camera, default false
+ONVIF_PORT          int      port for all cameras, at /onvif/<cam_name>/, default 8600
+ONVIF_DISCOVERY     bool     WS-Discovery on UDP 3702, default true
+ONVIF_USERNAME      string   empty = first STREAM_AUTH user, else BRIDGE_USERNAME when BRIDGE_AUTH, else no auth
+ONVIF_PASSWORD      string
 
 # ── Paths ────────────────────────────────────────────────────────────────────
 STATE_DIR           string   state/config dir, default "/config"
@@ -907,6 +968,23 @@ CAM_OPTIONS:
   - CAM_NAME: backyard
     AUDIO: false
 ```
+
+### 5.10 ONVIF (`internal/onvif/`)
+
+Off by default (`ONVIF_ENABLED`). Each camera is one ONVIF device, so a
+client that takes one camera per device sees every camera. `cmd/wyze-bridge/onvif.go` wires it.
+
+| Item | Value |
+| ---- | ----- |
+| Address | All cameras on `ONVIF_PORT` at `/onvif/<cam_name or MAC>/<service>`; XAddrs carry the path. `ONVIF_PORT_<CAM>` adds a port of its own at `/onvif/<service>`, for clients that ignore the path; then the XAddrs point there. A busy own port leaves the camera on the shared port. |
+| Services | Device (ver10), Media (ver10), Media2 (ver20), PTZ (ver20, pan cameras on TUTK only). Dispatch is by the namespace of the body element, so any service path works. |
+| Identity | UUID v5 of the MAC; serial number and `GetNetworkInterfaces` HwAddress are the MAC. |
+| Profile | One profile, `main`. Stream URI is go2rtc RTSP; snapshot URI is go2rtc `/api/frame.jpeg`. Resolution is nominal: 1920x1080 HD, 640x360 SD. |
+| Stream URI user | `go2rtcmgr.RTSPCreds` gives the RTSP user (one `STREAM_AUTH` entry, no camera list). When it is also the ONVIF user, the URI carries it (`rtsp://user:pass@host`), for clients such as UniFi Protect that do not send it to RTSP. The caller already authenticated with it. Never with an external go2rtc. |
+| Auth | WS-Security UsernameToken (digest or text) or HTTP Basic. The ONVIF core pre-auth operations (`GetSystemDateAndTime`, `GetCapabilities`, `GetServices`, `GetServiceCapabilities`, `GetHostname`, `GetWsdlUrl`) need none. |
+| PTZ | Through `wyzectl` to go2rtc's `/api/wyze/*`. ContinuousMove takes the larger velocity axis and speed 1-9, and stops after its Timeout (default 5 s). Generic space x = -1 is full left (Wyze horizontal 359), y = 1 is full up (Wyze vertical 0). No presets. |
+| WS-Discovery | UDP 3702 on 239.255.255.250. One ProbeMatch per device for an ONVIF probe, Hello when a device comes up, Bye when it goes. Needs host networking. |
+| Sync | The device list follows the camera manager every 15 s. |
 
 ---
 

@@ -17,12 +17,12 @@ func mockWyzeServer(t *testing.T) *httptest.Server {
 
 	// Login endpoint
 	mux.HandleFunc("/api/user/login", func(w http.ResponseWriter, r *http.Request) {
-		var body map[string]interface{}
+		var body map[string]any
 		json.NewDecoder(r.Body).Decode(&body)
 
-		json.NewEncoder(w).Encode(map[string]interface{}{
+		json.NewEncoder(w).Encode(map[string]any{
 			"code": "1",
-			"data": map[string]interface{}{
+			"data": map[string]any{
 				"access_token":  "test_access_token",
 				"refresh_token": "test_refresh_token",
 				"user_id":       "test_user_id",
@@ -32,9 +32,9 @@ func mockWyzeServer(t *testing.T) *httptest.Server {
 
 	// Refresh token
 	mux.HandleFunc("/app/user/refresh_token", func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]interface{}{
+		json.NewEncoder(w).Encode(map[string]any{
 			"code": "1",
-			"data": map[string]interface{}{
+			"data": map[string]any{
 				"access_token":  "refreshed_token",
 				"refresh_token": "refreshed_refresh",
 			},
@@ -43,9 +43,9 @@ func mockWyzeServer(t *testing.T) *httptest.Server {
 
 	// Get user info
 	mux.HandleFunc("/app/user/get_user_info", func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]interface{}{
+		json.NewEncoder(w).Encode(map[string]any{
 			"code": "1",
-			"data": map[string]interface{}{
+			"data": map[string]any{
 				"email":        "test@example.com",
 				"nickname":     "Test User",
 				"open_user_id": "ouid_123",
@@ -55,57 +55,57 @@ func mockWyzeServer(t *testing.T) *httptest.Server {
 
 	// Camera list
 	mux.HandleFunc("/app/v2/home_page/get_object_list", func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]interface{}{
+		json.NewEncoder(w).Encode(map[string]any{
 			"code": "1",
-			"data": map[string]interface{}{
-				"device_list": []interface{}{
-					map[string]interface{}{
+			"data": map[string]any{
+				"device_list": []any{
+					map[string]any{
 						"product_type":  "Camera",
 						"product_model": "HL_CAM4",
 						"mac":           "AABBCCDDEEFF",
 						"nickname":      "Front Door",
 						"enr":           "test_enr_value",
 						"firmware_ver":  "4.52.9.4188",
-						"device_params": map[string]interface{}{
+						"device_params": map[string]any{
 							"p2p_id":   "TESTUID12345678901",
 							"p2p_type": float64(4),
 							"ip":       "192.168.1.100",
 							"dtls":     float64(1),
-							"camera_thumbnails": map[string]interface{}{
+							"camera_thumbnails": map[string]any{
 								"thumbnails_url": "https://example.com/thumb.jpg",
 							},
 						},
 					},
-					map[string]interface{}{
+					map[string]any{
 						"product_type":  "Camera",
 						"product_model": "GW_GC1", // Gwell - should be skippable
 						"mac":           "112233445566",
 						"nickname":      "OG Cam",
 						"enr":           "og_enr",
-						"device_params": map[string]interface{}{
+						"device_params": map[string]any{
 							"p2p_id":            "OGUID123456789012",
 							"p2p_type":          float64(4),
 							"ip":                "192.168.1.101",
-							"camera_thumbnails": map[string]interface{}{},
+							"camera_thumbnails": map[string]any{},
 						},
 					},
-					map[string]interface{}{
+					map[string]any{
 						"product_type": "Light", // Not a camera
 						"mac":          "FFFF",
 					},
-					map[string]interface{}{
+					map[string]any{
 						"product_type":  "Camera",
 						"product_model": "WYZE_CAKP2JFUS",
 						"mac":           "AABB11223344",
 						"nickname":      "Backyard",
 						"enr":           "backyard_enr",
 						"firmware_ver":  "4.36.14.3497",
-						"device_params": map[string]interface{}{
+						"device_params": map[string]any{
 							"p2p_id":   "BYUID123456789012",
 							"p2p_type": float64(4),
 							"ip":       "192.168.1.102",
 							"dtls":     float64(1),
-							"camera_thumbnails": map[string]interface{}{
+							"camera_thumbnails": map[string]any{
 								"thumbnails_url": "https://example.com/thumb2.jpg",
 							},
 						},
@@ -117,20 +117,20 @@ func mockWyzeServer(t *testing.T) *httptest.Server {
 
 	// Set property
 	mux.HandleFunc("/app/v2/device/set_property", func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]interface{}{
+		json.NewEncoder(w).Encode(map[string]any{
 			"code": "1",
-			"data": map[string]interface{}{"result": "ok"},
+			"data": map[string]any{"result": "ok"},
 		})
 	})
 
 	// Get device info
 	mux.HandleFunc("/app/v2/device/get_device_Info", func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]interface{}{
+		json.NewEncoder(w).Encode(map[string]any{
 			"code": "1",
-			"data": map[string]interface{}{
-				"property_list": []interface{}{
-					map[string]interface{}{"pid": "P1", "value": "1"},
-					map[string]interface{}{"pid": "P2", "value": "1"},
+			"data": map[string]any{
+				"property_list": []any{
+					map[string]any{"pid": "P1", "value": "1"},
+					map[string]any{"pid": "P2", "value": "1"},
 				},
 			},
 		})
@@ -138,9 +138,9 @@ func mockWyzeServer(t *testing.T) *httptest.Server {
 
 	// Run action
 	mux.HandleFunc("/app/v2/auto/run_action", func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]interface{}{
+		json.NewEncoder(w).Encode(map[string]any{
 			"code": "1",
-			"data": map[string]interface{}{"result": "ok"},
+			"data": map[string]any{"result": "ok"},
 		})
 	})
 
@@ -304,7 +304,7 @@ func TestClient_SignPayloadHeaders(t *testing.T) {
 }
 
 func TestGetString(t *testing.T) {
-	m := map[string]interface{}{
+	m := map[string]any{
 		"name": "hello",
 		"num":  42,
 	}
@@ -320,7 +320,7 @@ func TestGetString(t *testing.T) {
 }
 
 func TestGetInt(t *testing.T) {
-	m := map[string]interface{}{
+	m := map[string]any{
 		"float_num": float64(42),
 		"int_num":   7,
 		"str":       "hello",

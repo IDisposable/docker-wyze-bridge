@@ -42,6 +42,8 @@ var scSV = map[string][2]string{
 	"get_device_Info": {"01dd431d098546f9baf5233724fa2ee2", "0bc2c3bedf6c4be688754c9ad42bbf2e"},
 	"get_event_list":  {"9f275790cab94a72bd206c8876429f3c", "782ced6909a44d92a1f70d582bbe88be"},
 	"set_device_Info": {"01dd431d098546f9baf5233724fa2ee2", "e8e1db44128f4e31a2047a8f5f80b2bd"},
+	// get_property_list: the pair wyzeapy base_service.py sends.
+	"get_property_list": {"9f275790cab94a72bd206c8876429f3c", "9d74946e652647e9b6c9d59326aef104"},
 }
 
 // Known app_id → secret mappings.
@@ -156,7 +158,7 @@ func (c *Client) Login() (*AuthState, error) {
 	c.log.Info().Msg("logging in to Wyze API")
 
 	headers := c.loginHeaders()
-	body := map[string]interface{}{
+	body := map[string]any{
 		"email":    strings.TrimSpace(c.creds.Email),
 		"password": hashPassword(c.creds.Password),
 	}
@@ -181,10 +183,10 @@ func (c *Client) Login() (*AuthState, error) {
 
 	// Check for MFA requirement
 	if auth.AccessToken == "" {
-		mfaOpts, _ := resp["mfa_options"].([]interface{})
+		mfaOpts, _ := resp["mfa_options"].([]any)
 		if len(mfaOpts) > 0 && c.creds.TOTPKey != "" {
 			c.log.Info().Msg("MFA required, attempting TOTP verification")
-			mfaDetails, _ := resp["mfa_details"].(map[string]interface{})
+			mfaDetails, _ := resp["mfa_details"].(map[string]any)
 			return c.completeMFA(auth, mfaDetails)
 		}
 		if len(mfaOpts) > 0 {
@@ -201,7 +203,7 @@ func (c *Client) Login() (*AuthState, error) {
 }
 
 // completeMFA completes MFA login using TOTP.
-func (c *Client) completeMFA(auth *AuthState, mfaDetails map[string]interface{}) (*AuthState, error) {
+func (c *Client) completeMFA(auth *AuthState, mfaDetails map[string]any) (*AuthState, error) {
 	totpCode, err := generateTOTP(c.creds.TOTPKey)
 	if err != nil {
 		return nil, fmt.Errorf("generate TOTP: %w", err)
@@ -215,7 +217,7 @@ func (c *Client) completeMFA(auth *AuthState, mfaDetails map[string]interface{})
 		}
 	}
 
-	body := map[string]interface{}{
+	body := map[string]any{
 		"email":             strings.TrimSpace(c.creds.Email),
 		"password":          hashPassword(c.creds.Password),
 		"mfa_type":          "TotpVerificationCode",
@@ -367,7 +369,7 @@ func (c *Client) notifyAuthRecover() {
 // GetUserInfo retrieves the authenticated user's profile.
 func (c *Client) GetUserInfo() (*WyzeAccount, error) {
 	var phoneID string
-	resp, err := c.withFreshAuth(func(auth *AuthState) (map[string]interface{}, error) {
+	resp, err := c.withFreshAuth(func(auth *AuthState) (map[string]any, error) {
 		phoneID = auth.PhoneID
 		return c.postJSON(c.WyzeURL+"/user/get_user_info", c.defaultHeaders(), authenticatedPayload(auth, "default"))
 	})
@@ -424,12 +426,12 @@ func (c *Client) defaultHeaders() map[string]string {
 }
 
 // authenticatedPayload returns the standard payload fields for authenticated endpoints.
-func authenticatedPayload(auth *AuthState, endpoint string) map[string]interface{} {
+func authenticatedPayload(auth *AuthState, endpoint string) map[string]any {
 	sv := scSV["default"]
 	if v, ok := scSV[endpoint]; ok {
 		sv = v
 	}
-	return map[string]interface{}{
+	return map[string]any{
 		"sc":                sv[0],
 		"sv":                sv[1],
 		"app_ver":           "com.hualai.WyzeCam___" + appVersion,
@@ -467,7 +469,7 @@ func hashPassword(password string) string {
 		}
 	}
 	encoded := password
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		h := md5.Sum([]byte(encoded))
 		encoded = hex.EncodeToString(h[:])
 	}
@@ -497,7 +499,7 @@ func signMsg(appID, msg, token string) string {
 }
 
 // sortDict produces a deterministic JSON string with sorted keys.
-func sortDict(payload map[string]interface{}) string {
+func sortDict(payload map[string]any) string {
 	// Collect keys and sort
 	keys := make([]string, 0, len(payload))
 	for k := range payload {

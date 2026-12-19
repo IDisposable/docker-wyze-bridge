@@ -216,10 +216,10 @@ func TestHandleAPICameraAction_Pin(t *testing.T) {
 	var saved []map[string]string
 	srv.camMgr.OnPinChange(func(pins map[string]string) { saved = append(saved, pins) })
 
-	post := func(body string) (*httptest.ResponseRecorder, map[string]interface{}) {
+	post := func(body string) (*httptest.ResponseRecorder, map[string]any) {
 		w := httptest.NewRecorder()
 		srv.handleAPICameraAction(w, httptest.NewRequest("POST", "/api/cameras/garage/pin", strings.NewReader(body)))
-		var out map[string]interface{}
+		var out map[string]any
 		_ = json.Unmarshal(w.Body.Bytes(), &out)
 		return w, out
 	}

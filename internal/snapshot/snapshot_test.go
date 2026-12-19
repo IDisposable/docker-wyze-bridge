@@ -26,7 +26,7 @@ func mockGo2RTC(t *testing.T) (*httptest.Server, *go2rtcmgr.APIClient) {
 			w.Header().Set("Content-Type", "image/jpeg")
 			w.Write([]byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10}) // JPEG header
 		case r.URL.Path == "/api/streams" && r.Method == "GET":
-			json.NewEncoder(w).Encode(map[string]interface{}{})
+			json.NewEncoder(w).Encode(map[string]any{})
 		case r.URL.Path == "/api/streams" && r.Method == "PUT":
 			w.WriteHeader(200)
 		case r.URL.Path == "/api/streams" && r.Method == "DELETE":

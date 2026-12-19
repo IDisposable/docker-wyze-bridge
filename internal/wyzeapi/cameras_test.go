@@ -12,49 +12,49 @@ import (
 func TestClient_GetCameraList(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/user/login" {
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			json.NewEncoder(w).Encode(map[string]any{
 				"code": "1",
-				"data": map[string]interface{}{
+				"data": map[string]any{
 					"access_token": "tok", "refresh_token": "ref", "user_id": "uid",
 				},
 			})
 			return
 		}
 		// get_object_list
-		json.NewEncoder(w).Encode(map[string]interface{}{
+		json.NewEncoder(w).Encode(map[string]any{
 			"code": "1",
-			"data": map[string]interface{}{
-				"device_list": []interface{}{
-					map[string]interface{}{
+			"data": map[string]any{
+				"device_list": []any{
+					map[string]any{
 						"product_type":  "Camera",
 						"product_model": "HL_CAM4",
 						"mac":           "AABB01",
 						"nickname":      "Front Door",
 						"enr":           "test_enr",
 						"firmware_ver":  "4.52.9",
-						"device_params": map[string]interface{}{
+						"device_params": map[string]any{
 							"p2p_id":   "UID01234567890123456",
 							"p2p_type": float64(4),
 							"ip":       "10.0.0.1",
 							"dtls":     float64(1),
-							"camera_thumbnails": map[string]interface{}{
+							"camera_thumbnails": map[string]any{
 								"thumbnails_url": "https://thumb.jpg",
 							},
 						},
 					},
-					map[string]interface{}{
+					map[string]any{
 						"product_type": "Light", // Not camera
 						"mac":          "FFFF",
 					},
-					map[string]interface{}{
+					map[string]any{
 						"product_type":  "Camera",
 						"product_model": "HL_PAN3",
 						"mac":           "", // Missing MAC → skip
 						"nickname":      "No MAC",
-						"device_params": map[string]interface{}{
+						"device_params": map[string]any{
 							"p2p_id":            "X",
 							"ip":                "10.0.0.2",
-							"camera_thumbnails": map[string]interface{}{},
+							"camera_thumbnails": map[string]any{},
 						},
 					},
 				},
@@ -83,21 +83,21 @@ func TestClient_GetCameraList(t *testing.T) {
 	}
 
 	// Parse the response manually (same logic as GetCameraList)
-	deviceList, ok := resp["device_list"].([]interface{})
+	deviceList, ok := resp["device_list"].([]any)
 	if !ok {
 		t.Fatal("missing device_list")
 	}
 
 	var cameras []CameraInfo
 	for _, item := range deviceList {
-		dev, ok := item.(map[string]interface{})
+		dev, ok := item.(map[string]any)
 		if !ok {
 			continue
 		}
 		if getString(dev, "product_type") != "Camera" {
 			continue
 		}
-		params, _ := dev["device_params"].(map[string]interface{})
+		params, _ := dev["device_params"].(map[string]any)
 		if params == nil {
 			continue
 		}
@@ -131,12 +131,12 @@ func TestClient_GetCameraList(t *testing.T) {
 }
 
 func TestClient_SetProperty(t *testing.T) {
-	var gotBody map[string]interface{}
+	var gotBody map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		json.NewDecoder(r.Body).Decode(&gotBody)
-		json.NewEncoder(w).Encode(map[string]interface{}{
+		json.NewEncoder(w).Encode(map[string]any{
 			"code": "1",
-			"data": map[string]interface{}{"result": "ok"},
+			"data": map[string]any{"result": "ok"},
 		})
 	}))
 	defer server.Close()
@@ -174,7 +174,7 @@ func TestClient_SetProperty(t *testing.T) {
 
 func TestClient_RunAction(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var body map[string]interface{}
+		var body map[string]any
 		json.NewDecoder(r.Body).Decode(&body)
 
 		if body["action_key"] != "restart" {
@@ -184,9 +184,9 @@ func TestClient_RunAction(t *testing.T) {
 			t.Errorf("instance_id = %v", body["instance_id"])
 		}
 
-		json.NewEncoder(w).Encode(map[string]interface{}{
+		json.NewEncoder(w).Encode(map[string]any{
 			"code": "1",
-			"data": map[string]interface{}{"result": "ok"},
+			"data": map[string]any{"result": "ok"},
 		})
 	}))
 	defer server.Close()
@@ -198,7 +198,7 @@ func TestClient_RunAction(t *testing.T) {
 	}
 
 	payload := authenticatedPayload(c.Auth(), "run_action")
-	payload["action_params"] = map[string]interface{}{}
+	payload["action_params"] = map[string]any{}
 	payload["action_key"] = "restart"
 	payload["instance_id"] = "AABB"
 	payload["provider_key"] = "HL_CAM4"
@@ -211,13 +211,13 @@ func TestClient_RunAction(t *testing.T) {
 
 func TestClient_GetDeviceInfo(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]interface{}{
+		json.NewEncoder(w).Encode(map[string]any{
 			"code": "1",
-			"data": map[string]interface{}{
-				"property_list": []interface{}{
-					map[string]interface{}{"pid": "P1", "value": "1"},
-					map[string]interface{}{"pid": "P2", "value": "HD"},
-					map[string]interface{}{"pid": "P3", "value": "auto"},
+			"data": map[string]any{
+				"property_list": []any{
+					map[string]any{"pid": "P1", "value": "1"},
+					map[string]any{"pid": "P2", "value": "HD"},
+					map[string]any{"pid": "P3", "value": "auto"},
 				},
 			},
 		})
@@ -235,7 +235,7 @@ func TestClient_GetDeviceInfo(t *testing.T) {
 		t.Fatalf("postJSON: %v", err)
 	}
 
-	propList, ok := resp["property_list"].([]interface{})
+	propList, ok := resp["property_list"].([]any)
 	if !ok {
 		t.Fatal("missing property_list")
 	}
@@ -295,11 +295,11 @@ func TestFixKVSSignalingURL(t *testing.T) {
 }
 
 func TestResolveBaseStation(t *testing.T) {
-	base := map[string]interface{}{
+	base := map[string]any{
 		"mac": "aabbccddee00", "enr": "base-enr",
-		"device_params": map[string]interface{}{"ip": "192.168.1.124"},
+		"device_params": map[string]any{"ip": "192.168.1.124"},
 	}
-	byMAC := map[string]map[string]interface{}{"AABBCCDDEE00": base}
+	byMAC := map[string]map[string]any{"AABBCCDDEE00": base}
 
 	cam := CameraInfo{Model: "WVOD1", ParentMAC: "AABBCCDDEE00", ParentDTLS: true}
 	resolveBaseStation(&cam, byMAC)
@@ -386,47 +386,20 @@ func TestMacSuffix(t *testing.T) {
 	}
 }
 
-func TestParsePropertyValue(t *testing.T) {
-	// Friendly values like on, off and auto map to the pvalue Wyze wants
-	// and the value to publish back on MQTT. Bad values and unknown names
-	// are refused, and every supported property has a cloud ID.
-	cases := []struct {
-		prop, raw, pvalue, publish string
-		ok                         bool
+func TestPowerState(t *testing.T) {
+	for _, c := range []struct {
+		v    any
+		want string
 	}{
-		{"hor_flip", "on", "1", "1", true},
-		{"hor_flip", "OFF", "2", "2", true},
-		{"ver_flip", "true", "1", "1", true},
-		{"night_vision", "auto", "3", "auto", true},
-		{"night_vision", "on", "1", "on", true},
-		{"night_vision", "off", "2", "off", true},
-		{"night_vision", "sometimes", "", "", false},
-		{"bitrate", "120", "120", "120", true},
-		{"fps", "x", "", "", false},
-		{"unknown", "on", "", "", false},
-	}
-	for _, c := range cases {
-		pv, pub, ok := ParsePropertyValue(c.prop, c.raw)
-		if pv != c.pvalue || pub != c.publish || ok != c.ok {
-			t.Errorf("ParsePropertyValue(%q, %q) = (%q, %q, %v), want (%q, %q, %v)", c.prop, c.raw, pv, pub, ok, c.pvalue, c.publish, c.ok)
+		{float64(1), "on"}, {float64(0), "off"}, {"1", "on"}, {"0", "off"},
+		{float64(2), ""}, {"x", ""}, {nil, ""},
+	} {
+		params := map[string]any{}
+		if c.v != nil {
+			params["power_switch"] = c.v
 		}
-	}
-	for _, name := range []string{"hor_flip", "ver_flip", "night_vision", "irled", "status_light", "motion_detection", "motion_tagging", "bitrate", "fps"} {
-		if _, ok := CloudProperties[name]; !ok {
-			t.Errorf("CloudProperties lacks %s", name)
+		if got := powerState(params); got != c.want {
+			t.Errorf("powerState(%v) = %q, want %q", c.v, got, c.want)
 		}
-	}
-}
-
-func TestSetNamedProperty_Validation(t *testing.T) {
-	// An unknown property or a bad value is rejected before anything is
-	// sent to Wyze.
-	c := NewClient(Credentials{}, "test", zerolog.Nop())
-	cam := CameraInfo{Name: "kitchen", MAC: "AABB"}
-	if _, err := c.SetNamedProperty(cam, "nope", "on"); err == nil {
-		t.Error("unknown property should fail before any network call")
-	}
-	if _, err := c.SetNamedProperty(cam, "hor_flip", "sideways"); err == nil {
-		t.Error("invalid value should fail before any network call")
 	}
 }

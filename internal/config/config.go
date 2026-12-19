@@ -5,6 +5,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -28,6 +29,10 @@ type Config struct {
 	BridgePassword string
 	BridgeAPIToken string // bearer token for REST API
 	STUNServer     string
+	HAAddon        bool // runs as a Home Assistant add-on (SUPERVISOR_TOKEN is set)
+	// HAStreamCameras makes a Generic Camera entry in HA for each
+	// camera, with its RTSP stream. Add-on only.
+	HAStreamCameras bool
 
 	// Stream Auth — go2rtc RTSP/WebRTC consumer credentials
 	StreamAuth string
@@ -68,9 +73,8 @@ type Config struct {
 	FilterBlocks bool
 
 	// Camera Defaults
-	Quality     string
-	Audio       bool
-	OfflineTime int
+	Quality string
+	Audio   bool
 	// SirenEnabled gates MQTT set/alarm. The siren is loud and also
 	// flashes the status LED. Default off.
 	SirenEnabled bool
@@ -137,9 +141,6 @@ type Config struct {
 	// Gwell (IoTVideo) P2P proxy for GW_* cameras.
 	GwellEnabled        bool
 	GwellBinary         string
-	GwellRTSPPort       int
-	GwellControlPort    int
-	GwellLogLevel       string
 	GwellFFmpegLogLevel string // ffmpeg -loglevel inside gwell-proxy (quiet/panic/fatal/error/warning/info/verbose/debug/trace)
 	GwellDumpDir        string // if non-empty, gwell-proxy tees raw H.264 to this dir for offline ffprobe
 	GwellDeadmanTimeout time.Duration
@@ -155,6 +156,22 @@ type Config struct {
 	// nothing.
 	WebRTCProfile string
 
+	// SubstreamWidth > 0 adds a <cam>_sub stream per camera that go2rtc
+	// transcodes to this width on demand. 0 is off.
+	SubstreamWidth int
+	// Substream adds a <cam>_sub stream to each TUTK or WebRTC camera
+	// with no SubstreamWidth: the SD channel, or a no-profile session.
+	Substream bool
+
+	// ONVIF server: one device per camera, all on ONVIFPort under
+	// /onvif/<cam_name>/. ONVIFUsername empty means the stream or
+	// bridge user (cmd/wyze-bridge/onvif.go).
+	ONVIFEnabled   bool
+	ONVIFPort      int
+	ONVIFDiscovery bool
+	ONVIFUsername  string
+	ONVIFPassword  string
+
 	// Per-camera overrides keyed by normalized camera name (UPPER_CASE)
 	CamOverrides map[string]CamOverride
 
@@ -164,11 +181,14 @@ type Config struct {
 
 // CamOverride holds per-camera setting overrides.
 type CamOverride struct {
-	Quality       *string
-	Audio         *bool
-	Record        *bool
-	RecordCmd     *string // per-camera RECORD_CMD_<CAM> — overrides global
-	WebRTCProfile *string // per-camera WEBRTC_PROFILE_<CAM>
+	Quality        *string
+	Audio          *bool
+	Record         *bool
+	RecordCmd      *string // per-camera RECORD_CMD_<CAM> — overrides global
+	WebRTCProfile  *string // per-camera WEBRTC_PROFILE_<CAM>
+	ONVIFPort      *int    // per-camera ONVIF_PORT_<CAM>: a port of its own
+	SubstreamWidth *int    // per-camera SUBSTREAM_WIDTH_<CAM>; 0 is off
+	Substream      *bool   // per-camera SUBSTREAM_<CAM>
 }
 
 // Load reads configuration from environment variables, Docker secrets,
@@ -193,6 +213,9 @@ func Load() (*Config, error) {
 		BridgePassword: env("BRIDGE_PASSWORD", ""),
 		BridgeAPIToken: env("BRIDGE_API_TOKEN", ""),
 		STUNServer:     env("STUN_SERVER", "stun:stun.l.google.com:19302"),
+		HAAddon:        os.Getenv("SUPERVISOR_TOKEN") != "",
+
+		HAStreamCameras: envBool("HA_STREAM_CAMERAS", false),
 
 		// Stream Auth
 		StreamAuth: env("STREAM_AUTH", ""),
@@ -227,7 +250,6 @@ func Load() (*Config, error) {
 		Quality:               env("QUALITY", "hd"),
 		Audio:                 envBool("AUDIO", true),
 		SirenEnabled:          envBool("SIREN_ENABLED", false),
-		OfflineTime:           envInt("OFFLINE_TIME", 30),
 		TUTKFallbackThreshold: envInt("TUTK_FALLBACK_THRESHOLD", 5),
 
 		// LAN IP verification for TUTK cameras. Needs network_mode:
@@ -289,9 +311,6 @@ func Load() (*Config, error) {
 		// entirely (skips OG discovery and any future Gwell work).
 		GwellEnabled:        envBool("GWELL_ENABLED", true),
 		GwellBinary:         env("GWELL_BINARY", ""),
-		GwellRTSPPort:       envInt("GWELL_RTSP_PORT", 8564),
-		GwellControlPort:    envInt("GWELL_CONTROL_PORT", 18564),
-		GwellLogLevel:       env("GWELL_LOG_LEVEL", ""),
 		GwellFFmpegLogLevel: env("GWELL_FFMPEG_LOGLEVEL", "warning"),
 		GwellDumpDir:        env("GWELL_DUMP_DIR", ""),
 		GwellDeadmanTimeout: envDuration("GWELL_DEADMAN_TIMEOUT", 30*time.Second),
@@ -300,6 +319,13 @@ func Load() (*Config, error) {
 		GwellKeepPublisher:  envBool("GWELL_KEEP_PUBLISHER", false),
 		ModelOverrides:      env("MODEL_OVERRIDES", ""),
 		WebRTCProfile:       env("WEBRTC_PROFILE", ""),
+		SubstreamWidth:      EvenWidth(envInt("SUBSTREAM_WIDTH", 0)),
+		Substream:           envBool("SUBSTREAM", false),
+		ONVIFEnabled:        envBool("ONVIF_ENABLED", false),
+		ONVIFPort:           envInt("ONVIF_PORT", 8600),
+		ONVIFDiscovery:      envBool("ONVIF_DISCOVERY", true),
+		ONVIFUsername:       env("ONVIF_USERNAME", ""),
+		ONVIFPassword:       env("ONVIF_PASSWORD", ""),
 
 		// Internals
 		CamOverrides:    make(map[string]CamOverride),
@@ -367,6 +393,74 @@ func (c *Config) CamWebRTCProfile(camName string) string {
 		return *ov.WebRTCProfile
 	}
 	return c.WebRTCProfile
+}
+
+// CamONVIFPort returns the camera's own ONVIF port, if it has one.
+func (c *Config) CamONVIFPort(camName string) (int, bool) {
+	ov, ok := c.CamOverrides[normalizeCamName(camName)]
+	if !ok || ov.ONVIFPort == nil || *ov.ONVIFPort <= 0 {
+		return 0, false
+	}
+	return *ov.ONVIFPort, true
+}
+
+// CamSubstreamWidth returns the width of the camera's substream; 0 is
+// no substream.
+func (c *Config) CamSubstreamWidth(camName string) int {
+	if ov, ok := c.CamOverrides[normalizeCamName(camName)]; ok && ov.SubstreamWidth != nil {
+		return *ov.SubstreamWidth
+	}
+	return c.SubstreamWidth
+}
+
+// CamSubstream says whether the camera wants a substream from its SD
+// channel. CamSubstreamWidth wins when it is above 0.
+func (c *Config) CamSubstream(camName string) bool {
+	if ov, ok := c.CamOverrides[normalizeCamName(camName)]; ok && ov.Substream != nil {
+		return *ov.Substream
+	}
+	return c.Substream
+}
+
+// MaxSubstreamWidth caps SUBSTREAM_WIDTH. The preset's 1.2 Mbps and
+// 15 fps limits make a larger width cost CPU for no gain.
+const MaxSubstreamWidth = 1280
+
+// EvenWidth rounds a substream width down to even, as libx264 needs,
+// and caps it at MaxSubstreamWidth. Below 2 is 0, which is off.
+func EvenWidth(n int) int {
+	if n < 2 {
+		return 0
+	}
+	return min(n, MaxSubstreamWidth) &^ 1
+}
+
+// SubstreamWidths returns each substream width in use, sorted, without 0.
+func (c *Config) SubstreamWidths() []int {
+	seen := map[int]bool{}
+	if c.SubstreamWidth > 0 {
+		seen[c.SubstreamWidth] = true
+	}
+	for _, ov := range c.CamOverrides {
+		if ov.SubstreamWidth != nil && *ov.SubstreamWidth > 0 {
+			seen[*ov.SubstreamWidth] = true
+		}
+	}
+	out := make([]int, 0, len(seen))
+	for w := range seen {
+		out = append(out, w)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// DisableSubstreams turns off the substreams of all cameras.
+func (c *Config) DisableSubstreams() {
+	c.SubstreamWidth = 0
+	for k, ov := range c.CamOverrides {
+		ov.SubstreamWidth = nil
+		c.CamOverrides[k] = ov
+	}
 }
 
 func normalizeCamName(name string) string {

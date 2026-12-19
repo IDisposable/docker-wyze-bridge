@@ -1,0 +1,82 @@
+package mqtt
+
+import (
+	"maps"
+	"testing"
+
+	"github.com/rs/zerolog"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
+)
+
+func recordingClient() (*Client, map[string]string) {
+	published := map[string]string{}
+	return &Client{
+		topic:  "wyze",
+		dtopic: "homeassistant",
+		log:    zerolog.Nop(),
+		publishHook: func(topic, payload string, _ bool) {
+			published[topic] = payload
+		},
+	}, published
+}
+
+func TestPublishCloudProps(t *testing.T) {
+	props := map[string]string{"P1": "0", "P1047": "1", "P1029": "0", "P1049": "2", "P1056": "1", "P8": "90"}
+	tests := []struct {
+		name string
+		info wyzeapi.CameraInfo
+		want map[string]string
+	}{
+		{"TUTK keeps local motion", wyzeapi.CameraInfo{Name: "v3", Model: "WYZE_CAKP2JFUS"}, map[string]string{
+			"wyze/v3/notifications": "2", "wyze/v3/alarm": "off", "wyze/v3/spotlight": "on",
+		}},
+		{"WebRTC takes cloud motion", wyzeapi.CameraInfo{Name: "door", Model: "GW_BE1"}, map[string]string{
+			"wyze/door/notifications": "2", "wyze/door/motion_detection": "1", "wyze/door/alarm": "off", "wyze/door/spotlight": "on",
+		}},
+		{"Outdoor Cam motion is P1029", wyzeapi.CameraInfo{Name: "yard", Model: "WVOD1"}, map[string]string{
+			"wyze/yard/notifications": "2", "wyze/yard/alarm": "off", "wyze/yard/spotlight": "on",
+		}},
+		{"garage dongle has no spotlight", wyzeapi.CameraInfo{Name: "garage", Model: "WYZE_CAKP2JFUS", Dongle: "HL_CGDC"}, map[string]string{
+			"wyze/garage/notifications": "2", "wyze/garage/alarm": "off",
+		}},
+	}
+	for _, tt := range tests {
+		c, got := recordingClient()
+		cam := camera.NewCamera(tt.info, "hd", true, false)
+		if tt.info.Model == "WVOD1" {
+			cam.SetForceWebRTC(true)
+			tt.want["wyze/yard/motion_detection"] = "2"
+		}
+		c.publishCloudProps(cam, props)
+		if !maps.Equal(got, tt.want) {
+			t.Errorf("%s: published %v\nwant %v", tt.name, got, tt.want)
+		}
+	}
+}
+
+func TestCloudDiscovery(t *testing.T) {
+	rssi, sig := -58, 3
+	c, got := recordingClient()
+	device := map[string]any{"identifiers": []string{"wyze_AABB"}}
+	c.publishCloudDiscovery("v3", "AABB", wyzeapi.CameraInfo{Nickname: "V3", Model: "WYZE_CAKP2JFUS", RSSI: &rssi, SignalStrength: &sig}, device)
+	for _, topic := range []string{
+		"homeassistant/switch/AABB_notifications/config",
+		"homeassistant/sensor/AABB_wifi/config",
+		"homeassistant/sensor/AABB_rssi/config",
+	} {
+		if got[topic] == "" {
+			t.Errorf("%s not published", topic)
+		}
+	}
+
+	c, got = recordingClient()
+	c.publishCloudDiscovery("pan", "CCDD", wyzeapi.CameraInfo{Nickname: "Pan", Model: "HL_PAN4"}, device)
+	if p, ok := got["homeassistant/switch/CCDD_notifications/config"]; !ok || p != "" {
+		t.Errorf("devicemgmt model: notifications config = %q, want removed", p)
+	}
+	if _, ok := got["homeassistant/sensor/CCDD_wifi/config"]; ok {
+		t.Error("wifi sensor with no device list value")
+	}
+}

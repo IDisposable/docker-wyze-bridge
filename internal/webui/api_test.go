@@ -17,6 +17,12 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 )
 
+// Build info the mock go2rtc reports on GET /api.
+const (
+	mockGo2RTCVersion  = "0.0.0-test"
+	mockGo2RTCRevision = "abc1234"
+)
+
 // testServer creates a Server with mock dependencies for testing.
 func testServer(t *testing.T) (*Server, *go2rtcmgr.APIClient) {
 	t.Helper()
@@ -24,8 +30,10 @@ func testServer(t *testing.T) (*Server, *go2rtcmgr.APIClient) {
 	// Mock go2rtc API server
 	go2rtcSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
+		case r.URL.Path == "/api" && r.Method == "GET":
+			json.NewEncoder(w).Encode(map[string]string{"version": mockGo2RTCVersion, "revision": mockGo2RTCRevision})
 		case r.URL.Path == "/api/streams" && r.Method == "GET":
-			json.NewEncoder(w).Encode(map[string]interface{}{})
+			json.NewEncoder(w).Encode(map[string]any{})
 		case r.URL.Path == "/api/streams" && r.Method == "PUT":
 			w.WriteHeader(http.StatusOK)
 		case r.URL.Path == "/api/streams" && r.Method == "DELETE":
@@ -74,7 +82,7 @@ func TestHandleHealth(t *testing.T) {
 		t.Errorf("status = %d, want 200", w.Code)
 	}
 
-	var resp map[string]interface{}
+	var resp map[string]any
 	json.NewDecoder(w.Body).Decode(&resp)
 
 	if resp["status"] != "ok" {
@@ -95,11 +103,36 @@ func TestHandleVersion(t *testing.T) {
 	w := httptest.NewRecorder()
 	srv.handleVersion(w, req)
 
-	var resp map[string]interface{}
+	var resp map[string]any
 	json.NewDecoder(w.Body).Decode(&resp)
 
 	if resp["version"] != "test-version" {
 		t.Errorf("version = %v", resp["version"])
+	}
+	if resp["go2rtc_version"] != mockGo2RTCVersion {
+		t.Errorf("go2rtc_version = %v, want the running go2rtc's", resp["go2rtc_version"])
+	}
+	if resp["go2rtc_revision"] != mockGo2RTCRevision {
+		t.Errorf("go2rtc_revision = %v", resp["go2rtc_revision"])
+	}
+}
+
+func TestHandleVersionWithoutGo2RTC(t *testing.T) {
+	srv, _ := testServer(t)
+	down := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(down.Close)
+	srv.SetGo2RTCAPI(go2rtcmgr.NewAPIClient(down.URL, zerolog.Nop()))
+
+	w := httptest.NewRecorder()
+	srv.handleVersion(w, httptest.NewRequest("GET", "/api/version", nil))
+
+	var resp map[string]any
+	json.NewDecoder(w.Body).Decode(&resp)
+	if resp["version"] != "test-version" {
+		t.Errorf("version = %v", resp["version"])
+	}
+	if _, ok := resp["go2rtc_version"]; ok {
+		t.Errorf("go2rtc_version = %v, want absent", resp["go2rtc_version"])
 	}
 }
 
@@ -114,7 +147,7 @@ func TestHandleAPICameras_Empty(t *testing.T) {
 		t.Errorf("status = %d", w.Code)
 	}
 
-	var resp []interface{}
+	var resp []any
 	json.NewDecoder(w.Body).Decode(&resp)
 	if len(resp) != 0 {
 		t.Errorf("expected empty array, got %d items", len(resp))

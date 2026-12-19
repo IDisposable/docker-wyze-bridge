@@ -234,3 +234,35 @@ func TestDiscover_RenameFiresRemovedAndAdded(t *testing.T) {
 		t.Errorf("go2rtc deletes = %v", d)
 	}
 }
+
+func TestDiscover_ReportsPowerChange(t *testing.T) {
+	// A refresh that reports a new cloud power state fires OnPowerChange;
+	// the same state again does not.
+	mgr, _ := discoveringManager(t)
+	ctx := context.Background()
+	if err := mgr.Discover(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got := make(chan string, 4)
+	mgr.OnPowerChange(func(cam *Camera, power string) { got <- cam.Name() + "=" + power })
+	mgr.GetCamera("front_door").SetPower("off")
+	if err := mgr.Discover(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case v := <-got:
+		if v != "front_door=on" {
+			t.Errorf("power change = %q, want front_door=on", v)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("no power change reported")
+	}
+	if err := mgr.Discover(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case v := <-got:
+		t.Errorf("unchanged power reported again: %q", v)
+	case <-time.After(100 * time.Millisecond):
+	}
+}

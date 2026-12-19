@@ -8,7 +8,7 @@ import (
 func TestEventLog_RecordAndSnapshot(t *testing.T) {
 	l := NewEventLog(5)
 	base := time.Date(2026, 4, 20, 12, 0, 0, 0, time.UTC)
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		l.Record(Event{
 			Time:    base.Add(time.Duration(i) * time.Second),
 			Kind:    "state",
@@ -31,7 +31,7 @@ func TestEventLog_RecordAndSnapshot(t *testing.T) {
 
 func TestEventLog_RingBufferEviction(t *testing.T) {
 	l := NewEventLog(3)
-	for i := 0; i < 5; i++ {
+	for i := range 5 {
 		l.Record(Event{Kind: "state", Camera: "c", Message: "m", Time: time.Unix(int64(i), 0)})
 	}
 	if l.Len() != 3 {
