@@ -9,12 +9,12 @@ for the Go implementation and for Home Assistant MQTT discovery.
 This spec includes the long-term target MQTT surface from the Python bridge and the
 current Go rewrite implementation plan.
 
-- Phase 1 goal: ship a stable MQTT baseline using bridge-owned controls and Wyze cloud
-	API calls only.
-- Constraint: go2rtc owns the live TUTK session for most cameras, and go2rtc does not
-	expose a property-control API for Wyze (K10xxx/K11xxx IoT commands).
-- Consequence: Phase 1 can support stream controls and cloud-backed property writes, but
-	cannot provide full live property readback parity with Python's direct TUTK control loop.
+- The bridge uses cloud commands for supported cloud-backed properties and the
+	go2rtc fork's local `/api/wyze/*` endpoints for properties supported through a
+	live TUTK session.
+- Local property writes require a camera routed through TUTK. WebRTC and Gwell
+	cameras do not have a local TUTK control session.
+- Property readback parity with Python's direct TUTK control loop remains deferred.
 
 Legend used in this document:
 
@@ -127,14 +127,18 @@ property is set from the WebUI's camera controls
 | `alarm` | `on` / `off` | Local K10630, then cloud `siren_on` / `siren_off`. Needs `SIREN_ENABLED=true` |
 | `motion_detection` | `on` / `off` / `1` / `2` | Cloud `P1047` and `P1001` (`1` / `0`) |
 | `notifications` | `on` / `off` / `1` / `2` | Cloud `P1` (`1` / `0`) |
-| `status_light`, `motion_tagging`, `bitrate`, `fps` | | Refused: no fork endpoint and no known cloud ID |
+| `status_light` | `on` / `off` / `1` / `2` | Local K10032 |
+| `motion_tagging` | `on` / `off` / `1` / `2` | Local K10292 |
+| `bitrate` | integer 1–1000 | Local K10052 |
+| `fps` | integer 1–30 | Local K10052 |
 
 `internal/camcmd` sends each setting. Local goes through the go2rtc
 fork's `/api/wyze/*` control endpoints and needs a TUTK camera with a
-live session. The cloud command follows the local one when there is
-one, and is the only path for a WebRTC or Gwell camera. The state
-topic updates when the first path succeeds. Cloud IDs come from
-wyze-sdk and wyzeapy: `P1` notifications, `P3` power, `P5` online.
+live session. For properties with both local and cloud routes, the cloud
+command follows the local one. Properties with no cloud route are only
+available to TUTK cameras. The state topic updates when a command path
+succeeds. Cloud IDs come from wyze-sdk and wyzeapy: `P1` notifications,
+`P3` power, `P5` online.
 
 ### Dedicated command topics
 
@@ -386,7 +390,7 @@ for reasonable command cadence.
 | Phase 2: fork opcodes + HTTP endpoints | On `IDisposable/go2rtc` `2045fd8`. `pan_cruise` and `motion_tracking` are not in that commit. |
 | Phase 2: `internal/wyzectl/` HTTP client | Implemented |
 | Phase 2: MQTT `set/<control>` subscribers | Implemented. Needs a live TUTK session. |
-| Phase 2: HA discovery for Phase 2 controls | Implemented for spotlight, siren, take photo, pan cruise, motion tracking, reset rotation |
+| Phase 2: HA discovery for Phase 2 controls | Implemented for TUTK-only controls, including status light, motion tagging, bitrate, and fps |
 | Phase 2: `SIREN_ENABLED` safety env | Implemented. Default false. |
 | Phase 2.1: SSE readback subscription | Deferred |
 | Property state from live TUTK polling (`param_info`, `K10050`) | Deferred |

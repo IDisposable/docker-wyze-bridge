@@ -40,6 +40,18 @@ func (f *fakeLocal) SetSpotlight(_ context.Context, cam string, on bool) error {
 func (f *fakeLocal) SetSiren(_ context.Context, cam string, on bool) error {
 	return f.hit(fmt.Sprintf("%s:siren=%v", cam, on))
 }
+func (f *fakeLocal) SetStatusLight(_ context.Context, cam string, on bool) error {
+	return f.hit(fmt.Sprintf("%s:status_light=%v", cam, on))
+}
+func (f *fakeLocal) SetMotionTagging(_ context.Context, cam string, on bool) error {
+	return f.hit(fmt.Sprintf("%s:motion_tagging=%v", cam, on))
+}
+func (f *fakeLocal) SetBitrate(_ context.Context, cam string, kbps int) error {
+	return f.hit(fmt.Sprintf("%s:bitrate=%d", cam, kbps))
+}
+func (f *fakeLocal) SetFPS(_ context.Context, cam string, fps int) error {
+	return f.hit(fmt.Sprintf("%s:fps=%d", cam, fps))
+}
 
 type fakeCloud struct {
 	calls []string
@@ -81,6 +93,10 @@ func TestSetRoutes(t *testing.T) {
 		{"spotlight", "on", []string{"garage:spotlight=true"}, []string{"P1056=1"}, "on", ""},
 		{"spotlight", "off", []string{"garage:spotlight=false"}, []string{"floodlight_off"}, "off", "HL_BC"},
 		{"siren", "on", []string{"garage:siren=true"}, []string{"siren_on"}, "on", ""},
+		{"status_light", "off", []string{"garage:status_light=false"}, nil, "2", ""},
+		{"motion_tagging", "on", []string{"garage:motion_tagging=true"}, nil, "1", ""},
+		{"bitrate", "1000", []string{"garage:bitrate=1000"}, nil, "1000", ""},
+		{"fps", "30", []string{"garage:fps=30"}, nil, "30", ""},
 	}
 	for _, c := range cases {
 		l, cl := &fakeLocal{}, &fakeCloud{}
@@ -129,13 +145,16 @@ func TestSetFallsBackToCloud(t *testing.T) {
 }
 
 func TestSetRefuses(t *testing.T) {
-	s := &Sender{Local: &fakeLocal{}, Cloud: &fakeCloud{}, Log: zerolog.Nop()}
+	s := &Sender{Cloud: &fakeCloud{}, Log: zerolog.Nop()}
 	for _, c := range []struct {
 		prop, raw string
 		want      error
 	}{
 		{"nope", "on", ErrUnknown},
 		{"night_vision", "sometimes", ErrInvalid},
+		{"bitrate", "0", ErrInvalid},
+		{"bitrate", "1001", ErrInvalid},
+		{"fps", "31", ErrInvalid},
 		{"status_light", "on", ErrNoRoute},
 		{"bitrate", "120", ErrNoRoute},
 	} {

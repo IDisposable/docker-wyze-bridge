@@ -25,6 +25,7 @@ type fakeControl struct {
 	ptz         string
 	reset       int
 	nightVision wyzectl.NightVisionMode
+	settings    []string
 }
 
 func (f *fakeControl) SetSpotlight(_ context.Context, _ string, on bool) error {
@@ -69,6 +70,22 @@ func (f *fakeControl) SetNightVision(_ context.Context, _ string, m wyzectl.Nigh
 func (f *fakeControl) SetIRLED(context.Context, string, bool) error          { return nil }
 func (f *fakeControl) SetHorizontalFlip(context.Context, string, bool) error { return nil }
 func (f *fakeControl) SetVerticalFlip(context.Context, string, bool) error   { return nil }
+func (f *fakeControl) SetStatusLight(_ context.Context, cam string, on bool) error {
+	f.settings = append(f.settings, fmt.Sprintf("%s:status_light=%t", cam, on))
+	return nil
+}
+func (f *fakeControl) SetMotionTagging(_ context.Context, cam string, on bool) error {
+	f.settings = append(f.settings, fmt.Sprintf("%s:motion_tagging=%t", cam, on))
+	return nil
+}
+func (f *fakeControl) SetBitrate(_ context.Context, cam string, kbps int) error {
+	f.settings = append(f.settings, fmt.Sprintf("%s:bitrate=%d", cam, kbps))
+	return nil
+}
+func (f *fakeControl) SetFPS(_ context.Context, cam string, fps int) error {
+	f.settings = append(f.settings, fmt.Sprintf("%s:fps=%d", cam, fps))
+	return nil
+}
 
 // settle waits until the commands queued so far for cam have run.
 func settle(t *testing.T, c *Client, cam string) {
@@ -177,5 +194,50 @@ func TestDispatchSet_NightVisionGoesLocal(t *testing.T) {
 	settle(t, c, "v3")
 	if ctl.nightVision != wyzectl.NightVisionAuto {
 		t.Fatalf("night vision = %d, want auto over the local session", ctl.nightVision)
+	}
+}
+
+func TestDispatchSet_LocalCameraSettings(t *testing.T) {
+	cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "v3", Model: "WYZE_CAKP2JFUS"}, "hd", true, false)
+	ctl := &fakeControl{}
+	c := testClient(cam, ctl, false)
+	var published []string
+	c.publishHook = func(topic, payload string, _ bool) {
+		published = append(published, topic+"="+payload)
+	}
+
+	for _, command := range [][2]string{
+		{"status_light", "1"},
+		{"motion_tagging", "2"},
+		{"bitrate", "800"},
+		{"fps", "25"},
+	} {
+		c.dispatchSet("v3", command[0], command[1])
+	}
+	settle(t, c, "v3")
+
+	wantSettings := []string{
+		"v3:status_light=true",
+		"v3:motion_tagging=false",
+		"v3:bitrate=800",
+		"v3:fps=25",
+	}
+	if fmt.Sprint(ctl.settings) != fmt.Sprint(wantSettings) {
+		t.Errorf("settings = %v, want %v", ctl.settings, wantSettings)
+	}
+	wantPublished := []string{
+		"wyze/v3/status_light=1",
+		"wyze/v3/motion_tagging=2",
+		"wyze/v3/bitrate=800",
+		"wyze/v3/fps=25",
+	}
+	if fmt.Sprint(published) != fmt.Sprint(wantPublished) {
+		t.Errorf("published = %v, want %v", published, wantPublished)
+	}
+
+	c.dispatchSet("v3", "bitrate", "1001")
+	settle(t, c, "v3")
+	if len(ctl.settings) != len(wantSettings) {
+		t.Errorf("invalid bitrate was sent: %v", ctl.settings)
 	}
 }

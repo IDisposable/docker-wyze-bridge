@@ -2,10 +2,12 @@ package mqtt
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
+	"github.com/rs/zerolog"
 )
 
 func TestHADevice(t *testing.T) {
@@ -145,5 +147,62 @@ func TestAudioSwitchDiscovery(t *testing.T) {
 	}
 	if parsed["state_off"] != "false" {
 		t.Errorf("state_off = %v", parsed["state_off"])
+	}
+}
+
+func TestLocalSettingDiscoveryRequiresTUTK(t *testing.T) {
+	tests := []struct {
+		name  string
+		model string
+		want  bool
+	}{
+		{"TUTK", "WYZE_CAKP2JFUS", true},
+		{"WebRTC", "GW_BE1", false},
+		{"Gwell", "GW_GC1", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			published := make(map[string]string)
+			client := &Client{
+				topic:  "wyze",
+				dtopic: "homeassistant",
+				log:    zerolog.Nop(),
+				publishHook: func(topic, payload string, _ bool) {
+					published[topic] = payload
+				},
+			}
+			cam := camera.NewCamera(wyzeapi.CameraInfo{
+				Name:     "front_door",
+				Nickname: "Front Door",
+				Model:    tt.model,
+				MAC:      "AABBCCDDEEFF",
+			}, "hd", true, false)
+			client.PublishDiscovery(cam)
+
+			for _, suffix := range []string{"status_light", "motion_tagging", "bitrate", "fps"} {
+				topic := "homeassistant/"
+				if suffix == "bitrate" || suffix == "fps" {
+					topic += "number/"
+				} else {
+					topic += "switch/"
+				}
+				topic += "AABBCCDDEEFF_" + suffix + "/config"
+				_, found := published[topic]
+				if found != tt.want {
+					t.Errorf("%s discovery present = %t, want %t", suffix, found, tt.want)
+				}
+			}
+			if tt.want {
+				payload := published["homeassistant/number/AABBCCDDEEFF_bitrate/config"]
+				var cfg map[string]any
+				if err := json.Unmarshal([]byte(payload), &cfg); err != nil {
+					t.Fatalf("bitrate config: %v", err)
+				}
+				if cfg["min"] != float64(1) || cfg["max"] != float64(1000) ||
+					!strings.HasSuffix(cfg["command_topic"].(string), "/set/bitrate") {
+					t.Errorf("bitrate config = %v", cfg)
+				}
+			}
+		})
 	}
 }

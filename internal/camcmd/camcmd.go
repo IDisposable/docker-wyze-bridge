@@ -7,7 +7,7 @@
 // spotlight or floodlight accessory, and the siren_on / siren_off
 // actions. Night vision, IR LED and flip have no known cloud command.
 // Status light, motion tagging, bitrate and fps have no known cloud
-// command and no go2rtc fork endpoint yet, so Set refuses them.
+// command, so Set routes them through go2rtc's local TUTK session.
 package camcmd
 
 import (
@@ -31,6 +31,10 @@ type Local interface {
 	SetVerticalFlip(ctx context.Context, cam string, on bool) error
 	SetSpotlight(ctx context.Context, cam string, on bool) error
 	SetSiren(ctx context.Context, cam string, on bool) error
+	SetStatusLight(ctx context.Context, cam string, on bool) error
+	SetMotionTagging(ctx context.Context, cam string, on bool) error
+	SetBitrate(ctx context.Context, cam string, kbps int) error
+	SetFPS(ctx context.Context, cam string, fps int) error
 }
 
 // Cloud is the Wyze cloud control. *wyzeapi.Client has it.
@@ -133,10 +137,30 @@ var settings = map[string]setting{
 			return c.SetProperty(info, "P1", zeroOff(v))
 		},
 	},
-	"status_light":   {parse: parseSwitch},
-	"motion_tagging": {parse: parseSwitch},
-	"bitrate":        {parse: parseNumber},
-	"fps":            {parse: parseNumber},
+	"status_light": {
+		parse: parseSwitch,
+		local: func(ctx context.Context, l Local, cam string, v value) error {
+			return l.SetStatusLight(ctx, cam, v.n == 1)
+		},
+	},
+	"motion_tagging": {
+		parse: parseSwitch,
+		local: func(ctx context.Context, l Local, cam string, v value) error {
+			return l.SetMotionTagging(ctx, cam, v.n == 1)
+		},
+	},
+	"bitrate": {
+		parse: parseNumber(1, 1000),
+		local: func(ctx context.Context, l Local, cam string, v value) error {
+			return l.SetBitrate(ctx, cam, v.n)
+		},
+	},
+	"fps": {
+		parse: parseNumber(1, 30),
+		local: func(ctx context.Context, l Local, cam string, v value) error {
+			return l.SetFPS(ctx, cam, v.n)
+		},
+	},
 }
 
 // Known says whether Set takes property.
@@ -244,13 +268,14 @@ func parseNightVision(raw string) (value, bool) {
 	return value{int(m), m.String()}, true
 }
 
-func parseNumber(raw string) (value, bool) {
-	raw = strings.TrimSpace(raw)
-	n, err := strconv.Atoi(raw)
-	if err != nil {
-		return value{}, false
+func parseNumber(min, max int) func(string) (value, bool) {
+	return func(raw string) (value, bool) {
+		n, err := strconv.Atoi(strings.TrimSpace(raw))
+		if err != nil || n < min || n > max {
+			return value{}, false
+		}
+		return value{n, strconv.Itoa(n)}, true
 	}
-	return value{n, raw}, true
 }
 
 func onOff(v value, on, off string) string {

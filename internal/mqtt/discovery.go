@@ -167,19 +167,6 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 		"device":                device,
 	})
 
-	c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_status_light/config", c.dtopic, mac), map[string]any{
-		"name":                  info.Nickname + " Status Light",
-		"unique_id":             "wyze_" + mac + "_status_light",
-		"state_topic":           fmt.Sprintf("%s/%s/status_light", c.topic, name),
-		"command_topic":         fmt.Sprintf("%s/%s/set/status_light", c.topic, name),
-		"payload_on":            "1",
-		"payload_off":           "2",
-		"availability_topic":    fmt.Sprintf("%s/%s/state", c.topic, name),
-		"payload_available":     "connected",
-		"payload_not_available": "disconnected",
-		"device":                device,
-	})
-
 	c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_motion_detection/config", c.dtopic, mac), map[string]any{
 		"name":                  info.Nickname + " Motion Detection",
 		"unique_id":             "wyze_" + mac + "_motion_detection",
@@ -187,45 +174,6 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 		"command_topic":         fmt.Sprintf("%s/%s/set/motion_detection", c.topic, name),
 		"payload_on":            "1",
 		"payload_off":           "2",
-		"availability_topic":    fmt.Sprintf("%s/%s/state", c.topic, name),
-		"payload_available":     "connected",
-		"payload_not_available": "disconnected",
-		"device":                device,
-	})
-
-	c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_motion_tagging/config", c.dtopic, mac), map[string]any{
-		"name":                  info.Nickname + " Motion Tagging",
-		"unique_id":             "wyze_" + mac + "_motion_tagging",
-		"state_topic":           fmt.Sprintf("%s/%s/motion_tagging", c.topic, name),
-		"command_topic":         fmt.Sprintf("%s/%s/set/motion_tagging", c.topic, name),
-		"payload_on":            "1",
-		"payload_off":           "2",
-		"availability_topic":    fmt.Sprintf("%s/%s/state", c.topic, name),
-		"payload_available":     "connected",
-		"payload_not_available": "disconnected",
-		"device":                device,
-	})
-
-	c.publishDiscoveryConfig(fmt.Sprintf("%s/number/%s_bitrate/config", c.dtopic, mac), map[string]any{
-		"name":                  info.Nickname + " Bitrate",
-		"unique_id":             "wyze_" + mac + "_bitrate",
-		"state_topic":           fmt.Sprintf("%s/%s/bitrate", c.topic, name),
-		"command_topic":         fmt.Sprintf("%s/%s/set/bitrate", c.topic, name),
-		"min":                   1,
-		"max":                   1000,
-		"availability_topic":    fmt.Sprintf("%s/%s/state", c.topic, name),
-		"payload_available":     "connected",
-		"payload_not_available": "disconnected",
-		"device":                device,
-	})
-
-	c.publishDiscoveryConfig(fmt.Sprintf("%s/number/%s_fps/config", c.dtopic, mac), map[string]any{
-		"name":                  info.Nickname + " FPS",
-		"unique_id":             "wyze_" + mac + "_fps",
-		"state_topic":           fmt.Sprintf("%s/%s/fps", c.topic, name),
-		"command_topic":         fmt.Sprintf("%s/%s/set/fps", c.topic, name),
-		"min":                   1,
-		"max":                   30,
 		"availability_topic":    fmt.Sprintf("%s/%s/state", c.topic, name),
 		"payload_available":     "connected",
 		"payload_not_available": "disconnected",
@@ -262,8 +210,8 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 		c.publishDiscoveryConfig(topic, cfg)
 	}
 
-	// TUTK-only controls. WebRTC and Gwell cameras have no IOCtrl session.
-	if info.IsWebRTCStreamer() || info.IsGwell() {
+	// TUTK-only controls require a local IOCtrl session.
+	if !cam.UsesTUTK() {
 		return
 	}
 	c.publishTutkControls(name, mac, info.Nickname, device)
@@ -279,6 +227,50 @@ func (c *Client) publishTutkControls(name, mac, nickname string, device map[stri
 		"payload_not_available": "disconnected",
 		"device":                device,
 	}
+	statusLight := map[string]any{
+		"name":          nickname + " Status Light",
+		"unique_id":     "wyze_" + mac + "_status_light",
+		"state_topic":   fmt.Sprintf("%s/%s/status_light", c.topic, name),
+		"command_topic": fmt.Sprintf("%s/%s/set/status_light", c.topic, name),
+		"payload_on":    "1",
+		"payload_off":   "2",
+	}
+	maps.Copy(statusLight, avail)
+	c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_status_light/config", c.dtopic, mac), statusLight)
+
+	motionTagging := map[string]any{
+		"name":          nickname + " Motion Tagging",
+		"unique_id":     "wyze_" + mac + "_motion_tagging",
+		"state_topic":   fmt.Sprintf("%s/%s/motion_tagging", c.topic, name),
+		"command_topic": fmt.Sprintf("%s/%s/set/motion_tagging", c.topic, name),
+		"payload_on":    "1",
+		"payload_off":   "2",
+	}
+	maps.Copy(motionTagging, avail)
+	c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_motion_tagging/config", c.dtopic, mac), motionTagging)
+
+	bitrate := map[string]any{
+		"name":          nickname + " Bitrate",
+		"unique_id":     "wyze_" + mac + "_bitrate",
+		"state_topic":   fmt.Sprintf("%s/%s/bitrate", c.topic, name),
+		"command_topic": fmt.Sprintf("%s/%s/set/bitrate", c.topic, name),
+		"min":           1,
+		"max":           1000,
+	}
+	maps.Copy(bitrate, avail)
+	c.publishDiscoveryConfig(fmt.Sprintf("%s/number/%s_bitrate/config", c.dtopic, mac), bitrate)
+
+	fps := map[string]any{
+		"name":          nickname + " FPS",
+		"unique_id":     "wyze_" + mac + "_fps",
+		"state_topic":   fmt.Sprintf("%s/%s/fps", c.topic, name),
+		"command_topic": fmt.Sprintf("%s/%s/set/fps", c.topic, name),
+		"min":           1,
+		"max":           30,
+	}
+	maps.Copy(fps, avail)
+	c.publishDiscoveryConfig(fmt.Sprintf("%s/number/%s_fps/config", c.dtopic, mac), fps)
+
 	spotlight := map[string]any{
 		"name":          nickname + " Spotlight",
 		"unique_id":     "wyze_" + mac + "_spotlight",
