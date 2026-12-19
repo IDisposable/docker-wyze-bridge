@@ -156,8 +156,8 @@ type Config struct {
 	// SubstreamWidth > 0 adds a <cam>_sub stream per camera that go2rtc
 	// transcodes to this width on demand. 0 is off.
 	SubstreamWidth int
-	// Substream adds a <cam>_sub stream from the camera's SD channel to
-	// each TUTK camera with no SubstreamWidth.
+	// Substream adds a <cam>_sub stream to each TUTK or WebRTC camera
+	// with no SubstreamWidth: the SD channel, or a no-profile session.
 	Substream bool
 
 	// ONVIF server: one device per camera, all on ONVIFPort under

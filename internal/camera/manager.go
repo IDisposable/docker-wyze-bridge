@@ -417,8 +417,9 @@ func (m *Manager) substreamWanted(name string) bool {
 }
 
 // substreamSource is the go2rtc source of cam's substream, or "" for
-// none: the SUBSTREAM_WIDTH transcode, else for a TUTK camera with
-// SUBSTREAM its SD channel.
+// none: the SUBSTREAM_WIDTH transcode, else with SUBSTREAM the SD
+// channel of a TUTK camera, or a second WebRTC session that asks for
+// no profile, which gives the camera's default (lowest) profile.
 func (m *Manager) substreamSource(cam *Camera) string {
 	name := cam.Name()
 	if width := m.cfg.CamSubstreamWidth(name); width > 0 {
@@ -427,10 +428,13 @@ func (m *Manager) substreamSource(cam *Camera) string {
 	if !m.cfg.CamSubstream(name) {
 		return ""
 	}
-	if _, protocol := m.streamSourceFor(cam); protocol != "tutk" {
-		return ""
+	switch _, protocol := m.streamSourceFor(cam); protocol {
+	case "tutk":
+		return cam.SubstreamURL()
+	case "webrtc":
+		return m.webrtcSource(cam, "")
 	}
-	return cam.SubstreamURL()
+	return ""
 }
 
 // HasSubstream says whether camera name has a <name>_sub stream.
@@ -507,17 +511,23 @@ func (m *Manager) streamSourceFor(cam *Camera) (url, protocol string) {
 	info := cam.GetInfo()
 	switch {
 	case cam.ForceWebRTC() || info.IsWebRTCStreamer():
-		src := fmt.Sprintf("webrtc:http://127.0.0.1:%d/internal/wyze/webrtc/%s#format=wyze", m.cfg.BridgePort, cam.Name())
-		// go2rtc sends #profile= to the camera over the KVS data channel.
-		if p := m.cfg.CamWebRTCProfile(cam.Name()); p != "" && p != "none" {
-			src += "#profile=" + p
-		}
-		return src, "webrtc"
+		return m.webrtcSource(cam, m.cfg.CamWebRTCProfile(cam.Name())), "webrtc"
 	case info.IsGwell():
 		return "", "gwell"
 	default:
 		return cam.StreamURL(), "tutk"
 	}
+}
+
+// webrtcSource is cam's go2rtc #format=wyze source. go2rtc sends a
+// profile other than "" or "none" to the camera over the KVS data
+// channel.
+func (m *Manager) webrtcSource(cam *Camera, profile string) string {
+	src := fmt.Sprintf("webrtc:http://127.0.0.1:%d/internal/wyze/webrtc/%s#format=wyze", m.cfg.BridgePort, cam.Name())
+	if profile != "" && profile != "none" {
+		src += "#profile=" + profile
+	}
+	return src
 }
 
 // HealthCheck polls go2rtc for stream status and reconnects dead streams.

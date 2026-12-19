@@ -76,8 +76,10 @@
 	refused until there is a local or cloud command for them.
 - **SD substreams** (#103): `go2rtc.substream` (`SUBSTREAM`) and
 	`camera.options[].substream` (`SUBSTREAM_<CAM>`) add `<cam>_sub`
-	from each TUTK camera's SD channel, with no transcode. Substream
-	Width wins when both are set.
+	from each TUTK camera's SD channel, with no transcode. A WebRTC
+	camera gets a second Wyze session that asks for no profile, so the
+	camera sends its lowest; set `webrtc_profile` for the main stream.
+	Substream Width wins when both are set.
 - **Bridge status in Home Assistant**: MQTT sends the bridge and
 	go2rtc versions, and the health and restart count of go2rtc and
 	gwell-proxy. Home Assistant gets a version sensor, and for each

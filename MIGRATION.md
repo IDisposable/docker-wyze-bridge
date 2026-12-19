@@ -107,7 +107,7 @@ The Python bridge replaced spaces in camera names with a hyphen (`-`); the Go br
 
 ### Changed: Substreams
 
-`SUBSTREAM=true` and `SUBSTREAM_<CAM>` work again for TUTK cameras: the stream is the camera's SD channel, at `<cam>_sub` (not `<cam>-sub`). The quality is fixed at 360p, and `SUB_QUALITY` and `SUB_RECORD` are ignored. The old firmware check is gone: if the main stream drops to SD, turn `SUBSTREAM` off for that camera. `SUBSTREAM_WIDTH` is new: a transcoded substream for any camera, WebRTC and Gwell too. See the README.
+`SUBSTREAM=true` and `SUBSTREAM_<CAM>` work again, at `<cam>_sub` (not `<cam>-sub`). For a TUTK camera the stream is its SD channel at 360p; for a WebRTC camera it is a second session that asks for no profile. `SUB_QUALITY` and `SUB_RECORD` are ignored. The old firmware check is gone: if the main stream drops to SD, turn `SUBSTREAM` off for that camera. `SUBSTREAM_WIDTH` is new: a transcoded substream for any camera, WebRTC and Gwell too. See the README.
 
 ### Changed: WebUI Appearance
 

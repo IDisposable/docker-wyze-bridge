@@ -86,6 +86,7 @@ func TestRegisterStreamAddsNativeSubstream(t *testing.T) {
 	rec, client := newStreamRecorder(t)
 	mgr, _ := newTestManager(t)
 	mgr.cfg.Substream = true
+	mgr.cfg.WebRTCProfile = "2k"
 	width := 640
 	mgr.cfg.CamOverrides["PATIO"] = config.CamOverride{SubstreamWidth: &width}
 
@@ -93,7 +94,8 @@ func TestRegisterStreamAddsNativeSubstream(t *testing.T) {
 	patio := NewCamera(wyzeapi.CameraInfo{Name: "patio", Model: "HL_CAM4", MAC: "80482CAE6302", LanIP: "192.0.2.6"}, "hd", true, false)
 	webrtc := NewCamera(wyzeapi.CameraInfo{Name: "porch", Model: "HL_CFL2", MAC: "80482CAE6303"}, "hd", true, false)
 	webrtc.SetForceWebRTC(true)
-	for _, cam := range []*Camera{tutk, patio, webrtc} {
+	og := NewCamera(wyzeapi.CameraInfo{Name: "shed", Model: "GW_GC1", MAC: "80482CAE6304", LanIP: "192.0.2.7"}, "hd", true, false)
+	for _, cam := range []*Camera{tutk, patio, webrtc, og} {
 		mgr.cameras[cam.Name()] = cam
 		mgr.registerStream(context.Background(), client, cam)
 	}
@@ -106,13 +108,19 @@ func TestRegisterStreamAddsNativeSubstream(t *testing.T) {
 	if got, want := rec.put["patio_sub"], "ffmpeg:patio#video=h264/sub640#audio=copy"; got != want {
 		t.Errorf("patio_sub src = %q, want the width transcode %q", got, want)
 	}
-	if _, ok := rec.put["porch_sub"]; ok {
-		t.Error("WebRTC camera got a native substream")
+	if got := rec.put["porch"]; !strings.HasSuffix(got, "#format=wyze#profile=2k") {
+		t.Errorf("porch src = %q, want the 2k profile", got)
 	}
-	if !slices.Contains(rec.deleted, "porch_sub") {
-		t.Errorf("deleted = %v, want porch_sub removed", rec.deleted)
+	if got, want := rec.put["porch_sub"], strings.TrimSuffix(rec.put["porch"], "#profile=2k"); got != want {
+		t.Errorf("porch_sub src = %q, want %q with no profile", got, want)
 	}
-	if !mgr.HasSubstream("garage") || mgr.HasSubstream("porch") {
-		t.Error("HasSubstream: want garage true, porch false")
+	if _, ok := rec.put["shed_sub"]; ok {
+		t.Error("Gwell P2P camera got a native substream")
+	}
+	if !slices.Contains(rec.deleted, "shed_sub") {
+		t.Errorf("deleted = %v, want shed_sub removed", rec.deleted)
+	}
+	if !mgr.HasSubstream("garage") || !mgr.HasSubstream("porch") || mgr.HasSubstream("shed") {
+		t.Error("HasSubstream: want garage and porch true, shed false")
 	}
 }

@@ -671,7 +671,7 @@ streams: `rtsp://HOST:8554/<cam>_sub`. There are two kinds:
 
 | Setting | Source | Cost | Cameras |
 |---|---|---|---|
-| `SUBSTREAM=true` | The camera's own SD channel (360p) | A second session to the camera; no CPU | TUTK |
+| `SUBSTREAM=true` | TUTK: the camera's own SD channel (360p). WebRTC: a second Wyze session that asks for no profile, so the camera sends its lowest | A second session to the camera; no CPU | TUTK, WebRTC |
 | `SUBSTREAM_WIDTH=640` | go2rtc transcodes the camera's stream with ffmpeg (H.264 baseline, 15 fps, at most 1.2 Mbps) while it has a viewer | One ffmpeg encode per camera while watched | All |
 
 `SUBSTREAM_WIDTH` wins when both are set. `SUBSTREAM_<CAM>` and
@@ -683,10 +683,13 @@ Both are off by default. `SUBSTREAM_WIDTH` is not available with
 With `SUBSTREAM`, the camera sends two streams at once. Some models and
 firmware cannot do this. If the main stream drops to SD, turn it off
 for that camera and use `SUBSTREAM_WIDTH_<CAM>`. For Frigate detect,
-which watches all the time, `SUBSTREAM` costs the host nothing.
+which watches all the time, `SUBSTREAM` costs the host nothing. A
+WebRTC substream is lower than the main stream only when the main
+stream has a `WEBRTC_PROFILE`, such as `2k` on the Bulb Cam. Gwell
+P2P cameras (`GW_GC1`, `GW_GC2`, `GW_WC`) have no `SUBSTREAM`.
 
 ```bash
-SUBSTREAM=true             # SD channel for each TUTK camera
+SUBSTREAM=true             # SD channel for each TUTK and WebRTC camera
 SUBSTREAM_GARAGE=false
 SUBSTREAM_WIDTH_DOORBELL=480  # a transcode for a WebRTC doorbell
 ```
