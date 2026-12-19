@@ -15,7 +15,7 @@ Stream your Wyze cameras locally via WebRTC, RTSP, and HLS — no cloud required
 4. Start the add-on
 5. Open the WebUI from the sidebar
 
-The Configuration tab is grouped into collapsible sections: **wyze**, **bridge**, **camera**, **snapshot**, **record**, **mqtt**, **filter**, **location**, **webhooks**, **alerts**, **onvif**, **gwell**, **models**, **go2rtc**, **debug**. Anything beyond the fields above is optional. Click "Show unused optional configuration options" to see the rest.
+The Configuration tab is grouped into collapsible sections: **wyze**, **bridge**, **camera**, **snapshot**, **record**, **mqtt**, **filter**, **location**, **webhooks**, **alerts**, **onvif**, **gwell**, **models**, **go2rtc**, **debug**. Anything beyond the fields above is optional. Click "Show unused optional configuration options" to see the rest. After an add-on update, reload the Configuration page before you save: a page loaded before the update can fail with `Missing option`.
 
 ## MQTT Auto-Detection
 
@@ -70,7 +70,10 @@ camera:
       record: true
     - cam_name: backyard
       audio: false
+      substream_width: 0
 ```
+
+**go2rtc.substream_width** (for example 640, at most 1280) adds a `<cam_name>_sub` stream to each camera at that width, for grid views and NVR substreams: `rtsp://<HA host>:8554/<cam_name>_sub`. go2rtc transcodes it with ffmpeg only while it has a viewer, and each viewer costs one encode, so check the CPU of a small host. **camera.options[].substream_width** sets one camera's width; `0` turns it off for that camera.
 
 Camera names are matched case-insensitively; spaces become underscores. Only letters, digits, and underscores are preserved — cameras with other punctuation in their Wyze-account names can't be matched via this option.
 
@@ -105,7 +108,7 @@ Under the **bridge** section:
 
 Turn on **onvif.enabled** to serve each camera as its own ONVIF device, at `http://<HA host>:8600/onvif/<cam_name>/device_service` (**onvif.port** sets the port). The add-on log lists each URL (`ONVIF device up`). For a client that takes only a host and a port, **camera.options[].onvif_port** gives one camera a port of its own. With **onvif.discovery** on (the default), NVRs find the cameras through WS-Discovery on UDP 3702.
 
-The ONVIF user is **onvif.username** / **onvif.password**, else the first **bridge.stream_auth** user, else the WebUI user when **bridge.auth** is on. Clients use the same user for RTSP and snapshots, so keep it the same as the stream user. Pan cameras on TUTK get PTZ: continuous, absolute and relative moves, stop and home. There are no presets and no events yet.
+The ONVIF user is **onvif.username** / **onvif.password**, else the first **bridge.stream_auth** user, else the WebUI user when **bridge.auth** is on. Clients use the same user for RTSP and snapshots, so keep it the same as the stream user. When the ONVIF user is the **stream_auth** user (one user, no camera list), the stream URI carries it, for NVRs such as UniFi Protect. Pan cameras on TUTK get PTZ: continuous, absolute and relative moves, stop and home. There are no presets and no events yet.
 
 go2rtc also has an ONVIF server, at `http://<HA host>:1984/onvif/device_service`. It is one ONVIF device, with one profile for each stream. There is no WS-Discovery. Auth is WS-Security, with the **stream_auth** user (one user, no camera list), else **go2rtc.api_username** / **go2rtc.api_password**, else the first **stream_auth** user. There is no PTZ, and a client that takes one camera per device sees one camera only.
 

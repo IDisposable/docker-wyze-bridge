@@ -25,7 +25,9 @@
 	`/onvif/<cam_name>/device_service` on port 8600, with WS-Discovery,
 	a stable UUID from its MAC, and PTZ for pan cameras on TUTK.
 	`camera.options[].onvif_port` gives a camera a port of its own. Off
-	by default. Not tested on an NVR yet; reports are welcome.
+	by default. When the ONVIF user is the `STREAM_AUTH` user, the
+	stream URI carries it, for NVRs such as UniFi Protect. Not tested
+	on an NVR yet; reports are welcome.
 - **Stream health in Home Assistant** (#189): each camera gets a
 	`Stream OK` binary sensor and a `Video` sensor (`unknown`, `idle`,
 	`live`, `no_video`) with the last go2rtc error as attributes. The
@@ -49,6 +51,12 @@
 	data to the bridge every 10s. When the reports stop for 1 min, or
 	no camera has sent video for 5 min, the bridge restarts it. One
 	camera that still streams keeps it running.
+- **Substreams**: `go2rtc.substream_width` (`SUBSTREAM_WIDTH`) adds
+	a `<cam>_sub` stream to each camera at that width, for grid views
+	and NVR substreams. go2rtc transcodes it with ffmpeg only while it
+	has a viewer. `camera.options[].substream_width`
+	(`SUBSTREAM_WIDTH_<CAM>`) sets one camera's width; `0` turns it
+	off. Off by default. From Sam Teasdale's fork.
 - **Bridge status in Home Assistant**: MQTT sends the bridge and
 	go2rtc versions, and the health and restart count of go2rtc and
 	gwell-proxy. Home Assistant gets a version sensor, and for each
@@ -63,7 +71,9 @@
 	`camera.refresh_interval`, `bridge.stun_server` and
 	`gwell.ffmpeg_log_level`. A Home Assistant install whose add-on
 	store tracks `main` gets the options of the edge image it runs,
-	`onvif` included.
+	`onvif` included. After the update, reload the Configuration page
+	before you save: a page loaded before the update has no `alerts`
+	or `onvif` section, and the save fails with `Missing option`.
 
 ## 5.1.0-edge
 
