@@ -27,14 +27,10 @@ const edgeAddon = "wyze_bridge_edge"
 
 // notInAddon lists the env vars that the edge add-on does not expose.
 var notInAddon = map[string]string{
-	"BRIDGE_PORT":        "ingress_port and watchdog in config.yaml fix it at 5080",
-	"GWELL_BINARY":       "the image sets the binary path",
-	"GWELL_DUMP_DIR":     "developer capture of raw H.264",
-	"GWELL_CONTROL_PORT": "not used",
-	"GWELL_RTSP_PORT":    "not used",
-	"GWELL_LOG_LEVEL":    "not used",
-	"OFFLINE_TIME":       "not used",
-	"SUPERVISOR_TOKEN":   "the supervisor sets it",
+	"BRIDGE_PORT":      "ingress_port and watchdog in config.yaml fix it at 5080",
+	"GWELL_BINARY":     "the image sets the binary path",
+	"GWELL_DUMP_DIR":   "developer capture of raw H.264",
+	"SUPERVISOR_TOKEN": "the supervisor sets it",
 }
 
 type addon struct {

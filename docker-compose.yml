@@ -119,8 +119,6 @@ services:
             # ── Camera defaults ──────────────────────────────────
             # - QUALITY=hd                        # hd | sd
             # - AUDIO=true
-            # - OFFLINE_TIME=30                   # sec after which a
-                                                  #  stuck stream is flagged offline
             # Per-camera overrides use CAM_NAME uppercased with
             # spaces → underscores (matches the normalized name):
             # - QUALITY_FRONT_DOOR=sd
@@ -188,9 +186,6 @@ services:
             # via MODEL_OVERRIDES). Zero cost otherwise.
             # - GWELL_ENABLED=true                # master switch
             # - GWELL_BINARY=                     # path override; default = bundled sidecar
-            # - GWELL_RTSP_PORT=8564              # loopback RTSP sink
-            # - GWELL_CONTROL_PORT=18564          # loopback control API
-            # - GWELL_LOG_LEVEL=                  # empty = inherit from LOG_LEVEL
             # - GWELL_FFMPEG_LOGLEVEL=warning
             # - GWELL_DUMP_DIR=                   # /debug: capture raw P2P frames
             # - GWELL_DEADMAN_TIMEOUT=30s         # kill a stuck sidecar after N without frames

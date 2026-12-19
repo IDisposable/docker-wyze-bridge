@@ -70,9 +70,8 @@ type Config struct {
 	FilterBlocks bool
 
 	// Camera Defaults
-	Quality     string
-	Audio       bool
-	OfflineTime int
+	Quality string
+	Audio   bool
 	// SirenEnabled gates MQTT set/alarm. The siren is loud and also
 	// flashes the status LED. Default off.
 	SirenEnabled bool
@@ -139,9 +138,6 @@ type Config struct {
 	// Gwell (IoTVideo) P2P proxy for GW_* cameras.
 	GwellEnabled        bool
 	GwellBinary         string
-	GwellRTSPPort       int
-	GwellControlPort    int
-	GwellLogLevel       string
 	GwellFFmpegLogLevel string // ffmpeg -loglevel inside gwell-proxy (quiet/panic/fatal/error/warning/info/verbose/debug/trace)
 	GwellDumpDir        string // if non-empty, gwell-proxy tees raw H.264 to this dir for offline ffprobe
 	GwellDeadmanTimeout time.Duration
@@ -245,7 +241,6 @@ func Load() (*Config, error) {
 		Quality:               env("QUALITY", "hd"),
 		Audio:                 envBool("AUDIO", true),
 		SirenEnabled:          envBool("SIREN_ENABLED", false),
-		OfflineTime:           envInt("OFFLINE_TIME", 30),
 		TUTKFallbackThreshold: envInt("TUTK_FALLBACK_THRESHOLD", 5),
 
 		// LAN IP verification for TUTK cameras. Needs network_mode:
@@ -307,9 +302,6 @@ func Load() (*Config, error) {
 		// entirely (skips OG discovery and any future Gwell work).
 		GwellEnabled:        envBool("GWELL_ENABLED", true),
 		GwellBinary:         env("GWELL_BINARY", ""),
-		GwellRTSPPort:       envInt("GWELL_RTSP_PORT", 8564),
-		GwellControlPort:    envInt("GWELL_CONTROL_PORT", 18564),
-		GwellLogLevel:       env("GWELL_LOG_LEVEL", ""),
 		GwellFFmpegLogLevel: env("GWELL_FFMPEG_LOGLEVEL", "warning"),
 		GwellDumpDir:        env("GWELL_DUMP_DIR", ""),
 		GwellDeadmanTimeout: envDuration("GWELL_DEADMAN_TIMEOUT", 30*time.Second),

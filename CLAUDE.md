@@ -101,7 +101,7 @@ All env vars documented in `DOCS/DESIGN.md` section 5.8. Key ones:
 - `FORCE_IOTC_DETAIL` — verbose go2rtc + bridge logging
 - `WEBHOOK_URLS` — comma-separated URLs for state change notifications
 - `GWELL_ENABLED` — master switch for Gwell protocol proxy (default `true`)
-- `GWELL_BINARY` / `GWELL_RTSP_PORT` (`8564`) / `GWELL_CONTROL_PORT` (`18564`) / `GWELL_LOG_LEVEL` — gwell-proxy sidecar knobs (only relevant for OG-family cameras)
+- `GWELL_BINARY` / `GWELL_FFMPEG_LOGLEVEL` / `GWELL_DUMP_DIR` — gwell-proxy sidecar knobs (only relevant for OG-family cameras)
 
 ## Dependencies
 

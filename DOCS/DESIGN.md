@@ -865,7 +865,6 @@ FILTER_BLOCKS       bool     invert: listed cameras are excluded
 # ── Camera Defaults ───────────────────────────────────────────────────────────
 QUALITY             string   "hd" | "sd", default "hd"
 AUDIO               bool     default true
-OFFLINE_TIME        int      seconds before marked offline, default 30
 
 # ── LAN IP resolution (TUTK cameras; see 5.3.1) ───────────────────────────────
 LAN_IP_RESOLVE      bool     verify LAN IPs by MAC over ARP before go2rtc dials, default true
