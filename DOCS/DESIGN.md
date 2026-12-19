@@ -239,6 +239,8 @@ go2rtc stdout/stderr is captured and re-emitted through zerolog:
 
 **Sidecar processes (`internal/proc`):** go2rtc and gwell-proxy both start through `proc.Configure`. On Linux the child gets SIGTERM when the bridge dies (`Pdeathsig`) and runs in its own process group, and a kill (context cancel, `proc.Kill`) sends SIGKILL to the whole group, so a sidecar's own children (gwell-proxy's ffmpeg publishers, go2rtc's snapshot ffmpeg) do not outlive it. gwell-proxy is supervised like go2rtc: after an exit it starts again after 2s, doubling to 1 min and starting over once a run lasts 5 min; its output is read to EOF, logged at debug except a crash dump at error, and the exit error carries the last line it printed.
 
+**gwell-proxy status (`gwell_watch.go`):** the bridge gives gwell-proxy a pipe as fd 3 (`--status-fd 3`, not on Windows), and gwell-proxy writes one JSON line to it every 10s: `{"cameras":{"<id>":{"bytes":N,"last_data_at":"<RFC 3339>"}}}`, counted over all sessions of the run. The fd is close-on-exec in gwell-proxy, so its ffmpeg children do not hold it. No port and no socket file are used. The bridge kills the proxy, and the normal restart follows, when no line comes for 1 min, or when every camera's last data is older than 5 min and at least one camera sent data in this run. One live camera keeps the proxy running: gwell-proxy reconnects each camera on its own (deadman and stall timeouts). When no camera sent data since the start, the cameras are offline and a new proxy cannot help, so the bridge does not kill it.
+
 #### 5.2.2 Config Generation
 
 The go2rtc YAML config is generated from the current camera list and configuration. Written to `$STATE_DIR/go2rtc.yaml`.
@@ -428,7 +430,7 @@ LWT: `{topic}/bridge/state` = `"offline"` on disconnect.
 
 State messages are only published on change (no spam). On reconnect, full state is republished.
 
-The bridge status topics are retained and sent on connect and on the metrics tick. Each sidecar topic is also sent when its `proc.Tracker` changes: the supervisor calls `Up` when the sidecar answers, `Down` when the go2rtc API stops answering, and `Restarting` on an exit or a kill. A failed go2rtc version lookup keeps the last version. HA gets a diagnostic version sensor, and per sidecar a `problem` binary_sensor and a `restarts` sensor. The bridge device carries `sw_version`.
+The bridge status topics are retained and sent on connect and on the metrics tick. Each sidecar topic is also sent when its `proc.Tracker` changes: the supervisor calls `Up` when the sidecar answers (gwell-proxy: when it starts), `Down` when the go2rtc API stops answering or gwell-proxy is stuck, and `Restarting` on an exit or a kill. A failed go2rtc version lookup keeps the last version. HA gets a diagnostic version sensor, and per sidecar a `problem` binary_sensor and a `restarts` sensor. The bridge device carries `sw_version`.
 
 `stream_ok`, `video` and `video_attrs` are retained. They are sent on each state change, video change and stream error, and on the metrics tick. `stream_ok` is the same verdict as `/api/cameras`: streaming, video is not `no_video`, and no fresh connect error.
 

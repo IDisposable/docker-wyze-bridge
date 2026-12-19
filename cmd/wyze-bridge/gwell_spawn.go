@@ -3,10 +3,12 @@ package main
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -96,7 +98,11 @@ func spawnGwellProxy(ctx context.Context, cfg *config.Config, health *proc.Track
 			return
 		}
 		backoff = nextGwellBackoff(backoff, time.Since(started))
-		if err != nil {
+		var killed *gwellKilledError
+		if errors.As(err, &killed) {
+			log.Warn().Dur("backoff", backoff).Msg("gwell-proxy killed; restarting")
+			health.Restarting(killed.reason)
+		} else if err != nil {
 			log.Error().Err(err).Dur("backoff", backoff).Msg("gwell-proxy exited unexpectedly; restarting")
 			health.Restarting("exited: " + err.Error())
 		} else {
@@ -146,8 +152,6 @@ func runGwellProxyOnce(ctx context.Context, bin, shimURL, rtspHost string, rtspP
 		args = append(args, "--deadman-timeout", deadmanTimeout.String())
 	}
 	args = append(args, extraArgs...)
-	cmd := exec.CommandContext(ctx, bin, args...)
-	proc.Configure(cmd)
 
 	// Our own pipes rather than StdoutPipe/StderrPipe: Wait closes
 	// those as soon as the process exits, which can cut off the end of
@@ -158,18 +162,31 @@ func runGwellProxyOnce(ctx context.Context, bin, shimURL, rtspHost string, rtspP
 	}
 	stderr, stderrW, err := os.Pipe()
 	if err != nil {
-		stdout.Close()
-		stdoutW.Close()
+		closeFiles(stdout, stdoutW)
 		return fmt.Errorf("stderr pipe: %w", err)
 	}
+	// The status pipe is the child's fd 3. Windows has no ExtraFiles.
+	var status, statusW *os.File
+	if runtime.GOOS != "windows" {
+		status, statusW, err = os.Pipe()
+		if err != nil {
+			closeFiles(stdout, stdoutW, stderr, stderrW)
+			return fmt.Errorf("status pipe: %w", err)
+		}
+		args = append(args, "--status-fd", strconv.Itoa(gwellStatusFD))
+	}
+
+	cmd := exec.CommandContext(ctx, bin, args...)
+	proc.Configure(cmd)
 	cmd.Stdout, cmd.Stderr = stdoutW, stderrW
+	if statusW != nil {
+		cmd.ExtraFiles = []*os.File{statusW}
+	}
 	err = cmd.Start()
 	// The child has its own copies now; ours must go or EOF never comes.
-	stdoutW.Close()
-	stderrW.Close()
+	closeFiles(stdoutW, stderrW, statusW)
 	if err != nil {
-		stdout.Close()
-		stderr.Close()
+		closeFiles(stdout, stderr, status)
 		return fmt.Errorf("start: %w", err)
 	}
 	log.Info().
@@ -190,7 +207,19 @@ func runGwellProxyOnce(ctx context.Context, bin, shimURL, rtspHost string, rtspP
 	go relay(stdout)
 	go relay(stderr)
 
+	exited := make(chan struct{})
+	killed := make(chan string, 1)
+	if status != nil {
+		watch := newGwellWatch(time.Now())
+		go func() {
+			defer status.Close()
+			watch.read(status, log)
+		}()
+		go watchGwell(cmd, watch, gwellWatchEvery, exited, killed, health, log)
+	}
+
 	err = cmd.Wait()
+	close(exited)
 	// Let the relays finish the crash dump, but don't hang on an ffmpeg
 	// child that still holds a pipe.
 	drain := time.After(2 * time.Second)
@@ -200,12 +229,26 @@ func runGwellProxyOnce(ctx context.Context, bin, shimURL, rtspHost string, rtspP
 		case <-drain:
 		}
 	}
+	select {
+	case reason := <-killed:
+		return &gwellKilledError{reason: reason}
+	default:
+	}
 	if err != nil {
 		if last := out.lastLine(); last != "" {
 			return fmt.Errorf("%w (last output: %s)", err, last)
 		}
 	}
 	return err
+}
+
+// closeFiles closes each non-nil file.
+func closeFiles(files ...*os.File) {
+	for _, f := range files {
+		if f != nil {
+			f.Close()
+		}
+	}
 }
 
 // gwellCrashLineBudget is how much of a crash dump goes at error: the

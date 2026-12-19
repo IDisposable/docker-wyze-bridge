@@ -45,6 +45,10 @@
 	error, and the exit message has its last output line. The restart
 	wait starts over after a 5 min run. When the bridge stops or kills
 	gwell-proxy or go2rtc, their ffmpeg children stop too.
+- **Stuck gwell-proxy restarts**: gwell-proxy reports each camera's
+	data to the bridge every 10s. When the reports stop for 1 min, or
+	no camera has sent video for 5 min, the bridge restarts it. One
+	camera that still streams keeps it running.
 - **Bridge status in Home Assistant**: MQTT sends the bridge and
 	go2rtc versions, and the health and restart count of go2rtc and
 	gwell-proxy. Home Assistant gets a version sensor, and for each

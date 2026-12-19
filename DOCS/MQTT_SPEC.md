@@ -55,10 +55,10 @@ Sidecar status payload:
 
 | Field | Type | Meaning |
 |---|---|---|
-| `healthy` | bool | go2rtc: it runs and its API answers. gwell-proxy: it runs |
+| `healthy` | bool | go2rtc: it runs and its API answers. gwell-proxy: it runs and is not stuck |
 | `problem` | string | Why it is not healthy. Not sent when healthy |
 | `restarts` | integer | Restarts after an exit or a kill, since the bridge started |
-| `last_restart_reason` | string | For example `API not answering` or `exited on its own` |
+| `last_restart_reason` | string | For example `API not answering`, `exited on its own` or `no video from any camera for 5m0s` |
 | `last_restart_at` | RFC 3339 UTC | Time of the last restart |
 
 The `go2rtc` topic is not sent when `GO2RTC_URL` points to an external
