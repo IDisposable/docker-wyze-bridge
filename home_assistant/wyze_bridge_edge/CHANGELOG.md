@@ -75,6 +75,13 @@
 	camera has a live session, then to the Wyze cloud. Motion detection
 	and notifications use the right cloud IDs. Night vision and bitrate
 	used to write cloud `P3`, which is camera power.
+- **Camera settings read back**: for TUTK cameras, the bridge reads
+	the camera's settings (status light, night vision, IR LED, flip,
+	motion detection, motion tagging, bitrate, fps, resolution) every
+	minute while the camera has a live session, and publishes them, so
+	Home Assistant shows changes made in the Wyze app. It never wakes a
+	camera for this. `wyzebridge/<cam>/<setting>/get` reads them at
+	once and wakes the camera.
 - **SD substreams** (#103): `go2rtc.substream` (`SUBSTREAM`) and
 	`camera.options[].substream` (`SUBSTREAM_<CAM>`) add `<cam>_sub`
 	from each TUTK camera's SD channel, with no transcode. A WebRTC

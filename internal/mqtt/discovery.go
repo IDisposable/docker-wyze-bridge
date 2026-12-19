@@ -153,7 +153,8 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 		"device":                device,
 	})
 
-	// Generic cloud-backed property controls (Phase 1 write-only).
+	// Camera settings. The state topics also carry the values the camera
+	// reports (readback.go).
 	c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_irled/config", c.dtopic, mac), map[string]any{
 		"name":                  info.Nickname + " IR",
 		"unique_id":             "wyze_" + mac + "_irled",

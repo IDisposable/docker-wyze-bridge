@@ -1,0 +1,220 @@
+package mqtt
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"time"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
+)
+
+// paramReader reads a camera's settings over its local TUTK session.
+// *wyzectl.Client has it.
+type paramReader interface {
+	GetParams(ctx context.Context, cam string) (map[string]any, error)
+	GetVideoParam(ctx context.Context, cam string) (wyzectl.VideoParam, error)
+}
+
+// paramFormat turns a K10020 or K10050 value into the payload of the
+// state topic, the same payload the set handler publishes. ok is false
+// for a value the topic does not take.
+type paramFormat func(n int) (string, bool)
+
+// paramTopic is one K10020 param_info id.
+type paramTopic struct {
+	topic  string
+	format paramFormat
+}
+
+// paramTopics maps the K10020 param_info ids to state topics.
+var paramTopics = map[string]paramTopic{
+	"1":  {"status_light", switchParam},
+	"2":  {"night_vision", nightVisionParam},
+	"3":  {"bitrate", numberParam},
+	"4":  {"res", numberParam},
+	"5":  {"fps", numberParam},
+	"6":  {"hor_flip", switchParam},
+	"7":  {"ver_flip", switchParam},
+	"13": {"motion_detection", switchParam},
+	"21": {"motion_tagging", switchParam},
+	"50": {"irled", switchParam},
+}
+
+func switchParam(n int) (string, bool) {
+	if n == 1 || n == 2 {
+		return strconv.Itoa(n), true
+	}
+	return "", false
+}
+
+func nightVisionParam(n int) (string, bool) {
+	if n < 1 || n > 3 {
+		return "", false
+	}
+	return wyzectl.NightVisionMode(n).String(), true
+}
+
+func numberParam(n int) (string, bool) {
+	if n < 1 {
+		return "", false
+	}
+	return strconv.Itoa(n), true
+}
+
+// paramInt reads a JSON number or numeric string.
+func paramInt(v any) (int, bool) {
+	switch x := v.(type) {
+	case float64:
+		return int(x), x == float64(int(x))
+	case string:
+		n, err := strconv.Atoi(x)
+		return n, err == nil
+	}
+	return 0, false
+}
+
+// paramPollInterval is how often the poller reads a camera that has a
+// live session.
+const paramPollInterval = time.Minute
+
+// readParams reads cam's settings with r and publishes each one on its
+// state topic. Bitrate and resolution come from K10050 when K10020
+// leaves them out, as some firmware does.
+func (c *Client) readParams(ctx context.Context, r paramReader, camName string) error {
+	params, err := r.GetParams(ctx, camName)
+	if err != nil {
+		return err
+	}
+	published := make(map[string]bool, len(paramTopics))
+	for id, v := range params {
+		pt, ok := paramTopics[id]
+		if !ok {
+			continue
+		}
+		n, ok := paramInt(v)
+		if !ok {
+			continue
+		}
+		if payload, ok := pt.format(n); ok {
+			c.publish(fmt.Sprintf("%s/%s/%s", c.topic, camName, pt.topic), payload, true)
+			published[pt.topic] = true
+		}
+	}
+	if published["bitrate"] && published["res"] {
+		return nil
+	}
+	vp, err := r.GetVideoParam(ctx, camName)
+	if err != nil {
+		c.log.Debug().Err(err).Str("cam", camName).Msg("K10050 video param read failed")
+		return nil
+	}
+	for topic, n := range map[string]int{"bitrate": vp.Bitrate, "res": vp.Res, "fps": vp.FPS} {
+		if published[topic] {
+			continue
+		}
+		if payload, ok := numberParam(n); ok {
+			c.publish(fmt.Sprintf("%s/%s/%s", c.topic, camName, topic), payload, true)
+		}
+	}
+	return nil
+}
+
+// RunParamPoller reads the settings of each TUTK camera with a live
+// session every interval, with no wake, so it never keeps a camera
+// awake. Blocks until ctx ends.
+func (c *Client) RunParamPoller(ctx context.Context, interval time.Duration) {
+	if interval <= 0 {
+		interval = paramPollInterval
+	}
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		if !c.IsConnected() || c.reader == nil {
+			continue
+		}
+		for _, cam := range c.camMgr.Cameras() {
+			if cam.UsesTUTK() && cam.GetState() == camera.StateStreaming {
+				c.pollParams(cam.Name())
+			}
+		}
+	}
+}
+
+// pollParams queues one quiet read for camName, unless one is waiting.
+func (c *Client) pollParams(camName string) {
+	if _, busy := c.polling.LoadOrStore(camName, true); busy {
+		return
+	}
+	c.runOrdered(camName, func() {
+		defer c.polling.Delete(camName)
+		err := c.readParams(c.ctx(), c.reader, camName)
+		if err != nil && !errors.Is(err, wyzectl.ErrCameraOffline) {
+			c.log.Debug().Err(err).Str("cam", camName).Msg("camera settings read failed")
+		}
+	})
+}
+
+// handleGetCommand handles <topic>/<cam>/<property>/get. state and
+// power republish the bridge's own values. A camera setting reads all
+// settings from the camera, and wakes it if no viewer holds a session.
+func (c *Client) handleGetCommand(camName, property string) {
+	cam := c.camMgr.GetCamera(camName)
+	if cam == nil {
+		c.log.Warn().Str("cam", camName).Msg("unknown camera in MQTT get command")
+		return
+	}
+	switch property {
+	case "state", "power":
+		c.PublishCameraState(cam)
+		return
+	case "camera_info":
+		c.PublishCameraInfo(cam)
+		return
+	case "update_snapshot":
+		if c.onSnapshot != nil {
+			go c.onSnapshot(c.ctx(), camName)
+		}
+		return
+	}
+	if !readable(property) {
+		c.log.Debug().Str("cam", camName).Str("property", property).Msg("MQTT get for a property with no readback")
+		return
+	}
+	if c.wokenReader == nil || !cam.UsesTUTK() {
+		c.log.Warn().Str("cam", camName).Str("property", property).Msg("camera settings readback needs a TUTK camera and go2rtc")
+		return
+	}
+	c.runOrdered(camName, func() {
+		if err := c.readParams(c.ctx(), c.wokenReader, camName); err != nil {
+			c.logControlErr(camName, "param_info", err)
+		}
+	})
+}
+
+// readable says whether property comes back from readParams.
+func readable(property string) bool {
+	if property == "param_info" {
+		return true
+	}
+	for _, pt := range paramTopics {
+		if pt.topic == property {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *Client) ctx() context.Context {
+	if c.rootCtx == nil {
+		return context.Background()
+	}
+	return c.rootCtx
+}

@@ -33,8 +33,13 @@ func (c *Client) SetCameraControl(ctl cameraControl, sirenEnabled bool) {
 	c.cmd = &camcmd.Sender{Log: c.log}
 	if ctl != nil {
 		c.cmd.Local = ctl
+		if r, ok := ctl.(paramReader); ok {
+			c.reader, c.wokenReader = r, r
+		}
 		if w, ok := ctl.(interface{ Woken() *wyzectl.Client }); ok {
-			c.cmd.Wake = w.Woken()
+			woken := w.Woken()
+			c.cmd.Wake = woken
+			c.wokenReader = woken
 		}
 	}
 	if c.wyzeAPI != nil {

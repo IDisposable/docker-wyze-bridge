@@ -25,14 +25,20 @@ const maxInflightPublishes = 1024
 // to the bridge's shutdown so fire-and-forget work cancels cleanly.
 // publishSem bounds concurrent publish-waiter goroutines.
 type Client struct {
-	log          zerolog.Logger
-	paho         paho.Client
-	topic        string // MQTT_TOPIC, default "wyzebridge"
-	dtopic       string // MQTT_DISCOVERY_TOPIC, default "homeassistant"
-	camMgr       *camera.Manager
-	wyzeAPI      camcmd.Cloud
-	ctl          cameraControl
-	cmd          *camcmd.Sender
+	log     zerolog.Logger
+	paho    paho.Client
+	topic   string // MQTT_TOPIC, default "wyzebridge"
+	dtopic  string // MQTT_DISCOVERY_TOPIC, default "homeassistant"
+	camMgr  *camera.Manager
+	wyzeAPI camcmd.Cloud
+	ctl     cameraControl
+	cmd     *camcmd.Sender
+	// reader reads settings from a live session; wokenReader also dials
+	// a camera with no viewer. polling holds the cameras with a poll
+	// read waiting (readback.go).
+	reader       paramReader
+	wokenReader  paramReader
+	polling      sync.Map
 	publishHook  func(topic, payload string, retained bool)
 	sirenEnabled bool
 	bridgeIP     string

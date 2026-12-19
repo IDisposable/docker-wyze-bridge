@@ -30,6 +30,15 @@ func (c *Client) subscribeCommands() {
 	recordPattern := fmt.Sprintf("%s/+/record/set", c.topic)
 	c.subscribe(recordPattern, c.handleRecordCommand)
 
+	getPattern := fmt.Sprintf("%s/+/+/get", c.topic)
+	c.subscribe(getPattern, func(_ paho.Client, msg paho.Message) {
+		parts := strings.Split(msg.Topic(), "/")
+		if len(parts) < 4 || parts[len(parts)-3] == "bridge" {
+			return
+		}
+		c.handleGetCommand(parts[len(parts)-3], parts[len(parts)-2])
+	})
+
 	discoverTopic := fmt.Sprintf("%s/bridge/discover/set", c.topic)
 	c.subscribe(discoverTopic, c.handleDiscoverCommand)
 
