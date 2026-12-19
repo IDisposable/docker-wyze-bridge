@@ -4,6 +4,24 @@
 
 Edge builds are numbered `5.4.0-edgeYYYYMMDDHHMM`.
 
+**Changes**
+
+- **Audio off** (`camera.audio`, per camera `audio: false`): a TUTK
+	camera's stream now has no audio track and no intercom. The audio
+	switch in the Web UI and over MQTT restarts a streaming TUTK
+	camera's stream.
+- **Faster connects** ([#188](https://github.com/IDisposable/docker-wyze-bridge/issues/188)):
+	after go2rtc finds video, it waits at most 2 s for audio, not 5 s.
+	Some cameras, such as the V1, say they have audio and send none.
+- **V1 substream** ([#188](https://github.com/IDisposable/docker-wyze-bridge/issues/188)):
+	the V1 (`WYZEC1`) streams only 1080p, so `go2rtc.substream` makes
+	no `_sub` stream for it. Use `substream_width` for a smaller one.
+
+**Docs**
+
+- `debug.log_level` changes only the bridge's own log. For go2rtc
+	lines, turn on `debug.force_iotc_detail`.
+
 ## 5.3.0-edge
 
 Edge builds are numbered `5.3.0-edgeYYYYMMDDHHMM`.

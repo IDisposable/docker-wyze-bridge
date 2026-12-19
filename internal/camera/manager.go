@@ -419,7 +419,8 @@ func (m *Manager) substreamWanted(name string) bool {
 // substreamSource is the go2rtc source of cam's substream, or "" for
 // none: the SUBSTREAM_WIDTH transcode, else with SUBSTREAM the SD
 // channel of a TUTK camera, or a second WebRTC session that asks for
-// no profile, which gives the camera's default (lowest) profile.
+// no profile, which gives the camera's default (lowest) profile. A
+// TUTK camera with one resolution has no SD channel.
 func (m *Manager) substreamSource(cam *Camera) string {
 	name := cam.Name()
 	if width := m.cfg.CamSubstreamWidth(name); width > 0 {
@@ -430,6 +431,9 @@ func (m *Manager) substreamSource(cam *Camera) string {
 	}
 	switch _, protocol := m.streamSourceFor(cam); protocol {
 	case "tutk":
+		if cam.GetInfo().HasFixedResolution() {
+			return ""
+		}
 		return cam.SubstreamURL()
 	case "webrtc":
 		return m.webrtcSource(cam.Name(), "")
@@ -453,6 +457,9 @@ func (m *Manager) addSubstream(ctx context.Context, go2rtc *go2rtcmgr.APIClient,
 	if src == "" {
 		if m.substreamWanted(name) {
 			_ = go2rtc.DeleteStream(ctx, sub)
+			if cam.GetInfo().HasFixedResolution() {
+				m.log.Info().Str("cam", name).Msg("camera has one resolution, no SD substream; SUBSTREAM_WIDTH makes a smaller one")
+			}
 		}
 		return
 	}

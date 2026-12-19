@@ -148,7 +148,7 @@ func (s *Server) handleAPICameraAction(w http.ResponseWriter, r *http.Request) {
 			writeJSONError(w, http.StatusBadRequest, "invalid body")
 			return
 		}
-		cam.SetAudioOn(body.Enabled)
+		s.camMgr.SetAudio(reqCtx, name, body.Enabled)
 		writeJSON(w, map[string]any{"status": "ok", "audio": body.Enabled})
 
 	case action == "snapshot" && r.Method == "POST":

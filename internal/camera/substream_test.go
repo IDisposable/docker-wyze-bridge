@@ -95,7 +95,8 @@ func TestRegisterStreamAddsNativeSubstream(t *testing.T) {
 	webrtc := NewCamera(wyzeapi.CameraInfo{Name: "porch", Model: "HL_CFL2", MAC: "80482CAE6303"}, "hd", true, false)
 	webrtc.SetForceWebRTC(true)
 	og := NewCamera(wyzeapi.CameraInfo{Name: "shed", Model: "GW_GC1", MAC: "80482CAE6304", LanIP: "192.0.2.7"}, "hd", true, false)
-	for _, cam := range []*Camera{tutk, patio, webrtc, og} {
+	v1 := NewCamera(wyzeapi.CameraInfo{Name: "kitchen", Model: "WYZEC1", MAC: "80482CAE6305", LanIP: "192.0.2.8"}, "hd", true, false)
+	for _, cam := range []*Camera{tutk, patio, webrtc, og, v1} {
 		mgr.cameras[cam.Name()] = cam
 		mgr.registerStream(context.Background(), client, cam)
 	}
@@ -120,7 +121,10 @@ func TestRegisterStreamAddsNativeSubstream(t *testing.T) {
 	if !slices.Contains(rec.deleted, "shed_sub") {
 		t.Errorf("deleted = %v, want shed_sub removed", rec.deleted)
 	}
-	if !mgr.HasSubstream("garage") || !mgr.HasSubstream("porch") || mgr.HasSubstream("shed") {
-		t.Error("HasSubstream: want garage and porch true, shed false")
+	if _, ok := rec.put["kitchen_sub"]; ok {
+		t.Error("one-resolution camera got an SD substream")
+	}
+	if !mgr.HasSubstream("garage") || !mgr.HasSubstream("porch") || mgr.HasSubstream("shed") || mgr.HasSubstream("kitchen") {
+		t.Error("HasSubstream: want garage and porch true, shed and kitchen false")
 	}
 }

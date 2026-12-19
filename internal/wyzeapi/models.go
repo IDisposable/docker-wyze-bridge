@@ -24,11 +24,14 @@ type ModelSpec struct {
 	IsWebRTCStreamer bool
 	IsPan            bool
 	IsDoorbell       bool
+	// FixedResolution: go2rtc sends no SetResolution (K10052), so the
+	// SD channel is the same stream as HD.
+	FixedResolution bool
 }
 
 // modelRegistry is the single source of truth for per-model routing.
 var modelRegistry = map[string]ModelSpec{
-	"WYZEC1":         {Name: "V1"},
+	"WYZEC1":         {Name: "V1", FixedResolution: true},
 	"WYZEC1-JZ":      {Name: "V2"},
 	"WYZE_CAKP2JFUS": {Name: "V3"},
 	"HL_CAM4":        {Name: "V4"},
@@ -270,6 +273,12 @@ func (c CameraInfo) IsTutkStreamer() bool {
 // IsPanCam returns true if this is a pan/tilt camera.
 func (c CameraInfo) IsPanCam() bool {
 	return modelRegistry[c.Model].IsPan
+}
+
+// HasFixedResolution reports whether the camera streams one resolution
+// only, so it has no SD substream.
+func (c CameraInfo) HasFixedResolution() bool {
+	return modelRegistry[c.Model].FixedResolution
 }
 
 // IsDoorbell returns true if this is a doorbell camera.

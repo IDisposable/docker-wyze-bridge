@@ -581,7 +581,8 @@ Everything is controlled by environment variables. See
 | `BRIDGE_IP` | for WebRTC | Host IP that browsers reach the bridge at; injected as a WebRTC ICE candidate |
 | `WEBRTC_PROFILE` | no | Profile go2rtc asks a WebRTC camera for, for example `2k` for the Bulb Cam (see [Bulb Cam](#bulb-cam-hl_bc)). Per camera: `WEBRTC_PROFILE_<CAM>` |
 | `MQTT_HOST` | for MQTT | MQTT broker hostname (enables MQTT) |
-| `LOG_LEVEL` | no | `trace` / `debug` / `info` / `warn` / `error` (default `info`) |
+| `LOG_LEVEL` | no | `trace` / `debug` / `info` / `warn` / `error` (default `info`). The bridge's own log only: go2rtc logs at `warn` |
+| `FORCE_IOTC_DETAIL` | no | `true`: the bridge logs at `trace`, go2rtc at `debug`, and each `wyze://` source logs its TUTK handshake (`verbose=true`). Use it for stream problems |
 
 ### Per-Camera Overrides
 
@@ -595,6 +596,10 @@ WEBRTC_PROFILE_BULB=2k     # WebRTC profile for this camera
 SUBSTREAM_WIDTH_DOORBELL=480  # substream width for this camera, 0 = none
 SUBSTREAM_GARAGE=true      # SD channel substream for this camera
 ```
+
+With audio off, a TUTK camera's stream has no audio track and no
+intercom. The audio switch (WebUI, MQTT) restarts a streaming TUTK
+camera's stream.
 
 Quality can also be set per camera at runtime: the **Video quality**
 table on the Settings page, the HD / SD buttons on a camera's page,
@@ -717,7 +722,9 @@ for that camera and use `SUBSTREAM_WIDTH_<CAM>`. For Frigate detect,
 which watches all the time, `SUBSTREAM` costs the host nothing. A
 WebRTC substream is lower than the main stream only when the main
 stream has a `WEBRTC_PROFILE`, such as `2k` on the Bulb Cam. Gwell
-P2P cameras (`GW_GC1`, `GW_GC2`, `GW_WC`) have no `SUBSTREAM`.
+P2P cameras (`GW_GC1`, `GW_GC2`, `GW_WC`) have no `SUBSTREAM`. The V1
+(`WYZEC1`) streams only 1080p, so it has no `SUBSTREAM` either; use
+`SUBSTREAM_WIDTH_<CAM>`.
 
 ```bash
 SUBSTREAM=true             # SD channel for each TUTK and WebRTC camera
