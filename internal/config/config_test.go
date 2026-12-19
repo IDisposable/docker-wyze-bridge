@@ -233,7 +233,7 @@ func TestMQTTEnabledFalseWinsOverHost(t *testing.T) {
 }
 
 func TestCamSubstreamWidth(t *testing.T) {
-	t.Setenv("SUBSTREAM_WIDTH", "1281")
+	t.Setenv("SUBSTREAM_WIDTH", "1920")
 	t.Setenv("SUBSTREAM_WIDTH_DOORBELL", "641")
 	t.Setenv("SUBSTREAM_WIDTH_GARAGE", "0")
 	t.Setenv("SUBSTREAM_WIDTH_PORCH", "nope")
@@ -256,7 +256,7 @@ func TestCamSubstreamWidth(t *testing.T) {
 }
 
 func TestEvenWidth(t *testing.T) {
-	for in, want := range map[int]int{-5: 0, 0: 0, 1: 0, 2: 2, 641: 640, 1280: 1280} {
+	for in, want := range map[int]int{-5: 0, 0: 0, 1: 0, 2: 2, 641: 640, 1280: 1280, 1281: 1280, 7680: 1280} {
 		if got := EvenWidth(in); got != want {
 			t.Errorf("EvenWidth(%d) = %d, want %d", in, got, want)
 		}

@@ -411,13 +411,17 @@ func (c *Config) CamSubstreamWidth(camName string) int {
 	return c.SubstreamWidth
 }
 
-// EvenWidth rounds a substream width down to even, as libx264 needs.
-// Below 2 is 0, which is off.
+// MaxSubstreamWidth caps SUBSTREAM_WIDTH. The preset's 1.2 Mbps and
+// 15 fps limits make a larger width cost CPU for no gain.
+const MaxSubstreamWidth = 1280
+
+// EvenWidth rounds a substream width down to even, as libx264 needs,
+// and caps it at MaxSubstreamWidth. Below 2 is 0, which is off.
 func EvenWidth(n int) int {
 	if n < 2 {
 		return 0
 	}
-	return n &^ 1
+	return min(n, MaxSubstreamWidth) &^ 1
 }
 
 // SubstreamWidths returns each substream width in use, sorted, without 0.

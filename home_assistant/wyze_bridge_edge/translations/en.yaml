@@ -440,7 +440,7 @@ configuration:
         name: Substream Width
         description: >-
           Adds a <camera>_sub stream to each camera at this width (for
-          example 640 or 1280), for grid views and NVR substreams. go2rtc
+          example 640; at most 1280), for grid views and NVR substreams. go2rtc
           transcodes it with ffmpeg only while it has a viewer. Empty or
           0 is off.
       extra_streams:

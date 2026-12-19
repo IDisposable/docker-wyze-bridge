@@ -663,7 +663,8 @@ each camera at that width, for grid views and NVR substreams:
 (H.264 baseline, 15 fps, at most 1.2 Mbps) only while it has a viewer,
 and reads it from the camera's own stream, so the camera has one
 connection. `SUBSTREAM_WIDTH_<CAM>` sets one camera's width; `0` turns
-it off for that camera. The width is rounded down to even. Off by
+it off for that camera. The width is rounded down to even, at most
+1280. Off by
 default, and not available with `GO2RTC_URL`. Each viewer costs one
 ffmpeg encode, so check the CPU of a small host.
 
