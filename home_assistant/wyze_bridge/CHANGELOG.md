@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.4.0
+
+Not released yet. The changes so far are in the edge add-on's
+CHANGELOG under 5.4.0-edge.
+
 ## 5.3.0
 
 **After the update**, reload the browser page before you open the
