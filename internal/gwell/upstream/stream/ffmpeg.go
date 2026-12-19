@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -38,7 +39,7 @@ func StartFFmpegPublisher(streamPath, rtspHost string, rtspPort int, logLevel st
 	if fps <= 0 {
 		fps = 15
 	}
-	rtspURL := fmt.Sprintf("rtsp://%s:%d/%s", rtspHost, rtspPort, streamPath)
+	rtspURL := "rtsp://" + net.JoinHostPort(rtspHost, strconv.Itoa(rtspPort)) + "/" + streamPath
 	log.Printf("[ffmpeg] Publishing to %s (loglevel=%s)", rtspURL, logLevel)
 
 	// Timestamp dance for raw H.264 Annex B → RTSP PUSH, go2rtc-compatible:

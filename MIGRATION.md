@@ -142,6 +142,7 @@ Set `GO2RTC_URL=http://host:1984` (or `bridge.go2rtc_url` in the HA addon) to ha
 - Streams are registered via the remote go2rtc's `/api/streams` endpoint (same code path as embedded mode).
 - **Recording (`RECORD_*`) is ignored** — the remote yaml controls recording; a warning is logged at startup if you have `RECORD_ALL=true` or any `RECORD_<CAM>=true` while `GO2RTC_URL` is set.
 - **`STREAM_AUTH` is ignored** — same reason; configure RTSP auth on the remote.
+- **OG-family Gwell cameras** (`GW_GC1`, `GW_GC2`): the bridge's gwell-proxy publishes them over RTSP to the `GO2RTC_URL` host on `GO2RTC_RTSP_PORT` (default `8554`). That port must be reachable from the bridge, and the remote must accept publishes without RTSP credentials.
 - Stream name collisions: if the remote go2rtc already has a stream named `front_door`, our `PUT /api/streams?name=front_door` overwrites it. Namespace your Wyze camera names (or the remote's) if this is a concern.
 
 The bridge probes the URL with a `ListStreams` call at startup and fails fast if unreachable, so a bad URL shows up as a clear boot error instead of silent "no cameras."

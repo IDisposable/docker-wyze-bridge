@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
+	"net/url"
 	"os"
 	"os/exec"
 	"runtime"
@@ -55,23 +57,15 @@ func spawnGwellProxy(ctx context.Context, cfg *config.Config, restart <-chan str
 	}
 
 	shimURL := fmt.Sprintf("http://127.0.0.1:%d/internal/wyze", cfg.BridgePort)
-	// The proxy publishes RTSP to whatever go2rtc this bridge manages.
-	// In embedded mode that's go2rtc on loopback at GO2RTC_RTSP_PORT; in
-	// external mode (GO2RTC_URL set) it's the remote host. We only run
-	// gwell-proxy in embedded mode for now — external mode means
-	// recording/auth are the remote's problem, and dragging a Gwell
-	// subprocess into that setup isn't clearly useful. Documented as a
-	// limitation.
-	rtspHost := "127.0.0.1"
-	rtspPort := cfg.Go2RTCRTSPPort
-	if rtspPort == 0 {
-		rtspPort = 8554
+	rtspHost, rtspPort, err := gwellRTSPTarget(cfg)
+	if err != nil {
+		log.Error().Err(err).Str("url", cfg.Go2RTCURL).Msg("gwell-proxy not started; GW_ cameras will not stream")
+		return
 	}
 	if cfg.Go2RTCURL != "" {
-		log.Warn().
-			Str("url", cfg.Go2RTCURL).
-			Int("rtsp_port", rtspPort).
-			Msg("GO2RTC_URL is set; gwell-proxy will still publish to loopback RTSP — configure the remote go2rtc to ingest if you need Gwell cameras there")
+		log.Info().
+			Str("rtsp", net.JoinHostPort(rtspHost, strconv.Itoa(rtspPort))).
+			Msg("GO2RTC_URL is set; gwell-proxy publishes to the external go2rtc (its RTSP listener must accept unauthenticated publish on GO2RTC_RTSP_PORT)")
 	}
 
 	// Diagnostic knobs (GWELL_DUMP_DIR + GWELL_FFMPEG_LOGLEVEL). Both
@@ -122,6 +116,28 @@ func spawnGwellProxy(ctx context.Context, cfg *config.Config, restart <-chan str
 		case <-time.After(backoff):
 		}
 	}
+}
+
+// gwellRTSPTarget is the RTSP server gwell-proxy publishes to: the go2rtc
+// the bridge registered the camera's publish slot on. That's loopback for
+// the embedded go2rtc, or the GO2RTC_URL host for an external one, at
+// GO2RTC_RTSP_PORT either way.
+func gwellRTSPTarget(cfg *config.Config) (string, int, error) {
+	port := cfg.Go2RTCRTSPPort
+	if port == 0 {
+		port = 8554
+	}
+	if cfg.Go2RTCURL == "" {
+		return "127.0.0.1", port, nil
+	}
+	u, err := url.Parse(strings.TrimSpace(cfg.Go2RTCURL))
+	if err != nil {
+		return "", 0, fmt.Errorf("parse GO2RTC_URL: %w", err)
+	}
+	if u.Hostname() == "" {
+		return "", 0, fmt.Errorf("GO2RTC_URL %q has no host", cfg.Go2RTCURL)
+	}
+	return u.Hostname(), port, nil
 }
 
 // gwellRestartRequested is the kill reason for a restart from MQTT.
@@ -203,7 +219,7 @@ func runGwellProxyOnce(ctx context.Context, bin, shimURL, rtspHost string, rtspP
 		Int("pid", cmd.Process.Pid).
 		Str("bin", bin).
 		Str("shim", shimURL).
-		Str("rtsp", fmt.Sprintf("%s:%d", rtspHost, rtspPort)).
+		Str("rtsp", net.JoinHostPort(rtspHost, strconv.Itoa(rtspPort))).
 		Msg("gwell-proxy started")
 	health.Up()
 

@@ -11,8 +11,35 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"github.com/IDisposable/docker-wyze-bridge/internal/config"
 	"github.com/IDisposable/docker-wyze-bridge/internal/proc"
 )
+
+func TestGwellRTSPTarget(t *testing.T) {
+	tests := []struct {
+		name     string
+		cfg      config.Config
+		wantHost string
+		wantPort int
+		wantErr  bool
+	}{
+		{"embedded default port", config.Config{}, "127.0.0.1", 8554, false},
+		{"embedded custom port", config.Config{Go2RTCRTSPPort: 8555}, "127.0.0.1", 8555, false},
+		{"external", config.Config{Go2RTCURL: "http://nvr.lan:1984/", Go2RTCRTSPPort: 8554}, "nvr.lan", 8554, false},
+		{"external ipv6", config.Config{Go2RTCURL: "http://[fd00::5]:1984"}, "fd00::5", 8554, false},
+		{"external without host", config.Config{Go2RTCURL: "nvr:1984"}, "", 0, true},
+	}
+	for _, tt := range tests {
+		host, port, err := gwellRTSPTarget(&tt.cfg)
+		if (err != nil) != tt.wantErr {
+			t.Errorf("%s: err = %v, wantErr %v", tt.name, err, tt.wantErr)
+			continue
+		}
+		if host != tt.wantHost || port != tt.wantPort {
+			t.Errorf("%s: got %s:%d, want %s:%d", tt.name, host, port, tt.wantHost, tt.wantPort)
+		}
+	}
+}
 
 func TestNextGwellBackoff(t *testing.T) {
 	tests := []struct {
