@@ -44,9 +44,25 @@ Legend used in this document:
 | `{topic}/bridge/camera_count` | Publish | integer | Metrics tick |
 | `{topic}/bridge/streaming_count` | Publish | integer | Metrics tick |
 | `{topic}/bridge/error_count` | Publish | integer | Metrics tick |
-| `{topic}/bridge/issue_count` | Publish | integer | Metrics tick |
-| `{topic}/bridge/recordings_bytes` | Publish | integer bytes | Metrics tick |
+| `{topic}/bridge/config_errors` | Publish | integer | Metrics tick |
+| `{topic}/bridge/recordings_bytes_total` | Publish | integer bytes | Metrics tick |
+| `{topic}/bridge/version` | Publish | JSON: `{version, go2rtc_version, go2rtc_revision}` | Retained. On connect and metrics tick |
+| `{topic}/bridge/go2rtc` | Publish | JSON: sidecar status, see below | Retained. On connect, each change and metrics tick |
+| `{topic}/bridge/gwell_proxy` | Publish | JSON: sidecar status, see below | Same as `go2rtc`. Only when gwell-proxy runs |
 | `{topic}/bridge/discover/set` | Subscribe | any | Trigger bridge-wide rediscovery |
+
+Sidecar status payload:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `healthy` | bool | go2rtc: it runs and its API answers. gwell-proxy: it runs |
+| `problem` | string | Why it is not healthy. Not sent when healthy |
+| `restarts` | integer | Restarts after an exit or a kill, since the bridge started |
+| `last_restart_reason` | string | For example `API not answering` or `exited on its own` |
+| `last_restart_at` | RFC 3339 UTC | Time of the last restart |
+
+The `go2rtc` topic is not sent when `GO2RTC_URL` points to an external
+go2rtc, because the bridge does not supervise it.
 
 ---
 

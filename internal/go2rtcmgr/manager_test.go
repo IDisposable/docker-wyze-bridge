@@ -299,6 +299,9 @@ func TestManager_RestartsAfterCrash(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatalf("go2rtc was not restarted; log:\n%s", logs.String())
 	}
+	if s := m.Health().Status(); !s.Healthy || s.Restarts != 1 || s.LastRestartReason != "exited: exit status 2" {
+		t.Errorf("health = %+v, want healthy after 1 restart for the crash", s)
+	}
 	out := logs.String()
 	for _, want := range []string{
 		`"level":"error","message":"panic: runtime error`,
@@ -386,6 +389,9 @@ func TestManager_KillsGo2RTCWithDeadAPI(t *testing.T) {
 	m.mu.Unlock()
 	if second == nil || second == first {
 		t.Error("no new go2rtc process after the kill")
+	}
+	if s := m.Health().Status(); !s.Healthy || s.Restarts != 1 || s.LastRestartReason != apiDeadReason {
+		t.Errorf("health = %+v, want healthy after 1 restart for %q", s, apiDeadReason)
 	}
 	_ = m.Stop()
 }

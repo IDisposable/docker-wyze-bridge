@@ -50,6 +50,8 @@ type Client struct {
 	// camQueues holds one ordered command queue per camera (order.go).
 	queueMu   sync.Mutex
 	camQueues map[string]chan func()
+	// status feeds the bridge/version and sidecar topics (bridge_status.go).
+	status bridgeStatus
 }
 
 // Config holds MQTT connection settings.
@@ -63,6 +65,8 @@ type Config struct {
 	// RTSPPort and APIPort are go2rtc's listeners, for the stream URLs.
 	RTSPPort int
 	APIPort  int
+	// Version is the bridge version, for bridge/version and the HA device.
+	Version string
 }
 
 // NewClient creates a new MQTT client. ctx is the bridge's
@@ -81,6 +85,7 @@ func NewClient(ctx context.Context, cfg Config, camMgr *camera.Manager, api *wyz
 		rootCtx:    ctx,
 		publishSem: make(chan struct{}, maxInflightPublishes),
 		retryEvery: connectRetryEvery,
+		status:     bridgeStatus{version: cfg.Version},
 	}
 	c.dial = c.connectOnce
 
@@ -220,6 +225,8 @@ func (c *Client) onConnect() {
 
 	// Publish HA discovery
 	c.PublishAllDiscovery()
+
+	c.PublishBridgeStatus()
 }
 
 func (c *Client) publish(topic, payload string, retained bool) {

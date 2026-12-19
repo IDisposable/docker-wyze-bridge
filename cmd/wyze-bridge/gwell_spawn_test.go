@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/rs/zerolog"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/proc"
 )
 
 func TestNextGwellBackoff(t *testing.T) {
@@ -60,8 +62,12 @@ func TestRunGwellProxyOnceReportsLastLine(t *testing.T) {
 	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	err := runGwellProxyOnce(context.Background(), bin, "http://127.0.0.1:1/internal/wyze", "127.0.0.1", 8554, "", "", 0, nil, zerolog.Nop())
+	var health proc.Tracker
+	err := runGwellProxyOnce(context.Background(), bin, "http://127.0.0.1:1/internal/wyze", "127.0.0.1", 8554, "", "", 0, nil, &health, zerolog.Nop())
 	if err == nil || !strings.Contains(err.Error(), "Initial discovery failed: no cameras") {
 		t.Errorf("err = %v, want the last output line", err)
+	}
+	if !health.Status().Healthy {
+		t.Error("health not up after the proxy started")
 	}
 }

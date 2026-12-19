@@ -508,6 +508,16 @@ Bridge-wide entities:
 - `sensor.bridge_uptime` — seconds since start
 - `sensor.bridge_recordings_size` — total MP4 bytes
 - `sensor.bridge_config_errors` — non-zero = check the `/metrics` page
+- `sensor.bridge_version` (diagnostic): the bridge version, with the
+  go2rtc version and revision as attributes
+- `binary_sensor.bridge_go2rtc_problem` and
+  `sensor.bridge_go2rtc_restarts` (diagnostic): on when go2rtc does
+  not answer, and the count of restarts since the bridge started. The
+  attributes give the last restart reason and time. Not created with
+  an external `GO2RTC_URL`
+- `binary_sensor.bridge_gwell_proxy_problem` and
+  `sensor.bridge_gwell_proxy_restarts`: the same for gwell-proxy, only
+  when it runs
 
 The add-on's `run.sh` also drops an auto-generated Lovelace dashboard
 at `/config/wyze_bridge_dashboard.yaml` at startup — add it as a

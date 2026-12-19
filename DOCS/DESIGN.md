@@ -408,6 +408,9 @@ LWT: `{topic}/bridge/state` = `"offline"` on disconnect.
 
 ```goat
 {topic}/bridge/state                  "online" | "offline"
+{topic}/bridge/version                JSON: {version, go2rtc_version, go2rtc_revision}
+{topic}/bridge/go2rtc                 JSON: proc.Status
+{topic}/bridge/gwell_proxy            JSON: proc.Status (only when gwell-proxy runs)
 
 {topic}/{cam}/state                   "connected" | "disconnected"
 {topic}/{cam}/stream_ok               "ON" | "OFF"
@@ -424,6 +427,8 @@ LWT: `{topic}/bridge/state` = `"offline"` on disconnect.
 ```
 
 State messages are only published on change (no spam). On reconnect, full state is republished.
+
+The bridge status topics are retained and sent on connect and on the metrics tick. Each sidecar topic is also sent when its `proc.Tracker` changes: the supervisor calls `Up` when the sidecar answers, `Down` when the go2rtc API stops answering, and `Restarting` on an exit or a kill. A failed go2rtc version lookup keeps the last version. HA gets a diagnostic version sensor, and per sidecar a `problem` binary_sensor and a `restarts` sensor. The bridge device carries `sw_version`.
 
 `stream_ok`, `video` and `video_attrs` are retained. They are sent on each state change, video change and stream error, and on the metrics tick. `stream_ok` is the same verdict as `/api/cameras`: streaming, video is not `no_video`, and no fresh connect error.
 

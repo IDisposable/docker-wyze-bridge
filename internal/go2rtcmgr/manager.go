@@ -60,6 +60,12 @@ type Manager struct {
 	apiCheckEvery time.Duration
 	apiFailLimit  int
 
+	// health is go2rtc's status for the bridge's MQTT entities.
+	// killReason, set before the supervisor kills go2rtc, is the
+	// restart reason the exit watcher records.
+	health     proc.Tracker
+	killReason string
+
 	// crashLines counts down the lines after a "panic:" or "fatal
 	// error:" that are logged at error level. Those lines carry no
 	// level prefix, so they'd otherwise go to trace and the reason
@@ -175,7 +181,14 @@ func (m *Manager) watchAPI(ctx context.Context) {
 		m.mu.Lock()
 		cmd, ready := m.cmd, m.ready
 		m.mu.Unlock()
-		if cmd == nil || !isClosed(ready) || m.IsHealthy(ctx) {
+		if cmd == nil || !isClosed(ready) {
+			fails = 0
+			continue
+		}
+		if m.IsHealthy(ctx) {
+			if fails > 0 {
+				m.health.Up()
+			}
 			fails = 0
 			continue
 		}
@@ -183,14 +196,30 @@ func (m *Manager) watchAPI(ctx context.Context) {
 			return
 		}
 		fails++
+		m.health.Down(apiDeadReason)
 		if fails < m.apiFailLimit {
 			m.log.Warn().Int("failed_checks", fails).Msg("go2rtc API not answering")
 			continue
 		}
 		m.log.Error().Int("failed_checks", fails).Msg("go2rtc API not answering; killing go2rtc")
-		_ = proc.Kill(cmd)
+		m.kill(cmd, apiDeadReason)
 		fails = 0
 	}
+}
+
+const apiDeadReason = "API not answering"
+
+// kill kills cmd and records why, for the exit watcher.
+func (m *Manager) kill(cmd *exec.Cmd, reason string) {
+	m.mu.Lock()
+	m.killReason = reason
+	m.mu.Unlock()
+	_ = proc.Kill(cmd)
+}
+
+// Health returns go2rtc's status tracker.
+func (m *Manager) Health() *proc.Tracker {
+	return &m.health
 }
 
 func isClosed(ch chan struct{}) bool {
@@ -270,14 +299,24 @@ func (m *Manager) spawnLocked(ctx context.Context) error {
 		if m.cmd == cmd {
 			m.cmd = nil
 		}
+		reason := m.killReason
+		m.killReason = ""
 		m.mu.Unlock()
 		if err != nil && ctx.Err() == nil {
 			m.log.Error().Err(err).Msg("go2rtc exited unexpectedly")
+			if reason == "" {
+				reason = "exited: " + err.Error()
+			}
+			m.health.Restarting(reason)
 			go m.restartAfterCrash(ctx)
 		} else if ctx.Err() == nil {
 			// Exit status 0 without being asked to stop is still go2rtc
 			// gone; bring it back the same way.
 			m.log.Warn().Msg("go2rtc exited on its own")
+			if reason == "" {
+				reason = "exited on its own"
+			}
+			m.health.Restarting(reason)
 			go m.restartAfterCrash(ctx)
 		} else {
 			m.log.Info().Msg("go2rtc stopped")
@@ -334,7 +373,7 @@ func (m *Manager) restartAfterCrash(ctx context.Context) {
 		}
 		// Kill it; the exit watcher schedules the next attempt.
 		m.log.Error().Err(err).Msg("restarted go2rtc never answered; killing it")
-		_ = proc.Kill(cmd)
+		m.kill(cmd, "no answer after restart")
 		return
 	}
 
@@ -384,6 +423,7 @@ func (m *Manager) WaitReady(ctx context.Context, timeout time.Duration) error {
 					close(ready)
 				}
 				m.log.Info().Msg("go2rtc is ready")
+				m.health.Up()
 				return nil
 			}
 		}

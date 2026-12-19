@@ -45,6 +45,11 @@
 	error, and the exit message has its last output line. The restart
 	wait starts over after a 5 min run. When the bridge stops or kills
 	gwell-proxy or go2rtc, their ffmpeg children stop too.
+- **Bridge status in Home Assistant**: MQTT sends the bridge and
+	go2rtc versions, and the health and restart count of go2rtc and
+	gwell-proxy. Home Assistant gets a version sensor, and for each
+	sidecar a `Problem` binary sensor and a `Restarts` sensor. The
+	Wyze Bridge device shows the bridge version.
 - **Docker `HEALTHCHECK`**: the standalone image checks `/api/health`
 	every 30s. The add-on uses its Supervisor watchdog as before.
 - **Configuration tab**: each field shows its name and help text; the

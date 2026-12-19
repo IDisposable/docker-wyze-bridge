@@ -21,6 +21,7 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/issues"
 	"github.com/IDisposable/docker-wyze-bridge/internal/lanresolve"
 	"github.com/IDisposable/docker-wyze-bridge/internal/mqtt"
+	"github.com/IDisposable/docker-wyze-bridge/internal/proc"
 	"github.com/IDisposable/docker-wyze-bridge/internal/recording"
 	"github.com/IDisposable/docker-wyze-bridge/internal/snapshot"
 	"github.com/IDisposable/docker-wyze-bridge/internal/webhooks"
@@ -276,7 +277,7 @@ func main() {
 	// Gwell slots.
 	gwellProxy := startGwellProxyIfEnabled(ctx, cfg, camMgr)
 
-	mqttClient := setupMQTT(ctx, cfg, camMgr, apiClient, go2rtcAPI)
+	mqttClient := setupMQTT(ctx, cfg, camMgr, apiClient, go2rtcAPI, go2rtcMgr, gwellProxy)
 	webhookClient := setupWebhooks(cfg)
 	setupONVIF(ctx, cfg, camMgr, go2rtcAPI)
 
@@ -437,6 +438,7 @@ func loadOrInitState(stateDir string) *wyzeapi.StateFile {
 type gwellProxyHandle struct {
 	cancel context.CancelFunc
 	done   chan struct{}
+	health proc.Tracker
 }
 
 func startGwellProxyIfEnabled(ctx context.Context, cfg *config.Config, camMgr *camera.Manager) *gwellProxyHandle {
@@ -470,7 +472,7 @@ func startGwellProxyIfEnabled(ctx context.Context, cfg *config.Config, camMgr *c
 	gwellLog := log.With().Str("c", "gwell-proxy").Logger()
 	go func() {
 		defer close(handle.done)
-		spawnGwellProxy(proxyCtx, cfg, gwellLog)
+		spawnGwellProxy(proxyCtx, cfg, &handle.health, gwellLog)
 	}()
 	return handle
 }
@@ -490,7 +492,7 @@ func (h *gwellProxyHandle) Stop(ctx context.Context) error {
 	}
 }
 
-func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, apiClient *wyzeapi.Client, go2rtcAPI *go2rtcmgr.APIClient) *mqtt.Client {
+func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, apiClient *wyzeapi.Client, go2rtcAPI *go2rtcmgr.APIClient, go2rtcMgr *go2rtcmgr.Manager, gwellProxy *gwellProxyHandle) *mqtt.Client {
 	if !cfg.MQTTEnabled {
 		return nil
 	}
@@ -504,6 +506,7 @@ func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, 
 		DiscoveryTopic: cfg.MQTTDiscoveryTopic,
 		RTSPPort:       cfg.Go2RTCRTSPPort,
 		APIPort:        cfg.Go2RTCAPIPort,
+		Version:        Version,
 	}
 	mqttLog := log.With().Str("c", "mqtt").Logger()
 	mqttClient := mqtt.NewClient(ctx, mqttCfg, camMgr, apiClient, cfg.BridgeIP, mqttLog)
@@ -520,6 +523,20 @@ func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, 
 	ctl := wyzectl.NewClient(ctlBase, mqttLog)
 	ctl.SetBasicAuth(go2rtcAPI.BasicAuthCreds())
 	mqttClient.SetCameraControl(ctl, cfg.SirenEnabled)
+
+	mqttClient.SetGo2RTCInfo(func(ctx context.Context) (string, string, error) {
+		info, err := go2rtcAPI.GetInfo(ctx)
+		if err != nil {
+			return "", "", err
+		}
+		return info.Version, info.Revision, nil
+	})
+	if go2rtcMgr != nil {
+		mqttClient.AddSidecar("go2rtc", "go2rtc", go2rtcMgr.Health())
+	}
+	if gwellProxy != nil {
+		mqttClient.AddSidecar("gwell_proxy", "gwell-proxy", &gwellProxy.health)
+	}
 
 	if err := mqttClient.Connect(); err != nil {
 		log.Warn().Err(err).Msg("MQTT connect failed; retrying in the background")

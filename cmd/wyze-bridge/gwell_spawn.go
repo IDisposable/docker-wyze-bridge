@@ -27,7 +27,7 @@ import (
 // PATH for "gwell-proxy". If nothing found, log once and return —
 // there's no value in spamming reconnect attempts when the binary is
 // simply not shipped (e.g. during local dev before a container rebuild).
-func spawnGwellProxy(ctx context.Context, cfg *config.Config, log zerolog.Logger) {
+func spawnGwellProxy(ctx context.Context, cfg *config.Config, health *proc.Tracker, log zerolog.Logger) {
 	bin := cfg.GwellBinary
 	if bin == "" {
 		if resolved, err := exec.LookPath("gwell-proxy"); err == nil {
@@ -91,15 +91,17 @@ func spawnGwellProxy(ctx context.Context, cfg *config.Config, log zerolog.Logger
 	var backoff time.Duration
 	for ctx.Err() == nil {
 		started := time.Now()
-		err := runGwellProxyOnce(ctx, bin, shimURL, rtspHost, rtspPort, dumpDir, ffmpegLogLevel, deadmanTimeout, extraArgs, log)
+		err := runGwellProxyOnce(ctx, bin, shimURL, rtspHost, rtspPort, dumpDir, ffmpegLogLevel, deadmanTimeout, extraArgs, health, log)
 		if ctx.Err() != nil {
 			return
 		}
 		backoff = nextGwellBackoff(backoff, time.Since(started))
 		if err != nil {
 			log.Error().Err(err).Dur("backoff", backoff).Msg("gwell-proxy exited unexpectedly; restarting")
+			health.Restarting("exited: " + err.Error())
 		} else {
 			log.Warn().Dur("backoff", backoff).Msg("gwell-proxy exited on its own; restarting")
+			health.Restarting("exited on its own")
 		}
 		select {
 		case <-ctx.Done():
@@ -128,7 +130,7 @@ func nextGwellBackoff(prev, ran time.Duration) time.Duration {
 // the parent context cancels. Its output goes to the bridge log at
 // debug, except a crash dump, which goes at error. A non-nil error
 // carries the last line the proxy printed.
-func runGwellProxyOnce(ctx context.Context, bin, shimURL, rtspHost string, rtspPort int, dumpDir, ffmpegLogLevel string, deadmanTimeout time.Duration, extraArgs []string, log zerolog.Logger) error {
+func runGwellProxyOnce(ctx context.Context, bin, shimURL, rtspHost string, rtspPort int, dumpDir, ffmpegLogLevel string, deadmanTimeout time.Duration, extraArgs []string, health *proc.Tracker, log zerolog.Logger) error {
 	args := []string{
 		"--shim-url", shimURL,
 		"--rtsp-host", rtspHost,
@@ -176,6 +178,7 @@ func runGwellProxyOnce(ctx context.Context, bin, shimURL, rtspHost string, rtspP
 		Str("shim", shimURL).
 		Str("rtsp", fmt.Sprintf("%s:%d", rtspHost, rtspPort)).
 		Msg("gwell-proxy started")
+	health.Up()
 
 	out := &gwellOutput{log: log}
 	relayed := make(chan struct{}, 2)

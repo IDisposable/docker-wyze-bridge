@@ -48,8 +48,9 @@ func (c *Client) PublishBridgeMetrics(uptimeSec, cameraCount, streamingCount, er
 	c.publish(prefix+"/recordings_bytes_total", strconv.FormatInt(recordingsBytes, 10), true)
 }
 
-// RunMetricsPublisher ticks every 30s, emits the gauge set and the
-// recording state and health of each camera. Blocks; call from a goroutine.
+// RunMetricsPublisher ticks every 30s, emits the gauge set, the
+// recording state and health of each camera, and the bridge status.
+// Blocks; call from a goroutine.
 // Stops when ctx ends.
 //
 // The IsRecording / uptime / counts arguments come as closures so the
@@ -75,6 +76,7 @@ func (c *Client) RunMetricsPublisher(
 			c.PublishCameraRecording(cam.Name(), isRecordingFn(cam.Name()))
 			c.PublishCameraHealth(cam)
 		}
+		c.PublishBridgeStatus()
 	}
 	tick() // fire once immediately so retained topics show current state on broker join
 	t := time.NewTicker(interval)
@@ -126,6 +128,10 @@ func (c *Client) PublishBridgeDiscovery() {
 		"manufacturer": "IDisposable",
 		"model":        "wyze-bridge-go",
 	}
+	if c.status.version != "" {
+		device["sw_version"] = c.status.version
+	}
+	c.publishBridgeStatusDiscovery(device)
 
 	// Rediscover button — sends any payload to the MQTT command
 	// topic; the bridge treats any non-empty payload as "run it".
