@@ -460,6 +460,9 @@ with its full URL. If the client takes only a host and a port, give the
 camera `ONVIF_PORT_<CAM>`.
 
 Auth is WS-Security UsernameToken (digest or text) or HTTP Basic.
+PasswordDigest tokens must have a `Created` timestamp within five
+minutes of the bridge clock and a unique nonce (16–64 decoded bytes);
+the same nonce cannot be reused while its timestamp is valid.
 Clients use the same user for RTSP and the snapshot, so keep it the
 same as the `STREAM_AUTH` user. When the ONVIF user is the RTSP user
 (`STREAM_AUTH` with one user and no camera list), the stream URI

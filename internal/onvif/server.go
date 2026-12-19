@@ -69,9 +69,10 @@ type Config struct {
 
 // Server is the ONVIF server.
 type Server struct {
-	cfg Config
-	log zerolog.Logger
-	ptz atomic.Pointer[ptzHolder]
+	cfg    Config
+	log    zerolog.Logger
+	ptz    atomic.Pointer[ptzHolder]
+	nonces nonceCache
 
 	mu      sync.Mutex
 	shared  *http.Server

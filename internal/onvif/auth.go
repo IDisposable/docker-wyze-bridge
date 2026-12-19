@@ -9,6 +9,16 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
+	"time"
+)
+
+const (
+	usernameTokenClockSkew    = 5 * time.Minute
+	usernameTokenNonceMinSize = 16
+	usernameTokenNonceMaxSize = 64
+	usernameTokenReplayLimit  = 10_000
+	usernameTokenPruneEvery   = time.Minute
 )
 
 // preAuthOps are the operations the ONVIF core spec lets a client call
@@ -23,6 +33,39 @@ var preAuthOps = map[string]bool{
 	"GetEndpointReference":   true,
 }
 
+type nonceCache struct {
+	mu      sync.Mutex
+	seen    map[string]time.Time
+	pruneAt time.Time
+}
+
+func (c *nonceCache) use(nonce []byte, expires, now time.Time) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.seen == nil {
+		c.seen = make(map[string]time.Time)
+	}
+	if !now.Before(c.pruneAt) {
+		for key, expiry := range c.seen {
+			if !expiry.After(now) {
+				delete(c.seen, key)
+			}
+		}
+		c.pruneAt = now.Add(usernameTokenPruneEvery)
+	}
+
+	key := string(nonce)
+	if expiry, ok := c.seen[key]; ok && expiry.After(now) {
+		return false
+	}
+	if !expires.After(now) || len(c.seen) >= usernameTokenReplayLimit {
+		return false
+	}
+	c.seen[key] = expires
+	return true
+}
+
 func constEq(a, b string) bool {
 	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
 }
@@ -30,7 +73,7 @@ func constEq(a, b string) bool {
 // authorized checks a WS-Security UsernameToken (PasswordDigest or
 // PasswordText) or HTTP Basic credentials. With no user configured
 // every request passes.
-func authorized(user, pass string, hdr *node, r *http.Request) bool {
+func authorized(user, pass string, hdr *node, r *http.Request, nonces *nonceCache) bool {
 	if user == "" {
 		return true
 	}
@@ -55,11 +98,26 @@ func authorized(user, pass string, hdr *node, r *http.Request) bool {
 	if err != nil {
 		return false
 	}
+	if len(nonce) < usernameTokenNonceMinSize || len(nonce) > usernameTokenNonceMaxSize {
+		return false
+	}
+	created := tok.child("Created").value()
+	createdAt, err := time.Parse(time.RFC3339Nano, created)
+	if err != nil {
+		return false
+	}
+	now := time.Now()
+	if createdAt.Before(now.Add(-usernameTokenClockSkew)) || createdAt.After(now.Add(usernameTokenClockSkew)) {
+		return false
+	}
 	h := sha1.New()
 	h.Write(nonce)
-	h.Write([]byte(tok.child("Created").value()))
+	h.Write([]byte(created))
 	h.Write([]byte(pass))
-	return constEq(pw.value(), base64.StdEncoding.EncodeToString(h.Sum(nil)))
+	if !constEq(pw.value(), base64.StdEncoding.EncodeToString(h.Sum(nil))) {
+		return false
+	}
+	return nonces != nil && nonces.use(nonce, createdAt.Add(usernameTokenClockSkew), now)
 }
 
 // uuidNamespace is the name-space UUID for device UUIDs (RFC 4122 v5).

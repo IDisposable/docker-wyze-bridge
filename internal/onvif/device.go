@@ -81,7 +81,7 @@ func (d *device) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	op := env.op.name.Local
 	cfg := d.srv.cfg
-	if !preAuthOps[op] && !authorized(cfg.Username, cfg.Password, env.header, r) {
+	if !preAuthOps[op] && !authorized(cfg.Username, cfg.Password, env.header, r, &d.srv.nonces) {
 		d.srv.log.Debug().Str("cam", d.camera().Name).Str("op", op).Str("remote", r.RemoteAddr).Msg("ONVIF auth failed")
 		writeFault(w, faultNotAuthorized())
 		return

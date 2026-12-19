@@ -136,8 +136,11 @@ func post(t *testing.T, target, payload string) (int, string) {
 }
 
 func usernameToken(user, pass string) string {
-	nonce := []byte("0123456789abcdef")
-	created := time.Now().UTC().Format(time.RFC3339)
+	return usernameTokenAt(user, pass, []byte("0123456789abcdef"), time.Now())
+}
+
+func usernameTokenAt(user, pass string, nonce []byte, createdAt time.Time) string {
+	created := createdAt.UTC().Format(time.RFC3339Nano)
 	h := sha1.New()
 	h.Write(nonce)
 	h.Write([]byte(created))
@@ -258,8 +261,16 @@ func TestAuth(t *testing.T) {
 		!strings.Contains(body, "ter:NotAuthorized") {
 		t.Errorf("no credentials: got %d %s", status, body)
 	}
-	if status, _ := post(t, port, soapReq(nsMedia, `<x:GetProfiles/>`, usernameToken("viewer", "secret"))); status != http.StatusOK {
+	digest := usernameToken("viewer", "secret")
+	if status, _ := post(t, port, soapReq(nsMedia, `<x:GetProfiles/>`, digest)); status != http.StatusOK {
 		t.Errorf("good digest: got %d", status)
+	}
+	if status, _ := post(t, port, soapReq(nsMedia, `<x:GetProfiles/>`, digest)); status != http.StatusUnauthorized {
+		t.Errorf("replayed digest: got %d", status)
+	}
+	if status, _ := post(t, port, soapReq(nsMedia, `<x:GetProfiles/>`,
+		usernameTokenAt("viewer", "secret", []byte("0123456789abcdef"), time.Now().Add(time.Second)))); status != http.StatusUnauthorized {
+		t.Errorf("reused nonce with a new timestamp: got %d", status)
 	}
 	if status, _ := post(t, port, soapReq(nsMedia, `<x:GetProfiles/>`, usernameToken("viewer", "wrong"))); status != http.StatusUnauthorized {
 		t.Errorf("bad digest: got %d", status)
@@ -275,6 +286,56 @@ func TestAuth(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Errorf("basic auth: got %d", resp.StatusCode)
+	}
+}
+
+func TestNonceCacheConcurrentUse(t *testing.T) {
+	var cache nonceCache
+	now := time.Now()
+	results := make(chan bool, 32)
+	var wg sync.WaitGroup
+	for range cap(results) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			results <- cache.use([]byte("0123456789abcdef"), now.Add(time.Minute), now)
+		}()
+	}
+	wg.Wait()
+	close(results)
+
+	accepted := 0
+	for ok := range results {
+		if ok {
+			accepted++
+		}
+	}
+	if accepted != 1 {
+		t.Errorf("accepted nonce %d times, want exactly once", accepted)
+	}
+}
+
+func TestUsernameTokenTimestampAndNonceValidation(t *testing.T) {
+	s := newTestServer(t, testCams[:1], "viewer", "secret")
+	port := devURL(t, s, "front_door")
+
+	tests := []struct {
+		name  string
+		nonce []byte
+		at    time.Time
+	}{
+		{"stale", []byte("stale-nonce-12345"), time.Now().Add(-usernameTokenClockSkew - time.Minute)},
+		{"future", []byte("future-nonce-1234"), time.Now().Add(usernameTokenClockSkew + time.Minute)},
+		{"short nonce", []byte("short"), time.Now()},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			status, _ := post(t, port, soapReq(nsMedia, `<x:GetProfiles/>`,
+				usernameTokenAt("viewer", "secret", tt.nonce, tt.at)))
+			if status != http.StatusUnauthorized {
+				t.Errorf("got %d, want unauthorized", status)
+			}
+		})
 	}
 }
 
