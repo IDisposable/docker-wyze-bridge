@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
+	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 )
 
@@ -187,6 +188,7 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 		"FWVersion":  snap.Info.FWVersion,
 		"RTSPURL":    template.URL(fmt.Sprintf("rtsp://%s:%d/%s", bridgeIP, s.cfg.Go2RTCRTSPPort, name)),
 		"HLSURL":     fmt.Sprintf("http://%s:%d/hls/%s.m3u8", bridgeIP, s.cfg.BridgePort, name),
+		"RTSPSubURL": rtspSubURL(s.cfg.CamSubstreamWidth(name), bridgeIP, s.cfg.Go2RTCRTSPPort, name),
 		"Go2RTCURL":  fmt.Sprintf("%s/ws?src=%s", basePath, name),
 		"BridgeIP":   bridgeIP,
 		// Network box: how the LAN resolver found (or didn't find) the
@@ -266,6 +268,14 @@ func videoTitle(snap camera.Snapshot) string {
 }
 
 // formatWhen renders a timestamp as a short relative age, or "never".
+// rtspSubURL is the SUBSTREAM_WIDTH stream URL, or "" when it is off.
+func rtspSubURL(width int, host string, port int, name string) template.URL {
+	if width <= 0 {
+		return ""
+	}
+	return template.URL(fmt.Sprintf("rtsp://%s:%d/%s%s", host, port, name, go2rtcmgr.SubstreamSuffix))
+}
+
 func formatWhen(t time.Time) string {
 	if t.IsZero() {
 		return "never"
@@ -542,6 +552,7 @@ const cameraHTML = `<!DOCTYPE html>
                 <h3>Stream URLs <small>(click to copy)</small></h3>
                 <code class="copy-btn" data-url="{{.RTSPURL}}" title="Click to copy">{{.RTSPURL}}</code>
                 <code class="copy-btn" data-url="{{.HLSURL}}" title="Click to copy">{{.HLSURL}}</code>
+                {{if .RTSPSubURL}}<code class="copy-btn" data-url="{{.RTSPSubURL}}" title="Click to copy (transcoded substream)">{{.RTSPSubURL}}</code>{{end}}
             </div>
             <div class="actions">
                 <button onclick="restartStream('{{.Name}}')" title="Delete and re-add the go2rtc stream">Restart Stream</button>

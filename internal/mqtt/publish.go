@@ -50,6 +50,9 @@ func (c *Client) PublishCameraInfo(cam *camera.Camera) {
 		"webrtc_url": fmt.Sprintf("http://%s:8889/%s", c.bridgeIP, name),
 		"hls_url":    fmt.Sprintf("http://%s:%d/api/stream.m3u8?src=%s", c.bridgeIP, c.apiPort, name),
 	}
+	if c.substream != nil && c.substream(name) {
+		streamInfo["rtsp_sub_url"] = fmt.Sprintf("rtsp://%s:%d/%s_sub", c.bridgeIP, c.rtspPort, name)
+	}
 	data, _ = json.Marshal(streamInfo)
 	c.publish(fmt.Sprintf("%s/%s/stream_info", c.topic, name), string(data), true)
 }

@@ -96,7 +96,7 @@ property is set from the WebUI's camera controls
 | `{topic}/{cam}/alarm` | `1` / `2` | siren | `1`=on, `2`=off |
 | `{topic}/{cam}/recording` | `ON` / `OFF` | switch | Bridge-managed recording |
 | `{topic}/{cam}/camera_info` | JSON object | — | `{ip, model, fw_version, mac}` |
-| `{topic}/{cam}/stream_info` | JSON object | — | `{rtsp_url, webrtc_url, hls_url}` |
+| `{topic}/{cam}/stream_info` | JSON object | — | `{rtsp_url, webrtc_url, hls_url}`, and `rtsp_sub_url` when the camera has a substream |
 | `{topic}/{cam}/thumbnail` | binary JPEG | camera | From snapshot manager |
 
 ### Pan-cam additional topics (IsPanCam)

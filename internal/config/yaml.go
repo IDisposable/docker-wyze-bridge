@@ -118,15 +118,15 @@ func (c *Config) loadYAML() error {
 }
 
 // loadCamOverrides scans environment for QUALITY_{CAM}, AUDIO_{CAM},
-// RECORD_{CAM}, RECORD_CMD_{CAM}, WEBRTC_PROFILE_{CAM} and
-// ONVIF_PORT_{CAM}. Prefix order matters: RECORD_CMD_
+// RECORD_{CAM}, RECORD_CMD_{CAM}, WEBRTC_PROFILE_{CAM}, ONVIF_PORT_{CAM}
+// and SUBSTREAM_WIDTH_{CAM}. Prefix order matters: RECORD_CMD_
 // is listed before RECORD_ so a longer match wins (otherwise
 // RECORD_CMD_FRONT_DOOR=... would be interpreted as RECORD for camera
 // "CMD_FRONT_DOOR"). Breaks out of the inner loop after the first
 // matched prefix to prevent fallthrough.
 func (c *Config) loadCamOverrides() {
 	for _, e := range os.Environ() {
-		for _, prefix := range []string{"QUALITY_", "AUDIO_", "RECORD_CMD_", "RECORD_", "WEBRTC_PROFILE_", "ONVIF_PORT_"} {
+		for _, prefix := range []string{"QUALITY_", "AUDIO_", "RECORD_CMD_", "RECORD_", "WEBRTC_PROFILE_", "ONVIF_PORT_", "SUBSTREAM_WIDTH_"} {
 			key, val, ok := cutEnvPrefix(e, prefix)
 			if !ok {
 				continue
@@ -152,6 +152,11 @@ func (c *Config) loadCamOverrides() {
 			case "ONVIF_PORT_":
 				if n, err := strconv.Atoi(val); err == nil && n > 0 && n < 65536 {
 					ov.ONVIFPort = &n
+				}
+			case "SUBSTREAM_WIDTH_":
+				if n, err := strconv.Atoi(val); err == nil {
+					n = EvenWidth(n)
+					ov.SubstreamWidth = &n
 				}
 			}
 			c.CamOverrides[camKey] = ov

@@ -51,6 +51,12 @@
 	data to the bridge every 10s. When the reports stop for 1 min, or
 	no camera has sent video for 5 min, the bridge restarts it. One
 	camera that still streams keeps it running.
+- **Substreams**: `go2rtc.substream_width` (`SUBSTREAM_WIDTH`) adds
+	a `<cam>_sub` stream to each camera at that width, for grid views
+	and NVR substreams. go2rtc transcodes it with ffmpeg only while it
+	has a viewer. `camera.options[].substream_width`
+	(`SUBSTREAM_WIDTH_<CAM>`) sets one camera's width; `0` turns it
+	off. Off by default. From Sam Teasdale's fork.
 - **Bridge status in Home Assistant**: MQTT sends the bridge and
 	go2rtc versions, and the health and restart count of go2rtc and
 	gwell-proxy. Home Assistant gets a version sensor, and for each

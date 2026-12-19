@@ -151,3 +151,28 @@ func TestConfigBuilder_ClearStreams(t *testing.T) {
 		t.Errorf("expected 0 streams after clear, got %d", len(cfg.Streams))
 	}
 }
+
+func TestConfigBuilder_SubstreamPresets(t *testing.T) {
+	b := NewConfigBuilder("info", "", "")
+	if cfg := b.Build(); cfg.FFmpeg != nil {
+		t.Errorf("no widths: FFmpeg = %v, want nil", cfg.FFmpeg)
+	}
+	b.SetSubstreamWidths([]int{640, 1280})
+	cfg := b.Build()
+	if len(cfg.FFmpeg) != 2 {
+		t.Fatalf("FFmpeg = %v, want two presets", cfg.FFmpeg)
+	}
+	if args := cfg.FFmpeg["h264/sub640"]; !strings.Contains(args, "-vf scale=640:-2") || !strings.Contains(args, "libx264") {
+		t.Errorf("h264/sub640 = %q", args)
+	}
+	if got, want := SubstreamSource("porch", 1280), "ffmpeg:porch#video=h264/sub1280#audio=copy"; got != want {
+		t.Errorf("SubstreamSource = %q, want %q", got, want)
+	}
+	data, err := yaml.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "h264/sub1280:") {
+		t.Errorf("YAML has no preset:\n%s", data)
+	}
+}

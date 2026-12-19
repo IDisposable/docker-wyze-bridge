@@ -73,7 +73,7 @@ func (s *Server) handleHLSProxy(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case strings.HasSuffix(path, ".m3u8") && !strings.Contains(path, "/") &&
 		!(hlsMediaFiles[path] && q.Get("id") != "") &&
-		s.camMgr.GetCamera(strings.TrimSuffix(path, ".m3u8")) != nil:
+		s.streamCamera(strings.TrimSuffix(path, ".m3u8")) != "":
 		// Entry point: /hls/{cam}.m3u8 → /api/stream.m3u8?src={cam}
 		pass := url.Values{"src": {strings.TrimSuffix(path, ".m3u8")}}
 		for _, k := range hlsMasterQueryKeys {
@@ -173,6 +173,20 @@ func (s *Server) proxyGet(w http.ResponseWriter, r *http.Request, go2rtc *go2rtc
 	proxy.ServeHTTP(w, r)
 }
 
+// streamCamera returns the camera that stream src belongs to: src, or
+// for a SUBSTREAM_WIDTH stream the camera without the suffix. "" when
+// it is no camera's stream.
+func (s *Server) streamCamera(src string) string {
+	if s.camMgr.GetCamera(src) != nil {
+		return src
+	}
+	if base, ok := strings.CutSuffix(src, go2rtcmgr.SubstreamSuffix); ok && s.cfg != nil &&
+		s.cfg.CamSubstreamWidth(base) > 0 && s.camMgr.GetCamera(base) != nil {
+		return base
+	}
+	return ""
+}
+
 // wsUpgradeTimeout bounds how long go2rtc gets to answer the upgrade.
 const wsUpgradeTimeout = 10 * time.Second
 
@@ -199,7 +213,8 @@ func (s *Server) handleWSProxy(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "src query required", http.StatusBadRequest)
 		return
 	}
-	if s.camMgr.GetCamera(src) == nil {
+	camName := s.streamCamera(src)
+	if camName == "" {
 		http.NotFound(w, r)
 		return
 	}
@@ -305,15 +320,17 @@ func (s *Server) handleWSProxy(w http.ResponseWriter, r *http.Request) {
 	// status when go2rtc can't deliver. And go2rtc's answer to a dial
 	// that failed goes to the player as a text frame, not to its log,
 	// so it's read off the bytes on the way through (see wssniff.go).
-	cam := s.camMgr.GetCamera(src)
+	// A substream viewer pulls the camera too. Its errors can be the
+	// transcode's, not the camera's, so they are not recorded.
+	cam := s.camMgr.GetCamera(camName)
 	if cam != nil {
 		cam.AddPuller(1)
 		defer cam.AddPuller(-1)
 	}
-	s.sockets.add(src, upstream)
-	defer s.sockets.remove(src, upstream)
+	s.sockets.add(camName, upstream)
+	defer s.sockets.remove(camName, upstream)
 	sniff := newWSSniffer(func(text string) {
-		if msg := go2rtcWSError(text); msg != "" {
+		if msg := go2rtcWSError(text); msg != "" && src == camName {
 			s.camMgr.RecordStreamError(s.rootCtx, src, msg)
 		}
 	})

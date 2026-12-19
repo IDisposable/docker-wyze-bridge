@@ -35,6 +35,7 @@ type Client struct {
 	bridgeIP     string
 	rtspPort     int
 	apiPort      int
+	substream    func(cam string) bool
 	rootCtx      context.Context
 	publishSem   chan struct{}
 	droppedPubs  atomic.Uint64
@@ -67,6 +68,9 @@ type Config struct {
 	APIPort  int
 	// Version is the bridge version, for bridge/version and the HA device.
 	Version string
+	// Substream says whether a camera has a SUBSTREAM_WIDTH stream, for
+	// rtsp_sub_url in stream_info. nil is none.
+	Substream func(cam string) bool
 }
 
 // NewClient creates a new MQTT client. ctx is the bridge's
@@ -82,6 +86,7 @@ func NewClient(ctx context.Context, cfg Config, camMgr *camera.Manager, api *wyz
 		bridgeIP:   bridgeIP,
 		rtspPort:   cfg.RTSPPort,
 		apiPort:    cfg.APIPort,
+		substream:  cfg.Substream,
 		rootCtx:    ctx,
 		publishSem: make(chan struct{}, maxInflightPublishes),
 		retryEvery: connectRetryEvery,

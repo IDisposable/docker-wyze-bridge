@@ -388,6 +388,8 @@ The tile order and lock flag are server-side (`StateFile.Layout`), not a browser
 
 **Saved quality (`quality.go`):** `Manager.SetQuality` (Settings page table, detail page buttons, MQTT `set/quality`, `POST /api/cameras/{name}/quality`) stores the operator's `hd` / `sd` by MAC, persisted as `qualities` in the state file through `OnQualityChange` and installed with `SetSavedQualities` before the first discovery; `""` deletes the entry and the camera falls back to `CamQuality` (`QUALITY_<CAM>`, then `QUALITY`). Only TUTK cameras take it (`ErrQualityNotTUTK` otherwise; the `subtype` in the `wyze://` URL is the only knob, and go2rtc maps `hd` to the model's best frame size and `sd` to 360p at a low bitrate). A change that alters the effective quality of a streaming camera re-registers it (`registerStream`, no delete) and fires `OnStreamRestart` with the reason, so its players reconnect to the new stream.
 
+**Substreams (`SUBSTREAM_WIDTH`):** a camera with a width (`CamSubstreamWidth`: `SUBSTREAM_WIDTH_<CAM>`, then `SUBSTREAM_WIDTH`, rounded down to even) gets `<cam>_sub` = `ffmpeg:<cam>#video=h264/sub<W>#audio=copy`. `registerStream` adds it after the camera's own stream; `Reregister` also adds it for Gwell cameras, whose own slots come from the YAML. `deleteStreams` removes both on ignore, exclusion, removal and rename. go2rtc runs ffmpeg only while the substream has a viewer, and feeds it the camera's stream through a pipe, so it works with RTSP auth and the camera keeps one connection. The `ffmpeg:` presets are in `go2rtc.yaml`, one per width in use: libx264 baseline, 15 fps, 1.2 Mbps cap, `-vf scale=W:-2`. The width is in the preset because go2rtc's `#width=` scales to `W:-1`, which can give an odd height that libx264 refuses. The WebUI proxies accept `<cam>_sub` for a camera with a substream; a substream viewer counts as a puller of the camera, but its errors are not recorded on the camera, because they can be the transcode's. Off with an external go2rtc, which has no presets.
+
 ### 5.4 MQTT (`internal/mqtt/`)
 
 #### 5.4.1 Connection
@@ -896,6 +898,8 @@ RECORD_{CAM_NAME}   bool
 WEBRTC_PROFILE      string   KVS profile for WebRTC cameras, e.g. "2k"; "none" = no request
 WEBRTC_PROFILE_{CAM_NAME}  string
 ONVIF_PORT_{CAM_NAME}      int      a port of its own for one camera, at /onvif/device_service
+SUBSTREAM_WIDTH     int      adds <cam>_sub, transcoded by go2rtc's ffmpeg to this width on demand; 0 = off
+SUBSTREAM_WIDTH_{CAM_NAME} int      per camera; 0 = no substream for this camera
 
 # ── ONVIF (see 5.10) ─────────────────────────────────────────────────────────
 ONVIF_ENABLED       bool     one ONVIF device per camera, default false

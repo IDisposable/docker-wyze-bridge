@@ -5,6 +5,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -156,6 +157,10 @@ type Config struct {
 	// nothing.
 	WebRTCProfile string
 
+	// SubstreamWidth > 0 adds a <cam>_sub stream per camera that go2rtc
+	// transcodes to this width on demand. 0 is off.
+	SubstreamWidth int
+
 	// ONVIF server: one device per camera, all on ONVIFPort under
 	// /onvif/<cam_name>/. ONVIFUsername empty means the stream or
 	// bridge user (cmd/wyze-bridge/onvif.go).
@@ -174,12 +179,13 @@ type Config struct {
 
 // CamOverride holds per-camera setting overrides.
 type CamOverride struct {
-	Quality       *string
-	Audio         *bool
-	Record        *bool
-	RecordCmd     *string // per-camera RECORD_CMD_<CAM> — overrides global
-	WebRTCProfile *string // per-camera WEBRTC_PROFILE_<CAM>
-	ONVIFPort     *int    // per-camera ONVIF_PORT_<CAM>: a port of its own
+	Quality        *string
+	Audio          *bool
+	Record         *bool
+	RecordCmd      *string // per-camera RECORD_CMD_<CAM> — overrides global
+	WebRTCProfile  *string // per-camera WEBRTC_PROFILE_<CAM>
+	ONVIFPort      *int    // per-camera ONVIF_PORT_<CAM>: a port of its own
+	SubstreamWidth *int    // per-camera SUBSTREAM_WIDTH_<CAM>; 0 is off
 }
 
 // Load reads configuration from environment variables, Docker secrets,
@@ -312,6 +318,7 @@ func Load() (*Config, error) {
 		GwellKeepPublisher:  envBool("GWELL_KEEP_PUBLISHER", false),
 		ModelOverrides:      env("MODEL_OVERRIDES", ""),
 		WebRTCProfile:       env("WEBRTC_PROFILE", ""),
+		SubstreamWidth:      EvenWidth(envInt("SUBSTREAM_WIDTH", 0)),
 		ONVIFEnabled:        envBool("ONVIF_ENABLED", false),
 		ONVIFPort:           envInt("ONVIF_PORT", 8600),
 		ONVIFDiscovery:      envBool("ONVIF_DISCOVERY", true),
@@ -393,6 +400,52 @@ func (c *Config) CamONVIFPort(camName string) (int, bool) {
 		return 0, false
 	}
 	return *ov.ONVIFPort, true
+}
+
+// CamSubstreamWidth returns the width of the camera's substream; 0 is
+// no substream.
+func (c *Config) CamSubstreamWidth(camName string) int {
+	if ov, ok := c.CamOverrides[normalizeCamName(camName)]; ok && ov.SubstreamWidth != nil {
+		return *ov.SubstreamWidth
+	}
+	return c.SubstreamWidth
+}
+
+// EvenWidth rounds a substream width down to even, as libx264 needs.
+// Below 2 is 0, which is off.
+func EvenWidth(n int) int {
+	if n < 2 {
+		return 0
+	}
+	return n &^ 1
+}
+
+// SubstreamWidths returns each substream width in use, sorted, without 0.
+func (c *Config) SubstreamWidths() []int {
+	seen := map[int]bool{}
+	if c.SubstreamWidth > 0 {
+		seen[c.SubstreamWidth] = true
+	}
+	for _, ov := range c.CamOverrides {
+		if ov.SubstreamWidth != nil && *ov.SubstreamWidth > 0 {
+			seen[*ov.SubstreamWidth] = true
+		}
+	}
+	out := make([]int, 0, len(seen))
+	for w := range seen {
+		out = append(out, w)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// DisableSubstreams turns off the substreams of all cameras.
+func (c *Config) DisableSubstreams() {
+	c.SubstreamWidth = 0
+	for k, ov := range c.CamOverrides {
+		ov.SubstreamWidth = nil
+		c.CamOverrides[k] = ov
+	}
 }
 
 func normalizeCamName(name string) string {

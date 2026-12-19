@@ -14,6 +14,7 @@ type Go2RTCConfig struct {
 	API     APIConfig              `yaml:"api"`
 	RTSP    RTSPConfig             `yaml:"rtsp"`
 	WebRTC  WebRTCConfig           `yaml:"webrtc"`
+	FFmpeg  map[string]string      `yaml:"ffmpeg,omitempty"`
 	Streams map[string]interface{} `yaml:"streams,omitempty"`
 	Record  *RecordGlobalConfig    `yaml:"record,omitempty"`
 }
@@ -79,12 +80,13 @@ type StreamAuthEntry struct {
 
 // ConfigBuilder builds go2rtc YAML configuration.
 type ConfigBuilder struct {
-	logLevel       string
-	webrtcLogLevel string
-	stunServer     string
-	wbIP           string
-	streams        []StreamEntry
-	streamAuth     []StreamAuthEntry
+	logLevel        string
+	webrtcLogLevel  string
+	substreamWidths []int
+	stunServer      string
+	wbIP            string
+	streams         []StreamEntry
+	streamAuth      []StreamAuthEntry
 
 	// Listener ports (defaults populated by NewConfigBuilder).
 	apiPort    int
@@ -248,6 +250,38 @@ func (b *ConfigBuilder) SetStreamAuth(entries []StreamAuthEntry) {
 	b.streamAuth = entries
 }
 
+// SetSubstreamWidths adds a go2rtc ffmpeg preset for each substream
+// width in use.
+func (b *ConfigBuilder) SetSubstreamWidths(widths []int) {
+	b.substreamWidths = widths
+}
+
+// SubstreamSuffix is added to a camera name for its substream.
+const SubstreamSuffix = "_sub"
+
+// substreamPreset is the go2rtc ffmpeg template for one width. The
+// width is in the template, not in #width=: go2rtc scales to W:-1,
+// which can give an odd height, and libx264 refuses that.
+func substreamPreset(width int) string {
+	return fmt.Sprintf("h264/sub%d", width)
+}
+
+// SubstreamSource is the go2rtc source of cam's substream. go2rtc runs
+// ffmpeg only while the substream has a viewer, and feeds it from the
+// camera's own stream, so the camera has one connection.
+func SubstreamSource(cam string, width int) string {
+	return "ffmpeg:" + cam + "#video=" + substreamPreset(width) + "#audio=copy"
+}
+
+// substreamArgs is a light H.264 encode for many small tiles at once:
+// baseline, 15 fps, 1.2 Mbps cap. scale=W:-2 keeps the aspect with an
+// even height. width must be even (config.EvenWidth).
+func substreamArgs(width int) string {
+	return "-c:v libx264 -g 30 -profile:v baseline -preset:v ultrafast -tune:v zerolatency" +
+		" -crf 28 -maxrate 1200k -bufsize 1200k -r 15 -threads 2 -pix_fmt:v yuv420p" +
+		fmt.Sprintf(" -vf scale=%d:-2", width)
+}
+
 // RTSPCreds returns the user that go2rtc's RTSP server asks for: the
 // STREAM_AUTH entry when there is exactly one and it has no camera
 // list. Otherwise RTSP has no auth and both are empty.
@@ -328,6 +362,16 @@ func (b *ConfigBuilder) Build() *Go2RTCConfig {
 	}
 
 	cfg.RTSP.Username, cfg.RTSP.Password = RTSPCreds(b.streamAuth)
+
+	for _, w := range b.substreamWidths {
+		if w <= 0 {
+			continue
+		}
+		if cfg.FFmpeg == nil {
+			cfg.FFmpeg = map[string]string{}
+		}
+		cfg.FFmpeg[substreamPreset(w)] = substreamArgs(w)
+	}
 
 	total := len(b.streams) + len(b.extraStreams)
 	if total > 0 {

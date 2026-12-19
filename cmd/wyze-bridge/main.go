@@ -507,6 +507,7 @@ func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, 
 		RTSPPort:       cfg.Go2RTCRTSPPort,
 		APIPort:        cfg.Go2RTCAPIPort,
 		Version:        Version,
+		Substream:      func(cam string) bool { return cfg.CamSubstreamWidth(cam) > 0 },
 	}
 	mqttLog := log.With().Str("c", "mqtt").Logger()
 	mqttClient := mqtt.NewClient(ctx, mqttCfg, camMgr, apiClient, cfg.BridgeIP, mqttLog)
@@ -925,6 +926,10 @@ func setupGo2RTC(ctx context.Context, cfg *config.Config, camMgr *camera.Manager
 		if cfg.StreamAuth != "" {
 			log.Warn().Msg("STREAM_AUTH is ignored in external go2rtc mode — configure auth in the remote go2rtc yaml")
 		}
+		if len(cfg.SubstreamWidths()) > 0 {
+			log.Warn().Msg("SUBSTREAM_WIDTH is ignored in external go2rtc mode: the remote go2rtc has no substream preset")
+			cfg.DisableSubstreams()
+		}
 
 		go2rtcAPI := go2rtcmgr.NewAPIClient(cfg.Go2RTCURL, go2rtcLog)
 		// GO2RTC_API_USERNAME/PASSWORD apply to external mode too when
@@ -966,6 +971,7 @@ func setupGo2RTC(ctx context.Context, cfg *config.Config, camMgr *camera.Manager
 	configBuilder.SetRTSPPort(cfg.Go2RTCRTSPPort)
 	configBuilder.SetWebRTCPort(cfg.Go2RTCWebRTCPort)
 	configBuilder.SetAPIAuth(cfg.Go2RTCAPIUsername, cfg.Go2RTCAPIPassword)
+	configBuilder.SetSubstreamWidths(cfg.SubstreamWidths())
 
 	if cfg.StreamAuth != "" {
 		entries := go2rtcmgr.ParseStreamAuth(cfg.StreamAuth)

@@ -394,7 +394,28 @@ func (m *Manager) registerStream(ctx context.Context, go2rtc *go2rtcmgr.APIClien
 		Str("cam", cam.Name()).
 		Str("protocol", protocol).
 		Msg("camera connected successfully")
+	m.addSubstream(ctx, go2rtc, cam.Name())
 	m.changeState(cam, StateStreaming)
+}
+
+// addSubstream adds name's SUBSTREAM_WIDTH stream when it is on.
+func (m *Manager) addSubstream(ctx context.Context, go2rtc *go2rtcmgr.APIClient, name string) {
+	width := m.cfg.CamSubstreamWidth(name)
+	if width <= 0 {
+		return
+	}
+	sub := name + go2rtcmgr.SubstreamSuffix
+	if err := go2rtc.AddStream(ctx, sub, go2rtcmgr.SubstreamSource(name, width)); err != nil {
+		m.log.Warn().Err(err).Str("cam", name).Str("stream", sub).Msg("failed to add substream to go2rtc")
+	}
+}
+
+// deleteStreams removes name's go2rtc stream and its substream.
+func (m *Manager) deleteStreams(ctx context.Context, go2rtc *go2rtcmgr.APIClient, name string) {
+	_ = go2rtc.DeleteStream(ctx, name)
+	if m.cfg.CamSubstreamWidth(name) > 0 {
+		_ = go2rtc.DeleteStream(ctx, name+go2rtcmgr.SubstreamSuffix)
+	}
 }
 
 // Reregister adds every camera's stream to go2rtc again, all at once.
@@ -402,7 +423,8 @@ func (m *Manager) registerStream(ctx context.Context, go2rtc *go2rtcmgr.APIClien
 // after go2rtc restarts they're gone; without this each camera would
 // wait for the health poll to notice and its reconnect backoff to run
 // out. Addresses haven't changed, so the LAN resolver isn't asked.
-// Gwell slots come back from go2rtc.yaml and are left to gwell-proxy.
+// Gwell slots come back from go2rtc.yaml and are left to gwell-proxy;
+// only their substreams are added again.
 func (m *Manager) Reregister(ctx context.Context) {
 	go2rtc := m.go2rtcClient()
 	if go2rtc == nil {
@@ -418,6 +440,7 @@ func (m *Manager) Reregister(ctx context.Context) {
 	var wg sync.WaitGroup
 	for _, cam := range cams {
 		if _, protocol := m.streamSourceFor(cam); protocol == "gwell" {
+			m.addSubstream(ctx, go2rtc, cam.Name())
 			continue
 		}
 		wg.Add(1)
@@ -632,7 +655,7 @@ func (m *Manager) reapRenameOrphans(ctx context.Context, filtered []wyzeapi.Came
 			Str("mac", info.MAC).
 			Msg("camera rename detected, dropping orphan entry")
 		if go2rtc := m.go2rtcClient(); go2rtc != nil {
-			_ = go2rtc.DeleteStream(ctx, oldName)
+			m.deleteStreams(ctx, go2rtc, oldName)
 		}
 		delete(m.cameras, oldName)
 		removed = append(removed, existing)
@@ -712,7 +735,7 @@ func (m *Manager) StopStream(ctx context.Context, name string) {
 		return
 	}
 	if go2rtc := m.go2rtcClient(); go2rtc != nil {
-		_ = go2rtc.DeleteStream(ctx, name)
+		m.deleteStreams(ctx, go2rtc, name)
 	}
 	m.changeState(cam, StateOffline)
 }

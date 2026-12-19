@@ -117,7 +117,7 @@ func (m *Manager) Ignore(ctx context.Context, name string) (wyzeapi.IgnoredCamer
 	}
 
 	if go2rtc := m.go2rtcClient(); go2rtc != nil {
-		_ = go2rtc.DeleteStream(ctx, name)
+		m.deleteStreams(ctx, go2rtc, name)
 	}
 	m.changeState(cam, StateOffline)
 

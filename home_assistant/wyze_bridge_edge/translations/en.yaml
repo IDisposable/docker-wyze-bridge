@@ -141,6 +141,11 @@ configuration:
             description: >-
               A port of its own for this camera's ONVIF device, for
               clients that do not use the path
+          substream_width:
+            name: Substream Width
+            description: >-
+              Width of this camera's <camera>_sub stream, in place of
+              go2rtc's Substream Width. 0 turns it off for this camera.
           record_cmd:
             name: Record Command
             description: >-
@@ -431,6 +436,13 @@ configuration:
       webrtc_port:
         name: WebRTC Port
         description: Default 8889.
+      substream_width:
+        name: Substream Width
+        description: >-
+          Adds a <camera>_sub stream to each camera at this width (for
+          example 640 or 1280), for grid views and NVR substreams. go2rtc
+          transcodes it with ffmpeg only while it has a viewer. Empty or
+          0 is off.
       extra_streams:
         name: Extra Streams
         description: >-

@@ -231,3 +231,34 @@ func TestMQTTEnabledFalseWinsOverHost(t *testing.T) {
 		t.Error("MQTT_ENABLED=false should keep MQTT off even when MQTT_HOST is set")
 	}
 }
+
+func TestCamSubstreamWidth(t *testing.T) {
+	t.Setenv("SUBSTREAM_WIDTH", "1281")
+	t.Setenv("SUBSTREAM_WIDTH_DOORBELL", "641")
+	t.Setenv("SUBSTREAM_WIDTH_GARAGE", "0")
+	t.Setenv("SUBSTREAM_WIDTH_PORCH", "nope")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for cam, want := range map[string]int{"driveway": 1280, "doorbell": 640, "garage": 0, "porch": 1280} {
+		if got := cfg.CamSubstreamWidth(cam); got != want {
+			t.Errorf("CamSubstreamWidth(%s) = %d, want %d", cam, got, want)
+		}
+	}
+	if got := cfg.SubstreamWidths(); len(got) != 2 || got[0] != 640 || got[1] != 1280 {
+		t.Errorf("SubstreamWidths = %v, want [640 1280]", got)
+	}
+	cfg.DisableSubstreams()
+	if len(cfg.SubstreamWidths()) != 0 || cfg.CamSubstreamWidth("doorbell") != 0 {
+		t.Errorf("after DisableSubstreams: %v", cfg.SubstreamWidths())
+	}
+}
+
+func TestEvenWidth(t *testing.T) {
+	for in, want := range map[int]int{-5: 0, 0: 0, 1: 0, 2: 2, 641: 640, 1280: 1280} {
+		if got := EvenWidth(in); got != want {
+			t.Errorf("EvenWidth(%d) = %d, want %d", in, got, want)
+		}
+	}
+}

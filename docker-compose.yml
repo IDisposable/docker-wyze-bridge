@@ -89,6 +89,10 @@ services:
             # last-resort escape hatch (custom publish:, hass:, etc.).
             # Not validated by us; a syntax error crashes go2rtc.
             # - GO2RTC_EXTRA_YAML="publish:\n  wyze_v3: rtmp://youtube/live/KEY\n"
+            # <cam>_sub streams at this width, transcoded by go2rtc's
+            # ffmpeg only while watched. SUBSTREAM_WIDTH_<CAM>=0 turns
+            # one camera's off.
+            # - SUBSTREAM_WIDTH=640
 
             # ── MQTT (optional) ──────────────────────────────────
             # Any of the below MQTT_* implies MQTT_ENABLED=true.

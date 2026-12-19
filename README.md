@@ -553,6 +553,7 @@ QUALITY_FRONT_DOOR=sd      # hd (default) or sd
 AUDIO_BACKYARD=false       # audio off for this camera
 RECORD_GARAGE=true         # recording on for just this camera
 WEBRTC_PROFILE_BULB=2k     # WebRTC profile for this camera
+SUBSTREAM_WIDTH_DOORBELL=480  # substream width for this camera, 0 = none
 ```
 
 Quality can also be set per camera at runtime: the **Video quality**
@@ -656,8 +657,26 @@ Wyze cameras. Any URL scheme go2rtc understands (`rtsp://`,
 GO2RTC_EXTRA_STREAMS=frigate_front=rtsp://frigate:8554/front,onvif_gate=onvif://user:pass@10.0.0.30
 ```
 
+**Substreams.** `SUBSTREAM_WIDTH=1280` adds a `<cam>_sub` stream to
+each camera at that width, for grid views and NVR substreams:
+`rtsp://HOST:8554/<cam>_sub`. go2rtc transcodes it with ffmpeg
+(H.264 baseline, 15 fps, at most 1.2 Mbps) only while it has a viewer,
+and reads it from the camera's own stream, so the camera has one
+connection. `SUBSTREAM_WIDTH_<CAM>` sets one camera's width; `0` turns
+it off for that camera. The width is rounded down to even. Off by
+default, and not available with `GO2RTC_URL`. Each viewer costs one
+ffmpeg encode, so check the CPU of a small host.
+
+```bash
+SUBSTREAM_WIDTH=640
+SUBSTREAM_WIDTH_DOORBELL=480
+SUBSTREAM_WIDTH_GARAGE=0
+```
+
 **Verbatim YAML escape hatch** — appended after the managed
-section. Use for anything the knobs above don't cover:
+section. Use for anything the knobs above don't cover. With
+substreams on, the managed section has an `ffmpeg:` key, so do not put
+one here:
 
 ```bash
 GO2RTC_EXTRA_YAML="publish:

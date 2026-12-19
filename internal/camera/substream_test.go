@@ -1,0 +1,81 @@
+package camera
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"sync"
+	"testing"
+
+	"github.com/rs/zerolog"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/config"
+	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
+)
+
+// streamRecorder is a go2rtc stand-in that keeps each PUT name=src and
+// each DELETE.
+type streamRecorder struct {
+	mu      sync.Mutex
+	put     map[string]string
+	deleted []string
+}
+
+func newStreamRecorder(t *testing.T) (*streamRecorder, *go2rtcmgr.APIClient) {
+	t.Helper()
+	rec := &streamRecorder{put: map[string]string{}}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rec.mu.Lock()
+		defer rec.mu.Unlock()
+		switch {
+		case r.URL.Path == "/api/streams" && r.Method == http.MethodPut:
+			rec.put[r.URL.Query().Get("name")] = r.URL.Query().Get("src")
+		case r.URL.Path == "/api/streams" && r.Method == http.MethodDelete:
+			rec.deleted = append(rec.deleted, r.URL.Query().Get("src"))
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(srv.Close)
+	return rec, go2rtcmgr.NewAPIClient(srv.URL, zerolog.Nop())
+}
+
+func TestRegisterStreamAddsSubstream(t *testing.T) {
+	rec, client := newStreamRecorder(t)
+	mgr, _ := newTestManager(t)
+	mgr.cfg.SubstreamWidth = 1280
+	zero := 0
+	mgr.cfg.CamOverrides["PORCH"] = config.CamOverride{SubstreamWidth: &zero}
+
+	for _, name := range []string{"driveway", "porch"} {
+		cam := NewCamera(wyzeapi.CameraInfo{Name: name, Model: "HL_CFL2", MAC: "80482CAE63" + name[:2]}, "hd", true, false)
+		cam.SetForceWebRTC(true)
+		mgr.cameras[name] = cam
+		mgr.registerStream(context.Background(), client, cam)
+	}
+
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if _, ok := rec.put["driveway"]; !ok {
+		t.Fatalf("primary stream not added: %v", rec.put)
+	}
+	if got, want := rec.put["driveway_sub"], "ffmpeg:driveway#video=h264/sub1280#audio=copy"; got != want {
+		t.Errorf("driveway_sub src = %q, want %q", got, want)
+	}
+	if _, ok := rec.put["porch_sub"]; ok {
+		t.Error("porch has substream_width 0 but got a substream")
+	}
+}
+
+func TestDeleteStreamsRemovesSubstream(t *testing.T) {
+	rec, client := newStreamRecorder(t)
+	mgr, _ := newTestManager(t)
+	mgr.cfg.SubstreamWidth = 640
+	mgr.deleteStreams(context.Background(), client, "garage")
+
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if len(rec.deleted) != 2 || rec.deleted[0] != "garage" || rec.deleted[1] != "garage_sub" {
+		t.Errorf("deleted = %v, want [garage garage_sub]", rec.deleted)
+	}
+}
