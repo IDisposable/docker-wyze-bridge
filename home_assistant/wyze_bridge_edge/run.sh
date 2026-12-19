@@ -216,23 +216,5 @@ fi
 export STATE_DIR="/config"
 mkdir -p /media/wyze_bridge/snapshots /media/wyze_bridge/recordings
 
-# Write a Lovelace dashboard to /config when the bridge comes up. The
-# bridge must finish discovery first, so try for 30s in the background.
-# The add-on runs on without the file if the bridge does not answer.
-(
-    bridge_port="${BRIDGE_PORT:-5080}"
-    target=/config/wyze_bridge_dashboard.yaml
-    for _ in $(seq 1 15); do
-        sleep 2
-        if curl -fsS "http://127.0.0.1:${bridge_port}/dashboard.yaml" -o "${target}.tmp" 2>/dev/null; then
-            mv "${target}.tmp" "${target}"
-            bashio::log.info "Wrote Lovelace dashboard to ${target}"
-            exit 0
-        fi
-    done
-    bashio::log.warning "Bridge did not answer in 30s; no dashboard file"
-    rm -f "${target}.tmp"
-) &
-
 bashio::log.info "Starting Wyze Bridge..."
 exec /usr/local/bin/wyze-bridge

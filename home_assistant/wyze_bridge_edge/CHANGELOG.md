@@ -8,6 +8,12 @@ The add-on now has `homeassistant_api` access. The bridge uses it to
 read the entity registry for the dashboard and, when
 `camera.ha_stream_cameras` is on, to add the live cameras.
 
+**After the update**, reload the browser page before you open the
+add-on Configuration tab. A page that was open during the update keeps
+the old options, and the new `camera.ha_stream_cameras` option does
+not show
+([home-assistant/frontend#57118](https://github.com/home-assistant/frontend/issues/57118)).
+
 **New**
 
 - **Live video in Home Assistant**: turn on
@@ -17,8 +23,17 @@ read the entity registry for the dashboard and, when
 	go2rtc; the MQTT camera has snapshots only. The bridge adds each
 	camera when it starts to stream and never deletes one. Off by
 	default.
+- **Generic camera names**: each Generic Camera takes the name of its
+	MQTT camera device with ` (generic)` after it, and the same area.
+	For example, `Office Camera (generic)` in `Marc's Office`, not
+	`127_0_0_1`. A name or area you set stays. A Generic Camera from
+	an earlier 5.3.0 edge build keeps its `<camera> Live` name; delete
+	it in **Settings > Devices & services > Generic Camera** and the
+	bridge adds it again when the camera next streams.
 - **Dashboard download**: the Web UI's Settings page has a **Download
-	dashboard.yaml** link when MQTT is on.
+	dashboard.yaml** link when MQTT is on. The add-on no longer writes
+	`wyze_bridge_dashboard.yaml` to its config folder at startup; you
+	can delete an old copy.
 
 **Fixes**
 
