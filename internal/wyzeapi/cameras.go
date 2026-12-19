@@ -105,6 +105,7 @@ func (c *Client) GetCameraList() ([]CameraInfo, error) {
 			ParentDTLS:  getInt(params, "main_device_dtls") != 0,
 			Online:      true,
 		}
+		cam.Power = powerState(params)
 
 		// Extract thumbnail
 		if thumbs, ok := params["camera_thumbnails"].(map[string]any); ok {
@@ -419,4 +420,27 @@ func gwellLanIPOverride(mac string) string {
 func normalizeDeviceID(s string) string {
 	s = strings.ToUpper(strings.TrimSpace(s))
 	return strings.NewReplacer(":", "", "-", "").Replace(s)
+}
+
+// powerState reads device_params.power_switch: 1 is on, 0 is off.
+func powerState(params map[string]any) string {
+	var n int
+	switch v := params["power_switch"].(type) {
+	case float64:
+		n = int(v)
+	case string:
+		var err error
+		if n, err = strconv.Atoi(v); err != nil {
+			return ""
+		}
+	default:
+		return ""
+	}
+	switch n {
+	case 1:
+		return "on"
+	case 0:
+		return "off"
+	}
+	return ""
 }

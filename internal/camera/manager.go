@@ -49,6 +49,9 @@ type Manager struct {
 	// onProtocolFallback fires when a camera is auto-promoted from TUTK
 	// to WebRTC or demoted back from promoted WebRTC to TUTK.
 	onProtocolFallback func(camName string, oldProtocol, newProtocol string, failStreak int)
+	// onPowerChange fires when discovery reports a new Wyze cloud power
+	// state for a camera.
+	onPowerChange func(cam *Camera, power string)
 	// resolver verifies TUTK cameras' LAN addresses before go2rtc dials
 	// them; nil disables. onLanIPChange fires when a camera's effective
 	// address changes, onLanStatus after every resolve. See lanip.go.
@@ -129,6 +132,12 @@ func (m *Manager) SetGo2RTCAPI(api *go2rtcmgr.APIClient) {
 // if none is attached yet. Callers must handle nil.
 func (m *Manager) go2rtcClient() *go2rtcmgr.APIClient {
 	return m.go2rtc.Load()
+}
+
+// OnPowerChange registers a callback for a camera whose Wyze cloud
+// power state changes at discovery.
+func (m *Manager) OnPowerChange(fn func(cam *Camera, power string)) {
+	m.onPowerChange = fn
 }
 
 // OnStateChange registers a callback for camera state changes.
@@ -228,7 +237,11 @@ func (m *Manager) Discover(ctx context.Context) error {
 
 		if existing, ok := m.cameras[name]; ok {
 			// Update info (IP may have changed)
+			oldPower := existing.GetInfo().Power
 			existing.UpdateInfo(info)
+			if info.Power != "" && info.Power != oldPower && m.onPowerChange != nil {
+				go m.onPowerChange(existing, info.Power)
+			}
 			m.log.Debug().Str("cam", name).Str("ip", info.LanIP).Msg("camera info updated")
 		} else {
 			// New camera

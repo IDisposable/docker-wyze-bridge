@@ -57,6 +57,10 @@
 	has a viewer. `camera.options[].substream_width`
 	(`SUBSTREAM_WIDTH_<CAM>`) sets one camera's width; `0` turns it
 	off. Off by default. From Sam Teasdale's fork.
+- **Camera power follows the Wyze app** (#81): the Power switch sends
+	the cloud `power_on` / `power_off`, and its state comes from the
+	Wyze device list at each refresh (`camera.refresh_interval`, or the
+	Rediscover button).
 - **Camera settings go local first**: night vision, IR LED and flip go
 	over the camera's local session; spotlight and siren go local, then
 	to the Wyze cloud. Motion detection and notifications use the right

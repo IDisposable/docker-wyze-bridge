@@ -68,6 +68,7 @@ func mockWyzeAPIServer(t *testing.T) *httptest.Server {
 						"firmware_ver":  "4.52.9",
 						"device_params": map[string]any{
 							"p2p_id":            "UID01234567890123456",
+							"power_switch":      float64(1),
 							"p2p_type":          float64(4),
 							"ip":                "10.0.0.1",
 							"dtls":              float64(1),

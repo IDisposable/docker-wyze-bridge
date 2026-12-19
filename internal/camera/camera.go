@@ -258,6 +258,13 @@ func (c *Camera) SubstreamURL() string {
 	return c.info().StreamURL("sd")
 }
 
+// SetPower records the Wyze cloud power state after a power command.
+func (c *Camera) SetPower(power string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.Info.Power = power
+}
+
 // UpdateInfo updates the camera info (e.g., after re-discovery with new IP).
 func (c *Camera) UpdateInfo(info wyzeapi.CameraInfo) {
 	c.mu.Lock()

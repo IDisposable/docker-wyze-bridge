@@ -180,6 +180,9 @@ type CameraInfo struct {
 	Online      bool   `json:"online"`
 	ProductType string `json:"product_type"`
 	Thumbnail   string `json:"thumbnail,omitempty"`
+	// Power is the Wyze cloud power_switch: "on", "off", or "" when the
+	// device list does not say.
+	Power string `json:"power,omitempty"`
 }
 
 // ModelName returns the human-friendly model name, falling back to

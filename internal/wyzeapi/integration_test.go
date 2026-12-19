@@ -71,10 +71,11 @@ func fullMockServer(t *testing.T) (*Client, *atomic.Int32) {
 							"enr":           "secret_enr",
 							"firmware_ver":  "4.52.9.4188",
 							"device_params": map[string]any{
-								"p2p_id":   "UIDFRONTDOOR12345678",
-								"p2p_type": float64(4),
-								"ip":       "192.168.1.100",
-								"dtls":     float64(1),
+								"p2p_id":       "UIDFRONTDOOR12345678",
+								"power_switch": float64(0),
+								"p2p_type":     float64(4),
+								"ip":           "192.168.1.100",
+								"dtls":         float64(1),
 								"camera_thumbnails": map[string]any{
 									"thumbnails_url": "https://thumb.jpg",
 								},
@@ -308,6 +309,9 @@ func TestIntegration_GetCameraList(t *testing.T) {
 	}
 	if cam.Thumbnail != "https://thumb.jpg" {
 		t.Errorf("thumbnail = %q", cam.Thumbnail)
+	}
+	if cam.Power != "off" {
+		t.Errorf("power = %q, want off from power_switch 0", cam.Power)
 	}
 	if cam.Name == "" {
 		t.Error("normalized name should be generated")

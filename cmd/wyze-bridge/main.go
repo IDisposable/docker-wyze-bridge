@@ -524,6 +524,11 @@ func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, 
 	ctl := wyzectl.NewClient(ctlBase, mqttLog)
 	ctl.SetBasicAuth(go2rtcAPI.BasicAuthCreds())
 	mqttClient.SetCameraControl(ctl, cfg.SirenEnabled)
+	camMgr.OnPowerChange(func(cam *camera.Camera, power string) {
+		if mqttClient.IsConnected() {
+			mqttClient.PublishPower(cam.Name(), power)
+		}
+	})
 
 	mqttClient.SetGo2RTCInfo(func(ctx context.Context) (string, string, error) {
 		info, err := go2rtcAPI.GetInfo(ctx)

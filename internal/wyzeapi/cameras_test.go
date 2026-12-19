@@ -385,3 +385,21 @@ func TestMacSuffix(t *testing.T) {
 		}
 	}
 }
+
+func TestPowerState(t *testing.T) {
+	for _, c := range []struct {
+		v    any
+		want string
+	}{
+		{float64(1), "on"}, {float64(0), "off"}, {"1", "on"}, {"0", "off"},
+		{float64(2), ""}, {"x", ""}, {nil, ""},
+	} {
+		params := map[string]any{}
+		if c.v != nil {
+			params["power_switch"] = c.v
+		}
+		if got := powerState(params); got != c.want {
+			t.Errorf("powerState(%v) = %q, want %q", c.v, got, c.want)
+		}
+	}
+}

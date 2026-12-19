@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	paho "github.com/eclipse/paho.mqtt.golang"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 )
 
 // subscribeCommands subscribes to all camera command topics.
@@ -139,13 +141,19 @@ func (c *Client) handlePowerCommand(_ paho.Client, msg paho.Message) {
 
 	switch payload {
 	case "on", "start", "1", "true":
-		go c.camMgr.StartStream(c.rootCtx, camName)
 		c.publish(fmt.Sprintf("%s/%s/power", c.topic, camName), "on", true)
 		c.publish(fmt.Sprintf("%s/%s/state", c.topic, camName), "connected", true)
+		c.runOrdered(camName, func() {
+			c.cloudPower(cam, "on")
+			c.camMgr.StartStream(c.rootCtx, camName)
+		})
 	case "off", "stop", "0", "false":
-		go c.camMgr.StopStream(c.rootCtx, camName)
 		c.publish(fmt.Sprintf("%s/%s/power", c.topic, camName), "off", true)
 		c.publish(fmt.Sprintf("%s/%s/state", c.topic, camName), "disconnected", true)
+		c.runOrdered(camName, func() {
+			c.camMgr.StopStream(c.rootCtx, camName)
+			c.cloudPower(cam, "off")
+		})
 	case "restart":
 		go c.camMgr.RestartStream(c.rootCtx, camName)
 		if c.wyzeAPI != nil {
@@ -224,4 +232,17 @@ func (c *Client) handleDiscoverCommand(_ paho.Client, _ paho.Message) {
 	if c.onDiscover != nil {
 		go c.onDiscover(c.rootCtx)
 	}
+}
+
+// cloudPower turns the camera on or off with the Wyze cloud power_on /
+// power_off action, which the Wyze app also uses.
+func (c *Client) cloudPower(cam *camera.Camera, power string) {
+	if c.wyzeAPI == nil {
+		return
+	}
+	if err := c.wyzeAPI.RunAction(cam.GetInfo(), "power_"+power); err != nil {
+		c.log.Error().Err(err).Str("cam", cam.Name()).Str("power", power).Msg("power command failed")
+		return
+	}
+	cam.SetPower(power)
 }
