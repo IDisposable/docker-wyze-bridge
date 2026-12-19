@@ -106,6 +106,9 @@ func (c *Client) GetCameraList() ([]CameraInfo, error) {
 			Online:      true,
 		}
 		cam.Power = powerState(params)
+		cam.Dongle = getString(params, "dongle_product_model")
+		cam.SignalStrength = optInt(params, "signal_strength")
+		cam.RSSI = optInt(params, "rssi")
 
 		// Extract thumbnail
 		if thumbs, ok := params["camera_thumbnails"].(map[string]any); ok {
@@ -274,6 +277,40 @@ func (c *Client) SetProperty(cam CameraInfo, pid, pvalue string) error {
 	return nil
 }
 
+// GetPropertyList reads all of a device's cloud properties, by P-id,
+// with get_property_list and an empty target_pid_list, as wyzeapy does.
+func (c *Client) GetPropertyList(cam CameraInfo) (map[string]string, error) {
+	resp, err := c.withFreshAuth(func(auth *AuthState) (map[string]any, error) {
+		payload := authenticatedPayload(auth, "get_property_list")
+		payload["device_mac"] = cam.MAC
+		payload["device_model"] = cam.Model
+		payload["target_pid_list"] = []string{}
+		return c.postJSON(c.WyzeURL+"/v2/device/get_property_list", c.defaultHeaders(), payload)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("get_property_list: %w", err)
+	}
+	list, _ := resp["property_list"].([]any)
+	props := make(map[string]string, len(list))
+	for _, item := range list {
+		p, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		pid := strings.ToUpper(getString(p, "pid"))
+		if pid == "" {
+			continue
+		}
+		switch v := p["value"].(type) {
+		case string:
+			props[pid] = v
+		case float64:
+			props[pid] = strconv.FormatFloat(v, 'f', -1, 64)
+		}
+	}
+	return props, nil
+}
+
 // GetDeviceInfo fetches device properties from the Wyze cloud API.
 func (c *Client) GetDeviceInfo(cam CameraInfo) ([]map[string]any, error) {
 	resp, err := c.withFreshAuth(func(auth *AuthState) (map[string]any, error) {
@@ -341,6 +378,23 @@ func getString(m map[string]any, key string) string {
 		}
 	}
 	return ""
+}
+
+// optInt reads a number, or a numeric string, at key; nil when absent.
+func optInt(m map[string]any, key string) *int {
+	var n int
+	switch v := m[key].(type) {
+	case float64:
+		n = int(v)
+	case string:
+		var err error
+		if n, err = strconv.Atoi(strings.TrimSpace(v)); err != nil {
+			return nil
+		}
+	default:
+		return nil
+	}
+	return &n
 }
 
 func getInt(m map[string]any, key string) int {

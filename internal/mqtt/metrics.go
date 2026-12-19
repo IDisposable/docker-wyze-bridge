@@ -49,7 +49,8 @@ func (c *Client) PublishBridgeMetrics(uptimeSec, cameraCount, streamingCount, er
 }
 
 // RunMetricsPublisher ticks every 30s, emits the gauge set, the
-// recording state and health of each camera, and the bridge status.
+// recording state, health and device list values of each camera, and
+// the bridge status.
 // Blocks; call from a goroutine.
 // Stops when ctx ends.
 //
@@ -75,6 +76,7 @@ func (c *Client) RunMetricsPublisher(
 		for _, cam := range cams {
 			c.PublishCameraRecording(cam.Name(), isRecordingFn(cam.Name()))
 			c.PublishCameraHealth(cam)
+			c.PublishCloudInfo(cam)
 		}
 		c.PublishBridgeStatus()
 	}

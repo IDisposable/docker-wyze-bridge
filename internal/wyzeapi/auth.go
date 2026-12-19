@@ -42,6 +42,8 @@ var scSV = map[string][2]string{
 	"get_device_Info": {"01dd431d098546f9baf5233724fa2ee2", "0bc2c3bedf6c4be688754c9ad42bbf2e"},
 	"get_event_list":  {"9f275790cab94a72bd206c8876429f3c", "782ced6909a44d92a1f70d582bbe88be"},
 	"set_device_Info": {"01dd431d098546f9baf5233724fa2ee2", "e8e1db44128f4e31a2047a8f5f80b2bd"},
+	// get_property_list: the pair wyzeapy base_service.py sends.
+	"get_property_list": {"9f275790cab94a72bd206c8876429f3c", "9d74946e652647e9b6c9d59326aef104"},
 }
 
 // Known app_id → secret mappings.

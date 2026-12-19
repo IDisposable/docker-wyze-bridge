@@ -207,6 +207,8 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 		"device":                device,
 	})
 
+	c.publishCloudDiscovery(name, mac, info, device)
+
 	for topic, cfg := range c.healthDiscovery(name, mac, info.Nickname, device) {
 		c.publishDiscoveryConfig(topic, cfg)
 	}
@@ -215,13 +217,61 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 	if !cam.UsesTUTK() {
 		return
 	}
-	c.publishTutkControls(name, mac, info.Nickname, device)
+	c.publishTutkControls(name, mac, info.Nickname, device, !info.HasGarageDongle())
 	if info.IsPanCam() {
 		c.publishPanControls(name, mac, info.Nickname, device)
 	}
 }
 
-func (c *Client) publishTutkControls(name, mac, nickname string, device map[string]any) {
+// publishCloudDiscovery registers the entities that come from the Wyze
+// cloud: the notifications switch (cloud P1, not on devicemgmt models)
+// and the Wi-Fi sensors when the device list has them.
+func (c *Client) publishCloudDiscovery(name, mac string, info wyzeapi.CameraInfo, device map[string]any) {
+	topic := func(component, suffix string) string {
+		return fmt.Sprintf("%s/%s/%s_%s/config", c.dtopic, component, mac, suffix)
+	}
+	if info.UsesDeviceMgmt() {
+		c.publish(topic("switch", "notifications"), "", true)
+	} else {
+		c.publishDiscoveryConfig(topic("switch", "notifications"), map[string]any{
+			"name":          info.Nickname + " Notifications",
+			"unique_id":     "wyze_" + mac + "_notifications",
+			"state_topic":   fmt.Sprintf("%s/%s/notifications", c.topic, name),
+			"command_topic": fmt.Sprintf("%s/%s/set/notifications", c.topic, name),
+			"payload_on":    "1",
+			"payload_off":   "2",
+			"icon":          "mdi:bell",
+			"device":        device,
+		})
+	}
+	if info.SignalStrength != nil {
+		c.publishDiscoveryConfig(topic("sensor", "wifi"), map[string]any{
+			"name":            info.Nickname + " Wi-Fi Signal",
+			"unique_id":       "wyze_" + mac + "_wifi",
+			"state_topic":     fmt.Sprintf("%s/%s/wifi", c.topic, name),
+			"state_class":     "measurement",
+			"entity_category": "diagnostic",
+			"icon":            "mdi:wifi",
+			"device":          device,
+		})
+	}
+	if info.RSSI != nil {
+		c.publishDiscoveryConfig(topic("sensor", "rssi"), map[string]any{
+			"name":                info.Nickname + " RSSI",
+			"unique_id":           "wyze_" + mac + "_rssi",
+			"state_topic":         fmt.Sprintf("%s/%s/rssi", c.topic, name),
+			"device_class":        "signal_strength",
+			"unit_of_measurement": "dBm",
+			"state_class":         "measurement",
+			"entity_category":     "diagnostic",
+			"device":              device,
+		})
+	}
+}
+
+// light is false for a camera whose accessory is not a light; it gets
+// no spotlight switch.
+func (c *Client) publishTutkControls(name, mac, nickname string, device map[string]any, light bool) {
 	avail := map[string]any{
 		"availability_topic":    fmt.Sprintf("%s/%s/state", c.topic, name),
 		"payload_available":     "connected",
@@ -281,7 +331,12 @@ func (c *Client) publishTutkControls(name, mac, nickname string, device map[stri
 		"payload_off":   "off",
 	}
 	maps.Copy(spotlight, avail)
-	c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_spotlight/config", c.dtopic, mac), spotlight)
+	spotTopic := fmt.Sprintf("%s/switch/%s_spotlight/config", c.dtopic, mac)
+	if light {
+		c.publishDiscoveryConfig(spotTopic, spotlight)
+	} else {
+		c.publish(spotTopic, "", true)
+	}
 
 	photo := map[string]any{
 		"name":          nickname + " Take Photo",
@@ -368,6 +423,9 @@ func (c *Client) RemoveDiscovery(mac string) {
 		{"switch", "_power"},
 		{"button", "_reboot"},
 		{"button", "_reconnect"},
+		{"switch", "_notifications"},
+		{"sensor", "_wifi"},
+		{"sensor", "_rssi"},
 		{"button", "_snapshot"},
 		{"select", "_quality"},
 		{"select", "_night_vision"},

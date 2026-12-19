@@ -1,0 +1,142 @@
+package mqtt
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"time"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
+)
+
+// cloudReader reads a camera's Wyze cloud properties by P-id.
+// *wyzeapi.Client has it.
+type cloudReader interface {
+	GetPropertyList(cam wyzeapi.CameraInfo) (map[string]string, error)
+}
+
+// cloudPollInterval is how often the cloud properties of each camera
+// are read. cloudPollDelay is the wait before the first read, so
+// discovery and the first connects go first.
+const (
+	cloudPollInterval = 5 * time.Minute
+	cloudPollDelay    = 30 * time.Second
+)
+
+// PublishCloudInfo publishes what the last device list said about cam:
+// the Wi-Fi signal on wifi (signal_strength) and rssi (dBm). A value
+// the device list did not have is not published.
+func (c *Client) PublishCloudInfo(cam *camera.Camera) {
+	if !c.IsConnected() {
+		return
+	}
+	info := cam.GetInfo()
+	if info.SignalStrength != nil {
+		c.publish(fmt.Sprintf("%s/%s/wifi", c.topic, cam.Name()), strconv.Itoa(*info.SignalStrength), true)
+	}
+	if info.RSSI != nil {
+		c.publish(fmt.Sprintf("%s/%s/rssi", c.topic, cam.Name()), strconv.Itoa(*info.RSSI), true)
+	}
+}
+
+// RunCloudPoller reads the cloud properties of each camera every
+// interval and publishes them. Cameras on the devicemgmt service are
+// skipped; their P-ids do not answer. Blocks until ctx ends.
+func (c *Client) RunCloudPoller(ctx context.Context, interval time.Duration) {
+	reader, ok := c.wyzeAPI.(cloudReader)
+	if !ok {
+		return
+	}
+	if interval <= 0 {
+		interval = cloudPollInterval
+	}
+	wait := cloudPollDelay
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+		wait = interval
+		if !c.IsConnected() {
+			continue
+		}
+		for _, cam := range c.camMgr.Cameras() {
+			if ctx.Err() != nil {
+				return
+			}
+			info := cam.GetInfo()
+			if info.UsesDeviceMgmt() {
+				continue
+			}
+			props, err := reader.GetPropertyList(info)
+			if err != nil {
+				c.log.Debug().Err(err).Str("cam", cam.Name()).Msg("cloud property read failed")
+				continue
+			}
+			c.publishCloudProps(cam, props)
+		}
+	}
+}
+
+// publishCloudProps publishes the cloud properties that two or more
+// sources agree on (wyzeapy, wyze-api, wyze-sdk), in the payloads the
+// set handler publishes:
+//
+//	P1    notifications, 1 on, 0 off
+//	P1047 motion detection, 1 on, 0 off; P1029 on the Outdoor Cam
+//	P1049 siren, 1 on, 2 off
+//	P1056 light accessory, 1 on, 2 off; the garage door with HL_CGDC
+//
+// Motion detection comes from the cloud only for a camera with no TUTK
+// session; for a TUTK camera the local readback is newer.
+func (c *Client) publishCloudProps(cam *camera.Camera, props map[string]string) {
+	name := cam.Name()
+	info := cam.GetInfo()
+	pub := func(topic, payload string) {
+		c.publish(fmt.Sprintf("%s/%s/%s", c.topic, name, topic), payload, true)
+	}
+	if v, ok := zeroOffSwitch(props["P1"]); ok {
+		pub("notifications", v)
+	}
+	if !cam.UsesTUTK() {
+		pid := "P1047"
+		if info.Model == "WVOD1" || info.Model == "HL_WCO2" {
+			pid = "P1029"
+		}
+		if v, ok := zeroOffSwitch(props[pid]); ok {
+			pub("motion_detection", v)
+		}
+	}
+	if v, ok := onOffWordProp(props["P1049"]); ok {
+		pub("alarm", v)
+	}
+	if !info.HasGarageDongle() {
+		if v, ok := onOffWordProp(props["P1056"]); ok {
+			pub("spotlight", v)
+		}
+	}
+}
+
+// zeroOffSwitch maps a cloud "1" / "0" to the switch payload "1" / "2".
+func zeroOffSwitch(v string) (string, bool) {
+	switch v {
+	case "1":
+		return "1", true
+	case "0":
+		return "2", true
+	}
+	return "", false
+}
+
+// onOffWordProp maps a cloud "1" / "2" to "on" / "off".
+func onOffWordProp(v string) (string, bool) {
+	switch v {
+	case "1":
+		return "on", true
+	case "2":
+		return "off", true
+	}
+	return "", false
+}

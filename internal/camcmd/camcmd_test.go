@@ -152,6 +152,23 @@ func TestSetWakesOnlyLocalOnlySettings(t *testing.T) {
 	}
 }
 
+func TestSpotlightSkipsGarageDongle(t *testing.T) {
+	l, cl := &fakeLocal{}, &fakeCloud{}
+	s := &Sender{Local: l, Cloud: cl, Log: zerolog.Nop()}
+	garage := tutk
+	garage.Info.Dongle = "HL_CGDC"
+	if _, err := send(t, s, garage, "spotlight", "on"); err != nil {
+		t.Fatalf("local should apply: %v", err)
+	}
+	if len(cl.calls) != 0 {
+		t.Errorf("cloud got %v, want no P1056 write", cl.calls)
+	}
+	webrtc := Target{Name: "garage2", Info: wyzeapi.CameraInfo{Model: "WYZE_CAKP2JFUS", Dongle: "HL_CGDC"}}
+	if _, err := send(t, s, webrtc, "spotlight", "on"); !errors.Is(err, ErrGarageDongle) {
+		t.Errorf("err = %v, want ErrGarageDongle", err)
+	}
+}
+
 func TestSetFallsBackToCloud(t *testing.T) {
 	l, cl := &fakeLocal{fail: errors.New("camera offline")}, &fakeCloud{}
 	s := &Sender{Local: l, Cloud: cl, Log: zerolog.Nop()}

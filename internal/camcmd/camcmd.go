@@ -62,6 +62,9 @@ var (
 	// ErrNoRoute is a setting with no local or cloud command for the
 	// camera.
 	ErrNoRoute = errors.New("no local or cloud command for this setting on this camera")
+	// ErrGarageDongle is a spotlight write refused because the camera's
+	// P1056 drives a garage door controller.
+	ErrGarageDongle = errors.New("camera has the garage door controller on P1056; no cloud spotlight")
 )
 
 // value is a parsed setting: on/off as 1/2, a night vision mode or a
@@ -127,6 +130,10 @@ var settings = map[string]setting{
 		cloud: func(c Cloud, info wyzeapi.CameraInfo, v value) error {
 			if info.Model == "HL_BC" {
 				return c.RunAction(info, onOff(v, "floodlight_on", "floodlight_off"))
+			}
+			// P1056 is the door on a camera with the garage controller.
+			if info.HasGarageDongle() {
+				return ErrGarageDongle
 			}
 			return c.SetProperty(info, "P1056", strconv.Itoa(v.n))
 		},
@@ -239,10 +246,18 @@ func (s *Sender) Set(ctx context.Context, t Target, property, raw string, applie
 		}
 	}
 	if spec.cloud != nil && s.Cloud != nil {
-		tried = true
-		if err := spec.cloud(s.Cloud, t.Info, v); err != nil {
+		err := spec.cloud(s.Cloud, t.Info, v)
+		switch {
+		case errors.Is(err, ErrGarageDongle):
+			// Not a cloud path for this camera.
+			if !tried {
+				return err
+			}
+		case err != nil:
+			tried = true
 			errs = append(errs, fmt.Errorf("cloud: %w", err))
-		} else {
+		default:
+			tried = true
 			mark()
 		}
 	}

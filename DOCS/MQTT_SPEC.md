@@ -19,6 +19,11 @@ current Go rewrite implementation plan.
 	on the state topics: every 60s for a camera with a live session (it never
 	wakes a camera for this), and on `{topic}/{cam}/{property}/get` (it wakes the
 	camera).
+- The bridge reads each camera's cloud properties with `get_property_list`
+	every 5 min (first read 30s after start) and publishes notifications, siren,
+	light and, for a camera with no TUTK session, motion detection. Devicemgmt
+	models (`LD_CFP`, `AN_RSCW`, `GW_GC1`, `GW_GC2`, `HL_PAN4`) are skipped: their
+	settings are on a Wyze service the bridge has no client for.
 
 Legend used in this document:
 
@@ -87,19 +92,21 @@ property is set from the WebUI's camera controls
 | `{topic}/{cam}/audio` | `true` / `false` | switch | |
 | `{topic}/{cam}/night_vision` | `auto` / `on` / `off` | select | `param_info` 2: `3`/`1`/`2` |
 | `{topic}/{cam}/net_mode` | `lan` / `p2p` | sensor | |
-| `{topic}/{cam}/irled` | `on` / `off` | switch | `param_info` 50; `1`=on, `2`=off |
-| `{topic}/{cam}/status_light` | `on` / `off` | switch | `param_info` 1; `1`=on, `2`=off |
+| `{topic}/{cam}/irled` | `1` / `2` | switch | `param_info` 50; `1`=on, `2`=off |
+| `{topic}/{cam}/status_light` | `1` / `2` | switch | `param_info` 1; `1`=on, `2`=off |
 | `{topic}/{cam}/motion` | `1` / `2` | binary_sensor | `1`=motion, `2`=clear |
-| `{topic}/{cam}/motion_detection` | `1` / `2` | switch | `param_info` 13; `1`=on, `2`=off |
-| `{topic}/{cam}/notifications` | `1` / `2` | switch | `1`=on, `2`=off |
+| `{topic}/{cam}/motion_detection` | `1` / `2` | switch | `param_info` 13; `1`=on, `2`=off. A camera with no TUTK session: cloud `P1047` (`P1029` on `WVOD1`, `HL_WCO2`) every 5 min |
+| `{topic}/{cam}/notifications` | `1` / `2` | switch | Cloud `P1` (`1` on, `0` off), read every 5 min. No entity on devicemgmt models (`LD_CFP`, `AN_RSCW`, `GW_GC1`, `GW_GC2`, `HL_PAN4`) |
 | `{topic}/{cam}/motion_tagging` | `1` / `2` | switch | `param_info` 21; `1`=on, `2`=off |
 | `{topic}/{cam}/bitrate` | integer (kbps) | number | `param_info` 3; range 1 to 1000 |
 | `{topic}/{cam}/fps` | integer | number | `param_info` 5; range 1 to 30 |
 | `{topic}/{cam}/res` | integer (camera resolution code) | none | `param_info` 4, or K10050 `res` |
-| `{topic}/{cam}/wifi` | integer (dBm or %) | sensor | Not published: no known source |
+| `{topic}/{cam}/wifi` | integer, unit not known | sensor | Device list `signal_strength`, each 30s from the last refresh. Only when the device list has it |
+| `{topic}/{cam}/rssi` | integer (dBm) | sensor | Device list `rssi`, each 30s from the last refresh. Only when the device list has it |
 | `{topic}/{cam}/hor_flip` | `1` / `2` | switch | `param_info` 6; `1`=on, `2`=off |
 | `{topic}/{cam}/ver_flip` | `1` / `2` | switch | `param_info` 7; `1`=on, `2`=off |
-| `{topic}/{cam}/alarm` | `1` / `2` | siren | `1`=on, `2`=off |
+| `{topic}/{cam}/alarm` | `on` / `off` | siren | Cloud `P1049` (`1` on, `2` off), read every 5 min |
+| `{topic}/{cam}/spotlight` | `on` / `off` | switch | Cloud `P1056` (`1` on, `2` off), read every 5 min. Not on a camera with the garage door controller (`HL_CGDC`) |
 | `{topic}/{cam}/recording` | `ON` / `OFF` | switch | Bridge-managed recording |
 | `{topic}/{cam}/camera_info` | JSON object | — | `{ip, model, fw_version, mac}` |
 | `{topic}/{cam}/stream_info` | JSON object | — | `{rtsp_url, webrtc_url, hls_url}`, and `rtsp_sub_url` when the camera has a substream |
@@ -127,7 +134,7 @@ property is set from the WebUI's camera controls
 | `irled` | `on` / `off` / `1` / `2` | Local K10046 |
 | `hor_flip` | `on` / `off` / `1` / `2` | Local K10052 |
 | `ver_flip` | `on` / `off` / `1` / `2` | Local K10052 |
-| `spotlight` | `on` / `off` | Local K10646, then cloud `P1056` (`HL_BC`: `floodlight_on` / `floodlight_off`) |
+| `spotlight` | `on` / `off` | Local K10646, then cloud `P1056` (`HL_BC`: `floodlight_on` / `floodlight_off`). No cloud write with the garage door controller (`HL_CGDC`), where `P1056` is the door |
 | `alarm` | `on` / `off` | Local K10630, then cloud `siren_on` / `siren_off`. Needs `SIREN_ENABLED=true` |
 | `motion_detection` | `on` / `off` / `1` / `2` | Local K10202 or K10206 (by model), then cloud `P1047` and `P1001` (`1` / `0`); `WVOD1` and `HL_WCO2`: cloud `P1029` alone |
 | `notifications` | `on` / `off` / `1` / `2` | Cloud `P1` (`1` / `0`) |
@@ -398,4 +405,4 @@ for reasonable command cadence.
 | Property state from live TUTK polling (`param_info`, `K10050`) | Implemented: 60s poll of live sessions, and `{cam}/{property}/get` |
 | Motion event parity (`{cam}/motion`) from camera alarm stream | Deferred |
 | `res` from readback | Implemented, raw camera code |
-| `wifi` sensor | Not implemented: no known source |
+| `wifi` / `rssi` sensors | Implemented from the device list |

@@ -2,6 +2,7 @@ package wyzeapi
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -71,11 +72,13 @@ func fullMockServer(t *testing.T) (*Client, *atomic.Int32) {
 							"enr":           "secret_enr",
 							"firmware_ver":  "4.52.9.4188",
 							"device_params": map[string]any{
-								"p2p_id":       "UIDFRONTDOOR12345678",
-								"power_switch": float64(0),
-								"p2p_type":     float64(4),
-								"ip":           "192.168.1.100",
-								"dtls":         float64(1),
+								"p2p_id":               "UIDFRONTDOOR12345678",
+								"power_switch":         float64(0),
+								"p2p_type":             float64(4),
+								"rssi":                 float64(-61),
+								"dongle_product_model": "HL_CGDC",
+								"ip":                   "192.168.1.100",
+								"dtls":                 float64(1),
 								"camera_thumbnails": map[string]any{
 									"thumbnails_url": "https://thumb.jpg",
 								},
@@ -104,6 +107,18 @@ func fullMockServer(t *testing.T) (*Client, *atomic.Int32) {
 		case "/app/v2/device/set_property":
 			json.NewEncoder(w).Encode(map[string]any{
 				"code": "1", "data": map[string]any{},
+			})
+		case "/app/v2/device/get_property_list":
+			json.NewEncoder(w).Encode(map[string]any{
+				"code": "1",
+				"data": map[string]any{
+					"property_list": []any{
+						map[string]any{"pid": "P1", "value": "1"},
+						map[string]any{"pid": "p1047", "value": "0"},
+						map[string]any{"pid": "P8", "value": float64(87)},
+						map[string]any{"value": "no pid"},
+					},
+				},
 			})
 		case "/app/v2/device/get_device_Info":
 			json.NewEncoder(w).Encode(map[string]any{
@@ -313,6 +328,12 @@ func TestIntegration_GetCameraList(t *testing.T) {
 	if cam.Power != "off" {
 		t.Errorf("power = %q, want off from power_switch 0", cam.Power)
 	}
+	if cam.RSSI == nil || *cam.RSSI != -61 || cam.SignalStrength != nil {
+		t.Errorf("rssi = %v, signal_strength = %v; want -61 and nil", cam.RSSI, cam.SignalStrength)
+	}
+	if !cam.HasGarageDongle() {
+		t.Errorf("dongle = %q, want the garage controller", cam.Dongle)
+	}
 	if cam.Name == "" {
 		t.Error("normalized name should be generated")
 	}
@@ -340,6 +361,20 @@ func TestIntegration_GetDeviceInfo(t *testing.T) {
 	}
 	if len(props) != 3 {
 		t.Errorf("expected 3 properties, got %d", len(props))
+	}
+}
+
+func TestIntegration_GetPropertyList(t *testing.T) {
+	c, _ := fullMockServer(t)
+	c.SetAuth(&AuthState{AccessToken: "tok", PhoneID: "ph", ExpiresAt: time.Now().Add(1 * time.Hour)})
+
+	props, err := c.GetPropertyList(CameraInfo{MAC: "AABBCCDDEEFF", Model: "HL_CAM4"})
+	if err != nil {
+		t.Fatalf("GetPropertyList: %v", err)
+	}
+	want := map[string]string{"P1": "1", "P1047": "0", "P8": "87"}
+	if !maps.Equal(props, want) {
+		t.Errorf("props = %v, want %v", props, want)
 	}
 }
 

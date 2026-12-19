@@ -218,7 +218,7 @@ func (s *Server) handleAPICameraAction(w http.ResponseWriter, r *http.Request) {
 		published, err := s.setCameraProperty(cam, body.Property, body.Value)
 		if err != nil {
 			status := http.StatusBadGateway
-			if errors.Is(err, camcmd.ErrNoRoute) {
+			if errors.Is(err, camcmd.ErrNoRoute) || errors.Is(err, camcmd.ErrGarageDongle) {
 				status = http.StatusServiceUnavailable
 			}
 			writeJSONError(w, status, err.Error())

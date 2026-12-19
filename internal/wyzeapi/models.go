@@ -183,6 +183,36 @@ type CameraInfo struct {
 	// Power is the Wyze cloud power_switch: "on", "off", or "" when the
 	// device list does not say.
 	Power string `json:"power,omitempty"`
+	// Dongle is device_params.dongle_product_model, the accessory on the
+	// camera: HL_CFL floodlight, HL_CAM3SS lamp socket, HL_CGDC garage
+	// door controller. "" is none.
+	Dongle string `json:"dongle,omitempty"`
+	// SignalStrength and RSSI are device_params.signal_strength and
+	// rssi, the Wi-Fi signal the camera last reported to the cloud. nil
+	// is not reported. RSSI is in dBm; the unit of SignalStrength is not
+	// known.
+	SignalStrength *int `json:"signal_strength,omitempty"`
+	RSSI           *int `json:"rssi,omitempty"`
+}
+
+// HasGarageDongle says whether the camera has the garage door
+// controller, which takes P1056 for the door, not a light.
+func (c CameraInfo) HasGarageDongle() bool {
+	return c.Dongle == "HL_CGDC"
+}
+
+// devicemgmtModels take their cloud commands from Wyze's devicemgmt
+// service, not set_property and run_action (wyzeapy
+// DEVICEMGMT_API_MODELS, wyze-api adds GW_GC2). The bridge has no
+// devicemgmt client yet.
+var devicemgmtModels = map[string]bool{
+	"LD_CFP": true, "AN_RSCW": true, "GW_GC1": true, "GW_GC2": true, "HL_PAN4": true,
+}
+
+// UsesDeviceMgmt says whether the camera's cloud settings are on the
+// devicemgmt service, so P-id reads and writes do not reach it.
+func (c CameraInfo) UsesDeviceMgmt() bool {
+	return devicemgmtModels[c.Model]
 }
 
 // ModelName returns the human-friendly model name, falling back to

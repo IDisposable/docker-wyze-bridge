@@ -365,6 +365,7 @@ func main() {
 	if mqttClient != nil {
 		startedAt := time.Now()
 		go mqttClient.RunParamPoller(ctx, 0)
+		go mqttClient.RunCloudPoller(ctx, 0)
 		go mqttClient.RunMetricsPublisher(ctx, 30*time.Second,
 			func() int { return int(time.Since(startedAt).Seconds()) },
 			func() int {
