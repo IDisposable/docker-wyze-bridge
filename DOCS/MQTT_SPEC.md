@@ -129,7 +129,7 @@ property is set from the WebUI's camera controls
 | `ver_flip` | `on` / `off` / `1` / `2` | Local K10052 |
 | `spotlight` | `on` / `off` | Local K10646, then cloud `P1056` (`HL_BC`: `floodlight_on` / `floodlight_off`) |
 | `alarm` | `on` / `off` | Local K10630, then cloud `siren_on` / `siren_off`. Needs `SIREN_ENABLED=true` |
-| `motion_detection` | `on` / `off` / `1` / `2` | Local K10202 or K10206 (by model), then cloud `P1047` and `P1001` (`1` / `0`) |
+| `motion_detection` | `on` / `off` / `1` / `2` | Local K10202 or K10206 (by model), then cloud `P1047` and `P1001` (`1` / `0`); `WVOD1` and `HL_WCO2`: cloud `P1029` alone |
 | `notifications` | `on` / `off` / `1` / `2` | Cloud `P1` (`1` / `0`) |
 | `status_light` | `on` / `off` / `1` / `2` | Local K10032 |
 | `motion_tagging` | `on` / `off` / `1` / `2` | Local K10292 |

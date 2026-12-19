@@ -92,6 +92,8 @@ func TestSetRoutes(t *testing.T) {
 		{"hor_flip", "OFF", []string{"garage:hor_flip=false"}, nil, "2", ""},
 		{"ver_flip", "1", []string{"garage:ver_flip=true"}, nil, "1", ""},
 		{"motion_detection", "off", []string{"garage:motion_detection=false"}, []string{"P1047=0", "P1001=0"}, "2", ""},
+		{"motion_detection", "on", []string{"garage:motion_detection=true"}, []string{"P1029=1"}, "1", "WVOD1"},
+		{"motion_detection", "off", []string{"garage:motion_detection=false"}, []string{"P1029=0"}, "2", "HL_WCO2"},
 		{"notifications", "on", nil, []string{"P1=1"}, "1", ""},
 		{"spotlight", "on", []string{"garage:spotlight=true"}, []string{"P1056=1"}, "on", ""},
 		{"spotlight", "off", []string{"garage:spotlight=false"}, []string{"floodlight_off"}, "off", "HL_BC"},

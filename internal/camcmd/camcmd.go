@@ -3,12 +3,12 @@
 // then sends the cloud command when one is known.
 //
 // Cloud IDs come from wyze-sdk and wyzeapy: P1 notifications, P3
-// power, P5 online, P1047 and P1001 motion detection, P1056 the
-// spotlight or floodlight accessory, and the siren_on / siren_off
-// actions. Night vision, IR LED, flip, status light, motion tagging,
-// bitrate and fps have no known cloud command, so Set sends them only
-// through go2rtc's local TUTK session, with Sender.Wake so go2rtc
-// dials a camera that has no viewer.
+// power, P5 online, P1047 and P1001 motion detection (P1029 on the
+// Outdoor Cam), P1056 the spotlight or floodlight accessory, and the
+// siren_on / siren_off actions. Night vision, IR LED, flip, status
+// light, motion tagging, bitrate and fps have no known cloud command,
+// so Set sends them only through go2rtc's local TUTK session, with
+// Sender.Wake so go2rtc dials a camera that has no viewer.
 package camcmd
 
 import (
@@ -109,6 +109,10 @@ var settings = map[string]setting{
 		},
 		cloud: func(c Cloud, info wyzeapi.CameraInfo, v value) error {
 			pv := zeroOff(v)
+			// The Outdoor Cam takes P1029 alone (wyzeapy, wyze-api).
+			if info.Model == "WVOD1" || info.Model == "HL_WCO2" {
+				return c.SetProperty(info, "P1029", pv)
+			}
 			if err := c.SetProperty(info, "P1047", pv); err != nil {
 				return err
 			}
