@@ -38,6 +38,9 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 | #189 | 5.2.0-edge: MQTT `stream_ok` and `video` entities with the last go2rtc error. |
 | #34 | 5.2.0-edge: ONVIF server, one device per camera at `/onvif/<cam>/`, WS-Discovery, PTZ. Not tested on an NVR yet. |
 | #188 | 5.2.0-edge: the go2rtc probe no longer panics with `verbose=true` and no audio (IDisposable/go2rtc@5b895fe). The V1 stream is still open. |
+| #103 | `SUBSTREAM` (SD channel) and `SUBSTREAM_WIDTH` (transcode) on `dev` (0884e1b, c83f501). |
+| #131 | Dashboard snapshot docs on `dev` (59b0297). |
+| #137 | Closed. The flip switches exist since 4.3.0. |
 
 ## Open PRs
 
@@ -65,22 +68,21 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 | [#145](https://github.com/IDisposable/docker-wyze-bridge/issues/145) | OG producer stub. Retest; LAN-direct may fix it. |
 | [#169](https://github.com/IDisposable/docker-wyze-bridge/issues/169) | Discovery timeout. Point to the firewall note (#175) and the LAN resolver. |
 | [#97](https://github.com/IDisposable/docker-wyze-bridge/issues/97), [#164](https://github.com/IDisposable/docker-wyze-bridge/issues/164) | V4 WebUI or decoder errors. The #199 player fixes are on `dev`; ask for a retest on the next beta. |
-| [#103](https://github.com/IDisposable/docker-wyze-bridge/issues/103) | Substreams. Document the supported quality settings. |
 | [#90](https://github.com/IDisposable/docker-wyze-bridge/issues/90) | MQTT with RTSP firmware. Ask for a retest. |
 
 ## Model requests
 
 Do not add a model without hardware evidence: discovery metadata, firmware and logs.
 
-| Issue | Model |
-|---|---|
-| [#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184) | Indoor Cam Pan (`WYZECPANL`) |
-| [#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162) | `ME_DB1` doorbell |
-| [#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141) | `ME_WCO3` |
-| [#125](https://github.com/IDisposable/docker-wyze-bridge/issues/125) | Outdoor V2 |
-| [#80](https://github.com/IDisposable/docker-wyze-bridge/issues/80) | Battery doorbell |
-| [#181](https://github.com/IDisposable/docker-wyze-bridge/issues/181) | OG over Lake (Agora). Related to #161. |
-| [#177](https://github.com/IDisposable/docker-wyze-bridge/issues/177) | `GW_DUO` split lenses |
+| Issue | Model | Evidence in the issue | Test to ask for |
+|---|---|---|---|
+| [#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184) | Indoor Cam Pan (`WYZECPANL`) | Firmware 2.1.0.136, no RTSP option. No log. | A `LOG_LEVEL=debug` discovery line. Then try `MODEL_OVERRIDES=WYZECPANL:is_webrtc=true,is_pan=true`. The 2.x firmware is not the 4.x TUTK line; that is a guess. |
+| [#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162) | `ME_DB1` doorbell | Skipped for missing P2P params on 4.5.0; no LAN IP. TUTK gave `IOTC_ER_UNLICENSE` on the old bridge. | `MODEL_OVERRIDES=ME_DB1:is_webrtc=true,is_doorbell=true`. A WebRTC model now needs only MAC and model, so it gets past discovery. If KVS never answers, it is probably Lake, as `ME_WCO3` is. |
+| [#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141) | `ME_WCO3` Solar Cam Pan | Skipped for missing P2P params. SecKatie/wyzeapy#336 played it live over Agora (Lake), not KVS. | None until there is a Lake source. Same work as #181 and #161. |
+| [#125](https://github.com/IDisposable/docker-wyze-bridge/issues/125) | Outdoor V2 (`HL_WCO2`) | Firmware 4.48.4.450, `dtls=false`, base station subnet, next to a `WVODB1`. Failed with `only DTLS cameras are supported`. | Retest on 5.1.1: the fork dials non-DTLS cameras now. If K-auth fails, try a `GO2RTC_EXTRA_STREAMS` copy of the URL with `&hltype=0x100` (see #188). |
+| [#80](https://github.com/IDisposable/docker-wyze-bridge/issues/80) | Battery video doorbell | No model code, no log. | A `LOG_LEVEL=debug` discovery line with the model code. |
+| [#181](https://github.com/IDisposable/docker-wyze-bridge/issues/181) | OG (`GW_GC1`) firmware 1.1.0.123 | Full Lake flow from my.wyze.com; web live view needs a subscription. | Retest on 5.1.1: OG now streams over Gwell LAN-direct (7e62596), which may not need Lake. |
+| [#177](https://github.com/IDisposable/docker-wyze-bridge/issues/177) | `GW_DUO` split lenses | racketier: gwell-proxy LAN-direct gives both lenses stacked, 2304x2592, no PIP. | `MODEL_OVERRIDES=GW_DUO:is_webrtc=false,is_gwell=true,is_gwell_p2p=true`, then split with the card's `view_box`. |
 
 ## Feature requests and support questions
 
@@ -89,9 +91,7 @@ Do not add a model without hardware evidence: discovery metadata, firmware and l
 | [#34](https://github.com/IDisposable/docker-wyze-bridge/issues/34) | ONVIF is in 5.2.0-edge. Ask for an NVR test (UniFi Protect, Blue Iris), then close. |
 | [#81](https://github.com/IDisposable/docker-wyze-bridge/issues/81) | Power state sync. Ask which state source is correct. |
 | [#105](https://github.com/IDisposable/docker-wyze-bridge/issues/105) | Pan V3 cruise points. MQTT `pan_cruise` exists; cruise points do not. |
-| [#131](https://github.com/IDisposable/docker-wyze-bridge/issues/131) | Snapshot on an HA dashboard. Document the snapshot URL. |
-| [#137](https://github.com/IDisposable/docker-wyze-bridge/issues/137) | Flip lens. MQTT `hor_flip` / `ver_flip` exist; confirm and close. |
-| [#140](https://github.com/IDisposable/docker-wyze-bridge/issues/140) | Outdoor base station image upload. Confirm scope. |
+| [#140](https://github.com/IDisposable/docker-wyze-bridge/issues/140) | Outdoor v1 (`WVOD1`) behind a `WVODB1` base station: no stream on 4.6.0-beta (`only DTLS cameras are supported`). b27c100 (5.0.0) routes it through the base station. Ask for a retest on 5.1.1. |
 | [#60](https://github.com/IDisposable/docker-wyze-bridge/issues/60) | Unraid. Community docs. |
 | [#142](https://github.com/IDisposable/docker-wyze-bridge/issues/142), [#151](https://github.com/IDisposable/docker-wyze-bridge/issues/151) | Support questions. Answer and close. |
 | [#122](https://github.com/IDisposable/docker-wyze-bridge/issues/122), [#127](https://github.com/IDisposable/docker-wyze-bridge/issues/127), [#136](https://github.com/IDisposable/docker-wyze-bridge/issues/136) | No usable detail. Ask once, then close. |
