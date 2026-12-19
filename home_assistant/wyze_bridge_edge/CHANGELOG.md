@@ -52,8 +52,10 @@ not show
 - **Old non-DTLS cameras** ([#203](https://github.com/IDisposable/docker-wyze-bridge/issues/203)):
 	for a camera with no DTLS (for example a V2 or Pan v1 on the RTSP
 	firmware), go2rtc now logs in and sends commands as the mrlt8
-	bridge did. The first command timed out with `K10001 failed`. Not
-	yet confirmed on such a camera.
+	bridge did. The first command timed out with `K10001 failed`. A
+	probe that waits for audio no longer ends the stream. The Wyze Cam
+	V1 (`WYZEC1`) gets no resolution command, which dropped its link.
+	Tested on a V1 with firmware 3.9.4.35; not yet on a V2 or Pan v1.
 
 ## 5.2.0-edge
 
