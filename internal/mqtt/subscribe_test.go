@@ -1,9 +1,75 @@
 package mqtt
 
 import (
+	"errors"
 	"strings"
 	"testing"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
+	"github.com/rs/zerolog"
 )
+
+type fakePowerCloud struct {
+	err    error
+	action string
+}
+
+func (f *fakePowerCloud) SetProperty(wyzeapi.CameraInfo, string, string) error { return nil }
+func (f *fakePowerCloud) RunAction(_ wyzeapi.CameraInfo, action string) error {
+	f.action = action
+	return f.err
+}
+
+func TestCloudPowerPublishesConfirmedState(t *testing.T) {
+	tests := []struct {
+		name        string
+		initial     string
+		command     string
+		actionErr   error
+		wantPower   string
+		wantPublish bool
+	}{
+		{name: "success", initial: "off", command: "on", wantPower: "on", wantPublish: true},
+		{name: "failure restores existing state", initial: "on", command: "off", actionErr: errors.New("offline"), wantPower: "on", wantPublish: true},
+		{name: "failure with unknown state", command: "off", actionErr: errors.New("offline")},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "cam", Power: tt.initial}, "hd", true, false)
+			api := &fakePowerCloud{err: tt.actionErr}
+			var published []string
+			c := &Client{
+				log:     zerolog.Nop(),
+				topic:   "wyze",
+				wyzeAPI: api,
+				publishHook: func(topic, payload string, retained bool) {
+					if topic != "wyze/cam/power" || !retained {
+						t.Errorf("publish(%q, %q, %v)", topic, payload, retained)
+					}
+					published = append(published, payload)
+				},
+			}
+
+			c.cloudPower(cam, tt.command)
+
+			if got := cam.GetInfo().Power; got != tt.wantPower {
+				t.Errorf("camera power = %q, want %q", got, tt.wantPower)
+			}
+			if api.action != "power_"+tt.command {
+				t.Errorf("action = %q, want power_%s", api.action, tt.command)
+			}
+			if tt.wantPublish {
+				if len(published) != 1 || published[0] != tt.wantPower {
+					t.Errorf("published = %v, want [%q]", published, tt.wantPower)
+				}
+			} else if len(published) != 0 {
+				t.Errorf("published = %v, want no update for unknown power", published)
+			}
+		})
+	}
+}
 
 // TestSubscribeCommandParsing tests the topic parsing logic used by handleSetCommand.
 func TestParseSetCommandTopic(t *testing.T) {
