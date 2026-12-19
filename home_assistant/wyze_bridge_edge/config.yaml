@@ -58,6 +58,7 @@ options:
   filter: {}
   location: {}
   webhooks: {}
+  alerts: {}
   onvif: {}
   gwell:
     manual_ips: []
@@ -81,6 +82,7 @@ schema:
     api_token: str?
     stream_auth: str?
     go2rtc_url: url?
+    stun_server: str?
   camera:
     quality: list(hd|sd)?
     audio: bool?
@@ -89,6 +91,8 @@ schema:
     lan_ip_resolve: bool?
     lan_ip_sweep: bool?
     lan_ip_recheck: 'match(^\d+[smhd]?$)?'
+    tutk_fallback_threshold: int(0,)?
+    refresh_interval: 'match(^\d+[smhd]?$)?'
     options:
       - cam_name: str?
         quality: list(hd|sd)?
@@ -96,6 +100,7 @@ schema:
         record: bool?
         webrtc_profile: str?
         onvif_port: port?
+        record_cmd: str?
   snapshot:
     path: str?
     file_name: str?
@@ -109,6 +114,7 @@ schema:
     file_name: str?
     length: 'match(^\d+[smhd]?$)?'
     keep: 'match(^\d+[smhd]?$)?'
+    cmd: str?
   mqtt:
     enabled: bool?
     host: str?
@@ -131,6 +137,10 @@ schema:
   webhooks:
     urls:
       - url?
+  alerts:
+    interval: 'match(^\d+[smhd]?$)?'
+    path: str?
+    keep: 'match(^\d+[smhd]?$)?'
   onvif:
     enabled: bool?
     port: port?
@@ -143,6 +153,7 @@ schema:
     stall_timeout: 'match(^\d+[smh]?$)?'
     reconnect_delay: 'match(^\d+[smh]?$)?'
     keep_publisher: bool?
+    ffmpeg_log_level: list(quiet|panic|fatal|error|warning|info|verbose|debug|trace)?
     manual_ips:
       - mac: str?
         lan_ip: str?

@@ -669,6 +669,17 @@ LATITUDE=37.7749                            # enables sunrise/sunset capture
 LONGITUDE=-122.4194
 ```
 
+### Alerts
+
+The bridge copies the motion and sound events of the Wyze cloud, with
+their snapshots and clips, to local storage. The WebUI shows them.
+
+```bash
+ALERTS_INTERVAL=1m                          # poll interval; 0 disables
+ALERTS_PATH=/media/alerts
+ALERTS_KEEP=7d                              # retention; 0 = keep forever
+```
+
 ### Recording
 
 `ffmpeg -c copy -f segment` per recording-enabled camera, pulling from

@@ -153,14 +153,20 @@ services:
                                                   #  full ffmpeg argv template
 
             # ── Snapshots (disabled by default) ──────────────────
-            # SNAPSHOT_INTERVAL is seconds; 0 disables. Sunrise/
-            # sunset-driven captures use LOCATION_LATITUDE +
-            # LOCATION_LONGITUDE (bridge/YAML only, no env var).
+            # SNAPSHOT_INTERVAL is seconds; 0 disables. LATITUDE and
+            # LONGITUDE turn on sunrise and sunset captures.
             # - SNAPSHOT_INTERVAL=0
             # - SNAPSHOT_PATH=/media/snapshots/{cam_name}/%Y-%m-%d
             # - SNAPSHOT_FILE_NAME=%H-%M-%S
             # - SNAPSHOT_KEEP=0s                  # 0 = keep forever
             # - SNAPSHOT_CAMERAS=front_door,backyard  # comma list; empty = all
+            # - LATITUDE=37.7749
+            # - LONGITUDE=-122.4194
+
+            # ── Alerts (Wyze cloud motion and sound events) ──────
+            # - ALERTS_INTERVAL=1m                # 0 disables
+            # - ALERTS_PATH=/media/alerts
+            # - ALERTS_KEEP=7d                    # 0 = keep forever
 
             # ── State persistence ────────────────────────────────
             # Where wyze-bridge.state.json + gwell/token_cache.json

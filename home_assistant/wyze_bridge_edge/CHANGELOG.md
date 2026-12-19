@@ -47,6 +47,14 @@
 	gwell-proxy or go2rtc, their ffmpeg children stop too.
 - **Docker `HEALTHCHECK`**: the standalone image checks `/api/health`
 	every 30s. The add-on uses its Supervisor watchdog as before.
+- **Configuration tab**: each field shows its name and help text; the
+	nested fields showed their raw keys. New fields: `alerts` (poll
+	interval, directory, keep), `record.cmd` and
+	`camera.options[].record_cmd`, `camera.tutk_fallback_threshold`,
+	`camera.refresh_interval`, `bridge.stun_server` and
+	`gwell.ffmpeg_log_level`. A Home Assistant install whose add-on
+	store tracks `main` gets the options of the edge image it runs,
+	`onvif` included.
 
 ## 5.1.0-edge
 

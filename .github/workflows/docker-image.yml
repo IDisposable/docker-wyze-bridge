@@ -303,9 +303,14 @@ jobs:
           provenance: false
 
       - name: Sync edge version into main and dev
-        # HA reads config.yaml off main, so main must carry the new
-        # edge version. The same commit content goes to dev, so main
-        # and dev do not drift and no manual merge back is needed.
+        # HA reads the add-on folder off the branch it cloned the store
+        # from, and a store cloned before dev was the default stays on
+        # main. So main must carry the new edge version and the edge
+        # folder it was built with; else the Configuration tab shows
+        # the old schema for the new image. dev gets the version stamp
+        # too, so no manual merge back is needed. When main's edge
+        # folder matches dev's at release, the dev to main merge is
+        # clean.
         # Each branch is cloned fresh per attempt; a push rejected by a
         # concurrent push is retried on the new head.
         #
@@ -326,7 +331,8 @@ jobs:
           printf '%s\n' "$DEPLOY_KEY" > "$key"
           chmod 600 "$key"
           export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
-          cfg=home_assistant/wyze_bridge_edge/config.yaml
+          addon=home_assistant/wyze_bridge_edge
+          cfg=$addon/config.yaml
           new_stamp=${NEW_VERSION#"$NEW_BASE"}
 
           publish_to() {
@@ -351,15 +357,24 @@ jobs:
                 echo "${branch} already has newer ${cur}; skipping"
                 return 0
               fi
+              # The store reads the schema, options and translations off
+              # main, so main gets the add-on folder of the commit that
+              # was built. dev gets the version only: dev can be ahead
+              # of this commit.
+              if [[ "$branch" == main ]]; then
+                rm -rf "${work:?}/$addon"
+                cp -a "$GITHUB_WORKSPACE/$addon" "$work/$addon"
+              fi
               # 0,/pat/ limits sed to the first top-level version: line.
               sed -i "0,/^version: /{s|^version: .*|version: ${NEW_VERSION}|}" "$work/$cfg"
-              if git -C "$work" diff --quiet; then
+              git -C "$work" add -A -- "$addon"
+              if git -C "$work" diff --cached --quiet; then
                 echo "${branch} already has ${NEW_VERSION}"
                 return 0
               fi
               git -C "$work" -c user.name="github-actions[bot]" \
                 -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-                commit --quiet -m "edge: publish ${NEW_VERSION} [skip ci]" -- "$cfg"
+                commit --quiet -m "edge: publish ${NEW_VERSION} [skip ci]"
               if git -C "$work" push --quiet origin "$branch"; then
                 echo "published ${NEW_VERSION} to ${branch}"
                 return 0
