@@ -18,6 +18,7 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/config"
 	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
+	"github.com/IDisposable/docker-wyze-bridge/internal/hacore"
 	"github.com/IDisposable/docker-wyze-bridge/internal/issues"
 	"github.com/IDisposable/docker-wyze-bridge/internal/lanresolve"
 	"github.com/IDisposable/docker-wyze-bridge/internal/mqtt"
@@ -327,7 +328,9 @@ func main() {
 		}
 	})
 
-	wireCameraStateChanges(ctx, cfg, camMgr, webServer, mqttClient, webhookClient, apiClient, recMgr, state)
+	streamCams := newHAStreamCameras(cfg, state, apiClient)
+	webServer.SetStreamCameras(streamCams)
+	wireCameraStateChanges(ctx, cfg, camMgr, webServer, mqttClient, webhookClient, apiClient, recMgr, state, streamCams)
 
 	snapLog := log.With().Str("c", "snapshot").Logger()
 	snapMgr := snapshot.NewManager(cfg, camMgr, go2rtcAPI, snapLog)
@@ -578,7 +581,7 @@ func setupWebhooks(cfg *config.Config) *webhooks.Client {
 	return webhookClient
 }
 
-func wireCameraStateChanges(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, webServer *webui.Server, mqttClient *mqtt.Client, webhookClient *webhooks.Client, apiClient *wyzeapi.Client, recMgr *recording.Manager, state *wyzeapi.StateFile) {
+func wireCameraStateChanges(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, webServer *webui.Server, mqttClient *mqtt.Client, webhookClient *webhooks.Client, apiClient *wyzeapi.Client, recMgr *recording.Manager, state *wyzeapi.StateFile, streamCams *hacore.StreamCameras) {
 	camMgr.OnStateChange(func(cam *camera.Camera, oldState, newState camera.State) {
 		name := cam.Name()
 		snap := cam.Snapshot()
@@ -589,6 +592,7 @@ func wireCameraStateChanges(ctx context.Context, cfg *config.Config, camMgr *cam
 		go publishStateMQTT(mqttClient, cam)
 		go sendStateWebhook(ctx, webhookClient, name, snap, newState)
 		go persistState(state, apiClient, cfg.StateDir)
+		go ensureHAStreamCamera(ctx, streamCams, cam, newState)
 	})
 
 	// Ignore-list edits persist immediately; a crash between the click

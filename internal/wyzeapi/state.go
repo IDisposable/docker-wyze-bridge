@@ -36,8 +36,11 @@ type StateFile struct {
 	// Rules are the WebUI's runtime camera rules (network scope, name /
 	// MAC / model lists), applied after the env filters on every
 	// discovery. See camera.Manager.SetRules.
-	Rules   *CameraRules `json:"rules,omitempty"`
-	Updated time.Time    `json:"updated"`
+	Rules *CameraRules `json:"rules,omitempty"`
+	// HAStreamCameras maps MAC to the HA Generic Camera config entry
+	// the bridge made for it (HA_STREAM_CAMERAS).
+	HAStreamCameras map[string]string `json:"ha_stream_cameras,omitempty"`
+	Updated         time.Time         `json:"updated"`
 
 	writeMu sync.Mutex
 }
@@ -126,6 +129,18 @@ func (sf *StateFile) SetQualities(saved map[string]string) {
 	} else {
 		sf.Qualities = make(map[string]string, len(saved))
 		maps.Copy(sf.Qualities, saved)
+	}
+	sf.writeMu.Unlock()
+}
+
+// SetHAStreamCameras replaces the MAC to config entry map under the
+// same lock Save uses. An empty map clears the field from the file.
+func (sf *StateFile) SetHAStreamCameras(entries map[string]string) {
+	sf.writeMu.Lock()
+	if len(entries) == 0 {
+		sf.HAStreamCameras = nil
+	} else {
+		sf.HAStreamCameras = maps.Clone(entries)
 	}
 	sf.writeMu.Unlock()
 }

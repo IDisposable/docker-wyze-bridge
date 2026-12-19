@@ -830,6 +830,18 @@ needs `homeassistant_api`) and maps each MQTT `unique_id` to its real
 `entity_id`. Elsewhere, or for an entity not in the registry, it uses
 `mqtt.EntityID`, the value discovery sends as `default_entity_id`.
 
+HA stream cameras (`HA_STREAM_CAMERAS`, `internal/hacore`): an MQTT
+camera has no stream source, so HA cannot play it. When a camera
+enters `streaming`, the bridge runs HA's Generic Camera config flow
+over the REST API (`/api/config/config_entries/flow`, user step with
+`stream_source` only, then `confirmed_ok`). The flow has no unique_id,
+so the MAC to entry ID map is kept in the state file
+(`ha_stream_cameras`). The flow titles the entry by URL host, so the
+bridge sets the title and renames the entity (unique_id = entry ID) to
+`camera.wyze_<mac>_live` over the websocket API. A failed flow is
+aborted and retried after 10 minutes. The bridge never deletes an
+entry. The dashboard uses the live entity with `camera_view: live`.
+
 ### 5.8 Configuration (`internal/config/`)
 
 #### 5.8.1 Complete Environment Variable Reference
@@ -874,6 +886,7 @@ FILTER_BLOCKS       bool     invert: listed cameras are excluded
 # ── Camera Defaults ───────────────────────────────────────────────────────────
 QUALITY             string   "hd" | "sd", default "hd"
 AUDIO               bool     default true
+HA_STREAM_CAMERAS   bool     add-on only: a Generic Camera in HA per camera, with its RTSP stream, default false
 
 # ── LAN IP resolution (TUTK cameras; see 5.3.1) ───────────────────────────────
 LAN_IP_RESOLVE      bool     verify LAN IPs by MAC over ARP before go2rtc dials, default true

@@ -10,8 +10,13 @@ import (
 	"sync"
 	"time"
 
+	"github.com/IDisposable/docker-wyze-bridge/internal/hacore"
 	"github.com/IDisposable/docker-wyze-bridge/internal/mqtt"
 )
+
+// SetStreamCameras gives the dashboard the HA stream cameras the
+// bridge made (HA_STREAM_CAMERAS). nil means none.
+func (s *Server) SetStreamCameras(m *hacore.StreamCameras) { s.streamCams = m }
 
 // supervisorURL is a var so tests can point it at a fake Supervisor.
 var supervisorURL = "http://supervisor"
@@ -31,8 +36,7 @@ func (s *Server) handleDashboardYAML(w http.ResponseWriter, r *http.Request) {
 
 	var registry haEntityIDs
 	if token := os.Getenv("SUPERVISOR_TOKEN"); s.cfg != nil && s.cfg.HAAddon && token != "" {
-		wsURL := "ws" + strings.TrimPrefix(supervisorURL, "http") + "/core/websocket"
-		ids, err := fetchMQTTEntityIDs(r.Context(), wsURL, token)
+		ids, err := fetchEntityIDs(r.Context(), &hacore.Client{BaseURL: supervisorURL + "/core", Token: token})
 		if err != nil {
 			s.log.Warn().Err(err).Msg("dashboard: HA entity registry read failed; using default entity IDs")
 		}
@@ -88,7 +92,13 @@ func (s *Server) handleDashboardYAML(w http.ResponseWriter, r *http.Request) {
 
 		fmt.Fprintln(&b, "      - type: picture-glance")
 		fmt.Fprintf(&b, "        title: %s\n", yamlQuote(nick))
-		fmt.Fprintf(&b, "        camera_image: %s\n", entityID("camera", uid))
+		// A generic stream camera plays live; the MQTT camera has stills only.
+		if live, ok := registry[haEntityKey("camera", s.streamCams.EntryID(info.MAC))]; ok {
+			fmt.Fprintf(&b, "        camera_image: %s\n", live)
+			fmt.Fprintln(&b, "        camera_view: live")
+		} else {
+			fmt.Fprintf(&b, "        camera_image: %s\n", entityID("camera", uid))
+		}
 		fmt.Fprintln(&b, "        show_state: false")
 		fmt.Fprintln(&b, "        entities:")
 		fmt.Fprintf(&b, "          - entity: %s\n", entityID("switch", uid+"_recording"))
@@ -102,7 +112,7 @@ func (s *Server) handleDashboardYAML(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintln(&b, "        content: |")
 	if s.cfg != nil && s.cfg.HAAddon {
 		if slug := s.addon.get(r.Context()); slug != "" {
-			fmt.Fprintf(&b, "          - [Bridge WebUI](/hassio/ingress/%s)\n", slug)
+			fmt.Fprintf(&b, "          - [Bridge WebUI](/app/%s)\n", slug)
 		} else {
 			fmt.Fprintln(&b, "          - Open the Wyze Bridge add-on, then Open Web UI.")
 		}
@@ -118,7 +128,7 @@ func (s *Server) handleDashboardYAML(w http.ResponseWriter, r *http.Request) {
 
 // addonSlug is the add-on's full slug (repository prefix included), as
 // the Supervisor gives it. HA's frontend opens the add-on's ingress
-// panel at /hassio/ingress/<slug>. Only a lookup that worked is kept.
+// panel at /app/<slug>. Only a lookup that worked is kept.
 type addonSlug struct {
 	mu   sync.Mutex
 	slug string

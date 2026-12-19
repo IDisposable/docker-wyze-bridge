@@ -94,6 +94,7 @@ schema:
     lan_ip_recheck: 'match(^\d+[smhd]?$)?'
     tutk_fallback_threshold: int(0,)?
     refresh_interval: 'match(^\d+[smhd]?$)?'
+    ha_stream_cameras: bool?
     options:
       - cam_name: str?
         quality: list(hd|sd)?

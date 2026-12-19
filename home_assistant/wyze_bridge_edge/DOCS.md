@@ -73,7 +73,7 @@ For a fresh frame on each refresh, add the **Generic Camera** integration with t
 
 The bridge makes a full dashboard with a status card and a card for each camera. To add it:
 
-1. Open `http://<HA host IP>:5080/dashboard.yaml` and copy all of the text.
+1. In the bridge's Web UI, open **Settings** and click **Download dashboard.yaml** (or open `http://<HA host IP>:5080/dashboard.yaml`). Copy all of the text.
 2. Go to **Settings > Dashboards > Add dashboard > New dashboard from scratch**, and open the new dashboard.
 3. Click the pencil, then the three-dot menu > **Raw configuration editor**. Replace all of the text with the copied text and save.
 
@@ -82,6 +82,15 @@ The entity IDs come from Home Assistant's entity registry, so they match your en
 The dashboard is a copy. After you add or rename a camera, do these steps again.
 
 The add-on also writes the same file at startup to `/addon_configs/<prefix>_wyze_bridge/wyze_bridge_dashboard.yaml`. It is not in Home Assistant's `/config` folder, so a YAML-mode dashboard cannot use it until you copy it there.
+
+### Live video in Home Assistant
+
+The MQTT camera entity shows snapshots only; MQTT cannot carry a stream. For live video, turn on **camera.ha_stream_cameras**. When a camera starts to stream, the bridge adds a **Generic Camera** for it in Home Assistant, named `<camera name> Live`, with the entity `camera.wyze_<mac>_live` and the stream `rtsp://127.0.0.1:8554/<cam_name>`. Home Assistant plays it with its own go2rtc, also away from home. The ready-made dashboard then uses it, with `camera_view: live`.
+
+- The bridge adds each camera one time and remembers it. If you delete one while the option is on, the bridge adds it again the next time that camera starts to stream.
+- If Home Assistant cannot open the stream, the bridge tries again after 10 minutes. The add-on log tells why.
+- Turning the option off does not remove the cameras. Delete them in **Settings > Devices & services > Generic Camera**.
+- With **bridge.stream_auth** set to one user with no camera list, the stream URL has that user in it.
 
 ## Per-Camera Options
 

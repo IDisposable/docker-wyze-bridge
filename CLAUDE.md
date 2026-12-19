@@ -72,6 +72,7 @@ go2rtc handles all TUTK cameras and all WebRTC (doorbell-lineage) cameras. For O
 | `internal/recording/` | Recording config generation for go2rtc, mp4 file pruning |
 | `internal/webhooks/` | HTTP POST notifications on camera state changes |
 | `internal/proc/` | Sidecar child setup: Pdeathsig, own process group, group kill (go2rtc, gwell-proxy) |
+| `internal/hacore/` | HA Core client via the Supervisor proxy (add-on only): websocket (entity registry, config entries) and REST config flows; `StreamCameras` makes a Generic Camera per camera when `HA_STREAM_CAMERAS` is on |
 | `internal/onvif/` | Optional ONVIF server: one device per camera at `/onvif/<cam>/` on one port (Device, Media, Media2, PTZ), WS-Discovery |
 
 ### Key Design Patterns

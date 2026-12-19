@@ -8,7 +8,10 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/rs/zerolog"
+
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
+	"github.com/IDisposable/docker-wyze-bridge/internal/hacore"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 )
 
@@ -80,13 +83,21 @@ func TestHandleDashboardYAML_Addon(t *testing.T) {
 	srv.camMgr.InjectCamera("basement", camera.NewCamera(wyzeapi.CameraInfo{
 		Name: "basement", Nickname: "Basement Camera", MAC: "AABBCCDDEEFF",
 	}, "hd", true, false))
+	srv.camMgr.InjectCamera("garage", camera.NewCamera(wyzeapi.CameraInfo{
+		Name: "garage", Nickname: "Garage", MAC: "112233445566",
+	}, "hd", true, false))
+	srv.SetStreamCameras(hacore.NewStreamCameras(nil, nil, map[string]string{"112233445566": "entry1"}, nil, zerolog.Nop()))
 
 	w := httptest.NewRecorder()
 	srv.handleDashboardYAML(w, httptest.NewRequest("GET", "/dashboard.yaml", nil))
 	body := w.Body.String()
+	if n := strings.Count(body, "camera_view: live"); n != 1 {
+		t.Errorf("camera_view: live appears %d times, want 1 (garage only)", n)
+	}
 	for _, want := range []string{
-		"[Bridge WebUI](/hassio/ingress/a1b2c3d4_wyze_bridge)",
+		"[Bridge WebUI](/app/a1b2c3d4_wyze_bridge)",
 		"camera_image: camera.basement_camera_basement_camera",
+		"camera_image: camera.wyze_112233445566_live\n        camera_view: live",
 		"entity: sensor.wyze_bridge_bridge_cameras",
 		// Not in the fake registry: falls back to the default ID.
 		"entity: switch.wyze_aabbccddeeff_audio",
@@ -127,6 +138,7 @@ func fakeHACore(t *testing.T, w http.ResponseWriter, r *http.Request) {
 		"result": []map[string]string{
 			{"entity_id": "camera.basement_camera_basement_camera", "platform": "mqtt", "unique_id": "wyze_AABBCCDDEEFF"},
 			{"entity_id": "sensor.wyze_bridge_bridge_cameras", "platform": "mqtt", "unique_id": "wyze_bridge_cam_count"},
+			{"entity_id": "camera.wyze_112233445566_live", "platform": "generic", "unique_id": "entry1"},
 			// Other platform, same unique_id: ignored.
 			{"entity_id": "switch.other_camera_audio", "platform": "other", "unique_id": "wyze_AABBCCDDEEFF_audio"},
 		},

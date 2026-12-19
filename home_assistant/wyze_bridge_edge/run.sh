@@ -58,6 +58,7 @@ export_opt 'camera.lan_ip_sweep'            LAN_IP_SWEEP
 export_opt 'camera.lan_ip_recheck'          LAN_IP_RECHECK
 export_opt 'camera.tutk_fallback_threshold' TUTK_FALLBACK_THRESHOLD
 export_opt 'camera.refresh_interval'        REFRESH_INTERVAL
+export_opt 'camera.ha_stream_cameras'       HA_STREAM_CAMERAS
 
 # ── Per-camera overrides ────────────────────────────────────────────────────
 # camera.options[] gives QUALITY_<NAME>, AUDIO_<NAME>, RECORD_<NAME>,

@@ -113,6 +113,13 @@ configuration:
         description: >-
           How often the bridge reads the camera list from the Wyze cloud,
           e.g. 30m or 1h. Default 30m.
+      ha_stream_cameras:
+        name: Live Cameras in Home Assistant
+        description: >-
+          Off by default. When on, the bridge adds a Generic Camera for each
+          camera, camera.wyze_<mac>_live, with its RTSP stream, so Home
+          Assistant cards can play it live. Turning it off does not remove
+          them; delete them in Devices & services.
       options:
         name: Per-Camera Overrides
         description: >-

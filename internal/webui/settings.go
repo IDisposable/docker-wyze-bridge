@@ -138,6 +138,7 @@ func (s *Server) handleSettingsPage(w http.ResponseWriter, r *http.Request) {
 		"EnvFilters": env,
 		"Excluded":   excludedRows(s.camMgr.Excluded()),
 		"Quality":    s.camMgr.QualityRows(),
+		"MQTT":       s.cfg != nil && s.cfg.MQTTEnabled,
 	}
 	tmpl, err := template.New("settings").Funcs(templateFuncs).Parse(settingsHTML)
 	if err != nil {

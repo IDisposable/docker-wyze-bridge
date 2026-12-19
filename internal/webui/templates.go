@@ -665,6 +665,16 @@ const settingsHTML = `<!DOCTYPE html>
                 </tbody>
             </table>
         </section>
+
+        <section class="settings-card" id="ha-dashboard-card">
+            <h2>Home Assistant dashboard</h2>
+            {{if .MQTT}}
+            <p class="settings-intro">A full Lovelace dashboard for the cameras the bridge has now, with the MQTT entities it publishes. In Home Assistant, add a new dashboard from scratch, open it, click the pencil, then the three-dot menu &gt; <b>Raw configuration editor</b>. Replace all of the text with the file's text and save.</p>
+            <p><a href="{{.BasePath}}/dashboard.yaml" download="wyze_bridge_dashboard.yaml">Download dashboard.yaml</a></p>
+            {{else}}
+            <p class="settings-intro">The dashboard uses the entities the bridge publishes over MQTT. MQTT is off, so there is no dashboard.</p>
+            {{end}}
+        </section>
     </main>
     <script src="{{.BasePath}}/static/app.js"></script>
 </body>

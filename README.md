@@ -542,7 +542,9 @@ bridge user, if auth is on.
 Lovelace dashboard: a bridge status card and a picture-glance card for
 each camera. To add it in HA:
 
-1. Open `http://HOST:5080/dashboard.yaml` and copy all of the text.
+1. On the WebUI's Settings page, click **Download dashboard.yaml**
+   (or open `http://HOST:5080/dashboard.yaml`). Copy all of the text.
+   The link shows only when MQTT is on.
 2. Go to Settings > Dashboards > Add dashboard > New dashboard from
    scratch, and open the new dashboard.
 3. Click the pencil, then the three-dot menu > Raw configuration
@@ -557,6 +559,15 @@ add-on also writes the file at startup to its own config folder,
 `/addon_configs/<prefix>_wyze_bridge/wyze_bridge_dashboard.yaml` on the
 HA host. HA Core cannot read that folder, so you cannot use it as a
 YAML-mode dashboard in place. Copy it into HA's `/config` first.
+
+**Live video in HA (add-on only).** The MQTT camera has snapshots
+only; MQTT cannot carry a stream. With `HA_STREAM_CAMERAS=true`
+(add-on option `camera.ha_stream_cameras`), the bridge adds a Generic
+Camera in HA for each camera when it starts to stream:
+`camera.wyze_<mac>_live`, stream `rtsp://127.0.0.1:8554/<cam_name>`.
+HA plays it with its own go2rtc, and the ready-made dashboard uses it.
+The bridge never deletes these; turning the option off leaves them in
+HA.
 
 ## Configuration
 

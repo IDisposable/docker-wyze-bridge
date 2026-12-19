@@ -274,3 +274,21 @@ func TestSettingsPage_QualityTable(t *testing.T) {
 		t.Errorf("doorbell quality: %d, want 400", w.Code)
 	}
 }
+
+// The dashboard link shows only with MQTT on, because the dashboard
+// uses the MQTT entities.
+func TestSettingsPage_DashboardLink(t *testing.T) {
+	srv, _ := testServer(t)
+	get := func() string {
+		w := httptest.NewRecorder()
+		srv.handleSettingsPage(w, httptest.NewRequest("GET", "/settings", nil))
+		return between(w.Body.String(), `id="ha-dashboard-card"`, "</section>")
+	}
+	if card := get(); strings.Contains(card, "/dashboard.yaml") || !strings.Contains(card, "MQTT is off") {
+		t.Errorf("MQTT off:\n%s", card)
+	}
+	srv.cfg.MQTTEnabled = true
+	if card := get(); !strings.Contains(card, `href="/dashboard.yaml"`) {
+		t.Errorf("MQTT on:\n%s", card)
+	}
+}

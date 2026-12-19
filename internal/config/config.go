@@ -30,6 +30,9 @@ type Config struct {
 	BridgeAPIToken string // bearer token for REST API
 	STUNServer     string
 	HAAddon        bool // runs as a Home Assistant add-on (SUPERVISOR_TOKEN is set)
+	// HAStreamCameras makes a Generic Camera entry in HA for each
+	// camera, with its RTSP stream. Add-on only.
+	HAStreamCameras bool
 
 	// Stream Auth — go2rtc RTSP/WebRTC consumer credentials
 	StreamAuth string
@@ -211,6 +214,8 @@ func Load() (*Config, error) {
 		BridgeAPIToken: env("BRIDGE_API_TOKEN", ""),
 		STUNServer:     env("STUN_SERVER", "stun:stun.l.google.com:19302"),
 		HAAddon:        os.Getenv("SUPERVISOR_TOKEN") != "",
+
+		HAStreamCameras: envBool("HA_STREAM_CAMERAS", false),
 
 		// Stream Auth
 		StreamAuth: env("STREAM_AUTH", ""),

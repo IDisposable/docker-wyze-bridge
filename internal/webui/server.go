@@ -18,6 +18,7 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/config"
 	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
+	"github.com/IDisposable/docker-wyze-bridge/internal/hacore"
 	"github.com/IDisposable/docker-wyze-bridge/internal/issues"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
@@ -81,6 +82,8 @@ type Server struct {
 	layouts layoutStore
 	// addon holds the add-on slug for /dashboard.yaml links; see dashboard.go.
 	addon addonSlug
+	// streamCams is the HA stream camera manager; nil when off.
+	streamCams *hacore.StreamCameras
 	// sockets holds the open /ws proxy connections by camera; see proxy.go.
 	sockets wsSockets
 	// snapshots holds the one go2rtc frame request in flight per
