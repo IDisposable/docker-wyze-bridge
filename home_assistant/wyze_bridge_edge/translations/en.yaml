@@ -146,6 +146,11 @@ configuration:
             description: >-
               Width of this camera's <camera>_sub stream, in place of
               go2rtc's Substream Width. 0 turns it off for this camera.
+          substream:
+            name: SD Substream
+            description: >-
+              Turns the SD channel substream on or off for this camera, in
+              place of go2rtc's SD Substream.
           record_cmd:
             name: Record Command
             description: >-
@@ -443,6 +448,13 @@ configuration:
           example 640; at most 1280), for grid views and NVR substreams. go2rtc
           transcodes it with ffmpeg only while it has a viewer. Empty or
           0 is off.
+      substream:
+        name: SD Substream
+        description: >-
+          Adds a <camera>_sub stream to each TUTK camera from its own SD
+          channel (360p), and to each WebRTC camera from a second session
+          that asks for no profile, with no transcode. Substream Width
+          wins when it is set.
       extra_streams:
         name: Extra Streams
         description: >-

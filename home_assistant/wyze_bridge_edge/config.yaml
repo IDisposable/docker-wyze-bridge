@@ -6,7 +6,7 @@ description: >-
 slug: wyze_bridge_edge
 url: https://github.com/IDisposable/docker-wyze-bridge/tree/dev
 image: ghcr.io/idisposable/docker-wyze-bridge-homeassistant-edge
-version: 5.2.0-edge202612190145
+version: 5.2.0-edge202612190410
 stage: experimental
 arch:
   - amd64
@@ -101,6 +101,7 @@ schema:
         webrtc_profile: str?
         onvif_port: port?
         substream_width: int(0,1280)?
+        substream: bool?
         record_cmd: str?
   snapshot:
     path: str?
@@ -174,6 +175,7 @@ schema:
     rtsp_port: port?
     webrtc_port: port?
     substream_width: int(0,1280)?
+    substream: bool?
     extra_streams:
       - name: str?
         source: str?

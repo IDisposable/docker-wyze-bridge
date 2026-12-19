@@ -58,6 +58,17 @@ Under the **snapshot** section:
 
 Both `path` and `file_name` accept `{cam_name}`, `{CAM_NAME}`, and strftime tokens `%Y %m %d %H %M %S %s`. Subdirectories in `path` are created automatically.
 
+### Snapshot on a dashboard
+
+With MQTT on, each camera's main entity (the `camera` entity with the camera's name) shows the last snapshot. It has no image until a snapshot is taken, so do one of these:
+
+- Set **snapshot.interval**, for example `60`. The image then updates every 60 seconds.
+- Press the **<camera name> Snapshot** button entity, or call it from an automation.
+
+Show it with a **Picture Entity** or **Picture Glance** card on that camera entity. The bridge also writes a ready-made dashboard to `/config/wyze_bridge_dashboard.yaml`.
+
+For a fresh frame on each refresh, add the **Generic Camera** integration with the still image URL `http://<HA host IP>:5080/api/snapshot/<cam_name>`. If bridge auth is on, enter the bridge username and password.
+
 ## Per-Camera Options
 
 Add per-camera overrides under `camera.options`:
@@ -74,6 +85,8 @@ camera:
 ```
 
 **go2rtc.substream_width** (for example 640, at most 1280) adds a `<cam_name>_sub` stream to each camera at that width, for grid views and NVR substreams: `rtsp://<HA host>:8554/<cam_name>_sub`. go2rtc transcodes it with ffmpeg only while it has a viewer, and each viewer costs one encode, so check the CPU of a small host. **camera.options[].substream_width** sets one camera's width; `0` turns it off for that camera.
+
+**go2rtc.substream** adds the `<cam_name>_sub` stream from each TUTK camera's own SD channel (360p) instead, with no transcode and no CPU cost. A WebRTC camera gets a second Wyze session that asks for no profile, so the camera sends its lowest; it is lower than the main stream only when **camera.webrtc_profile** is set. Use it for Frigate detect. It opens a second session to the camera; if the main stream drops to SD, turn it off for that camera with **camera.options[].substream: false**. Substream Width wins when both are set, and is the only kind for Gwell P2P cameras.
 
 Camera names are matched case-insensitively; spaces become underscores. Only letters, digits, and underscores are preserved — cameras with other punctuation in their Wyze-account names can't be matched via this option.
 

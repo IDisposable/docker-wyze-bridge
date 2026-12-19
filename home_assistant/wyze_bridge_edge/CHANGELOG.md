@@ -57,6 +57,29 @@
 	has a viewer. `camera.options[].substream_width`
 	(`SUBSTREAM_WIDTH_<CAM>`) sets one camera's width; `0` turns it
 	off. Off by default. From Sam Teasdale's fork.
+- **Camera power follows the Wyze app** (#81): the Power switch sends
+	the cloud `power_on` / `power_off`, and its state comes from the
+	Wyze device list at each refresh (`camera.refresh_interval`, or the
+	Rediscover button).
+- **Reconnect and sidecar restart buttons**: each camera has a
+	Reconnect button that drops and opens its stream; the camera keeps
+	running. The bridge device has "Bridge go2rtc Restart" and, when
+	gwell-proxy runs, "Bridge gwell-proxy Restart". go2rtc comes back
+	in 2 seconds and the bridge adds its streams again. Topics:
+	`wyzebridge/bridge/go2rtc/restart` and
+	`wyzebridge/bridge/gwell_proxy/restart`.
+- **Camera settings go local first**: night vision, IR LED and flip go
+	over the camera's local session; spotlight and siren go local, then
+	to the Wyze cloud. Motion detection and notifications use the right
+	cloud IDs. Night vision and bitrate used to write cloud `P3`, which
+	is camera power. Status light, motion tagging, bitrate and fps are
+	refused until there is a local or cloud command for them.
+- **SD substreams** (#103): `go2rtc.substream` (`SUBSTREAM`) and
+	`camera.options[].substream` (`SUBSTREAM_<CAM>`) add `<cam>_sub`
+	from each TUTK camera's SD channel, with no transcode. A WebRTC
+	camera gets a second Wyze session that asks for no profile, so the
+	camera sends its lowest; set `webrtc_profile` for the main stream.
+	Substream Width wins when both are set.
 - **Bridge status in Home Assistant**: MQTT sends the bridge and
 	go2rtc versions, and the health and restart count of go2rtc and
 	gwell-proxy. Home Assistant gets a version sensor, and for each
