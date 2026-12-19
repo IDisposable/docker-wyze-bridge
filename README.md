@@ -495,35 +495,40 @@ open the add-on store with this repo pre-filled. Then pick a channel:
 the Mosquitto broker add-on, cameras appear automatically via MQTT
 discovery.
 
-Auto-created entities per camera:
+Auto-created entities per camera. `<mac>` is the camera MAC,
+lowercased. HA gives these IDs to new entities. Entities that HA
+already has keep their IDs, which HA made from the names.
 
-- `camera.<mac>` — live stream + snapshot
-- `select.<mac>_quality` (HD / SD, saved like the Settings page
-  choice and kept in step with it), `switch.<mac>_audio` — runtime
+- `camera.wyze_<mac>`: live stream + snapshot
+- `select.wyze_<mac>_quality` (HD / SD, saved like the Settings page
+  choice and kept in step with it), `switch.wyze_<mac>_audio`: runtime
   controls
-- `binary_sensor.<mac>_recording` — flips with the record button
-- `binary_sensor.<mac>_stream_ok` (Stream OK) and `sensor.<mac>_video`
-  (Video: `unknown`, `idle`, `live`, `no_video`, with `last_error`,
-  `last_error_at` and `last_video` as attributes). These stay
-  available when the camera is down, so automations can trigger on
-  them. See [What the badges mean](#what-the-badges-mean)
+- `switch.wyze_<mac>_recording`: starts and stops recording, and
+  flips with the record button
+- `binary_sensor.wyze_<mac>_stream_ok` (Stream OK) and
+  `sensor.wyze_<mac>_video` (Video: `unknown`, `idle`, `live`,
+  `no_video`, with `last_error`, `last_error_at` and `last_video` as
+  attributes). These stay available when the camera is down, so
+  automations can trigger on them. See
+  [What the badges mean](#what-the-badges-mean)
 
 Bridge-wide entities:
 
-- `sensor.bridge_cameras` / `sensor.bridge_streaming` / `sensor.bridge_errored` — counts
-- `sensor.bridge_uptime` — seconds since start
-- `sensor.bridge_recordings_size` — total MP4 bytes
-- `sensor.bridge_config_errors` — non-zero = check the `/metrics` page
-- `sensor.bridge_version` (diagnostic): the bridge version, with the
-  go2rtc version and revision as attributes
-- `binary_sensor.bridge_go2rtc_problem` and
-  `sensor.bridge_go2rtc_restarts` (diagnostic): on when go2rtc does
-  not answer, and the count of restarts since the bridge started. The
-  attributes give the last restart reason and time. Not created with
-  an external `GO2RTC_URL`
-- `binary_sensor.bridge_gwell_proxy_problem` and
-  `sensor.bridge_gwell_proxy_restarts`: the same for gwell-proxy, only
-  when it runs
+- `sensor.wyze_bridge_cam_count` / `sensor.wyze_bridge_streaming` /
+  `sensor.wyze_bridge_err_count`: counts
+- `sensor.wyze_bridge_uptime`: seconds since start
+- `sensor.wyze_bridge_rec_bytes`: total MP4 bytes
+- `sensor.wyze_bridge_cfg_err`: non-zero = check the `/metrics` page
+- `sensor.wyze_bridge_version` (diagnostic): the bridge version, with
+  the go2rtc version and revision as attributes
+- `binary_sensor.wyze_bridge_go2rtc_problem` and
+  `sensor.wyze_bridge_go2rtc_restarts` (diagnostic): on when go2rtc
+  does not answer, and the count of restarts since the bridge started.
+  The attributes give the last restart reason and time. Not created
+  with an external `GO2RTC_URL`
+- `binary_sensor.wyze_bridge_gwell_proxy_problem` and
+  `sensor.wyze_bridge_gwell_proxy_restarts`: the same for gwell-proxy,
+  only when it runs
 
 **Snapshot on a dashboard.** The `camera` entity shows the last
 snapshot, so it has no image until one is taken. Set
@@ -542,6 +547,10 @@ each camera. To add it in HA:
    scratch, and open the new dashboard.
 3. Click the pencil, then the three-dot menu > Raw configuration
    editor. Replace all of the text with the copied text and save.
+
+In the HA add-on, the entity IDs come from HA's entity registry, so
+they match your entities. Elsewhere they are the IDs listed above; if
+HA gave yours other IDs, change them in the text before you save.
 
 This is a copy. After you add or rename a camera, do it again. The HA
 add-on also writes the file at startup to its own config folder,
@@ -861,7 +870,7 @@ warning to the log. The registry feeds three surfaces:
 | ------- | ------------ |
 | `/metrics` HTML | A red **Issues** panel at the top of the page lists every open entry: severity, scope, camera (if camera-specific), one-line message, longer detail, and the offending raw value where useful. |
 | `/api/health` JSON | `config_errors` is the open issue count; `issues` is the full list; `status` flips to `"degraded"` when non-empty. Suitable for a HA `rest` sensor or a uptime monitor. |
-| HA MQTT discovery | `sensor.wyze_bridge_config_errors` exposes the count for HA dashboards/automations. Auto-published when MQTT is configured. |
+| HA MQTT discovery | `sensor.wyze_bridge_cfg_err` exposes the count for HA dashboards/automations. Auto-published when MQTT is configured. |
 
 Current categories that report:
 

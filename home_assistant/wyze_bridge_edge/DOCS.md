@@ -77,6 +77,8 @@ The bridge makes a full dashboard with a status card and a card for each camera.
 2. Go to **Settings > Dashboards > Add dashboard > New dashboard from scratch**, and open the new dashboard.
 3. Click the pencil, then the three-dot menu > **Raw configuration editor**. Replace all of the text with the copied text and save.
 
+The entity IDs come from Home Assistant's entity registry, so they match your entities, also the ones you renamed. The **Diagnostics** card opens the add-on's Web UI.
+
 The dashboard is a copy. After you add or rename a camera, do these steps again.
 
 The add-on also writes the same file at startup to `/addon_configs/<prefix>_wyze_bridge/wyze_bridge_dashboard.yaml`. It is not in Home Assistant's `/config` folder, so a YAML-mode dashboard cannot use it until you copy it there.

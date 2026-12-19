@@ -111,6 +111,13 @@ section, and the save fails with `Missing option`.
 	`audio: false` and `record: false` were ignored. They now apply.
 - **`/api/version`**: `go2rtc_version` and `go2rtc_revision` come from
 	the running go2rtc. The field said `1.9.14` in all builds.
+- **Ready-made dashboard** (`/dashboard.yaml`): the entity IDs come
+	from Home Assistant's entity registry, so the cards show your
+	entities. The **Diagnostics** card opens the add-on's Web UI. The
+	add-on now has `homeassistant_api` access to read the registry.
+- **MQTT entity IDs**: discovery sends `default_entity_id`, for
+	example `camera.wyze_<mac>`. Home Assistant uses it only for new
+	entities; the entities you have keep their IDs.
 
 **Supervision**
 

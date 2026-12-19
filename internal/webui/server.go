@@ -79,6 +79,8 @@ type Server struct {
 	lanResolver   LanResolverInfo
 	// layouts holds the dashboard tile order + lock; see layout.go.
 	layouts layoutStore
+	// addon holds the add-on slug for /dashboard.yaml links; see dashboard.go.
+	addon addonSlug
 	// sockets holds the open /ws proxy connections by camera; see proxy.go.
 	sockets wsSockets
 	// snapshots holds the one go2rtc frame request in flight per

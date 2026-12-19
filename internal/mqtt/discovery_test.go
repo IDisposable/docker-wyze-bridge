@@ -206,3 +206,42 @@ func TestLocalSettingDiscoveryRequiresTUTK(t *testing.T) {
 		})
 	}
 }
+
+// Every discovery config asks HA for an entity ID built from its
+// component and unique_id.
+func TestDiscoveryDefaultEntityID(t *testing.T) {
+	published := make(map[string]string)
+	client := &Client{
+		topic:  "wyze",
+		dtopic: "homeassistant",
+		log:    zerolog.Nop(),
+		publishHook: func(topic, payload string, _ bool) {
+			published[topic] = payload
+		},
+	}
+	client.PublishDiscovery(camera.NewCamera(wyzeapi.CameraInfo{
+		Name: "basement", Nickname: "Basement Camera", Model: "GW_GC1", MAC: "GW_GC1_80482C8E1563",
+	}, "hd", true, false))
+	client.PublishBridgeDiscovery()
+
+	want := map[string]string{
+		"homeassistant/camera/GW_GC1_80482C8E1563/config":         "camera.wyze_gw_gc1_80482c8e1563",
+		"homeassistant/switch/GW_GC1_80482C8E1563_audio/config":   "switch.wyze_gw_gc1_80482c8e1563_audio",
+		"homeassistant/select/GW_GC1_80482C8E1563_quality/config": "select.wyze_gw_gc1_80482c8e1563_quality",
+		"homeassistant/sensor/wyze_bridge_cam_count/config":       "sensor.wyze_bridge_cam_count",
+	}
+	for topic, id := range want {
+		var cfg map[string]any
+		if err := json.Unmarshal([]byte(published[topic]), &cfg); err != nil {
+			t.Fatalf("%s: %v", topic, err)
+		}
+		if cfg["default_entity_id"] != id {
+			t.Errorf("%s default_entity_id = %v, want %s", topic, cfg["default_entity_id"], id)
+		}
+	}
+	for topic, payload := range published {
+		if strings.HasSuffix(topic, "/config") && payload != "" && !strings.Contains(payload, `"default_entity_id"`) {
+			t.Errorf("%s has no default_entity_id", topic)
+		}
+	}
+}

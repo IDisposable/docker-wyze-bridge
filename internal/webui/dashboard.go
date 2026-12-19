@@ -1,28 +1,59 @@
 package webui
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"strings"
+	"sync"
+	"time"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/mqtt"
 )
+
+// supervisorURL is a var so tests can point it at a fake Supervisor.
+var supervisorURL = "http://supervisor"
 
 // handleDashboardYAML emits a ready-to-paste Home Assistant Lovelace
 // dashboard that references the MQTT discovery entities the bridge
 // publishes. Users paste it into HA's raw dashboard editor. The HA
 // add-on's run.sh also writes it to the add-on config folder at startup.
 //
-// The entity IDs we reference match the unique_id patterns in
-// internal/mqtt/discovery.go and internal/mqtt/metrics.go — if those
-// change, update the template here.
+// In the add-on, entity IDs come from HA's entity registry, so renamed
+// entities and IDs that HA made from names match. Elsewhere, and when
+// the registry has no entry, they come from mqtt.EntityID, the same
+// function that sets default_entity_id in discovery.
 func (s *Server) handleDashboardYAML(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="wyze_bridge_dashboard.yaml"`)
+
+	var registry haEntityIDs
+	if token := os.Getenv("SUPERVISOR_TOKEN"); s.cfg != nil && s.cfg.HAAddon && token != "" {
+		wsURL := "ws" + strings.TrimPrefix(supervisorURL, "http") + "/core/websocket"
+		ids, err := fetchMQTTEntityIDs(r.Context(), wsURL, token)
+		if err != nil {
+			s.log.Warn().Err(err).Msg("dashboard: HA entity registry read failed; using default entity IDs")
+		}
+		registry = ids
+	}
+	entityID := func(domain, uniqueID string) string {
+		if id, ok := registry[haEntityKey(domain, uniqueID)]; ok {
+			return id
+		}
+		return mqtt.EntityID(domain, uniqueID)
+	}
 
 	var b strings.Builder
 	fmt.Fprintln(&b, "# Home Assistant Lovelace dashboard for docker-wyze-bridge")
 	fmt.Fprintln(&b, "# Generated dynamically based on currently-discovered cameras.")
 	fmt.Fprintln(&b, "# Paste all of this into a dashboard's Raw configuration editor")
 	fmt.Fprintln(&b, "# (edit the dashboard, then use the three-dot menu).")
+	if registry == nil {
+		fmt.Fprintln(&b, "# Entity IDs are the ones the bridge asks HA for. HA keeps the IDs of")
+		fmt.Fprintln(&b, "# entities it registered before; if yours differ, change them below.")
+	}
 	fmt.Fprintln(&b)
 	fmt.Fprintln(&b, "title: Wyze Bridge")
 	fmt.Fprintln(&b, "views:")
@@ -31,57 +62,103 @@ func (s *Server) handleDashboardYAML(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintln(&b, "    icon: mdi:cctv")
 	fmt.Fprintln(&b, "    cards:")
 
-	// Bridge summary card — glance of the six bridge sensors.
 	fmt.Fprintln(&b, "      - type: glance")
 	fmt.Fprintln(&b, "        title: Bridge Status")
 	fmt.Fprintln(&b, "        state_color: true")
 	fmt.Fprintln(&b, "        entities:")
-	fmt.Fprintln(&b, "          - entity: sensor.bridge_cameras")
-	fmt.Fprintln(&b, "            name: Cameras")
-	fmt.Fprintln(&b, "          - entity: sensor.bridge_streaming")
-	fmt.Fprintln(&b, "            name: Streaming")
-	fmt.Fprintln(&b, "          - entity: sensor.bridge_errored")
-	fmt.Fprintln(&b, "            name: Errored")
-	fmt.Fprintln(&b, "          - entity: sensor.bridge_config_errors")
-	fmt.Fprintln(&b, "            name: Config")
-	fmt.Fprintln(&b, "          - entity: sensor.bridge_recordings_size")
-	fmt.Fprintln(&b, "            name: Storage")
-	fmt.Fprintln(&b, "          - entity: sensor.bridge_uptime")
-	fmt.Fprintln(&b, "            name: Uptime")
+	for _, e := range []struct{ uid, name string }{
+		{"wyze_bridge_cam_count", "Cameras"},
+		{"wyze_bridge_streaming", "Streaming"},
+		{"wyze_bridge_err_count", "Errored"},
+		{"wyze_bridge_cfg_err", "Config"},
+		{"wyze_bridge_rec_bytes", "Storage"},
+		{"wyze_bridge_uptime", "Uptime"},
+	} {
+		fmt.Fprintf(&b, "          - entity: %s\n", entityID("sensor", e.uid))
+		fmt.Fprintf(&b, "            name: %s\n", e.name)
+	}
 
-	// One picture-glance card per camera — snapshot background +
-	// state badge + recording pill.
 	for _, cam := range s.camMgr.Cameras() {
-		name := cam.Name()
 		info := cam.GetInfo()
 		nick := info.Nickname
 		if nick == "" {
-			nick = name
+			nick = cam.Name()
 		}
-		entityBase := "wyze_" + strings.ToLower(info.MAC)
+		uid := "wyze_" + info.MAC
 
 		fmt.Fprintln(&b, "      - type: picture-glance")
 		fmt.Fprintf(&b, "        title: %s\n", yamlQuote(nick))
-		fmt.Fprintf(&b, "        camera_image: camera.%s\n", entityBase)
+		fmt.Fprintf(&b, "        camera_image: %s\n", entityID("camera", uid))
 		fmt.Fprintln(&b, "        show_state: false")
 		fmt.Fprintln(&b, "        entities:")
-		fmt.Fprintf(&b, "          - entity: binary_sensor.%s_recording\n", entityBase)
+		fmt.Fprintf(&b, "          - entity: %s\n", entityID("switch", uid+"_recording"))
 		fmt.Fprintln(&b, "            icon: mdi:record-rec")
-		fmt.Fprintf(&b, "          - entity: switch.%s_audio\n", entityBase)
-		fmt.Fprintf(&b, "          - entity: select.%s_quality\n", entityBase)
+		fmt.Fprintf(&b, "          - entity: %s\n", entityID("switch", uid+"_audio"))
+		fmt.Fprintf(&b, "          - entity: %s\n", entityID("select", uid+"_quality"))
 	}
 
-	// Optional issues-log card — shows up regardless of whether there
-	// are issues right now; users can delete the card if they don't
-	// want it.
 	fmt.Fprintln(&b, "      - type: markdown")
 	fmt.Fprintln(&b, "        title: Diagnostics")
 	fmt.Fprintln(&b, "        content: |")
-	fmt.Fprintln(&b, "          - [Metrics page](/hassio_ingress/wyze-bridge/metrics)")
-	fmt.Fprintln(&b, "          - [Prometheus export](/hassio_ingress/wyze-bridge/metrics.prom)")
-	fmt.Fprintln(&b, "          - [Health JSON](/hassio_ingress/wyze-bridge/api/health)")
+	if s.cfg != nil && s.cfg.HAAddon {
+		if slug := s.addon.get(r.Context()); slug != "" {
+			fmt.Fprintf(&b, "          - [Bridge WebUI](/hassio/ingress/%s)\n", slug)
+		} else {
+			fmt.Fprintln(&b, "          - Open the Wyze Bridge add-on, then Open Web UI.")
+		}
+	} else {
+		base := "http://" + r.Host
+		fmt.Fprintf(&b, "          - [Metrics page](%s/metrics)\n", base)
+		fmt.Fprintf(&b, "          - [Prometheus export](%s/metrics.prom)\n", base)
+		fmt.Fprintf(&b, "          - [Health JSON](%s/api/health)\n", base)
+	}
 
 	_, _ = w.Write([]byte(b.String()))
+}
+
+// addonSlug is the add-on's full slug (repository prefix included), as
+// the Supervisor gives it. HA's frontend opens the add-on's ingress
+// panel at /hassio/ingress/<slug>. Only a lookup that worked is kept.
+type addonSlug struct {
+	mu   sync.Mutex
+	slug string
+}
+
+func (a *addonSlug) get(ctx context.Context) string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.slug != "" {
+		return a.slug
+	}
+	token := os.Getenv("SUPERVISOR_TOKEN")
+	if token == "" {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, supervisorURL+"/addons/self/info", nil)
+	if err != nil {
+		return ""
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return ""
+	}
+	var body struct {
+		Data struct {
+			Slug string `json:"slug"`
+		} `json:"data"`
+	}
+	if json.NewDecoder(resp.Body).Decode(&body) != nil {
+		return ""
+	}
+	a.slug = body.Data.Slug
+	return a.slug
 }
 
 // yamlQuote returns a YAML-safe double-quoted string when the input

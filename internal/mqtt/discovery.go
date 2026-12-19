@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"strings"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
@@ -454,10 +455,30 @@ func (c *Client) RemoveDiscovery(mac string) {
 }
 
 func (c *Client) publishDiscoveryConfig(topic string, config map[string]any) {
+	if uid, ok := config["unique_id"].(string); ok {
+		if _, set := config["default_entity_id"]; !set {
+			component, _, _ := strings.Cut(strings.TrimPrefix(topic, c.dtopic+"/"), "/")
+			config["default_entity_id"] = EntityID(component, uid)
+		}
+	}
 	data, err := json.Marshal(config)
 	if err != nil {
 		c.log.Error().Err(err).Str("topic", topic).Msg("failed to marshal discovery config")
 		return
 	}
 	c.publish(topic, string(data), true)
+}
+
+// EntityID is the HA entity ID the bridge asks for with
+// default_entity_id: the component and the unique_id, lowercased, with
+// any character HA does not permit changed to '_'. HA uses it only when
+// it first registers the entity.
+func EntityID(component, uniqueID string) string {
+	id := []byte(strings.ToLower(uniqueID))
+	for i, ch := range id {
+		if (ch < 'a' || ch > 'z') && (ch < '0' || ch > '9') {
+			id[i] = '_'
+		}
+	}
+	return component + "." + string(id)
 }

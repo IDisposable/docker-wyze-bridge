@@ -824,6 +824,12 @@ maps `addon_config`, so on the host that is
 `/addon_configs/<prefix>_wyze_bridge/`, which HA Core cannot read.
 Users paste the YAML into a UI dashboard's raw configuration editor.
 
+Entity IDs: in the add-on, the generator reads HA's entity registry
+(`config/entity_registry/list` over `ws://supervisor/core/websocket`,
+needs `homeassistant_api`) and maps each MQTT `unique_id` to its real
+`entity_id`. Elsewhere, or for an entity not in the registry, it uses
+`mqtt.EntityID`, the value discovery sends as `default_entity_id`.
+
 ### 5.8 Configuration (`internal/config/`)
 
 #### 5.8.1 Complete Environment Variable Reference
