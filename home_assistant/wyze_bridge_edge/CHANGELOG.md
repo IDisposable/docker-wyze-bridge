@@ -2,9 +2,93 @@
 
 ## 5.2.0-edge
 
-**Updates**
+Edge builds are numbered `5.2.0-edgeYYYYMMDDHHMM`.
 
-- Edge builds are numbered `5.2.0-edgeYYYYMMDDHHMM`.
+**After the update**, reload the add-on Configuration page before you
+save. A page loaded before the update has no `alerts` or `onvif`
+section, and the save fails with `Missing option`.
+
+**New**
+
+- **ONVIF, one device per camera** (#34): turn on `onvif.enabled`
+	and each camera is its own ONVIF device at
+	`/onvif/<cam_name>/device_service` on port 8600, with WS-Discovery,
+	a stable UUID from its MAC, and PTZ for pan cameras on TUTK.
+	`camera.options[].onvif_port` gives a camera a port of its own. Off
+	by default. When the ONVIF user is the `STREAM_AUTH` user, the
+	stream URI carries it, for NVRs such as UniFi Protect. A digest
+	login must have a `Created` time within 5 minutes of the bridge
+	clock and a nonce that was not used before. Not tested on an NVR
+	yet; reports are welcome.
+- **Substreams** (#103): a `<cam>_sub` stream for grid views and NVR
+	detect streams. Off by default.
+	- `go2rtc.substream` (`SUBSTREAM`), per camera
+		`camera.options[].substream`: a TUTK camera's own SD channel,
+		with no transcode. A WebRTC camera gets a second Wyze session
+		that asks for no profile, so the camera sends its lowest; it is
+		lower than the main stream only when `webrtc_profile` is set.
+		Not tested on a doorbell yet.
+	- `go2rtc.substream_width` (`SUBSTREAM_WIDTH`), per camera
+		`camera.options[].substream_width`: go2rtc transcodes the
+		camera's stream to this width (up to 1280) with ffmpeg, only
+		while the substream has a viewer. Works for all cameras. From
+		Sam Teasdale's fork.
+	- The width wins when both are set. `false` or `0` turns one
+		camera's substream off.
+- **Camera settings read back**: Home Assistant shows changes made in
+	the Wyze app.
+	- TUTK cameras: status light, night vision, IR LED, flip, motion
+		detection, motion tagging, bitrate, fps and resolution, read
+		from the camera every minute while it has a live session. The
+		bridge never wakes a camera for this.
+		`wyzebridge/<cam>/<setting>/get` reads them at once and wakes
+		the camera.
+	- All cameras: notifications, siren and the light accessory from
+		the Wyze cloud every 5 minutes, and motion detection for a
+		camera with no TUTK session. Not for `LD_CFP`, `AN_RSCW`,
+		`GW_GC1`, `GW_GC2` and `HL_PAN4`, whose settings are on a Wyze
+		service the bridge does not use yet.
+- **New Home Assistant entities**:
+	- Per camera: `Reconnect` button (drops and opens the stream; the
+		camera keeps running), `Notifications` switch, and `Wi-Fi
+		Signal` and `RSSI` sensors when the Wyze device list has them.
+	- `Stream OK` binary sensor and `Video` sensor (`unknown`, `idle`,
+		`live`, `no_video`) with the last go2rtc error as attributes
+		(#189). The camera's `state` still says only that go2rtc
+		accepted the stream.
+	- Bridge device: version sensor; for go2rtc and gwell-proxy a
+		`Problem` binary sensor, a `Restarts` sensor and a `Restart`
+		button (topics `wyzebridge/bridge/go2rtc/restart` and
+		`wyzebridge/bridge/gwell_proxy/restart`). go2rtc comes back in
+		2 seconds and the bridge adds its streams again.
+- **Docker `HEALTHCHECK`**: the standalone image checks `/api/health`
+	every 30s. The add-on uses its Supervisor watchdog as before.
+
+**Camera settings**
+
+- **Local first**: night vision, IR LED, flip, status light, motion
+	tagging, bitrate and fps go over the camera's local session.
+	go2rtc connects to a camera with no viewer for the command, which
+	can take up to 45s for a sleeping camera. Status light, motion
+	tagging, bitrate and fps were refused before.
+- **Local, then cloud**: spotlight, siren and motion detection go
+	local when the camera has a live session, then to the Wyze cloud.
+- **Right cloud IDs**: night vision and bitrate wrote cloud `P3`,
+	which is camera power. Motion detection and notifications now use
+	`P1047` / `P1001` and `P1`. The Outdoor Cam (`WVOD1`, `HL_WCO2`)
+	uses `P1029`.
+- **Garage door controller** (`HL_CGDC`): on a camera with this
+	accessory, the cloud light property is the door. The bridge no
+	longer writes it for the spotlight, and the camera has no
+	`Spotlight` switch.
+- **Camera power follows the Wyze app** (#81): the Power switch sends
+	the cloud `power_on` / `power_off`, and its state comes from the
+	Wyze device list at each refresh (`camera.refresh_interval`, or the
+	Rediscover button). The Power and stream switches show the result
+	of the command, and a failed power command puts the switch back.
+
+**Fixes**
+
 - **WebRTC streams connect again** (#201): go2rtc skips the empty
 	frames that Amazon KVS signaling sends. Every WebRTC camera failed
 	with `unexpected end of JSON input`. Also in stable 5.1.1.
@@ -15,27 +99,21 @@
 	the account no longer stops the device list for all of them. A
 	camera that is not in the list now fails and retries; it no longer
 	shows the video of a different camera.
+- **Gwell P2P with `GO2RTC_URL`**: gwell-proxy publishes OG cameras
+	(`GW_GC1`, `GW_GC2`) to the external go2rtc's RTSP port, not to the
+	bridge's own loopback.
 - **Window Cam (`GW_WC`)**: gwell-proxy publishes at 20 fps, the
 	camera's native rate. Other Gwell cameras stay at 15 fps.
 - **Sidebar panel with `bridge.auth` on** (#196): requests from the
 	Supervisor ingress gateway no longer need the username and
 	password. Direct access on port 5080 still asks for them.
-- **ONVIF, one device per camera** (#34): turn on `onvif.enabled`
-	and each camera is its own ONVIF device at
-	`/onvif/<cam_name>/device_service` on port 8600, with WS-Discovery,
-	a stable UUID from its MAC, and PTZ for pan cameras on TUTK.
-	`camera.options[].onvif_port` gives a camera a port of its own. Off
-	by default. When the ONVIF user is the `STREAM_AUTH` user, the
-	stream URI carries it, for NVRs such as UniFi Protect. Not tested
-	on an NVR yet; reports are welcome.
-- **Stream health in Home Assistant** (#189): each camera gets a
-	`Stream OK` binary sensor and a `Video` sensor (`unknown`, `idle`,
-	`live`, `no_video`) with the last go2rtc error as attributes. The
-	camera's `state` still says only that go2rtc accepted the stream.
 - **Per-camera audio and record off**: in `camera.options[]`,
 	`audio: false` and `record: false` were ignored. They now apply.
 - **`/api/version`**: `go2rtc_version` and `go2rtc_revision` come from
 	the running go2rtc. The field said `1.9.14` in all builds.
+
+**Supervision**
+
 - **MQTT waits for the broker**: when the broker is not up at bridge
 	start, the bridge tries again every 15s. MQTT stayed off until the
 	next restart.
@@ -51,42 +129,9 @@
 	data to the bridge every 10s. When the reports stop for 1 min, or
 	no camera has sent video for 5 min, the bridge restarts it. One
 	camera that still streams keeps it running.
-- **Substreams**: `go2rtc.substream_width` (`SUBSTREAM_WIDTH`) adds
-	a `<cam>_sub` stream to each camera at that width, for grid views
-	and NVR substreams. go2rtc transcodes it with ffmpeg only while it
-	has a viewer. `camera.options[].substream_width`
-	(`SUBSTREAM_WIDTH_<CAM>`) sets one camera's width; `0` turns it
-	off. Off by default. From Sam Teasdale's fork.
-- **Camera power follows the Wyze app** (#81): the Power switch sends
-	the cloud `power_on` / `power_off`, and its state comes from the
-	Wyze device list at each refresh (`camera.refresh_interval`, or the
-	Rediscover button).
-- **Reconnect and sidecar restart buttons**: each camera has a
-	Reconnect button that drops and opens its stream; the camera keeps
-	running. The bridge device has "Bridge go2rtc Restart" and, when
-	gwell-proxy runs, "Bridge gwell-proxy Restart". go2rtc comes back
-	in 2 seconds and the bridge adds its streams again. Topics:
-	`wyzebridge/bridge/go2rtc/restart` and
-	`wyzebridge/bridge/gwell_proxy/restart`.
-- **Camera settings go local first**: night vision, IR LED and flip go
-	over the camera's local session; spotlight and siren go local, then
-	to the Wyze cloud. Motion detection and notifications use the right
-	cloud IDs. Night vision and bitrate used to write cloud `P3`, which
-	is camera power. Status light, motion tagging, bitrate and fps are
-	refused until there is a local or cloud command for them.
-- **SD substreams** (#103): `go2rtc.substream` (`SUBSTREAM`) and
-	`camera.options[].substream` (`SUBSTREAM_<CAM>`) add `<cam>_sub`
-	from each TUTK camera's SD channel, with no transcode. A WebRTC
-	camera gets a second Wyze session that asks for no profile, so the
-	camera sends its lowest; set `webrtc_profile` for the main stream.
-	Substream Width wins when both are set.
-- **Bridge status in Home Assistant**: MQTT sends the bridge and
-	go2rtc versions, and the health and restart count of go2rtc and
-	gwell-proxy. Home Assistant gets a version sensor, and for each
-	sidecar a `Problem` binary sensor and a `Restarts` sensor. The
-	Wyze Bridge device shows the bridge version.
-- **Docker `HEALTHCHECK`**: the standalone image checks `/api/health`
-	every 30s. The add-on uses its Supervisor watchdog as before.
+
+**Add-on**
+
 - **Configuration tab**: each field shows its name and help text; the
 	nested fields showed their raw keys. New fields: `alerts` (poll
 	interval, directory, keep), `record.cmd` and
@@ -94,9 +139,12 @@
 	`camera.refresh_interval`, `bridge.stun_server` and
 	`gwell.ffmpeg_log_level`. A Home Assistant install whose add-on
 	store tracks `main` gets the options of the edge image it runs,
-	`onvif` included. After the update, reload the Configuration page
-	before you save: a page loaded before the update has no `alerts`
-	or `onvif` section, and the save fails with `Missing option`.
+	`onvif` included.
+
+**Removed**
+
+- The env vars `GWELL_RTSP_PORT`, `GWELL_CONTROL_PORT`,
+	`GWELL_LOG_LEVEL` and `OFFLINE_TIME` had no effect and are gone.
 
 ## 5.1.0-edge
 
