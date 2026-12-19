@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/IDisposable/docker-wyze-bridge/internal/camcmd"
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
@@ -195,13 +196,9 @@ func (s *Server) handleAPICameraAction(w http.ResponseWriter, r *http.Request) {
 	case action == "speak":
 		s.handleSpeak(w, r, cam)
 	case action == "property" && r.Method == "POST":
-		// Camera-side settings via the Wyze cloud: body
-		// {"property":"hor_flip","value":"on"}. Same table MQTT's
-		// set topics use (wyzeapi.CloudProperties).
-		if s.cloud == nil {
-			writeJSONError(w, http.StatusServiceUnavailable, "Wyze API not wired")
-			return
-		}
+		// Camera-side setting: body {"property":"hor_flip","value":"on"}.
+		// camcmd sends it locally first, then to the cloud; the reply
+		// comes when the first path applies it.
 		var body struct {
 			Property string `json:"property"`
 			Value    string `json:"value"`
@@ -210,17 +207,21 @@ func (s *Server) handleAPICameraAction(w http.ResponseWriter, r *http.Request) {
 			writeJSONError(w, http.StatusBadRequest, "invalid body")
 			return
 		}
-		if _, known := wyzeapi.CloudProperties[body.Property]; !known {
+		if !camcmd.Known(body.Property) {
 			writeJSONError(w, http.StatusBadRequest, "unknown property")
 			return
 		}
-		if _, _, ok := wyzeapi.ParsePropertyValue(body.Property, body.Value); !ok {
+		if _, ok := camcmd.Parse(body.Property, body.Value); !ok {
 			writeJSONError(w, http.StatusBadRequest, "invalid value for "+body.Property)
 			return
 		}
-		published, err := s.cloud.SetNamedProperty(cam.GetInfo(), body.Property, body.Value)
+		published, err := s.setCameraProperty(cam, body.Property, body.Value)
 		if err != nil {
-			writeJSONError(w, http.StatusBadGateway, err.Error())
+			status := http.StatusBadGateway
+			if errors.Is(err, camcmd.ErrNoRoute) {
+				status = http.StatusServiceUnavailable
+			}
+			writeJSONError(w, status, err.Error())
 			return
 		}
 		if evLog := s.Events(); evLog != nil {

@@ -57,6 +57,12 @@
 	has a viewer. `camera.options[].substream_width`
 	(`SUBSTREAM_WIDTH_<CAM>`) sets one camera's width; `0` turns it
 	off. Off by default. From Sam Teasdale's fork.
+- **Camera settings go local first**: night vision, IR LED and flip go
+	over the camera's local session; spotlight and siren go local, then
+	to the Wyze cloud. Motion detection and notifications use the right
+	cloud IDs. Night vision and bitrate used to write cloud `P3`, which
+	is camera power. Status light, motion tagging, bitrate and fps are
+	refused until there is a local or cloud command for them.
 - **SD substreams** (#103): `go2rtc.substream` (`SUBSTREAM`) and
 	`camera.options[].substream` (`SUBSTREAM_<CAM>`) add `<cam>_sub`
 	from each TUTK camera's SD channel, with no transcode. Substream

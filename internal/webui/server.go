@@ -169,10 +169,10 @@ func (s *Server) SetLanResolver(r LanResolverInfo) {
 }
 
 // CloudCommander is the slice of the Wyze API client the camera
-// controls need: set a property by friendly name, run an action.
-// Satisfied by *wyzeapi.Client; an interface so tests can fake it.
+// controls need: set a cloud property, run an action. Satisfied by
+// *wyzeapi.Client; an interface so tests can fake it.
 type CloudCommander interface {
-	SetNamedProperty(cam wyzeapi.CameraInfo, property, raw string) (publishValue string, err error)
+	SetProperty(cam wyzeapi.CameraInfo, pid, pvalue string) error
 	RunAction(cam wyzeapi.CameraInfo, action string) error
 }
 

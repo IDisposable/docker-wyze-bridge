@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/config"
@@ -13,16 +14,17 @@ import (
 )
 
 type fakeControl struct {
-	spotlight bool
-	sirenOn   bool
-	sirenHit  bool
-	photo     int
-	cruiseOn  bool
-	cruiseHit bool
-	action    string
-	degree    string
-	ptz       string
-	reset     int
+	spotlight   bool
+	sirenOn     bool
+	sirenHit    bool
+	photo       int
+	cruiseOn    bool
+	cruiseHit   bool
+	action      string
+	degree      string
+	ptz         string
+	reset       int
+	nightVision wyzectl.NightVisionMode
 }
 
 func (f *fakeControl) SetSpotlight(_ context.Context, _ string, on bool) error {
@@ -60,6 +62,25 @@ func (f *fakeControl) SetPanCruise(_ context.Context, _ string, on bool) error {
 	return nil
 }
 func (f *fakeControl) SetMotionTracking(context.Context, string, bool) error { return nil }
+func (f *fakeControl) SetNightVision(_ context.Context, _ string, m wyzectl.NightVisionMode) error {
+	f.nightVision = m
+	return nil
+}
+func (f *fakeControl) SetIRLED(context.Context, string, bool) error          { return nil }
+func (f *fakeControl) SetHorizontalFlip(context.Context, string, bool) error { return nil }
+func (f *fakeControl) SetVerticalFlip(context.Context, string, bool) error   { return nil }
+
+// settle waits until the commands queued so far for cam have run.
+func settle(t *testing.T, c *Client, cam string) {
+	t.Helper()
+	done := make(chan struct{})
+	c.runOrdered(cam, func() { close(done) })
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("camera queue did not drain")
+	}
+}
 
 func testClient(cam *camera.Camera, ctl cameraControl, siren bool) *Client {
 	mgr := camera.NewManager(&config.Config{}, nil, nil, zerolog.Nop())
@@ -69,16 +90,18 @@ func testClient(cam *camera.Camera, ctl cameraControl, siren bool) *Client {
 	return c
 }
 
-func TestApplyTutkSet_SirenGate(t *testing.T) {
+func TestDispatchSet_SirenGate(t *testing.T) {
 	cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "v3", Model: "WYZE_CAKP2JFUS"}, "hd", true, false)
 	ctl := &fakeControl{}
 	c := testClient(cam, ctl, false)
-	c.applyTutkSet("v3", cam, "alarm", "on")
+	c.dispatchSet("v3", "alarm", "on")
+	settle(t, c, "v3")
 	if ctl.sirenHit {
 		t.Fatal("siren fired while SIREN_ENABLED is false")
 	}
 	c.sirenEnabled = true
-	c.applyTutkSet("v3", cam, "alarm", "on")
+	c.dispatchSet("v3", "alarm", "on")
+	settle(t, c, "v3")
 	if !ctl.sirenHit || !ctl.sirenOn {
 		t.Fatal("siren did not fire")
 	}
@@ -102,11 +125,12 @@ func TestApplyTutkSet_PanAndPhoto(t *testing.T) {
 	}
 }
 
-func TestApplyTutkSet_RejectsWebRTC(t *testing.T) {
+func TestDispatchSet_NoLocalForWebRTC(t *testing.T) {
 	cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "door", Model: "GW_BE1"}, "hd", true, false)
 	ctl := &fakeControl{}
 	c := testClient(cam, ctl, true)
-	c.applyTutkSet("door", cam, "spotlight", "on")
+	c.dispatchSet("door", "spotlight", "on")
+	settle(t, c, "door")
 	if ctl.spotlight {
 		t.Fatal("spotlight sent to a WebRTC camera")
 	}
@@ -119,5 +143,16 @@ func TestParseRotaryAction(t *testing.T) {
 	}
 	if _, _, ok := parseRotaryAction("spin"); ok {
 		t.Fatal("spin should fail")
+	}
+}
+
+func TestDispatchSet_NightVisionGoesLocal(t *testing.T) {
+	cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "v3", Model: "WYZE_CAKP2JFUS"}, "hd", true, false)
+	ctl := &fakeControl{}
+	c := testClient(cam, ctl, false)
+	c.dispatchSet("v3", "night_vision", "auto")
+	settle(t, c, "v3")
+	if ctl.nightVision != wyzectl.NightVisionAuto {
+		t.Fatalf("night vision = %d, want auto over the local session", ctl.nightVision)
 	}
 }

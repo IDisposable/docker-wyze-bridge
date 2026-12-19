@@ -11,6 +11,7 @@ import (
 	paho "github.com/eclipse/paho.mqtt.golang"
 	"github.com/rs/zerolog"
 
+	"github.com/IDisposable/docker-wyze-bridge/internal/camcmd"
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 )
@@ -31,6 +32,7 @@ type Client struct {
 	camMgr       *camera.Manager
 	wyzeAPI      *wyzeapi.Client
 	ctl          cameraControl
+	cmd          *camcmd.Sender
 	sirenEnabled bool
 	bridgeIP     string
 	rtspPort     int

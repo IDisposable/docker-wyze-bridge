@@ -117,24 +117,29 @@ property is set from the WebUI's camera controls
 |---|---|---|
 | `quality` | `hd` / `sd` | `camera.Manager.SetQuality` + reconnect |
 | `audio` | `true` / `false` | `camera.SetAudioOn` |
-| `night_vision` | `auto` / `on` / `off` | `wyzeapi.SetProperty(P3, 3/1/2)` |
-| `irled` | `on` / `off` / `1` / `2` | `wyzeapi.SetProperty(P50, 1/2)` via K10046 |
-| `status_light` | `on` / `off` / `1` / `2` | `wyzeapi.SetProperty(P1, 1/2)` via K10032 |
-| `motion_detection` | `on` / `off` / `1` / `2` | `wyzeapi.SetProperty(P13, 1/2)` |
-| `notifications` | `on` / `off` / `1` / `2` | `wyzeapi.SetProperty(…)` |
-| `motion_tagging` | `on` / `off` / `1` / `2` | `wyzeapi.SetProperty(P21, 1/2)` via K10292 |
-| `alarm` | `on` / `off` / `1` / `2` | K10630SetAlarmFlashing |
-| `bitrate` | integer string | `wyzeapi.SetProperty(P3, value)` |
-| `fps` | integer string | `wyzeapi.SetProperty(P5, value)` |
-| `hor_flip` | `on` / `off` / `1` / `2` | `wyzeapi.SetProperty(P6, 1/2)` via K10052 |
-| `ver_flip` | `on` / `off` / `1` / `2` | `wyzeapi.SetProperty(P7, 1/2)` via K10052 |
+| `night_vision` | `auto` / `on` / `off` | Local K10042 |
+| `irled` | `on` / `off` / `1` / `2` | Local K10046 |
+| `hor_flip` | `on` / `off` / `1` / `2` | Local K10052 |
+| `ver_flip` | `on` / `off` / `1` / `2` | Local K10052 |
+| `spotlight` | `on` / `off` | Local K10646, then cloud `P1056` (`HL_BC`: `floodlight_on` / `floodlight_off`) |
+| `alarm` | `on` / `off` | Local K10630, then cloud `siren_on` / `siren_off`. Needs `SIREN_ENABLED=true` |
+| `motion_detection` | `on` / `off` / `1` / `2` | Cloud `P1047` and `P1001` (`1` / `0`) |
+| `notifications` | `on` / `off` / `1` / `2` | Cloud `P1` (`1` / `0`) |
+| `status_light`, `motion_tagging`, `bitrate`, `fps` | | Refused: no fork endpoint and no known cloud ID |
+
+`internal/camcmd` sends each setting. Local goes through the go2rtc
+fork's `/api/wyze/*` control endpoints and needs a TUTK camera with a
+live session. The cloud command follows the local one when there is
+one, and is the only path for a WebRTC or Gwell camera. The state
+topic updates when the first path succeeds. Cloud IDs come from
+wyze-sdk and wyzeapy: `P1` notifications, `P3` power, `P5` online.
 
 ### Dedicated command topics
 
 | Topic | Payload | Action |
 |---|---|---|
 | `{topic}/{cam}/state/set` | `start` / `stop` | Start or disable camera stream |
-| `{topic}/{cam}/power/set` | `on` / `off` / `restart` | Power on/off or reboot via `wyzeapi.RunAction` |
+| `{topic}/{cam}/power/set` | `on` / `off` / `restart` | `on` / `off` start or stop the bridge stream; `restart` reboots the camera (cloud `restart`) and reconnects |
 | `{topic}/{cam}/snapshot/take` | any | Trigger snapshot |
 | `{topic}/{cam}/stream/restart` | any | `camera.Manager.RestartStream` |
 | `{topic}/{cam}/record/set` | `start`/`ON`/`1`/`true` → start, else stop | Toggle bridge recording |
@@ -224,7 +229,7 @@ All opcodes cross-referenced against wyzecam Python
 Response opcode is **always request + 1** — encoded in the `TutkWyzeProtocolMessage`
 base class. Verified across 9 request/response pairs in the source.
 
-| Property | PID | GET command | SET command | SET payload | Notes |
+| Property | param_info ID (not a cloud PID) | GET command | SET command | SET payload | Notes |
 |---|---|---|---|---|---|
 | status_light | P1 | K10030 GetNetworkLightStatus | K10032 SetNetworkLightStatus | `[value:1]` (1=on, 2=off) | |
 | night_vision | P2 / P3 | K10040 GetNightVisionStatus | K10042 SetNightVisionStatus | `[status:1]` (1=on, 2=off, **3=auto**) | |

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	paho "github.com/eclipse/paho.mqtt.golang"
 )
 
@@ -52,7 +51,11 @@ func (c *Client) handleSetCommand(_ paho.Client, msg paho.Message) {
 		Str("property", property).
 		Str("value", value).
 		Msg("MQTT command received")
+	c.dispatchSet(camName, property, value)
+}
 
+// dispatchSet runs a set/{property} command for camName.
+func (c *Client) dispatchSet(camName, property, value string) {
 	cam := c.camMgr.GetCamera(camName)
 	if cam == nil {
 		c.log.Warn().Str("cam", camName).Msg("unknown camera in MQTT command")
@@ -75,42 +78,20 @@ func (c *Client) handleSetCommand(_ paho.Client, msg paho.Message) {
 	case "audio":
 		cam.SetAudioOn(value == "true")
 		c.publish(fmt.Sprintf("%s/%s/audio", c.topic, camName), value, true)
-	case "night_vision":
-		fallthrough
-	case "irled", "status_light", "motion_detection", "motion_tagging", "hor_flip", "ver_flip", "bitrate", "fps":
-		c.applyCloudSetProperty(camName, cam, property, value)
-	case "spotlight", "alarm", "siren", "take_photo",
+	case "night_vision", "irled", "status_light", "motion_detection", "motion_tagging", "notifications",
+		"hor_flip", "ver_flip", "bitrate", "fps", "spotlight":
+		c.applySetting(camName, cam, property, property, value)
+	case "alarm", "siren":
+		if !c.sirenEnabled {
+			c.log.Warn().Str("cam", camName).Msg("set/alarm ignored; set SIREN_ENABLED=true to allow it")
+			return
+		}
+		c.applySetting(camName, cam, "siren", "alarm", value)
+	case "take_photo",
 		"pan_cruise", "motion_tracking",
 		"rotary_action", "rotary_degree", "ptz_position", "reset_rotation":
 		c.runOrdered(camName, func() { c.applyTutkSet(camName, cam, property, value) })
 	}
-}
-
-func (c *Client) applyCloudSetProperty(camName string, cam *camera.Camera, property, rawValue string) {
-	pid, hasPID := cloudSetProperty[property]
-	if !hasPID {
-		return
-	}
-
-	pvalue, publishValue, ok := parseSetPropertyValue(property, rawValue)
-	if !ok {
-		c.log.Warn().Str("cam", camName).Str("property", property).Str("value", rawValue).Msg("invalid MQTT property payload")
-		return
-	}
-
-	if c.wyzeAPI == nil {
-		c.log.Warn().Str("cam", camName).Str("property", property).Msg("Wyze API unavailable for MQTT property command")
-		return
-	}
-
-	info := cam.GetInfo()
-	c.runOrdered(camName, func() {
-		if err := c.wyzeAPI.SetProperty(info, pid, pvalue); err != nil {
-			c.log.Error().Err(err).Str("cam", camName).Str("property", property).Msg("MQTT property command failed")
-			return
-		}
-		c.publish(fmt.Sprintf("%s/%s/%s", c.topic, camName, property), publishValue, true)
-	})
 }
 
 // handleStateCommand handles <topic>/<cam>/state/set commands.

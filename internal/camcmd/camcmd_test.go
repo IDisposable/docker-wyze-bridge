@@ -1,0 +1,169 @@
+package camcmd
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"testing"
+
+	"github.com/rs/zerolog"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
+)
+
+type fakeLocal struct {
+	calls []string
+	fail  error
+}
+
+func (f *fakeLocal) hit(s string) error {
+	f.calls = append(f.calls, s)
+	return f.fail
+}
+func (f *fakeLocal) SetNightVision(_ context.Context, cam string, m wyzectl.NightVisionMode) error {
+	return f.hit(fmt.Sprintf("%s:night_vision=%d", cam, m))
+}
+func (f *fakeLocal) SetIRLED(_ context.Context, cam string, on bool) error {
+	return f.hit(fmt.Sprintf("%s:irled=%v", cam, on))
+}
+func (f *fakeLocal) SetHorizontalFlip(_ context.Context, cam string, on bool) error {
+	return f.hit(fmt.Sprintf("%s:hor_flip=%v", cam, on))
+}
+func (f *fakeLocal) SetVerticalFlip(_ context.Context, cam string, on bool) error {
+	return f.hit(fmt.Sprintf("%s:ver_flip=%v", cam, on))
+}
+func (f *fakeLocal) SetSpotlight(_ context.Context, cam string, on bool) error {
+	return f.hit(fmt.Sprintf("%s:spotlight=%v", cam, on))
+}
+func (f *fakeLocal) SetSiren(_ context.Context, cam string, on bool) error {
+	return f.hit(fmt.Sprintf("%s:siren=%v", cam, on))
+}
+
+type fakeCloud struct {
+	calls []string
+	fail  error
+}
+
+func (f *fakeCloud) SetProperty(_ wyzeapi.CameraInfo, pid, pvalue string) error {
+	f.calls = append(f.calls, pid+"="+pvalue)
+	return f.fail
+}
+func (f *fakeCloud) RunAction(_ wyzeapi.CameraInfo, action string) error {
+	f.calls = append(f.calls, action)
+	return f.fail
+}
+
+func send(t *testing.T, s *Sender, tgt Target, prop, raw string) ([]string, error) {
+	t.Helper()
+	var published []string
+	err := s.Set(context.Background(), tgt, prop, raw, func(p string) { published = append(published, p) })
+	return published, err
+}
+
+var tutk = Target{Name: "garage", Info: wyzeapi.CameraInfo{Model: "WYZE_CAKP2JFUS"}, TUTK: true}
+
+func TestSetRoutes(t *testing.T) {
+	cases := []struct {
+		prop, raw   string
+		local       []string
+		cloud       []string
+		publish     string
+		targetModel string
+	}{
+		{"night_vision", "auto", []string{"garage:night_vision=3"}, nil, "auto", ""},
+		{"irled", "on", []string{"garage:irled=true"}, nil, "1", ""},
+		{"hor_flip", "OFF", []string{"garage:hor_flip=false"}, nil, "2", ""},
+		{"ver_flip", "1", []string{"garage:ver_flip=true"}, nil, "1", ""},
+		{"motion_detection", "off", nil, []string{"P1047=0", "P1001=0"}, "2", ""},
+		{"notifications", "on", nil, []string{"P1=1"}, "1", ""},
+		{"spotlight", "on", []string{"garage:spotlight=true"}, []string{"P1056=1"}, "on", ""},
+		{"spotlight", "off", []string{"garage:spotlight=false"}, []string{"floodlight_off"}, "off", "HL_BC"},
+		{"siren", "on", []string{"garage:siren=true"}, []string{"siren_on"}, "on", ""},
+	}
+	for _, c := range cases {
+		l, cl := &fakeLocal{}, &fakeCloud{}
+		s := &Sender{Local: l, Cloud: cl, Log: zerolog.Nop()}
+		tgt := tutk
+		if c.targetModel != "" {
+			tgt.Info.Model = c.targetModel
+		}
+		pub, err := send(t, s, tgt, c.prop, c.raw)
+		if err != nil {
+			t.Errorf("%s=%s: %v", c.prop, c.raw, err)
+			continue
+		}
+		if !slices.Equal(l.calls, c.local) || !slices.Equal(cl.calls, c.cloud) {
+			t.Errorf("%s=%s: local %v cloud %v, want %v %v", c.prop, c.raw, l.calls, cl.calls, c.local, c.cloud)
+		}
+		if len(pub) != 1 || pub[0] != c.publish {
+			t.Errorf("%s=%s: published %v, want [%s]", c.prop, c.raw, pub, c.publish)
+		}
+	}
+}
+
+func TestSetNonTUTKUsesCloudOnly(t *testing.T) {
+	l, cl := &fakeLocal{}, &fakeCloud{}
+	s := &Sender{Local: l, Cloud: cl, Log: zerolog.Nop()}
+	webrtc := Target{Name: "door", Info: wyzeapi.CameraInfo{Model: "GW_BE1"}}
+	if _, err := send(t, s, webrtc, "siren", "on"); err != nil || len(l.calls) != 0 || !slices.Equal(cl.calls, []string{"siren_on"}) {
+		t.Errorf("siren on WebRTC: err %v local %v cloud %v", err, l.calls, cl.calls)
+	}
+	if _, err := send(t, s, webrtc, "hor_flip", "on"); !errors.Is(err, ErrNoRoute) {
+		t.Errorf("flip on WebRTC: err = %v, want ErrNoRoute", err)
+	}
+}
+
+func TestSetFallsBackToCloud(t *testing.T) {
+	l, cl := &fakeLocal{fail: errors.New("camera offline")}, &fakeCloud{}
+	s := &Sender{Local: l, Cloud: cl, Log: zerolog.Nop()}
+	pub, err := send(t, s, tutk, "spotlight", "on")
+	if err != nil || !slices.Equal(pub, []string{"on"}) {
+		t.Errorf("cloud fallback: err %v published %v", err, pub)
+	}
+	cl.fail = errors.New("cloud down")
+	if pub, err := send(t, s, tutk, "spotlight", "on"); err == nil || len(pub) != 0 {
+		t.Errorf("both fail: err %v published %v", err, pub)
+	}
+}
+
+func TestSetRefuses(t *testing.T) {
+	s := &Sender{Local: &fakeLocal{}, Cloud: &fakeCloud{}, Log: zerolog.Nop()}
+	for _, c := range []struct {
+		prop, raw string
+		want      error
+	}{
+		{"nope", "on", ErrUnknown},
+		{"night_vision", "sometimes", ErrInvalid},
+		{"status_light", "on", ErrNoRoute},
+		{"bitrate", "120", ErrNoRoute},
+	} {
+		if _, err := send(t, s, tutk, c.prop, c.raw); !errors.Is(err, c.want) {
+			t.Errorf("%s=%s: err = %v, want %v", c.prop, c.raw, err, c.want)
+		}
+	}
+}
+
+func FuzzParse(f *testing.F) {
+	f.Add("night_vision", "auto")
+	f.Add("hor_flip", " ON ")
+	f.Add("bitrate", "120")
+	f.Add("nope", "on")
+	f.Add("", "")
+	f.Fuzz(func(t *testing.T, property, raw string) {
+		publish, ok := Parse(property, raw)
+		if !ok {
+			if publish != "" {
+				t.Fatalf("rejected value leaked output: %q", publish)
+			}
+			return
+		}
+		if !Known(property) {
+			t.Fatalf("accepted a value for unknown property %q", property)
+		}
+		if publish == "" {
+			t.Fatalf("accepted %q=%q with empty output", property, raw)
+		}
+	})
+}
