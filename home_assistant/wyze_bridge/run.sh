@@ -44,23 +44,29 @@ export_opt 'bridge.password'    BRIDGE_PASSWORD
 export_opt 'bridge.api_token'   BRIDGE_API_TOKEN
 export_opt 'bridge.stream_auth' STREAM_AUTH
 export_opt 'bridge.go2rtc_url'  GO2RTC_URL
+export_opt 'bridge.stun_server' STUN_SERVER
 
 # ── Camera defaults ─────────────────────────────────────────────────────────
-export_opt 'camera.quality'        QUALITY
-export_opt 'camera.audio'          AUDIO
-export_opt 'camera.siren_enabled'  SIREN_ENABLED
-export_opt 'camera.webrtc_profile' WEBRTC_PROFILE
+export_opt 'camera.quality'                 QUALITY
+export_opt 'camera.audio'                   AUDIO
+export_opt 'camera.siren_enabled'           SIREN_ENABLED
+export_opt 'camera.webrtc_profile'          WEBRTC_PROFILE
 # LAN IP check for TUTK cameras (ARP by MAC). See README "Cameras whose
 # IP changed".
-export_opt 'camera.lan_ip_resolve' LAN_IP_RESOLVE
-export_opt 'camera.lan_ip_sweep'   LAN_IP_SWEEP
-export_opt 'camera.lan_ip_recheck' LAN_IP_RECHECK
+export_opt 'camera.lan_ip_resolve'          LAN_IP_RESOLVE
+export_opt 'camera.lan_ip_sweep'            LAN_IP_SWEEP
+export_opt 'camera.lan_ip_recheck'          LAN_IP_RECHECK
+export_opt 'camera.tutk_fallback_threshold' TUTK_FALLBACK_THRESHOLD
+export_opt 'camera.refresh_interval'        REFRESH_INTERVAL
+export_opt 'camera.ha_stream_cameras'       HA_STREAM_CAMERAS
 
 # ── Per-camera overrides ────────────────────────────────────────────────────
-# camera.options[] gives QUALITY_<NAME>, AUDIO_<NAME>, RECORD_<NAME>
-# and WEBRTC_PROFILE_<NAME>. NAME is cam_name in upper
-# case, spaces made "_", other characters not in [A-Z0-9_] removed so the
-# name is a valid env var.
+# camera.options[] gives QUALITY_<NAME>, AUDIO_<NAME>, RECORD_<NAME>,
+# WEBRTC_PROFILE_<NAME>, ONVIF_PORT_<NAME>, RECORD_CMD_<NAME>,
+# SUBSTREAM_WIDTH_<NAME> and SUBSTREAM_<NAME>. NAME
+# is cam_name in upper case, spaces made "_", other characters not in
+# [A-Z0-9_] removed so the name is a valid env var. A line break in a
+# value becomes a space: each value must stay on one line.
 cam_overrides=0
 while IFS= read -r kv; do
     export "$kv"
@@ -72,10 +78,12 @@ done < <(jq -r '
        | implode) as $name
     | select($name != "")
     | {QUALITY: .quality, AUDIO: .audio, RECORD: .record,
-       WEBRTC_PROFILE: .webrtc_profile}
+       WEBRTC_PROFILE: .webrtc_profile, ONVIF_PORT: .onvif_port,
+       RECORD_CMD: .record_cmd, SUBSTREAM_WIDTH: .substream_width,
+       SUBSTREAM: .substream}
     | to_entries[]
     | select(.value != null and .value != "")
-    | "\(.key)_\($name)=\(.value)"' "$OPTIONS")
+    | "\(.key)_\($name)=\(.value | tostring | gsub("\n"; " "))"' "$OPTIONS")
 if [ "$cam_overrides" -gt 0 ]; then
     bashio::log.info "Per-camera overrides: ${cam_overrides}"
 fi
@@ -113,6 +121,7 @@ export_opt 'record.path'      RECORD_PATH
 export_opt 'record.file_name' RECORD_FILE_NAME
 export_opt 'record.length'    RECORD_LENGTH
 export_opt 'record.keep'      RECORD_KEEP
+export_opt 'record.cmd'       RECORD_CMD
 
 # ── Snapshots ───────────────────────────────────────────────────────────────
 # Same layout as the recordings.
@@ -131,16 +140,29 @@ export_opt 'location.longitude' LONGITUDE
 # ── Webhooks ────────────────────────────────────────────────────────────────
 export_array '.webhooks.urls' WEBHOOK_URLS
 
+# ── Alerts ──────────────────────────────────────────────────────────────────
+export_opt 'alerts.interval' ALERTS_INTERVAL
+export_opt 'alerts.path'     ALERTS_PATH
+export_opt 'alerts.keep'     ALERTS_KEEP
+
+# ── ONVIF ───────────────────────────────────────────────────────────────────
+export_opt 'onvif.enabled'   ONVIF_ENABLED
+export_opt 'onvif.port'      ONVIF_PORT
+export_opt 'onvif.discovery' ONVIF_DISCOVERY
+export_opt 'onvif.username'  ONVIF_USERNAME
+export_opt 'onvif.password'  ONVIF_PASSWORD
+
 # ── Debug ───────────────────────────────────────────────────────────────────
 export_opt 'debug.log_level'         LOG_LEVEL
 export_opt 'debug.force_iotc_detail' FORCE_IOTC_DETAIL
 
 # ── Gwell ───────────────────────────────────────────────────────────────────
-export_opt 'gwell.enabled'         GWELL_ENABLED
-export_opt 'gwell.deadman_timeout' GWELL_DEADMAN_TIMEOUT
-export_opt 'gwell.stall_timeout'   GWELL_STALL_TIMEOUT
-export_opt 'gwell.reconnect_delay' GWELL_RECONNECT_DELAY
-export_opt 'gwell.keep_publisher'  GWELL_KEEP_PUBLISHER
+export_opt 'gwell.enabled'          GWELL_ENABLED
+export_opt 'gwell.deadman_timeout'  GWELL_DEADMAN_TIMEOUT
+export_opt 'gwell.stall_timeout'    GWELL_STALL_TIMEOUT
+export_opt 'gwell.reconnect_delay'  GWELL_RECONNECT_DELAY
+export_opt 'gwell.keep_publisher'   GWELL_KEEP_PUBLISHER
+export_opt 'gwell.ffmpeg_log_level' GWELL_FFMPEG_LOGLEVEL
 
 # Manual LAN IPs, "MAC=IP,MAC=IP", for cameras whose LAN IP the Wyze
 # cloud does not give. An entry needs both keys.
@@ -176,6 +198,8 @@ export_opt 'go2rtc.api_username' GO2RTC_API_USERNAME
 export_opt 'go2rtc.api_password' GO2RTC_API_PASSWORD
 export_opt 'go2rtc.rtsp_port'    GO2RTC_RTSP_PORT
 export_opt 'go2rtc.webrtc_port'  GO2RTC_WEBRTC_PORT
+export_opt 'go2rtc.substream_width' SUBSTREAM_WIDTH
+export_opt 'go2rtc.substream'       SUBSTREAM
 export_opt 'go2rtc.extra_yaml'   GO2RTC_EXTRA_YAML
 
 # Extra streams, "name=source,name=source", the same format as Docker.
@@ -191,24 +215,6 @@ fi
 # ── Storage ─────────────────────────────────────────────────────────────────
 export STATE_DIR="/config"
 mkdir -p /media/wyze_bridge/snapshots /media/wyze_bridge/recordings
-
-# Write a Lovelace dashboard to /config when the bridge comes up. The
-# bridge must finish discovery first, so try for 30s in the background.
-# The add-on runs on without the file if the bridge does not answer.
-(
-    bridge_port="${BRIDGE_PORT:-5080}"
-    target=/config/wyze_bridge_dashboard.yaml
-    for _ in $(seq 1 15); do
-        sleep 2
-        if curl -fsS "http://127.0.0.1:${bridge_port}/dashboard.yaml" -o "${target}.tmp" 2>/dev/null; then
-            mv "${target}.tmp" "${target}"
-            bashio::log.info "Wrote Lovelace dashboard to ${target}"
-            exit 0
-        fi
-    done
-    bashio::log.warning "Bridge did not answer in 30s; no dashboard file"
-    rm -f "${target}.tmp"
-) &
 
 bashio::log.info "Starting Wyze Bridge..."
 exec /usr/local/bin/wyze-bridge

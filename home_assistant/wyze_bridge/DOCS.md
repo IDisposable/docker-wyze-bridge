@@ -15,11 +15,13 @@ Stream your Wyze cameras locally via WebRTC, RTSP, and HLS — no cloud required
 4. Start the add-on
 5. Open the WebUI from the sidebar
 
-The Configuration tab is grouped into collapsible sections: **wyze**, **bridge**, **camera**, **snapshot**, **record**, **mqtt**, **filter**, **location**, **webhooks**, **gwell**, **models**, **go2rtc**, **debug**. Anything beyond the fields above is optional. Click "Show unused optional configuration options" to see the rest. After an add-on update, reload the Configuration page before you save: a page loaded before the update can fail with `Missing option`.
+The Configuration tab is grouped into collapsible sections: **wyze**, **bridge**, **camera**, **snapshot**, **record**, **mqtt**, **filter**, **location**, **webhooks**, **alerts**, **onvif**, **gwell**, **models**, **go2rtc**, **debug**. Anything beyond the fields above is optional. Click "Show unused optional configuration options" to see the rest. After an add-on update, reload the Configuration page before you save: a page loaded before the update can fail with `Missing option`.
 
 ## MQTT Auto-Detection
 
 If the Mosquitto broker add-on is installed, MQTT is auto-configured — leave the **mqtt** section empty and the bridge picks up Mosquitto's host/credentials automatically. Home Assistant discovery messages are published so cameras appear as entities without further setup.
+
+To know if a camera shows video, use its **Stream OK** binary sensor or its **Video** sensor (`unknown`, `idle`, `live`, `no_video`; the last go2rtc error is an attribute). The camera's connected state says only that go2rtc accepted the stream.
 
 ## Camera Filtering
 
@@ -71,13 +73,22 @@ For a fresh frame on each refresh, add the **Generic Camera** integration with t
 
 The bridge makes a full dashboard with a status card and a card for each camera. To add it:
 
-1. Open `http://<HA host IP>:5080/dashboard.yaml` and copy all of the text.
+1. In the bridge's Web UI, open **Settings** and click **Download dashboard.yaml** (or open `http://<HA host IP>:5080/dashboard.yaml`). Copy all of the text.
 2. Go to **Settings > Dashboards > Add dashboard > New dashboard from scratch**, and open the new dashboard.
 3. Click the pencil, then the three-dot menu > **Raw configuration editor**. Replace all of the text with the copied text and save.
 
+The entity IDs come from Home Assistant's entity registry, so they match your entities, also the ones you renamed. The **Diagnostics** card opens the add-on's Web UI.
+
 The dashboard is a copy. After you add or rename a camera, do these steps again.
 
-The add-on also writes the same file at startup to `/addon_configs/<prefix>_wyze_bridge/wyze_bridge_dashboard.yaml`. It is not in Home Assistant's `/config` folder, so a YAML-mode dashboard cannot use it until you copy it there.
+### Live video in Home Assistant
+
+The MQTT camera entity shows snapshots only; MQTT cannot carry a stream. For live video, turn on **camera.ha_stream_cameras**. When a camera starts to stream, the bridge adds a **Generic Camera** for it in Home Assistant, with the name of the MQTT camera's device followed by ` (generic)` and in the same area, with the entity `camera.wyze_<mac>_live` and the stream `rtsp://127.0.0.1:8554/<cam_name>`. Home Assistant plays it with its own go2rtc, also away from home. The ready-made dashboard then uses it, with `camera_view: live`.
+
+- The bridge adds each camera one time and remembers it. If you delete one while the option is on, the bridge adds it again the next time that camera starts to stream.
+- If Home Assistant cannot open the stream, the bridge tries again after 10 minutes. The add-on log tells why.
+- Turning the option off does not remove the cameras. Delete them in **Settings > Devices & services > Generic Camera**.
+- With **bridge.stream_auth** set to one user with no camera list, the stream URL has that user in it.
 
 ## Per-Camera Options
 
@@ -91,7 +102,12 @@ camera:
       record: true
     - cam_name: backyard
       audio: false
+      substream_width: 0
 ```
+
+**go2rtc.substream_width** (for example 640, at most 1280) adds a `<cam_name>_sub` stream to each camera at that width, for grid views and NVR substreams: `rtsp://<HA host>:8554/<cam_name>_sub`. go2rtc transcodes it with ffmpeg only while it has a viewer, and each viewer costs one encode, so check the CPU of a small host. **camera.options[].substream_width** sets one camera's width; `0` turns it off for that camera.
+
+**go2rtc.substream** adds the `<cam_name>_sub` stream from each TUTK camera's own SD channel (360p) instead, with no transcode and no CPU cost. A WebRTC camera gets a second Wyze session that asks for no profile, so the camera sends its lowest; it is lower than the main stream only when **camera.webrtc_profile** is set. Use it for Frigate detect. It opens a second session to the camera; if the main stream drops to SD, turn it off for that camera with **camera.options[].substream: false**. Substream Width wins when both are set, and is the only kind for Gwell P2P cameras.
 
 Camera names are matched case-insensitively; spaces become underscores. Only letters, digits, and underscores are preserved — cameras with other punctuation in their Wyze-account names can't be matched via this option.
 
@@ -118,13 +134,17 @@ Set it to `false` to skip these cameras. The OG 3X (GW_GC2) streams over WebRTC,
 
 Under the **bridge** section:
 
-- **auth** — when `true`, WebUI and REST API require HTTP Basic auth with `username` + `password`.
+- **auth** — when `true`, WebUI and REST API require HTTP Basic auth with `username` + `password`. The sidebar panel (ingress) does not ask for them: Home Assistant authenticates the user first. Direct access on port 5080 asks for them.
 - **api_token** — bearer token for REST API requests specifically. Independent of `auth` and the username/password pair.
-- **stream_auth** — `user:pass` applied to RTSP/WebRTC stream consumers via go2rtc.
+- **stream_auth** — `user:pass` applied to RTSP/WebRTC stream consumers via go2rtc. When **go2rtc.api_username** and **go2rtc.api_password** are empty, the go2rtc API on port 1984 also requires this user. Clients on the Home Assistant host (loopback) do not need it.
 
 ## ONVIF
 
-go2rtc's ONVIF server is at `http://<HA host>:1984/onvif/device_service`. It is one ONVIF device, with one profile for each stream. Add it by IP and port 1984; there is no WS-Discovery. Auth is WS-Security, with the **stream_auth** user (one user, no camera list), else **go2rtc.api_username** / **go2rtc.api_password**, else the first **stream_auth** user. There is no PTZ, and a client that takes one camera per device sees one camera only.
+Turn on **onvif.enabled** to serve each camera as its own ONVIF device, at `http://<HA host>:8600/onvif/<cam_name>/device_service` (**onvif.port** sets the port). The add-on log lists each URL (`ONVIF device up`). For a client that takes only a host and a port, **camera.options[].onvif_port** gives one camera a port of its own. With **onvif.discovery** on (the default), NVRs find the cameras through WS-Discovery on UDP 3702.
+
+The ONVIF user is **onvif.username** / **onvif.password**, else the first **bridge.stream_auth** user, else the WebUI user when **bridge.auth** is on. Clients use the same user for RTSP and snapshots, so keep it the same as the stream user. When the ONVIF user is the **stream_auth** user (one user, no camera list), the stream URI carries it, for NVRs such as UniFi Protect. Pan cameras on TUTK get PTZ: continuous, absolute and relative moves, stop and home. There are no presets and no events yet.
+
+go2rtc also has an ONVIF server, at `http://<HA host>:1984/onvif/device_service`. It is one ONVIF device, with one profile for each stream. There is no WS-Discovery. Auth is WS-Security, with the **stream_auth** user (one user, no camera list), else **go2rtc.api_username** / **go2rtc.api_password**, else the first **stream_auth** user. There is no PTZ, and a client that takes one camera per device sees one camera only.
 
 ## Ports
 
@@ -136,6 +156,8 @@ go2rtc's ONVIF server is at `http://<HA host>:1984/onvif/device_service`. It is 
 | 8888 | TCP | HLS |
 | 8889 | TCP | WebRTC HTTP |
 | 8189 | UDP | WebRTC ICE |
+| 8600 | TCP | ONVIF, all cameras (when enabled) |
+| 3702 | UDP | ONVIF WS-Discovery (when enabled) |
 
 ## Support
 

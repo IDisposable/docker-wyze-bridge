@@ -5,7 +5,7 @@ description: >-
 slug: wyze_bridge
 url: https://github.com/IDisposable/docker-wyze-bridge
 image: ghcr.io/idisposable/docker-wyze-bridge-homeassistant
-version: 5.1.1
+version: 5.3.0
 stage: stable
 arch:
   - amd64
@@ -14,6 +14,7 @@ startup: application
 boot: auto
 init: false
 hassio_api: true
+homeassistant_api: true
 host_network: true
 ingress: true
 ingress_port: 5080
@@ -57,6 +58,8 @@ options:
   filter: {}
   location: {}
   webhooks: {}
+  alerts: {}
+  onvif: {}
   gwell:
     manual_ips: []
   models:
@@ -79,6 +82,7 @@ schema:
     api_token: str?
     stream_auth: str?
     go2rtc_url: url?
+    stun_server: str?
   camera:
     quality: list(hd|sd)?
     audio: bool?
@@ -87,12 +91,19 @@ schema:
     lan_ip_resolve: bool?
     lan_ip_sweep: bool?
     lan_ip_recheck: 'match(^\d+[smhd]?$)?'
+    tutk_fallback_threshold: int(0,)?
+    refresh_interval: 'match(^\d+[smhd]?$)?'
+    ha_stream_cameras: bool?
     options:
       - cam_name: str?
         quality: list(hd|sd)?
         audio: bool?
         record: bool?
         webrtc_profile: str?
+        onvif_port: port?
+        substream_width: int(0,1280)?
+        substream: bool?
+        record_cmd: str?
   snapshot:
     path: str?
     file_name: str?
@@ -106,6 +117,7 @@ schema:
     file_name: str?
     length: 'match(^\d+[smhd]?$)?'
     keep: 'match(^\d+[smhd]?$)?'
+    cmd: str?
   mqtt:
     enabled: bool?
     host: str?
@@ -128,12 +140,23 @@ schema:
   webhooks:
     urls:
       - url?
+  alerts:
+    interval: 'match(^\d+[smhd]?$)?'
+    path: str?
+    keep: 'match(^\d+[smhd]?$)?'
+  onvif:
+    enabled: bool?
+    port: port?
+    discovery: bool?
+    username: str?
+    password: password?
   gwell:
     enabled: bool?
     deadman_timeout: 'match(^\d+[smh]?$)?'
     stall_timeout: 'match(^\d+[smh]?$)?'
     reconnect_delay: 'match(^\d+[smh]?$)?'
     keep_publisher: bool?
+    ffmpeg_log_level: list(quiet|panic|fatal|error|warning|info|verbose|debug|trace)?
     manual_ips:
       - mac: str?
         lan_ip: str?
@@ -152,6 +175,8 @@ schema:
     api_password: password?
     rtsp_port: port?
     webrtc_port: port?
+    substream_width: int(0,1280)?
+    substream: bool?
     extra_streams:
       - name: str?
         source: str?
