@@ -41,6 +41,11 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 | #103 | `SUBSTREAM` (SD channel) and `SUBSTREAM_WIDTH` (transcode) on `dev` (0884e1b, c83f501). |
 | #131 | Dashboard snapshot docs on `dev` (59b0297). |
 | #137 | Closed. The flip switches exist since 4.3.0. |
+| #81 | Power state from the device list `power_switch`; the Power switch sends cloud `power_on` / `power_off` (fcd95e6). |
+| Camera settings | Local first through the go2rtc fork, then the right cloud command (`internal/camcmd`). Status light, motion tagging, bitrate, fps and local motion detection use IDisposable/go2rtc#2 (fork edc720b). A setting with no cloud command sends `wake=1`. |
+| Readback | TUTK settings from K10020 and K10050 every 60s for a live session, and on `{cam}/{property}/get`. Cloud `get_property_list` every 5 min: notifications, siren, light, and motion detection for a camera with no TUTK session. |
+| MQTT buttons | Per camera Reconnect; bridge restart for go2rtc and gwell-proxy. |
+| #103 WebRTC | `SUBSTREAM` for WebRTC cameras: a second KVS session with no `#profile`. Not tested on a doorbell yet. |
 
 ## Open PRs
 
@@ -89,12 +94,28 @@ Do not add a model without hardware evidence: discovery metadata, firmware and l
 | Issue | Next step |
 |---|---|
 | [#34](https://github.com/IDisposable/docker-wyze-bridge/issues/34) | ONVIF is in 5.2.0-edge. Ask for an NVR test (UniFi Protect, Blue Iris), then close. |
-| [#81](https://github.com/IDisposable/docker-wyze-bridge/issues/81) | Power state sync. Ask which state source is correct. |
+| [#81](https://github.com/IDisposable/docker-wyze-bridge/issues/81) | Power state from the Wyze device list on `dev` (fcd95e6). Close after the next edge build. |
 | [#105](https://github.com/IDisposable/docker-wyze-bridge/issues/105) | Pan V3 cruise points. MQTT `pan_cruise` exists; cruise points do not. |
 | [#140](https://github.com/IDisposable/docker-wyze-bridge/issues/140) | Outdoor v1 (`WVOD1`) behind a `WVODB1` base station: no stream on 4.6.0-beta (`only DTLS cameras are supported`). b27c100 (5.0.0) routes it through the base station. Ask for a retest on 5.1.1. |
 | [#60](https://github.com/IDisposable/docker-wyze-bridge/issues/60) | Unraid. Community docs. |
 | [#142](https://github.com/IDisposable/docker-wyze-bridge/issues/142), [#151](https://github.com/IDisposable/docker-wyze-bridge/issues/151) | Support questions. Answer and close. |
 | [#122](https://github.com/IDisposable/docker-wyze-bridge/issues/122), [#127](https://github.com/IDisposable/docker-wyze-bridge/issues/127), [#136](https://github.com/IDisposable/docker-wyze-bridge/issues/136) | No usable detail. Ask once, then close. |
+
+## Wyze cloud commands
+
+From a source review of wyzeapy, ha-wyzeapi, wyze-sdk, jfarmer08/wyze-api, homebridge-wyze-smart-home and the old Python bridge (2026-12-19).
+
+| Item | Status |
+|---|---|
+| Devicemgmt models (`LD_CFP`, `AN_RSCW`, `GW_GC1`, `GW_GC2`, `HL_PAN4`) | **Later.** Their cloud settings are on `devicemgmt-service-beta.wyze.com` (run_action, `get_iot_prop`) and `ai-subscription-service-beta.wyzecam.com` (toggles), with the "Olive" request signature. None of the bridge's P-id writes or actions reach them. The cloud poll skips them, and they have no notifications entity. |
+| Commands a model does not have | **Not fixing at this time.** `GW_BE1` has no siren, power off or motion switch; `HL_DB2` has no power control; `WYZEC1-JZ` and `WYZECP1_JEF` have no siren. The bridge still sends them, and the cloud refuses or ignores them. |
+| Floodlight v2 (`HL_CFL2`) light | **Not fixing at this time.** `P1056` returns success and does nothing. No source has a working command. |
+| Garage door controller (`HL_CGDC`) | Done. With this accessory `P1056` is the door, so there is no cloud spotlight write and no spotlight entity. A garage door cover (`garage_door_trigger`, state on `P1056` or `P1301`) is a possible follow-up. |
+| Outdoor Cam motion | Done. `WVOD1` and `HL_WCO2` use `P1029` alone (262f525). |
+| Wi-Fi signal | Done. `wifi` from device list `signal_strength` (unit not known), `rssi` from `rssi` (dBm). |
+| Battery | Not done. `P8` (old bridge) or device list `electricity` (ha-wyzeapi). |
+| Resolution names | Not done. `res` is the raw camera code; no code table found. |
+| `sc` / `sv` keys | **Document note, no change.** `set_device_Info` sends a key pair that matches no source: the old bridge sends the default pair, wyzeapy sends `9f27...` / `9d74...`. The calls work today. If set_property starts to fail, try those pairs first. |
 
 ## Architecture
 
