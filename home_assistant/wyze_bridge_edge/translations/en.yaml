@@ -339,8 +339,8 @@ configuration:
       enabled:
         name: Enable Gwell Cameras
         description: >-
-          Include Gwell cameras. The sidecar starts only when the bridge
-          finds an OG or a Window Cam. Default on.
+          Include Gwell cameras. gwell-proxy connects to an OG or a Window
+          Cam only while it has a viewer. Default on.
       deadman_timeout:
         name: Gwell Stall Timeout
         description: >-
@@ -358,17 +358,12 @@ configuration:
           Time to wait before gwell-proxy connects a camera again. The delay
           doubles after each failed handshake, to a maximum of 1m. Default
           10s.
-      keep_publisher:
-        name: Keep Gwell Stream During Reconnect
+      port:
+        name: gwell-proxy Port
         description: >-
-          Keep the stream in go2rtc open while gwell-proxy connects a camera
-          again. Viewers see a short freeze, not a stream restart. Default
-          off.
-      ffmpeg_log_level:
-        name: gwell-proxy ffmpeg Log Level
-        description: >-
-          Log level of the ffmpeg in gwell-proxy that publishes to go2rtc.
-          Default warning.
+          Port on 127.0.0.1 where gwell-proxy serves the OG cameras to
+          go2rtc. Change it only when another program on the host uses it.
+          Default 5081.
       manual_ips:
         name: Manual LAN IPs
         description: >-
