@@ -1,9 +1,9 @@
 # Open issues and pull requests: triage
 
-**Snapshot:** 2026-12-18 (UTC), after the 5.1.1 release (#202), for the 5.2.0-edge push.
+**Snapshot:** 2026-12-20 (UTC), after the 5.3.0 release, in the 5.4.0 cycle.
 
 **Repository:** [IDisposable/docker-wyze-bridge](https://github.com/IDisposable/docker-wyze-bridge)
-**Scope:** 40 open issues and 3 open PRs, after the 5.2.0-edge push closes #157, #189 and #196.
+**Scope:** 20 open issues and 3 open PRs. A push of `dev` closes #136.
 
 This document sorts the backlog. It does not approve a merge. Check the current diff and tests before you take a change.
 
@@ -59,20 +59,14 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 
 | Issue | Next step |
 |---|---|
-| [#180](https://github.com/IDisposable/docker-wyze-bridge/issues/180) | V4 WebRTC stalls after close 1001. The #197 recovery is on `dev`; ask for a retest on the next beta. |
-| [#188](https://github.com/IDisposable/docker-wyze-bridge/issues/188) | Cam V1 (`WYZEC1`) on 5.1.0: K-auth works with `hltype=0x100`, then the camera drops after K10052 SetResolution with no frames. Make `0x100` the default for non-DTLS cameras in the fork, then find out what K10052 does on the V1. |
-| [#179](https://github.com/IDisposable/docker-wyze-bridge/issues/179) | TUTK read ignores deadlines. The patch is for go2rtc; take it into the fork. |
-| [#163](https://github.com/IDisposable/docker-wyze-bridge/issues/163) | The #174 escaper is in 5.1.0; ask for a retest. |
-| [#149](https://github.com/IDisposable/docker-wyze-bridge/issues/149), [#190](https://github.com/IDisposable/docker-wyze-bridge/issues/190) | Window Cam freezes on the Gwell relay. The #173 fix is on `dev`; ask for a retest on the next beta, also with `gwell.stall_timeout`. |
 | [#147](https://github.com/IDisposable/docker-wyze-bridge/issues/147), [#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170) | WebRTC cameras with no frames. Ask for a retest on the edge add-on with `force_iotc_detail` and `log_level: trace`. |
 | [#133](https://github.com/IDisposable/docker-wyze-bridge/issues/133), [#168](https://github.com/IDisposable/docker-wyze-bridge/issues/168), [#101](https://github.com/IDisposable/docker-wyze-bridge/issues/101) | Doorbell DTLS failures after firmware updates. Get current logs. Merge duplicates when the cause is the same. |
-| [#144](https://github.com/IDisposable/docker-wyze-bridge/issues/144), [#132](https://github.com/IDisposable/docker-wyze-bridge/issues/132) | Floodlight V2 discovery timeout. Ask for a retest with the LAN resolver and the firewall note (#175). |
+| [#144](https://github.com/IDisposable/docker-wyze-bridge/issues/144), [#132](https://github.com/IDisposable/docker-wyze-bridge/issues/132) | Floodlight V2 discovery timeout. The port sweep (`port_sweep`) is in 5.4.0-edge. Close after 5.4.0 if no new report. |
+| [#205](https://github.com/IDisposable/docker-wyze-bridge/issues/205) | Floodlight V2 and Bulb Cam light over K10790 is in 5.4.0-edge. Close after 5.4.0. |
+| [#203](https://github.com/IDisposable/docker-wyze-bridge/issues/203) | Pan v1 on TUTK SDK 3.1.10: login works, then K10000 gets an unknown `0x09` reply. Needs a packet capture of the mrlt8 bridge. |
 | [#130](https://github.com/IDisposable/docker-wyze-bridge/issues/130) | Frigate's external go2rtc. Reproduce with the exact go2rtc version. |
-| [#139](https://github.com/IDisposable/docker-wyze-bridge/issues/139) | V3 forced to WebRTC stalls with no SDP. Retest with the trace logging above. |
 | [#145](https://github.com/IDisposable/docker-wyze-bridge/issues/145) | OG producer stub. Retest; LAN-direct may fix it. |
 | [#169](https://github.com/IDisposable/docker-wyze-bridge/issues/169) | Discovery timeout. Point to the firewall note (#175) and the LAN resolver. |
-| [#97](https://github.com/IDisposable/docker-wyze-bridge/issues/97), [#164](https://github.com/IDisposable/docker-wyze-bridge/issues/164) | V4 WebUI or decoder errors. The #199 player fixes are on `dev`; ask for a retest on the next beta. |
-| [#90](https://github.com/IDisposable/docker-wyze-bridge/issues/90) | MQTT with RTSP firmware. Ask for a retest. |
 
 ## Model requests
 
@@ -83,7 +77,6 @@ Do not add a model without hardware evidence: discovery metadata, firmware and l
 | [#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184) | Indoor Cam Pan (`WYZECPANL`) | Firmware 2.1.0.136, no RTSP option. No log. | A `LOG_LEVEL=debug` discovery line. Then try `MODEL_OVERRIDES=WYZECPANL:is_webrtc=true,is_pan=true`. The 2.x firmware is not the 4.x TUTK line; that is a guess. |
 | [#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162) | `ME_DB1` doorbell | Skipped for missing P2P params on 4.5.0; no LAN IP. TUTK gave `IOTC_ER_UNLICENSE` on the old bridge. | `MODEL_OVERRIDES=ME_DB1:is_webrtc=true,is_doorbell=true`. A WebRTC model now needs only MAC and model, so it gets past discovery. If KVS never answers, it is probably Lake, as `ME_WCO3` is. |
 | [#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141) | `ME_WCO3` Solar Cam Pan | Skipped for missing P2P params. SecKatie/wyzeapy#336 played it live over Agora (Lake), not KVS, and uses devicemgmt for its settings. | None until there is a Lake source: [DOCS/LAKE_RESEARCH.md](DOCS/LAKE_RESEARCH.md). #161 has the Go client but gates it to `HL_PAN4` and does not send the `device/wakeup` call that wyzeapy#336 sends. |
-| [#125](https://github.com/IDisposable/docker-wyze-bridge/issues/125) | Outdoor V2 (`HL_WCO2`) | Firmware 4.48.4.450, `dtls=false`, base station subnet, next to a `WVODB1`. Failed with `only DTLS cameras are supported`. | Retest on 5.1.1: the fork dials non-DTLS cameras now. If K-auth fails, try a `GO2RTC_EXTRA_STREAMS` copy of the URL with `&hltype=0x100` (see #188). |
 | [#80](https://github.com/IDisposable/docker-wyze-bridge/issues/80) | Battery video doorbell | No model code, no log. | A `LOG_LEVEL=debug` discovery line with the model code. |
 | [#181](https://github.com/IDisposable/docker-wyze-bridge/issues/181) | OG (`GW_GC1`) firmware 1.1.0.123 | Full Lake flow from my.wyze.com; web live view needs a subscription. | Retest on 5.1.1: OG now streams over Gwell LAN-direct (7e62596), which may not need Lake. |
 | [#177](https://github.com/IDisposable/docker-wyze-bridge/issues/177) | `GW_DUO` split lenses | racketier: gwell-proxy LAN-direct gives both lenses stacked, 2304x2592, no PIP. | `MODEL_OVERRIDES=GW_DUO:is_webrtc=false,is_gwell=true,is_gwell_p2p=true`, then split with the card's `view_box`. |
@@ -92,13 +85,7 @@ Do not add a model without hardware evidence: discovery metadata, firmware and l
 
 | Issue | Next step |
 |---|---|
-| [#34](https://github.com/IDisposable/docker-wyze-bridge/issues/34) | ONVIF is in 5.2.0-edge. Ask for an NVR test (UniFi Protect, Blue Iris), then close. |
-| [#81](https://github.com/IDisposable/docker-wyze-bridge/issues/81) | Power state from the Wyze device list on `dev` (fcd95e6). Close after the next edge build. |
 | [#105](https://github.com/IDisposable/docker-wyze-bridge/issues/105) | Pan V3 cruise points. MQTT `pan_cruise` exists; cruise points do not. |
-| [#140](https://github.com/IDisposable/docker-wyze-bridge/issues/140) | Outdoor v1 (`WVOD1`) behind a `WVODB1` base station: no stream on 4.6.0-beta (`only DTLS cameras are supported`). b27c100 (5.0.0) routes it through the base station. Ask for a retest on 5.1.1. |
-| [#60](https://github.com/IDisposable/docker-wyze-bridge/issues/60) | Unraid. Community docs. |
-| [#142](https://github.com/IDisposable/docker-wyze-bridge/issues/142), [#151](https://github.com/IDisposable/docker-wyze-bridge/issues/151) | Support questions. Answer and close. |
-| [#122](https://github.com/IDisposable/docker-wyze-bridge/issues/122), [#127](https://github.com/IDisposable/docker-wyze-bridge/issues/127) | No usable detail. Ask once, then close. |
 
 ## Wyze cloud commands
 
