@@ -129,12 +129,12 @@ property is set from the WebUI's camera controls
 | Property | Accepted values | Action |
 |---|---|---|
 | `quality` | `hd` / `sd` | `camera.Manager.SetQuality` + reconnect |
-| `audio` | `true` / `false` | `camera.SetAudioOn` |
+| `audio` | `true` / `false` | `camera.Manager.SetAudio`: a streaming TUTK camera reconnects, with `audio=false` in its URL when off |
 | `night_vision` | `auto` / `on` / `off` | Local K10042 |
 | `irled` | `on` / `off` / `1` / `2` | Local K10046 |
 | `hor_flip` | `on` / `off` / `1` / `2` | Local K10052 |
 | `ver_flip` | `on` / `off` / `1` / `2` | Local K10052 |
-| `spotlight` | `on` / `off` | Local K10646, then cloud `P1056` (`HL_BC`: `floodlight_on` / `floodlight_off`). No cloud write with the garage door controller (`HL_CGDC`), where `P1056` is the door |
+| `spotlight` | `on` / `off` | Local K10646, then cloud `P1056` (`HL_BC`: `floodlight_on` / `floodlight_off`). No cloud write with the garage door controller (`HL_CGDC`), where `P1056` is the door. `HL_CFL2` and `HL_BC`: local K10790 with `wake=control`, so go2rtc opens a commands-only session when no viewer holds one; for an `HL_BC` (WebRTC) it goes to the `<cam>_tutk` stream. The cloud command is still sent, but it does not move these lights |
 | `alarm` | `on` / `off` | Local K10630, then cloud `siren_on` / `siren_off`. Needs `SIREN_ENABLED=true` |
 | `motion_detection` | `on` / `off` / `1` / `2` | Local K10202 or K10206 (by model), then cloud `P1047` and `P1001` (`1` / `0`); `WVOD1` and `HL_WCO2`: cloud `P1029` alone |
 | `notifications` | `on` / `off` / `1` / `2` | Cloud `P1` (`1` / `0`) |
@@ -260,6 +260,7 @@ base class. Verified across 9 request/response pairs in the source.
 | irled | P50 | K10044 GetIRLEDStatus | K10046 SetIRLEDStatus | `[status:1]` (1=850nm long-range/on, 2=940nm short-range/off) | |
 | alarm (siren) | — | K10632 GetAlarmFlashing | K10630 SetAlarmFlashing | `[value:1, value:1]` (**value duplicated, 2 bytes**) | Fires both siren AND flashing LED — no separate opcode |
 | spotlight | — | K10640 GetSpotlightStatus | K10646 SetSpotlightStatus | `[status:1]` (1=on, 2=off) | WYZEC3L / floodlight lineage only |
+| spotlight (`HL_CFL2`, `HL_BC`) | — | K10788 getIntegratedFloodlightInfo | K10790 setIntegratedFloodlightInfo | `{"floodlightInfo":{"protocolVersion":"1","switchActionType":"1","switch":"1"}}` (1=on, 2=off) | Integrated light. From jdeath/WYZE-HL_CFL2-LightToggle |
 | take_photo | — | — | K10058 TakePhoto | `[1]` (always) | To SD card; separate BOA retrieval |
 | pan_cruise | — | K11014 GetCruise | K11016 SetCruise | `[value:1]` | |
 | motion_tracking (pan) | — | K11020 GetMotionTracking | K11022 SetMotionTracking | `[value:1]` | |
@@ -354,6 +355,7 @@ Confidence rating per command family:
 | SET `hor_flip` (on/off) | K10052 (h at [4]) | HW-verified: V3 | |
 | SET `ver_flip` (on/off) | K10052 (v at [5]) | HW-verified: V3 | |
 | SET `spotlight` (on/off) | K10646 | HW-verified: WYZEC3L | Silent no-op on plain V3 |
+| SET `spotlight` (`HL_CFL2`, `HL_BC`) | K10790 | Third party: `HL_CFL2` (jdeath), `HL_BC` (SecKatie/ha-wyzeapi#1038). Not tested with this bridge | JSON body |
 | SET `siren` (on/off) | K10630 | HW-verified: V3 | See safety note below |
 | CMD `take_photo` | K10058 | HW-verified: V3 | |
 | SET `pan_cruise` (on/off) | K11016 | Spec-only | Pan-cam only |

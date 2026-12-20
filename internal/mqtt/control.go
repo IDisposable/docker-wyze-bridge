@@ -41,6 +41,9 @@ func (c *Client) SetCameraControl(ctl cameraControl, sirenEnabled bool) {
 			c.cmd.Wake = woken
 			c.wokenReader = woken
 		}
+		if w, ok := ctl.(interface{ ControlWoken() *wyzectl.Client }); ok {
+			c.cmd.Light = w.ControlWoken()
+		}
 	}
 	if c.wyzeAPI != nil {
 		c.cmd.Cloud = c.wyzeAPI
@@ -59,7 +62,7 @@ func (c *Client) applySetting(camName string, cam *camera.Camera, property, topi
 		return
 	}
 	info := cam.GetInfo()
-	target := camcmd.Target{Name: camName, Info: info, TUTK: cam.UsesTUTK()}
+	target := camcmd.Target{Name: camName, Info: info, TUTK: cam.UsesTUTK(), LightStream: c.camMgr.LightStream(camName)}
 	ctx := c.rootCtx
 	if ctx == nil {
 		ctx = context.Background()

@@ -49,7 +49,7 @@ type Client struct {
 	baseURL    string
 	httpClient *http.Client
 	log        zerolog.Logger
-	wake       bool
+	wake       string // wake query value, "" for none
 
 	// Basic-auth credentials matching what go2rtc's api.username /
 	// api.password expect (see GO2RTC_API_USERNAME / GO2RTC_API_PASSWORD
@@ -81,9 +81,17 @@ const wakeTimeout = 45 * time.Second
 // SetBasicAuth.
 func (c *Client) Woken() *Client {
 	w := *c
-	w.wake = true
+	w.wake = "1"
 	w.httpClient = &http.Client{Timeout: wakeTimeout}
 	return &w
+}
+
+// ControlWoken is Woken with wake=control: go2rtc opens a commands-only
+// session, with no video, from the stream's wyze:// source.
+func (c *Client) ControlWoken() *Client {
+	w := c.Woken()
+	w.wake = "control"
+	return w
 }
 
 // SetBasicAuth attaches credentials to every request. Empty username
@@ -479,12 +487,12 @@ func (c *Client) getJSON(ctx context.Context, cam, command string, out any) erro
 	return nil
 }
 
-// url is the endpoint URL for command on cam, with wake=1 on a Woken
-// client.
+// url is the endpoint URL for command on cam, with the wake option of a
+// Woken or ControlWoken client.
 func (c *Client) url(command, cam string) string {
 	u := fmt.Sprintf("%s/api/wyze/%s?src=%s", c.baseURL, command, url.QueryEscape(cam))
-	if c.wake {
-		u += "&wake=1"
+	if c.wake != "" {
+		u += "&wake=" + c.wake
 	}
 	return u
 }

@@ -52,6 +52,9 @@ type Target struct {
 	// TUTK says the camera streams over TUTK, so go2rtc has the
 	// session that local commands use.
 	TUTK bool
+	// LightStream is the go2rtc stream with the camera's TUTK source,
+	// for a light command on a camera that streams over WebRTC.
+	LightStream string
 }
 
 var (
@@ -202,7 +205,11 @@ type Sender struct {
 	// camera when no viewer holds a session (wyzectl.Client.Woken).
 	// A setting with a cloud command uses Local, so a camera with no
 	// session goes to the cloud without the wait.
-	Wake  Local
+	Wake Local
+	// Light is Local for the light of a camera with HasLocalLight: go2rtc
+	// opens a commands-only session when no viewer holds one
+	// (wyzectl.Client.ControlWoken). The cloud does not move this light.
+	Light Local
 	Cloud Cloud
 	Log   zerolog.Logger
 }
@@ -236,10 +243,17 @@ func (s *Sender) Set(ctx context.Context, t Target, property, raw string, applie
 	if spec.cloud == nil && s.Wake != nil {
 		local = s.Wake
 	}
+	name, tutk := t.Name, t.TUTK
+	if property == "spotlight" && t.Info.HasLocalLight() && s.Light != nil {
+		local = s.Light
+		if !tutk && t.LightStream != "" {
+			name, tutk = t.LightStream, true
+		}
+	}
 	tried := false
-	if spec.local != nil && local != nil && t.TUTK {
+	if spec.local != nil && local != nil && tutk {
 		tried = true
-		if err := spec.local(ctx, local, t.Name, v); err != nil {
+		if err := spec.local(ctx, local, name, v); err != nil {
 			errs = append(errs, fmt.Errorf("local: %w", err))
 		} else {
 			mark()

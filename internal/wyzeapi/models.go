@@ -27,6 +27,10 @@ type ModelSpec struct {
 	// FixedResolution: go2rtc sends no SetResolution (K10052), so the
 	// SD channel is the same stream as HD.
 	FixedResolution bool
+	// LocalLight: an integrated light that go2rtc switches over TUTK
+	// (K10790). The cloud accepts the command and the light does not
+	// change.
+	LocalLight bool
 }
 
 // modelRegistry is the single source of truth for per-model routing.
@@ -42,11 +46,11 @@ var modelRegistry = map[string]ModelSpec{
 	"HL_PANP":        {Name: "Pan Pro", IsPan: true},
 	// Pan v4: the cloud omits the TUTK uid, so TUTK cannot start.
 	"HL_PAN4": {Name: "Pan v4", IsWebRTCStreamer: true, IsPan: true},
-	"HL_CFL2": {Name: "Floodlight V2"},
+	"HL_CFL2": {Name: "Floodlight V2", LocalLight: true},
 	// Bulb Cam: TUTK discovery times out (IOTC_ER_TIMEOUT) and
 	// get_streams returns a mars-webcsrv URL. It sends 640x360 until a
 	// viewer asks for a higher profile (WEBRTC_PROFILE).
-	"HL_BC":   {Name: "Bulb Cam", IsWebRTCStreamer: true},
+	"HL_BC":   {Name: "Bulb Cam", IsWebRTCStreamer: true, LocalLight: true},
 	"WYZEDB3": {Name: "Doorbell", IsDoorbell: true},
 	"HL_DB2":  {Name: "Doorbell V2", IsDoorbell: true},
 	"GW_BE1":  {Name: "Doorbell Pro", IsGwell: true, IsWebRTCStreamer: true, IsDoorbell: true},
@@ -279,6 +283,12 @@ func (c CameraInfo) IsPanCam() bool {
 // only, so it has no SD substream.
 func (c CameraInfo) HasFixedResolution() bool {
 	return modelRegistry[c.Model].FixedResolution
+}
+
+// HasLocalLight reports whether the camera's light is switched over
+// TUTK only.
+func (c CameraInfo) HasLocalLight() bool {
+	return modelRegistry[c.Model].LocalLight
 }
 
 // IsDoorbell returns true if this is a doorbell camera.

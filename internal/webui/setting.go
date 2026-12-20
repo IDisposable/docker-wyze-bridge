@@ -16,12 +16,16 @@ func (s *Server) setCameraProperty(cam *camera.Camera, property, raw string) (st
 	if ctl := s.ptz.Load(); ctl != nil {
 		sender.Local = ctl
 		sender.Wake = ctl.Woken()
+		sender.Light = ctl.ControlWoken()
 	}
 	if s.cloud != nil {
 		sender.Cloud = s.cloud
 	}
 	info := cam.GetInfo()
 	target := camcmd.Target{Name: cam.Name(), Info: info, TUTK: cam.UsesTUTK()}
+	if s.camMgr != nil {
+		target.LightStream = s.camMgr.LightStream(cam.Name())
+	}
 
 	ctx := s.rootCtx
 	if ctx == nil {

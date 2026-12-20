@@ -63,7 +63,11 @@ type Manager struct {
 	onPinChange func(pins map[string]string)
 	// qualities are the operator's saved HD/SD choices by MAC; see
 	// quality.go.
-	qualities       map[string]string
+	qualities map[string]string
+	// lightStreams are the cameras with a <cam>_tutk light stream in
+	// go2rtc; see light.go.
+	lightMu         sync.Mutex
+	lightStreams    map[string]bool
 	onQualityChange func(cam *Camera, quality string, saved map[string]string)
 	// rules are the Settings page's runtime camera rules, excluded the
 	// cameras they dropped at the last Discover; see rules.go.
@@ -408,6 +412,7 @@ func (m *Manager) registerStream(ctx context.Context, go2rtc *go2rtcmgr.APIClien
 		Str("protocol", protocol).
 		Msg("camera connected successfully")
 	m.addSubstream(ctx, go2rtc, cam)
+	m.addLightStream(ctx, go2rtc, cam)
 	m.changeState(cam, StateStreaming)
 }
 
@@ -474,6 +479,7 @@ func (m *Manager) deleteStreams(ctx context.Context, go2rtc *go2rtcmgr.APIClient
 	if m.substreamWanted(name) {
 		_ = go2rtc.DeleteStream(ctx, name+go2rtcmgr.SubstreamSuffix)
 	}
+	m.deleteLightStream(ctx, go2rtc, name)
 }
 
 // Reregister adds every camera's stream to go2rtc again, all at once.

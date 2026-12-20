@@ -224,3 +224,26 @@ func FuzzParse(f *testing.F) {
 		}
 	})
 }
+
+func TestSpotlightLocalLightUsesLightSender(t *testing.T) {
+	l, light, cl := &fakeLocal{}, &fakeLocal{}, &fakeCloud{}
+	s := &Sender{Local: l, Light: light, Cloud: cl, Log: zerolog.Nop()}
+
+	flood := Target{Name: "yard", Info: wyzeapi.CameraInfo{Model: "HL_CFL2"}, TUTK: true}
+	bulb := Target{Name: "porch", Info: wyzeapi.CameraInfo{Model: "HL_BC"}, LightStream: "porch_tutk"}
+	noTUTK := Target{Name: "shed", Info: wyzeapi.CameraInfo{Model: "HL_BC"}}
+	for _, tgt := range []Target{flood, bulb, noTUTK} {
+		if _, err := send(t, s, tgt, "spotlight", "on"); err != nil {
+			t.Fatalf("%s: %v", tgt.Name, err)
+		}
+	}
+	if want := []string{"yard:spotlight=true", "porch_tutk:spotlight=true"}; !slices.Equal(light.calls, want) {
+		t.Errorf("light calls %v, want %v", light.calls, want)
+	}
+	if len(l.calls) != 0 {
+		t.Errorf("plain local calls %v, want none", l.calls)
+	}
+	if want := []string{"P1056=1", "floodlight_on", "floodlight_on"}; !slices.Equal(cl.calls, want) {
+		t.Errorf("cloud calls %v, want %v", cl.calls, want)
+	}
+}
