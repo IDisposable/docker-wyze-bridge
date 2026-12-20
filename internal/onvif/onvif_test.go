@@ -295,11 +295,9 @@ func TestNonceCacheConcurrentUse(t *testing.T) {
 	results := make(chan bool, 32)
 	var wg sync.WaitGroup
 	for range cap(results) {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			results <- cache.use([]byte("0123456789abcdef"), now.Add(time.Minute), now)
-		}()
+		})
 	}
 	wg.Wait()
 	close(results)

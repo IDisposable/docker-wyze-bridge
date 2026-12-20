@@ -36,7 +36,7 @@ func TestRegisterStreamAddsLightStream(t *testing.T) {
 		t.Errorf("LightStream: porch=%q yard=%q shed=%q", mgr.LightStream("porch"), mgr.LightStream("yard"), mgr.LightStream("shed"))
 	}
 
-	mgr.deleteStreams(context.Background(), client, "porch")
+	mgr.removeStreams(context.Background(), client, bulb)
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
 	if !slices.Contains(rec.deleted, "porch_tutk") {

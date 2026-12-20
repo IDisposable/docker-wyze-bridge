@@ -73,7 +73,7 @@ func TestDeleteStreamsRemovesSubstream(t *testing.T) {
 	rec, client := newStreamRecorder(t)
 	mgr, _ := newTestManager(t)
 	mgr.cfg.SubstreamWidth = 640
-	mgr.deleteStreams(context.Background(), client, "garage")
+	mgr.stopStreams(context.Background(), client, NewCamera(wyzeapi.CameraInfo{Name: "garage"}, "hd", true, false))
 
 	rec.mu.Lock()
 	defer rec.mu.Unlock()

@@ -114,6 +114,8 @@ type Camera struct {
 	dialFailures int
 	lastRestart  time.Time // last stream restart by the health poll; see video.go
 	mu           sync.RWMutex
+	// streams orders the camera's go2rtc calls; see streams.go.
+	streams streamSet
 }
 
 // NewCamera creates a new Camera from discovered info with default settings.
