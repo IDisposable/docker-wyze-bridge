@@ -161,8 +161,7 @@ export_opt 'gwell.enabled'          GWELL_ENABLED
 export_opt 'gwell.deadman_timeout'  GWELL_DEADMAN_TIMEOUT
 export_opt 'gwell.stall_timeout'    GWELL_STALL_TIMEOUT
 export_opt 'gwell.reconnect_delay'  GWELL_RECONNECT_DELAY
-export_opt 'gwell.keep_publisher'   GWELL_KEEP_PUBLISHER
-export_opt 'gwell.ffmpeg_log_level' GWELL_FFMPEG_LOGLEVEL
+export_opt 'gwell.port'             GWELL_PORT
 
 # Manual LAN IPs, "MAC=IP,MAC=IP", for cameras whose LAN IP the Wyze
 # cloud does not give. An entry needs both keys.

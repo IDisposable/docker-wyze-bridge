@@ -9,7 +9,7 @@ FROM ${WYZE_BRIDGE_IMAGE} AS bridge-bin
 
 FROM ${BUILD_FROM}
 
-# ffmpeg serves go2rtc JPEG snapshots and the gwell-proxy RTSP publish.
+# ffmpeg serves go2rtc JPEG snapshots and substreams, and bridge recording.
 # ca-certificates + tzdata for Wyze API TLS and timestamp handling.
 RUN apk add --no-cache ca-certificates tzdata ffmpeg && \
     mkdir -p /config /media/wyze_bridge/snapshots /media/wyze_bridge/recordings

@@ -57,8 +57,7 @@ func (c *wyzeShimClient) GetCameraList() ([]string, error) {
 }
 
 // GetDeviceInfo returns the per-camera metadata the Gwell handshake
-// needs. StreamName is the go2rtc stream path the ffmpeg publisher
-// writes to — typically matches the camera's normalized name.
+// needs. StreamName is the camera's go2rtc stream name, for the log.
 func (c *wyzeShimClient) GetDeviceInfo(deviceID string) (*shimDeviceInfo, error) {
 	var out shimDeviceInfo
 	q := "?deviceId=" + url.QueryEscape(deviceID)

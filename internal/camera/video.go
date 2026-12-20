@@ -279,9 +279,10 @@ func (c *Camera) freshConnectError(now time.Time) bool {
 // brings the picture back. This does the same, at most once per
 // frozenRestartGap.
 //
-// Publish-only Gwell P2P slots are left alone (gwell-proxy supervises
-// its own publisher), and a stream that is pulled but not yet connected
-// is left alone so go2rtc isn't interrupted mid-dial.
+// Gwell P2P streams are left alone: gwell-proxy reconnects a silent
+// P2P session itself and ends a reader that gets no video. A stream
+// that is pulled but not yet connected is left alone so go2rtc isn't
+// interrupted mid-dial.
 func (m *Manager) restartIfFrozen(cam *Camera, cur Video, connected bool, consumers int, now time.Time) {
 	if cur != VideoNoVideo || !connected || consumers == 0 {
 		return
@@ -535,9 +536,6 @@ func (m *Manager) RecordSnapshotError(ctx context.Context, name string, err erro
 	m.RecordStreamError(ctx, name, "snapshot: "+strings.TrimPrefix(answer.Body, "streams: "))
 }
 
-// gwellNoPublisher replaces go2rtc's "unknown error" on a Gwell slot.
-const gwellNoPublisher = "no video from gwell-proxy yet"
-
 // RecordStreamError attributes a go2rtc stream error to a camera: it
 // lands on the card and the detail page, flips the video status to
 // no_video, and — for a TUTK camera whose discovery timed out — kicks
@@ -563,10 +561,6 @@ func (m *Manager) RecordStreamError(ctx context.Context, name, msg string) {
 		return
 	}
 	_, protocol := m.streamSourceFor(cam)
-	if protocol == "gwell" && strings.Contains(msg, "unknown error") {
-		// go2rtc's reply when a publish-only slot has no publisher.
-		msg = gwellNoPublisher
-	}
 	now := time.Now()
 	old, cur := cam.recordError(msg, now)
 	m.log.Warn().Str("cam", name).Str("error", msg).Msg("go2rtc reported a stream error")

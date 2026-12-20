@@ -76,12 +76,14 @@ configure the path, the bridge routes based on the model.
 - **TUTK** — go2rtc's built-in `wyze://` source. Direct LAN P2P (or
   cloud-relayed P2P if the camera is remote) for most of the fleet.
 - **Gwell P2P** — `gwell-proxy` sidecar handles Wyze's newer
-  Gwell/IoTVideo LAN-direct UDP protocol. Enabled by default (set
-  `GWELL_ENABLED=false` to opt out); the sidecar only actually
-  spawns when a Gwell-P2P model is discovered: the OG (`GW_GC1`)
-  or the Window Cam (`GW_WC`). The Wyze cloud does not report
-  their LAN IP, so the bridge finds it by MAC with the LAN resolver
-  and gives it to gwell-proxy. Without a LAN IP, gwell-proxy falls
+  Gwell/IoTVideo LAN-direct UDP protocol for the OG (`GW_GC1`) and
+  the Window Cam (`GW_WC`). Enabled by default (set
+  `GWELL_ENABLED=false` to opt out). go2rtc pulls each camera from
+  gwell-proxy as MPEG-TS on loopback port 5081 (`GWELL_PORT`). The
+  camera session starts with the first viewer and stops 45 s after
+  the last one leaves, so the first picture takes some seconds. The
+  Wyze cloud does not report their LAN IP, so the bridge finds it by
+  MAC with the LAN resolver and gives it to gwell-proxy. Without a LAN IP, gwell-proxy falls
   back to the cloud relay, which does not keep a stream up. For a
   camera ARP can't reach, pin it in the WebUI or set
   `GWELL_LAN_IPS=ID=IP,ID=IP`. ID is the full device id
@@ -972,10 +974,10 @@ Docker Container
 │   └── Recording Manager      — ffmpeg per camera, segment pruning
 ├── go2rtc (managed sidecar, ports 1984 / 8554 / 8888 / 8889 / 8189)
 │   ├── wyze://   source       — TUTK P2P (built in)
-│   ├── rtsp:     source       — receives publish from gwell-proxy
+│   ├── http:     source       — MPEG-TS pulled from gwell-proxy
 │   └── webrtc:   source       — native Wyze KVS (via our shim)
-└── gwell-proxy (only spawned for OG cameras)
-    └── Gwell P2P → ffmpeg → RTSP PUBLISH to loopback go2rtc
+└── gwell-proxy (when GWELL_ENABLED, loopback port 5081)
+    └── Gwell P2P, then MPEG-TS over HTTP that go2rtc pulls
 ```
 
 ## Development

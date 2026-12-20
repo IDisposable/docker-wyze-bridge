@@ -141,12 +141,11 @@ type Config struct {
 	// Gwell (IoTVideo) P2P proxy for GW_* cameras.
 	GwellEnabled        bool
 	GwellBinary         string
-	GwellFFmpegLogLevel string // ffmpeg -loglevel inside gwell-proxy (quiet/panic/fatal/error/warning/info/verbose/debug/trace)
+	GwellPort           int    // gwell-proxy HTTP port on loopback; go2rtc pulls /stream/<MAC> from it
 	GwellDumpDir        string // if non-empty, gwell-proxy tees raw H.264 to this dir for offline ffprobe
 	GwellDeadmanTimeout time.Duration
 	GwellStallTimeout   time.Duration // gwell-proxy -stall-timeout (0 = off)
 	GwellReconnectDelay time.Duration // gwell-proxy -reconnect-delay (0 = proxy default)
-	GwellKeepPublisher  bool          // gwell-proxy -keep-publisher
 	// ModelOverrides is the raw MODEL_OVERRIDES string applied to the
 	// wyzeapi model registry at startup. See wyzeapi.ApplyModelOverrides.
 	ModelOverrides string
@@ -304,19 +303,17 @@ func Load() (*Config, error) {
 		// (GW_GC1 / GW_GC2). Doorbell-lineage Gwell models
 		// (GW_BE1 / GW_DBD) stream via go2rtc's native Wyze WebRTC
 		// handler instead and don't need gwell-proxy at all; see
-		// internal/wyzeapi/models.go IsWebRTCStreamer. Default ON —
-		// the sidecar only spawns when an OG camera is actually
-		// discovered, so users without OG cameras pay zero cost and
-		// see no log spam. Set GWELL_ENABLED=false to opt out
-		// entirely (skips OG discovery and any future Gwell work).
+		// internal/wyzeapi/models.go IsWebRTCStreamer. Default on:
+		// the sidecar starts with the bridge and is idle until go2rtc
+		// asks it for an OG camera. GWELL_ENABLED=false skips Gwell
+		// cameras in discovery and does not start the sidecar.
 		GwellEnabled:        envBool("GWELL_ENABLED", true),
 		GwellBinary:         env("GWELL_BINARY", ""),
-		GwellFFmpegLogLevel: env("GWELL_FFMPEG_LOGLEVEL", "warning"),
+		GwellPort:           envInt("GWELL_PORT", DefaultGwellPort),
 		GwellDumpDir:        env("GWELL_DUMP_DIR", ""),
 		GwellDeadmanTimeout: envDuration("GWELL_DEADMAN_TIMEOUT", 30*time.Second),
 		GwellStallTimeout:   envDuration("GWELL_STALL_TIMEOUT", 0),
 		GwellReconnectDelay: envDuration("GWELL_RECONNECT_DELAY", 0),
-		GwellKeepPublisher:  envBool("GWELL_KEEP_PUBLISHER", false),
 		ModelOverrides:      env("MODEL_OVERRIDES", ""),
 		WebRTCProfile:       env("WEBRTC_PROFILE", ""),
 		SubstreamWidth:      EvenWidth(envInt("SUBSTREAM_WIDTH", 0)),
@@ -393,6 +390,17 @@ func (c *Config) CamWebRTCProfile(camName string) string {
 		return *ov.WebRTCProfile
 	}
 	return c.WebRTCProfile
+}
+
+// DefaultGwellPort is gwell-proxy's HTTP port when GWELL_PORT is unset.
+const DefaultGwellPort = 5081
+
+// GwellProxyPort is the loopback port gwell-proxy serves its streams on.
+func (c *Config) GwellProxyPort() int {
+	if c.GwellPort <= 0 {
+		return DefaultGwellPort
+	}
+	return c.GwellPort
 }
 
 // CamONVIFPort returns the camera's own ONVIF port, if it has one.

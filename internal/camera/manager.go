@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	neturl "net/url"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -340,8 +341,8 @@ func (m *Manager) ConnectAll(ctx context.Context) {
 //     webrtc:http://loopback/internal/wyze/webrtc/<cam>#format=wyze —
 //     go2rtc's native handler fetches the Wyze KVS signaling URL from
 //     our shim and dials Wyze's mars-webcsrv itself.
-//   - Gwell P2P (OG, Window Cam): empty URL, a publish-only slot. The
-//     gwell-proxy sidecar's ffmpeg RTSP PUBLISH lands on this slot.
+//   - Gwell P2P (OG, Window Cam): http://loopback/stream/<MAC> on
+//     gwell-proxy, which serves the camera as MPEG-TS.
 func (m *Manager) connectCamera(ctx context.Context, cam *Camera) {
 	if cam.streams.stopped.Load() {
 		return
@@ -369,8 +370,6 @@ func (m *Manager) connectCamera(ctx context.Context, cam *Camera) {
 // after go2rtc restarts they're gone; without this each camera would
 // wait for the health poll to notice and its reconnect backoff to run
 // out. Addresses haven't changed, so the LAN resolver isn't asked.
-// Gwell slots come back from go2rtc.yaml and are left to gwell-proxy;
-// only their substreams are added again.
 func (m *Manager) Reregister(ctx context.Context) {
 	go2rtc := m.go2rtcClient()
 	if go2rtc == nil {
@@ -385,10 +384,6 @@ func (m *Manager) Reregister(ctx context.Context) {
 
 	var wg sync.WaitGroup
 	for _, cam := range cams {
-		if _, protocol := m.streamSourceFor(cam); protocol == "gwell" {
-			m.addSubstream(ctx, go2rtc, cam)
-			continue
-		}
 		wg.Add(1)
 		go func(c *Camera) {
 			defer wg.Done()
@@ -400,14 +395,22 @@ func (m *Manager) Reregister(ctx context.Context) {
 }
 
 // streamSourceFor returns the go2rtc source URL and a label for the
-// streaming protocol. Empty URL means publish-only slot (Gwell OG
-// cameras receiving an RTSP PUSH from gwell-proxy).
+// streaming protocol.
 func (m *Manager) streamSourceFor(cam *Camera) (url, protocol string) {
 	name, url, protocol := cam.streamRoute()
-	if protocol == "webrtc" {
+	switch protocol {
+	case "webrtc":
 		url = m.webrtcSource(name, m.webrtcProfile(cam))
+	case "gwell":
+		url = m.gwellSource(cam.GetInfo().MAC)
 	}
 	return url, protocol
+}
+
+// gwellSource is the go2rtc source of a Gwell P2P camera: gwell-proxy's
+// MPEG-TS stream.
+func (m *Manager) gwellSource(mac string) string {
+	return fmt.Sprintf("http://127.0.0.1:%d/stream/%s", m.cfg.GwellProxyPort(), neturl.PathEscape(mac))
 }
 
 // webrtcProfile is the profile go2rtc asks cam for: WEBRTC_PROFILE, else
@@ -460,26 +463,6 @@ func (m *Manager) HealthCheck(ctx context.Context) {
 	now := time.Now()
 	for _, cam := range cams {
 		if cam.GetState() != StateStreaming {
-			continue
-		}
-
-		// Gwell P2P cameras are fed by the gwell-proxy subprocess which
-		// already has a deadman timer (no-data timeout) on its own
-		// ffmpeg publisher. The go2rtc-side producer count is legitimately
-		// zero during the 5-6 second window between our pre-registered
-		// empty-src AddStream and the proxy's P2P handshake finishing.
-		// Health-checking on go2rtc's Producers list would flap the
-		// camera to Offline during that window, which triggers a reconnect
-		// that re-PUTs the stream slot and kicks the in-flight publish —
-		// the exact dance that caused gwell-proxy's ffmpeg to die with
-		// av_interleaved_write_frame(): Broken pipe during bring-up.
-		// The doorbells are Gwell too but stream over WebRTC through
-		// go2rtc like everything else, so they are polled like
-		// everything else; streamSourceFor is what decides.
-		// Video status is still tracked, so the dashboard shows live
-		// video and clears an error go2rtc reported before the publish.
-		if _, protocol := m.streamSourceFor(cam); protocol == "gwell" {
-			m.observeVideo(cam, streams[cam.Name()], now, false)
 			continue
 		}
 

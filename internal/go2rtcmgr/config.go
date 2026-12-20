@@ -10,13 +10,12 @@ import (
 
 // Go2RTCConfig is the YAML config for go2rtc.
 type Go2RTCConfig struct {
-	Log     LogConfig           `yaml:"log"`
-	API     APIConfig           `yaml:"api"`
-	RTSP    RTSPConfig          `yaml:"rtsp"`
-	WebRTC  WebRTCConfig        `yaml:"webrtc"`
-	FFmpeg  map[string]string   `yaml:"ffmpeg,omitempty"`
-	Streams map[string]any      `yaml:"streams,omitempty"`
-	Record  *RecordGlobalConfig `yaml:"record,omitempty"`
+	Log     LogConfig         `yaml:"log"`
+	API     APIConfig         `yaml:"api"`
+	RTSP    RTSPConfig        `yaml:"rtsp"`
+	WebRTC  WebRTCConfig      `yaml:"webrtc"`
+	FFmpeg  map[string]string `yaml:"ffmpeg,omitempty"`
+	Streams map[string]any    `yaml:"streams,omitempty"`
 }
 
 // LogConfig controls go2rtc logging.
@@ -56,19 +55,11 @@ type ICEServer struct {
 	URLs []string `yaml:"urls"`
 }
 
-// RecordGlobalConfig controls go2rtc's global recording.
-type RecordGlobalConfig struct {
-	OutputDir string `yaml:"output,omitempty"`
-}
-
-// StreamEntry contains the config for a single camera stream in go2rtc.
+// StreamEntry is one operator stream in go2rtc.yaml. Camera streams
+// are added at runtime through the API.
 type StreamEntry struct {
-	Name           string
-	URL            string
-	Record         bool
-	RecordPath     string
-	RecordDuration string
-	RecordKeep     int // seconds, 0 = forever
+	Name string
+	URL  string
 }
 
 // StreamAuthEntry represents a parsed STREAM_AUTH user credential.
@@ -85,7 +76,6 @@ type ConfigBuilder struct {
 	substreamWidths []int
 	stunServer      string
 	wbIP            string
-	streams         []StreamEntry
 	streamAuth      []StreamAuthEntry
 
 	// Listener ports (defaults populated by NewConfigBuilder).
@@ -98,10 +88,8 @@ type ConfigBuilder struct {
 	apiPassword string
 
 	// Extra streams supplied by the operator via GO2RTC_EXTRA_STREAMS
-	// or the HA add-on's `go2rtc.extra_streams` option. Rendered into
-	// the `streams:` map alongside camera streams; last-writer wins on
-	// name collision (extras loaded before camera streams so a camera
-	// name always beats an operator-defined stub).
+	// or the HA add-on's `go2rtc.extra_streams` option: the only
+	// entries of the `streams:` map.
 	extraStreams []StreamEntry
 	// extraYAML is appended verbatim to the generated YAML after the
 	// managed section. Escape hatch for anything the typed struct
@@ -180,9 +168,7 @@ func (b *ConfigBuilder) APIUsername() string { u, _ := b.apiCreds(); return u }
 func (b *ConfigBuilder) APIPassword() string { _, p := b.apiCreds(); return p }
 
 // AddExtraStream registers an operator-supplied stream (from
-// GO2RTC_EXTRA_STREAMS or HA options). Same wire format as a camera
-// stream but tracked separately so future ClearStreams calls (used
-// for per-discovery-cycle regeneration) don't wipe them.
+// GO2RTC_EXTRA_STREAMS or HA options).
 func (b *ConfigBuilder) AddExtraStream(entry StreamEntry) {
 	b.extraStreams = append(b.extraStreams, entry)
 }
@@ -233,16 +219,6 @@ func ParseExtraStreams(raw string) []StreamEntry {
 		entries = append(entries, StreamEntry{Name: name, URL: src})
 	}
 	return entries
-}
-
-// AddStream adds a camera stream to the config.
-func (b *ConfigBuilder) AddStream(entry StreamEntry) {
-	b.streams = append(b.streams, entry)
-}
-
-// ClearStreams removes all streams.
-func (b *ConfigBuilder) ClearStreams() {
-	b.streams = nil
 }
 
 // SetStreamAuth sets the parsed STREAM_AUTH entries.
@@ -377,12 +353,9 @@ func (b *ConfigBuilder) Build() *Go2RTCConfig {
 		cfg.FFmpeg[substreamPreset(w)] = substreamArgs(w)
 	}
 
-	total := len(b.streams) + len(b.extraStreams)
-	if total > 0 {
-		cfg.Streams = make(map[string]any, total)
+	if len(b.extraStreams) > 0 {
+		cfg.Streams = make(map[string]any, len(b.extraStreams))
 	}
-	// Extras first so a camera name always overrides an operator-defined
-	// stub — cameras are the primary product; extras are auxiliary.
 	for _, s := range b.extraStreams {
 		var sources []string
 		if s.URL != "" {
@@ -391,29 +364,6 @@ func (b *ConfigBuilder) Build() *Go2RTCConfig {
 			sources = []string{}
 		}
 		cfg.Streams[s.Name] = sources
-	}
-	for _, s := range b.streams {
-		// Empty URL means publish-only slot (Gwell cameras: go2rtc
-		// reserves the stream name with no source, accepts RTSP PUBLISH
-		// into it). YAML form is `name: []` — not `name: [""]`, which
-		// go2rtc would treat as a single malformed source and spam
-		// errors at startup.
-		var sources []string
-		if s.URL != "" {
-			sources = []string{s.URL}
-		} else {
-			sources = []string{}
-		}
-		if s.Record && s.RecordPath != "" {
-			cfg.Streams[s.Name] = map[string]any{
-				"sources":         sources,
-				"record":          true,
-				"record_path":     s.RecordPath,
-				"record_duration": s.RecordDuration,
-			}
-		} else {
-			cfg.Streams[s.Name] = sources
-		}
 	}
 
 	return cfg
@@ -426,25 +376,6 @@ func (b *ConfigBuilder) WriteConfig(path string) error {
 	data, err := yaml.Marshal(cfg)
 	if err != nil {
 		return fmt.Errorf("marshal config: %w", err)
-	}
-
-	// Add recording config as comments/structured entries for streams that need it
-	// go2rtc handles recording per-stream via its API, but we set global config here
-	var recordStreams []StreamEntry
-	for _, s := range b.streams {
-		if s.Record {
-			recordStreams = append(recordStreams, s)
-		}
-	}
-
-	if len(recordStreams) > 0 {
-		// Append recording configuration as YAML
-		var extra strings.Builder
-		extra.WriteString("\n# Recording configuration\n")
-		for _, s := range recordStreams {
-			extra.WriteString(fmt.Sprintf("# Stream %q: record to %s\n", s.Name, s.RecordPath))
-		}
-		data = append(data, []byte(extra.String())...)
 	}
 
 	// Operator's GO2RTC_EXTRA_YAML escape hatch. Emitted after a

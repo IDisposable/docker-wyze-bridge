@@ -426,7 +426,7 @@ func TestRestartIfFrozen_ReplacesSilentConnectedWebRTCStream(t *testing.T) {
 	// giving go2rtc a connected producer with a video receiver — yet
 	// deliver 0 bytes or stall mid-stream. Two quiet polls with viewers
 	// attached must replace the stream via PUT (never DELETE) and fire
-	// OnStreamRestart, while publish-only Gwell P2P slots remain skipped.
+	// OnStreamRestart, while Gwell P2P streams remain skipped.
 	var mu sync.Mutex
 	var calls []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -483,11 +483,11 @@ func TestRestartIfFrozen_ReplacesSilentConnectedWebRTCStream(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 
-	// Publish-only Gwell P2P slot must still be skipped by restartIfFrozen.
+	// A Gwell P2P stream must still be skipped by restartIfFrozen.
 	mgr.restartIfFrozen(gwellCam, VideoNoVideo, true, 1, now)
 	select {
 	case name := <-restarted:
-		t.Errorf("gwell publish-only stream %q should not be restarted by restartIfFrozen", name)
+		t.Errorf("gwell stream %q should not be restarted by restartIfFrozen", name)
 	case <-time.After(100 * time.Millisecond):
 	}
 
@@ -611,60 +611,29 @@ func TestObserveVideo_AudioAloneIsNotVideo(t *testing.T) {
 	}
 }
 
-func TestHealthCheck_GwellP2PStatusOnly(t *testing.T) {
-	// The Doorbell Duo is Gwell by lineage but streams over WebRTC
-	// through go2rtc, so it is polled like any other stream. A camera
-	// gwell-proxy feeds gets its video status tracked, but is never
-	// moved out of Streaming, even with no producer in go2rtc's table.
+func TestHealthCheck_GwellP2PPolledLikeTUTK(t *testing.T) {
+	// go2rtc pulls a Gwell P2P camera from gwell-proxy, so its stream is
+	// a source like any other: live while bytes move, and an error when
+	// the stream is gone from go2rtc's table.
 	mock, api := newFlowMock(t)
 	cfg := &config.Config{Quality: "hd", Audio: true, CamOverrides: map[string]config.CamOverride{}, RefreshInterval: time.Hour, GwellEnabled: true}
 	mgr := NewManager(cfg, wyzeapi.NewClient(wyzeapi.Credentials{}, "test", zerolog.Nop()), api, zerolog.Nop())
-	bell := NewCamera(wyzeapi.CameraInfo{Name: "front_door", Model: "GW_DBD", MAC: "GW_DBD_80482C0D6B01"}, "hd", true, false)
-	bell.SetState(StateStreaming)
-	mgr.cameras["front_door"] = bell
-	window := NewCamera(wyzeapi.CameraInfo{Name: "window", Model: "GW_WC", MAC: "GW_WC_000000000001", LanIP: "192.168.4.50"}, "hd", true, false)
-	window.SetState(StateStreaming)
-	mgr.cameras["window"] = window
-
-	mock.set("front_door", true, 1, 1000)
-	mgr.HealthCheck(context.Background())
-	mock.set("front_door", true, 1, 9000)
-	mgr.HealthCheck(context.Background())
-
-	if bell.Video() != VideoLive {
-		t.Errorf("doorbell video = %v, want live", bell.Video())
-	}
-	if window.GetState() != StateStreaming || window.Video() != VideoIdle {
-		t.Errorf("gwell-proxy camera before publish: state=%v video=%v, want streaming and idle", window.GetState(), window.Video())
-	}
-
-	mock.set("window", true, 1, 500)
-	mgr.HealthCheck(context.Background())
-	mock.set("window", true, 1, 4000)
-	mgr.HealthCheck(context.Background())
-	if window.Video() != VideoLive {
-		t.Errorf("gwell-proxy camera publishing: video=%v, want live", window.Video())
-	}
-}
-
-func TestRecordStreamError_GwellNoPublisher(t *testing.T) {
-	_, api := newFlowMock(t)
-	cfg := &config.Config{Quality: "hd", Audio: true, CamOverrides: map[string]config.CamOverride{}, RefreshInterval: time.Hour, GwellEnabled: true}
-	mgr := NewManager(cfg, wyzeapi.NewClient(wyzeapi.Credentials{}, "test", zerolog.Nop()), api, zerolog.Nop())
-	og := NewCamera(wyzeapi.CameraInfo{Name: "og", Model: "GW_GC1", MAC: "GW_GC1_80482C8E1563"}, "hd", true, false)
+	og := NewCamera(wyzeapi.CameraInfo{Name: "office", Model: "GW_GC1", MAC: "GW_GC1_80482C8E1563", LanIP: "192.168.4.50"}, "hd", true, false)
 	og.SetState(StateStreaming)
-	mgr.cameras["og"] = og
-	tutk := NewCamera(wyzeapi.CameraInfo{Name: "v3", Model: "WYZE_CAKP2JFUS", MAC: "D03F27131EFC", LanIP: "192.168.1.56"}, "hd", true, false)
-	tutk.SetState(StateStreaming)
-	mgr.cameras["v3"] = tutk
+	mgr.cameras["office"] = og
+	gone := NewCamera(wyzeapi.CameraInfo{Name: "window", Model: "GW_WC", MAC: "GW_WC_000000000001", LanIP: "192.168.4.51"}, "hd", true, false)
+	gone.SetState(StateStreaming)
+	mgr.cameras["window"] = gone
 
-	mgr.RecordStreamError(context.Background(), "og", "webrtc/offer: streams: unknown error")
-	mgr.RecordStreamError(context.Background(), "v3", "unknown error")
+	mock.set("office", true, 1, 500)
+	mgr.HealthCheck(context.Background())
+	mock.set("office", true, 1, 4000)
+	mgr.HealthCheck(context.Background())
 
-	if got := og.Snapshot().LastError; got != gwellNoPublisher {
-		t.Errorf("gwell last error = %q, want %q", got, gwellNoPublisher)
+	if og.Video() != VideoLive {
+		t.Errorf("OG video = %v, want live", og.Video())
 	}
-	if got := tutk.Snapshot().LastError; got != "unknown error" {
-		t.Errorf("tutk last error = %q, want go2rtc's text", got)
+	if gone.GetState() != StateError {
+		t.Errorf("Gwell camera with no go2rtc stream: state = %v, want error", gone.GetState())
 	}
 }

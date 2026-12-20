@@ -16,8 +16,8 @@ import (
 
 // gwell-proxy writes a status line every 10s on gwellStatusFD
 // (--status-fd). The bridge kills the proxy when the lines stop, or
-// when no camera has sent data for gwellAllDeadAfter. One live camera
-// keeps the proxy running.
+// when no camera with an active session has sent data for
+// gwellAllDeadAfter. One live camera keeps the proxy running.
 const (
 	gwellStatusFD     = 3
 	gwellBeatTimeout  = time.Minute
@@ -27,9 +27,14 @@ const (
 
 // gwellStatus is the part of a status line the bridge uses.
 type gwellStatus struct {
-	Cameras map[string]struct {
-		LastDataAt time.Time `json:"last_data_at"`
-	} `json:"cameras"`
+	Cameras map[string]gwellCamStatus `json:"cameras"`
+}
+
+// gwellCamStatus is one camera in a status line. ActiveSince is zero
+// when no reader wants the camera and its session is stopped.
+type gwellCamStatus struct {
+	LastDataAt  time.Time `json:"last_data_at"`
+	ActiveSince time.Time `json:"active_since"`
 }
 
 // gwellWatch holds the last status line and when it came.
@@ -65,9 +70,10 @@ func (w *gwellWatch) read(r io.Reader, log zerolog.Logger) {
 }
 
 // verdict returns why the proxy must restart, or "" when it may run.
-// A camera with no data in this run counts as dead, but all cameras
-// with no data at all do not cause a restart: a new proxy cannot
-// bring back cameras that are offline.
+// Only cameras with an active session count, and each is timed from
+// its last data or its session start, whichever is later. A camera
+// with no data at all in this run does not count: a new proxy cannot
+// bring back a camera that is offline.
 func (w *gwellWatch) verdict(now time.Time) string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -80,18 +86,18 @@ func (w *gwellWatch) verdict(now time.Time) string {
 	}
 	streamed := false
 	for _, c := range w.last.Cameras {
-		if c.LastDataAt.IsZero() {
+		if c.ActiveSince.IsZero() || c.LastDataAt.IsZero() {
 			continue
 		}
 		streamed = true
-		if now.Sub(c.LastDataAt) <= gwellAllDeadAfter {
+		if now.Sub(laterOf(c.LastDataAt, c.ActiveSince)) <= gwellAllDeadAfter {
 			return ""
 		}
 	}
 	if !streamed {
 		return ""
 	}
-	return fmt.Sprintf("no video from any camera for %s", gwellAllDeadAfter)
+	return fmt.Sprintf("no video from any active camera for %s", gwellAllDeadAfter)
 }
 
 // watchGwell kills cmd when the verdict says so, and sends the reason
@@ -122,3 +128,10 @@ func watchGwell(cmd *exec.Cmd, w *gwellWatch, every time.Duration, exited <-chan
 type gwellKilledError struct{ reason string }
 
 func (e *gwellKilledError) Error() string { return "killed: " + e.reason }
+
+func laterOf(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
+}

@@ -89,16 +89,6 @@ func (m *Manager) registerStream(ctx context.Context, go2rtc *go2rtcmgr.APIClien
 	m.changeState(cam, StateStreaming)
 }
 
-// addSubstream adds or removes cam's substream alone. Reregister uses it
-// for a Gwell camera, whose own slot comes from go2rtc.yaml.
-func (m *Manager) addSubstream(ctx context.Context, go2rtc *go2rtcmgr.APIClient, cam *Camera) {
-	cam.streams.mu.Lock()
-	defer cam.streams.mu.Unlock()
-	if !cam.streams.removed && !cam.streams.stopped.Load() {
-		m.applySubstreamLocked(ctx, go2rtc, cam)
-	}
-}
-
 // stopStreams removes cam's go2rtc streams and takes it offline until
 // startStreams. The camera stays in the registry. go2rtc may be nil.
 func (m *Manager) stopStreams(ctx context.Context, go2rtc *go2rtcmgr.APIClient, cam *Camera) {

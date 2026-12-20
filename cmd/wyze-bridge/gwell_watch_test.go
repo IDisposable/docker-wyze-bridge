@@ -14,15 +14,13 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/proc"
 )
 
-func statusAt(lastData ...time.Time) gwellStatus {
-	var st gwellStatus
-	st.Cameras = map[string]struct {
-		LastDataAt time.Time `json:"last_data_at"`
-	}{}
-	for i, at := range lastData {
-		c := st.Cameras[string(rune('a'+i))]
-		c.LastDataAt = at
-		st.Cameras[string(rune('a'+i))] = c
+// cam is a camera with its last data and session start; zero is none.
+type cam struct{ last, active time.Time }
+
+func statusAt(cams ...cam) gwellStatus {
+	st := gwellStatus{Cameras: map[string]gwellCamStatus{}}
+	for i, c := range cams {
+		st.Cameras[string(rune('a'+i))] = gwellCamStatus{LastDataAt: c.last, ActiveSince: c.active}
 	}
 	return st
 }
@@ -31,6 +29,8 @@ func TestGwellVerdict(t *testing.T) {
 	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
 	fresh := now.Add(-time.Minute)
 	stale := now.Add(-gwellAllDeadAfter - time.Second)
+	long := now.Add(-time.Hour)
+	var none time.Time
 	tests := []struct {
 		name    string
 		started time.Time
@@ -38,15 +38,18 @@ func TestGwellVerdict(t *testing.T) {
 		st      gwellStatus
 		want    string
 	}{
-		{"start grace", now.Add(-30 * time.Second), time.Time{}, gwellStatus{}, ""},
-		{"no status", now.Add(-2 * time.Minute), time.Time{}, gwellStatus{}, "no status"},
-		{"status stopped", now.Add(-time.Hour), now.Add(-2 * time.Minute), statusAt(fresh), "no status"},
-		{"no cameras yet", now.Add(-time.Hour), now, statusAt(), ""},
-		{"all offline since start", now.Add(-time.Hour), now, statusAt(time.Time{}, time.Time{}), ""},
-		{"one live keeps it", now.Add(-time.Hour), now, statusAt(stale, fresh), ""},
-		{"one never streamed, other live", now.Add(-time.Hour), now, statusAt(time.Time{}, fresh), ""},
-		{"all dead", now.Add(-time.Hour), now, statusAt(stale, stale), "no video from any camera"},
-		{"dead and never streamed", now.Add(-time.Hour), now, statusAt(stale, time.Time{}), "no video from any camera"},
+		{"start grace", now.Add(-30 * time.Second), none, gwellStatus{}, ""},
+		{"no status", now.Add(-2 * time.Minute), none, gwellStatus{}, "no status"},
+		{"status stopped", long, now.Add(-2 * time.Minute), statusAt(cam{fresh, long}), "no status"},
+		{"no cameras yet", long, now, statusAt(), ""},
+		{"all offline since start", long, now, statusAt(cam{none, long}, cam{none, long}), ""},
+		{"one live keeps it", long, now, statusAt(cam{stale, long}, cam{fresh, long}), ""},
+		{"one never streamed, other live", long, now, statusAt(cam{none, long}, cam{fresh, long}), ""},
+		{"all dead", long, now, statusAt(cam{stale, long}, cam{stale, long}), "no video from any active camera"},
+		{"dead and never streamed", long, now, statusAt(cam{stale, long}, cam{none, long}), "no video from any active camera"},
+		{"idle cameras do not count", long, now, statusAt(cam{stale, none}, cam{stale, none}), ""},
+		{"idle stale, active dead", long, now, statusAt(cam{stale, none}, cam{stale, long}), "no video from any active camera"},
+		{"session just started", long, now, statusAt(cam{long, fresh}), ""},
 	}
 	for _, tt := range tests {
 		w := newGwellWatch(tt.started)
@@ -117,7 +120,7 @@ func TestRunGwellProxyOncePassesStatusFD(t *testing.T) {
 		t.Fatal(err)
 	}
 	var health proc.Tracker
-	if err := runGwellProxyOnce(context.Background(), bin, "http://127.0.0.1:1/internal/wyze", "127.0.0.1", 8554, "", "", 0, nil, nil, &health, zerolog.Nop()); err != nil {
+	if err := runGwellProxyOnce(context.Background(), bin, nil, nil, &health, zerolog.Nop()); err != nil {
 		t.Errorf("err = %v, want the script to find fd 3", err)
 	}
 }

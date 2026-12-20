@@ -4,6 +4,27 @@
 
 Edge builds are numbered `5.5.0-edgeYYYYMMDDHHMM`.
 
+**Changes**
+
+- **OG cameras on demand**: go2rtc pulls a Gwell P2P camera (OG,
+	Window Cam) from gwell-proxy as MPEG-TS over loopback HTTP. The
+	camera's P2P session starts with the first viewer, snapshot or
+	recording, and stops 45 s after the last one leaves, so the first
+	picture takes some seconds. gwell-proxy stamps the frames itself
+	at the measured frame rate, and it no longer runs ffmpeg.
+	gwell-proxy starts with the bridge when `GWELL_ENABLED` is on, so
+	an OG found after start-up streams with no restart, and go2rtc.yaml
+	has no Gwell entries. Not yet tested on a camera.
+- **`GWELL_PORT`** (`gwell.port`, default 5081): the port on
+	127.0.0.1 where gwell-proxy serves the cameras.
+- **Removed**: `GWELL_KEEP_PUBLISHER` (`gwell.keep_publisher`) and
+	`GWELL_FFMPEG_LOGLEVEL` (`gwell.ffmpeg_log_level`). A viewer now
+	stays connected while gwell-proxy connects a camera again.
+	Remove the two options from the add-on configuration.
+- **External go2rtc** (`GO2RTC_URL`): gwell-proxy listens on loopback
+	only, so an external go2rtc must share the bridge's network
+	namespace (for example host networking) to pull OG cameras.
+
 ## 5.4.0-edge
 
 Edge builds are numbered `5.4.0-edgeYYYYMMDDHHMM`.

@@ -62,9 +62,9 @@ func lanDialed(protocol string) bool {
 }
 
 // reRegister adds the stream to go2rtc again so the next dial uses the
-// camera's new address. A Gwell slot is left alone: gwell-proxy reads
-// the address from the shim on its next connect, and adding the slot
-// again cuts its live publish.
+// camera's new address. A Gwell stream is left alone: its URL has no
+// address, gwell-proxy reads the address from the shim on its next
+// P2P connect, and a new PUT only drops the viewers.
 func (m *Manager) reRegister(ctx context.Context, go2rtc *go2rtcmgr.APIClient, cam *Camera) {
 	if _, protocol := m.streamSourceFor(cam); protocol == "gwell" {
 		return

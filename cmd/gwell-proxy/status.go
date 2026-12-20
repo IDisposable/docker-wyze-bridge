@@ -16,13 +16,24 @@ const statusEvery = 10 * time.Second
 
 // camStats counts one camera's data over all its sessions in this run.
 type camStats struct {
-	lastData atomic.Int64 // unix nano, 0 = no data yet
-	bytes    atomic.Uint64
+	lastData    atomic.Int64 // unix nano, 0 = no data yet
+	bytes       atomic.Uint64
+	activeSince atomic.Int64 // unix nano of the session loop start, 0 = no loop
 }
 
 func (s *camStats) add(n int) {
 	s.bytes.Add(uint64(n))
 	s.lastData.Store(time.Now().UnixNano())
+}
+
+// setActive marks the session loop as running since t, or as stopped
+// for a zero t.
+func (s *camStats) setActive(t time.Time) {
+	if t.IsZero() {
+		s.activeSince.Store(0)
+		return
+	}
+	s.activeSince.Store(t.UnixNano())
 }
 
 var (
@@ -48,8 +59,9 @@ type statusLine struct {
 }
 
 type camStatus struct {
-	Bytes      uint64    `json:"bytes"`
-	LastDataAt time.Time `json:"last_data_at,omitzero"`
+	Bytes       uint64    `json:"bytes"`
+	LastDataAt  time.Time `json:"last_data_at,omitzero"`
+	ActiveSince time.Time `json:"active_since,omitzero"` // zero when no reader wants the camera
 }
 
 func snapshotStatus() statusLine {
@@ -67,6 +79,9 @@ func snapshotStatus() statusLine {
 		cs := camStatus{Bytes: s.bytes.Load()}
 		if ns := s.lastData.Load(); ns != 0 {
 			cs.LastDataAt = time.Unix(0, ns).UTC()
+		}
+		if ns := s.activeSince.Load(); ns != 0 {
+			cs.ActiveSince = time.Unix(0, ns).UTC()
 		}
 		out.Cameras[id] = cs
 	}
@@ -88,9 +103,7 @@ func runStatus(w io.Writer) {
 	}
 }
 
-// openStatusFD opens the inherited status fd and keeps it out of the
-// ffmpeg children.
+// openStatusFD opens the inherited status fd.
 func openStatusFD(fd int) *os.File {
-	closeOnExec(fd)
 	return os.NewFile(uintptr(fd), "status")
 }

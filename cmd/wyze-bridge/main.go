@@ -273,10 +273,8 @@ func main() {
 		go2rtcMgr.OnRestart(func() { camMgr.Reregister(ctx) })
 	}
 
-	// Spawn gwell-proxy sidecar now that the shim is listening and
-	// go2rtc's RTSP server is accepting publishes into the reserved
-	// Gwell slots.
-	gwellProxy := startGwellProxyIfEnabled(ctx, cfg, camMgr)
+	// Spawn gwell-proxy now that the shim it reads is listening.
+	gwellProxy := startGwellProxyIfEnabled(ctx, cfg)
 
 	mqttClient := setupMQTT(ctx, cfg, camMgr, apiClient, go2rtcAPI, go2rtcMgr, gwellProxy)
 	webhookClient := setupWebhooks(cfg)
@@ -458,25 +456,12 @@ func (h *gwellProxyHandle) Restart() error {
 	return nil
 }
 
-func startGwellProxyIfEnabled(ctx context.Context, cfg *config.Config, camMgr *camera.Manager) *gwellProxyHandle {
+// startGwellProxyIfEnabled starts gwell-proxy when GWELL_ENABLED is on.
+// It is idle until go2rtc pulls a Gwell P2P camera from it, so an OG
+// found after start-up needs no restart.
+func startGwellProxyIfEnabled(ctx context.Context, cfg *config.Config) *gwellProxyHandle {
 	if !cfg.GwellEnabled {
 		log.Info().Msg("GWELL_ENABLED=false; GW_ cameras will be skipped")
-		return nil
-	}
-	// Only spawn if there's at least one OG-style Gwell camera (IsGwell
-	// and LAN-reachable). WebRTC-streamer cameras go to go2rtc's native
-	// #format=wyze handler — gwell-proxy would just poll the shim and
-	// log "0 Gwell cameras, retrying in 30s" forever.
-	hasOG := false
-	for _, cam := range camMgr.Cameras() {
-		info := cam.GetInfo()
-		if info.IsGwell() && !info.IsWebRTCStreamer() {
-			hasOG = true
-			break
-		}
-	}
-	if !hasOG {
-		log.Info().Msg("GWELL_ENABLED=true but no OG-style Gwell cameras discovered; skipping gwell-proxy")
 		return nil
 	}
 
@@ -1015,19 +1000,6 @@ func setupGo2RTC(ctx context.Context, cfg *config.Config, camMgr *camera.Manager
 	if cfg.Go2RTCExtraYAML != "" {
 		configBuilder.AppendRawYAML(cfg.Go2RTCExtraYAML)
 		log.Info().Msg("GO2RTC_EXTRA_YAML appended to go2rtc config")
-	}
-
-	// Pre-register Gwell P2P cameras as empty publish-only slots so
-	// go2rtc holds the stream name and accepts gwell-proxy's RTSP
-	// PUSH the moment it starts. Without this the push lands before
-	// the runtime AddStream and gets dropped ("broken pipe"). TUTK
-	// and WebRTC cameras get their real source URL via runtime
-	// AddStream from camera.Manager once they reach Connecting.
-	for _, cam := range camMgr.Cameras() {
-		info := cam.GetInfo()
-		if info.IsGwell() && !info.IsWebRTCStreamer() {
-			configBuilder.AddStream(go2rtcmgr.StreamEntry{Name: cam.Name()})
-		}
 	}
 
 	go2rtcConfigPath := cfg.StateDir + "/go2rtc.yaml"

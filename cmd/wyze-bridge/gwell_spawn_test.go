@@ -15,7 +15,7 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/proc"
 )
 
-func TestGwellRTSPTarget(t *testing.T) {
+func TestGo2RTCRTSPTarget(t *testing.T) {
 	tests := []struct {
 		name     string
 		cfg      config.Config
@@ -30,7 +30,7 @@ func TestGwellRTSPTarget(t *testing.T) {
 		{"external without host", config.Config{Go2RTCURL: "nvr:1984"}, "", 0, true},
 	}
 	for _, tt := range tests {
-		host, port, err := gwellRTSPTarget(&tt.cfg)
+		host, port, err := go2rtcRTSPTarget(&tt.cfg)
 		if (err != nil) != tt.wantErr {
 			t.Errorf("%s: err = %v, wantErr %v", tt.name, err, tt.wantErr)
 			continue
@@ -91,7 +91,7 @@ func TestRunGwellProxyOnceReportsLastLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	var health proc.Tracker
-	err := runGwellProxyOnce(context.Background(), bin, "http://127.0.0.1:1/internal/wyze", "127.0.0.1", 8554, "", "", 0, nil, nil, &health, zerolog.Nop())
+	err := runGwellProxyOnce(context.Background(), bin, nil, nil, &health, zerolog.Nop())
 	if err == nil || !strings.Contains(err.Error(), "Initial discovery failed: no cameras") {
 		t.Errorf("err = %v, want the last output line", err)
 	}
@@ -113,7 +113,7 @@ func TestRunGwellProxyOnceRestart(t *testing.T) {
 	var health proc.Tracker
 	done := make(chan error, 1)
 	go func() {
-		done <- runGwellProxyOnce(context.Background(), bin, "http://127.0.0.1:1/internal/wyze", "127.0.0.1", 8554, "", "", 0, nil, restart, &health, zerolog.Nop())
+		done <- runGwellProxyOnce(context.Background(), bin, nil, restart, &health, zerolog.Nop())
 	}()
 	select {
 	case err := <-done:
@@ -123,5 +123,17 @@ func TestRunGwellProxyOnceRestart(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("restart did not kill the proxy")
+	}
+}
+
+func TestGwellProxyArgs(t *testing.T) {
+	cfg := &config.Config{BridgePort: 5080, GwellPort: 5090, GwellDeadmanTimeout: 30 * time.Second, GwellStallTimeout: 5 * time.Second}
+	got := strings.Join(gwellProxyArgs(cfg), " ")
+	want := "--shim-url http://127.0.0.1:5080/internal/wyze --listen 127.0.0.1:5090 --deadman-timeout 30s --stall-timeout 5s"
+	if got != want {
+		t.Errorf("args = %q\nwant   %q", got, want)
+	}
+	if got := strings.Join(gwellProxyArgs(&config.Config{BridgePort: 5080}), " "); !strings.Contains(got, "--listen 127.0.0.1:5081") {
+		t.Errorf("default port: %q", got)
 	}
 }
