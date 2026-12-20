@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.5.0
+
+Not released yet. The changes so far are in the edge add-on's
+CHANGELOG under 5.5.0-edge.
+
 ## 5.4.0
 
 The go2rtc fork pin is now `fb35170`. It adds the Floodlight V2
