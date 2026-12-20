@@ -303,3 +303,28 @@ func TestCameraInfo_StreamURL_BaseStation(t *testing.T) {
 		t.Errorf("StreamURL without parent = %q", got)
 	}
 }
+
+func TestCameraInfo_StreamURL_PortSweep(t *testing.T) {
+	saved := make(map[string]ModelSpec, len(modelRegistry))
+	maps.Copy(saved, modelRegistry)
+	t.Cleanup(func() { modelRegistry = saved })
+
+	cfl2 := CameraInfo{LanIP: "192.168.1.50", P2PID: "UID", MAC: "AABBCCDDEEFF", Model: "HL_CFL2", DTLS: true}
+	if got := cfl2.StreamURL("hd"); !strings.Contains(got, "&sweep=true") {
+		t.Errorf("HL_CFL2 StreamURL = %q, want sweep=true", got)
+	}
+	v3 := CameraInfo{LanIP: "192.168.1.51", P2PID: "UID", MAC: "AABBCCDDEEF0", Model: "WYZE_CAKP2JFUS", DTLS: true}
+	if got := v3.StreamURL("hd"); strings.Contains(got, "sweep") {
+		t.Errorf("V3 StreamURL = %q, want no sweep", got)
+	}
+
+	if errs := ApplyModelOverrides("HL_CFL2:port_sweep=false;WYZE_CAKP2JFUS:port_sweep=true"); len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	if cfl2.HasPortSweep() || !v3.HasPortSweep() {
+		t.Errorf("port_sweep override not applied: HL_CFL2=%v V3=%v", cfl2.HasPortSweep(), v3.HasPortSweep())
+	}
+	if !cfl2.HasLocalLight() {
+		t.Error("port_sweep override cleared LocalLight")
+	}
+}

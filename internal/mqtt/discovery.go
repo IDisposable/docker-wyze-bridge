@@ -187,8 +187,8 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 		"unique_id":             "wyze_" + mac + "_hor_flip",
 		"state_topic":           fmt.Sprintf("%s/%s/hor_flip", c.topic, name),
 		"command_topic":         fmt.Sprintf("%s/%s/set/hor_flip", c.topic, name),
-		"payload_on":            "1",
-		"payload_off":           "2",
+		"payload_on":            "2", // the camera's flip value: 1 normal, 2 flipped
+		"payload_off":           "1",
 		"availability_topic":    fmt.Sprintf("%s/%s/state", c.topic, name),
 		"payload_available":     "connected",
 		"payload_not_available": "disconnected",
@@ -200,8 +200,8 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 		"unique_id":             "wyze_" + mac + "_ver_flip",
 		"state_topic":           fmt.Sprintf("%s/%s/ver_flip", c.topic, name),
 		"command_topic":         fmt.Sprintf("%s/%s/set/ver_flip", c.topic, name),
-		"payload_on":            "1",
-		"payload_off":           "2",
+		"payload_on":            "2",
+		"payload_off":           "1",
 		"availability_topic":    fmt.Sprintf("%s/%s/state", c.topic, name),
 		"payload_available":     "connected",
 		"payload_not_available": "disconnected",
@@ -387,6 +387,16 @@ func (c *Client) publishPanControls(name, mac, nickname string, device map[strin
 		maps.Copy(cfg, avail)
 		c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_%s/config", c.dtopic, mac, sw.suffix), cfg)
 	}
+	// The Wyze app stores up to 4 cruise points.
+	point := map[string]any{
+		"name":          nickname + " Cruise Point",
+		"unique_id":     "wyze_" + mac + "_cruise_point",
+		"state_topic":   fmt.Sprintf("%s/%s/cruise_point", c.topic, name),
+		"command_topic": fmt.Sprintf("%s/%s/set/cruise_point", c.topic, name),
+		"options":       []string{"1", "2", "3", "4"},
+	}
+	maps.Copy(point, avail)
+	c.publishDiscoveryConfig(fmt.Sprintf("%s/select/%s_cruise_point/config", c.dtopic, mac), point)
 	reset := map[string]any{
 		"name":          nickname + " Reset Rotation",
 		"unique_id":     "wyze_" + mac + "_reset_rotation",
@@ -445,6 +455,7 @@ func (c *Client) RemoveDiscovery(mac string) {
 		{"button", "_take_photo"},
 		{"switch", "_pan_cruise"},
 		{"switch", "_motion_tracking"},
+		{"select", "_cruise_point"},
 		{"button", "_reset_rotation"},
 		{"binary_sensor", "_stream_ok"},
 		{"sensor", "_video"},

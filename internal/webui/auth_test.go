@@ -114,3 +114,25 @@ func TestAuthMiddleware_HAIngress(t *testing.T) {
 		})
 	}
 }
+
+func TestAuthMiddleware_APIUnauthorizedIsJSON(t *testing.T) {
+	auth := NewAuthMiddleware(true, "admin", "secret", "")
+	handler := auth.Wrap(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+
+	w := httptest.NewRecorder()
+	handler(w, httptest.NewRequest("GET", "/api/cameras", nil))
+	if w.Code != http.StatusUnauthorized || w.Header().Get("Content-Type") != "application/json" {
+		t.Errorf("/api/: %d %q, want 401 application/json", w.Code, w.Header().Get("Content-Type"))
+	}
+	if w.Header().Get("WWW-Authenticate") == "" {
+		t.Error("/api/: no WWW-Authenticate header")
+	}
+
+	w = httptest.NewRecorder()
+	handler(w, httptest.NewRequest("GET", "/camera/front", nil))
+	if w.Code != http.StatusUnauthorized || w.Header().Get("Content-Type") == "application/json" {
+		t.Errorf("page: %d %q, want 401 text", w.Code, w.Header().Get("Content-Type"))
+	}
+}

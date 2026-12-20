@@ -3,9 +3,12 @@ package webui
 import (
 	"context"
 	"errors"
+	"net/http"
+	"time"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/camcmd"
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
 )
 
 // setCameraProperty sends a camera setting through camcmd. It returns
@@ -16,12 +19,16 @@ func (s *Server) setCameraProperty(cam *camera.Camera, property, raw string) (st
 	if ctl := s.ptz.Load(); ctl != nil {
 		sender.Local = ctl
 		sender.Wake = ctl.Woken()
+		sender.Light = ctl.ControlWoken()
 	}
 	if s.cloud != nil {
 		sender.Cloud = s.cloud
 	}
 	info := cam.GetInfo()
 	target := camcmd.Target{Name: cam.Name(), Info: info, TUTK: cam.UsesTUTK()}
+	if s.camMgr != nil {
+		target.LightStream = s.camMgr.LightStream(cam.Name())
+	}
 
 	ctx := s.rootCtx
 	if ctx == nil {
@@ -44,3 +51,69 @@ func (s *Server) setCameraProperty(cam *camera.Camera, property, raw string) (st
 		return "", errors.New("bridge is shutting down")
 	}
 }
+
+// settingParams maps the K10020 param ids to the detail page's
+// properties and turns each value into the button value it matches.
+var settingParams = map[string]struct {
+	property string
+	format   func(n int) (string, bool)
+}{
+	"2": {"night_vision", func(n int) (string, bool) {
+		if n < 1 || n > 3 {
+			return "", false
+		}
+		return wyzectl.NightVisionMode(n).String(), true
+	}},
+	"6": {"hor_flip", flipSetting},
+	"7": {"ver_flip", flipSetting},
+}
+
+func flipSetting(n int) (string, bool) {
+	switch n {
+	case 1:
+		return "off", true
+	case 2:
+		return "on", true
+	}
+	return "", false
+}
+
+// handleSettings serves GET /api/cameras/{name}/settings: the camera's
+// flip and night vision values, read over the live TUTK session with
+// no wake.
+func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, cam *camera.Camera) {
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", "GET")
+		writeJSONError(w, http.StatusMethodNotAllowed, "GET required")
+		return
+	}
+	if !cam.UsesTUTK() {
+		writeJSONError(w, http.StatusNotImplemented, "settings readback is only available for TUTK cameras")
+		return
+	}
+	ctl := s.ptz.Load()
+	if ctl == nil {
+		writeJSONError(w, http.StatusServiceUnavailable, "bridge still starting; go2rtc not yet ready")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), settingsReadTimeout)
+	defer cancel()
+	params, err := ctl.GetParams(ctx, cam.Name())
+	if err != nil {
+		writePTZError(w, err)
+		return
+	}
+	settings := map[string]string{}
+	for id, sp := range settingParams {
+		n, ok := params[id].(float64)
+		if !ok || n != float64(int(n)) {
+			continue
+		}
+		if v, ok := sp.format(int(n)); ok {
+			settings[sp.property] = v
+		}
+	}
+	writeJSON(w, map[string]any{"status": "ok", "camera": cam.Name(), "settings": settings})
+}
+
+const settingsReadTimeout = 10 * time.Second

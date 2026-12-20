@@ -103,8 +103,8 @@ property is set from the WebUI's camera controls
 | `{topic}/{cam}/res` | integer (camera resolution code) | none | `param_info` 4, or K10050 `res` |
 | `{topic}/{cam}/wifi` | integer, unit not known | sensor | Device list `signal_strength`, each 30s from the last refresh. Only when the device list has it |
 | `{topic}/{cam}/rssi` | integer (dBm) | sensor | Device list `rssi`, each 30s from the last refresh. Only when the device list has it |
-| `{topic}/{cam}/hor_flip` | `1` / `2` | switch | `param_info` 6; `1`=on, `2`=off |
-| `{topic}/{cam}/ver_flip` | `1` / `2` | switch | `param_info` 7; `1`=on, `2`=off |
+| `{topic}/{cam}/hor_flip` | `1` / `2` | switch | `param_info` 6; `1`=normal, `2`=flipped |
+| `{topic}/{cam}/ver_flip` | `1` / `2` | switch | `param_info` 7; `1`=normal, `2`=flipped. The Wyze app's Rotate 180 sets both to `2` |
 | `{topic}/{cam}/alarm` | `on` / `off` | siren | Cloud `P1049` (`1` on, `2` off), read every 5 min |
 | `{topic}/{cam}/spotlight` | `on` / `off` | switch | Cloud `P1056` (`1` on, `2` off), read every 5 min. Not on a camera with the garage door controller (`HL_CGDC`) |
 | `{topic}/{cam}/recording` | `ON` / `OFF` | switch | Bridge-managed recording |
@@ -118,7 +118,8 @@ property is set from the WebUI's camera controls
 |---|---|---|---|
 | `{topic}/{cam}/pan_cruise` | `1` / `2` | switch | `1`=on, `2`=off |
 | `{topic}/{cam}/motion_tracking` | `1` / `2` | switch | `1`=on, `2`=off |
-| `{topic}/{cam}/cruise_point` | `1`–`4` or `-` | select | Current cruise point |
+| `{topic}/{cam}/cruise_point` | `1`–`4` | select | The last cruise point moved to |
+| `{topic}/{cam}/cruise_points` | JSON list | — | `[{"vertical":v,"horizontal":h,"time":s}]`, the stored cruise points |
 
 ---
 
@@ -129,12 +130,12 @@ property is set from the WebUI's camera controls
 | Property | Accepted values | Action |
 |---|---|---|
 | `quality` | `hd` / `sd` | `camera.Manager.SetQuality` + reconnect |
-| `audio` | `true` / `false` | `camera.SetAudioOn` |
+| `audio` | `true` / `false` | `camera.Manager.SetAudio`: a streaming TUTK camera reconnects, with `audio=false` in its URL when off |
 | `night_vision` | `auto` / `on` / `off` | Local K10042 |
 | `irled` | `on` / `off` / `1` / `2` | Local K10046 |
-| `hor_flip` | `on` / `off` / `1` / `2` | Local K10052 |
-| `ver_flip` | `on` / `off` / `1` / `2` | Local K10052 |
-| `spotlight` | `on` / `off` | Local K10646, then cloud `P1056` (`HL_BC`: `floodlight_on` / `floodlight_off`). No cloud write with the garage door controller (`HL_CGDC`), where `P1056` is the door |
+| `hor_flip` | `on` / `off` / `1` / `2` | Local K10052. `on` and `2` flip the image; `off` and `1` make it normal |
+| `ver_flip` | `on` / `off` / `1` / `2` | Local K10052. `on` and `2` flip the image; `off` and `1` make it normal |
+| `spotlight` | `on` / `off` | Local K10646, then cloud `P1056` (`HL_BC`: `floodlight_on` / `floodlight_off`). No cloud write with the garage door controller (`HL_CGDC`), where `P1056` is the door. `HL_CFL2` and `HL_BC`: local K10790 with `wake=control`, so go2rtc opens a commands-only session when no viewer holds one; for an `HL_BC` (WebRTC) it goes to the `<cam>_tutk` stream. The cloud command is still sent, but it does not move these lights |
 | `alarm` | `on` / `off` | Local K10630, then cloud `siren_on` / `siren_off`. Needs `SIREN_ENABLED=true` |
 | `motion_detection` | `on` / `off` / `1` / `2` | Local K10202 or K10206 (by model), then cloud `P1047` and `P1001` (`1` / `0`); `WVOD1` and `HL_WCO2`: cloud `P1029` alone |
 | `notifications` | `on` / `off` / `1` / `2` | Cloud `P1` (`1` / `0`) |
@@ -175,6 +176,7 @@ publishes each one on its state topic. TUTK cameras only.
 | `state`, `power` | none | Re-publish the bridge's state and power |
 | `camera_info` | none | Re-publish camera_info JSON |
 | `update_snapshot` | none | Take a snapshot |
+| `cruise_points` | K11010 GetCruisePoints | Pan cameras. Live session only, no wake |
 | `status_light`, `night_vision`, `bitrate`, `res`, `fps`, `hor_flip`, `ver_flip`, `motion_detection`, `motion_tagging`, `irled`, `param_info` | K10020 CheckCameraParams, then K10050 GetVideoParam when K10020 has no bitrate or resolution | Publishes all of them |
 
 Other properties have no readback and are ignored.
@@ -188,7 +190,8 @@ Other properties have no readback and are ignored.
 | `{topic}/{cam}/set/rotary_degree` | `up`/`down`/`left`/`right` or `(x,y)` | K11000SetRotaryByDegree |
 | `{topic}/{cam}/set/rotary_action` | action string | K11002SetRotaryByAction |
 | `{topic}/{cam}/set/reset_rotation` | any | K11004ResetRotatePosition |
-| `{topic}/{cam}/set/cruise_point` | `1`–`4` | K11012SetCruisePoints or K11018SetPTZPosition |
+| `{topic}/{cam}/set/cruise_point` | `1`–`4` | K11010GetCruisePoints, then K11018SetPTZPosition to that point |
+| `{topic}/{cam}/set/cruise_points` | JSON list of `{vertical, horizontal, time}` | K11012SetCruisePoints. `time` is the wait in seconds; `0` or no `time` is 10 |
 | `{topic}/{cam}/set/ptz_position` | position | K11018SetPTZPosition |
 
 ---
@@ -219,8 +222,8 @@ All entities use availability from `{topic}/{cam}/state` (connected/disconnected
 | `motion_tagging` | `switch` | `{base}motion_tagging` | `{base}set/motion_tagging` | `payload_on=1`, `payload_off=2` |
 | `bitrate` | `number` | `{base}bitrate` | `{base}set/bitrate` | min=1, max=1000, device_class=data_rate |
 | `fps` | `number` | `{base}fps` | `{base}set/fps` | min=1, max=30 |
-| `flip_horizontal` | `switch` | `{base}hor_flip` | `{base}set/hor_flip` | `payload_on=1`, `payload_off=2` |
-| `flip_vertical` | `switch` | `{base}ver_flip` | `{base}set/ver_flip` | `payload_on=1`, `payload_off=2` |
+| `flip_horizontal` | `switch` | `{base}hor_flip` | `{base}set/hor_flip` | `payload_on=2`, `payload_off=1` |
+| `flip_vertical` | `switch` | `{base}ver_flip` | `{base}set/ver_flip` | `payload_on=2`, `payload_off=1` |
 | `res` | `sensor` | `{base}res` | — | diagnostic |
 | `signal` | `sensor` | `{base}wifi` | — | diagnostic |
 | `recording` | `switch` | `{base}recording` | `{base}record/set` | Bridge-managed; `payload_on=start`, `state_on=ON` |
@@ -260,6 +263,7 @@ base class. Verified across 9 request/response pairs in the source.
 | irled | P50 | K10044 GetIRLEDStatus | K10046 SetIRLEDStatus | `[status:1]` (1=850nm long-range/on, 2=940nm short-range/off) | |
 | alarm (siren) | — | K10632 GetAlarmFlashing | K10630 SetAlarmFlashing | `[value:1, value:1]` (**value duplicated, 2 bytes**) | Fires both siren AND flashing LED — no separate opcode |
 | spotlight | — | K10640 GetSpotlightStatus | K10646 SetSpotlightStatus | `[status:1]` (1=on, 2=off) | WYZEC3L / floodlight lineage only |
+| spotlight (`HL_CFL2`, `HL_BC`) | — | K10788 getIntegratedFloodlightInfo | K10790 setIntegratedFloodlightInfo | `{"floodlightInfo":{"protocolVersion":"1","switchActionType":"1","switch":"1"}}` (1=on, 2=off) | Integrated light. From jdeath/WYZE-HL_CFL2-LightToggle |
 | take_photo | — | — | K10058 TakePhoto | `[1]` (always) | To SD card; separate BOA retrieval |
 | pan_cruise | — | K11014 GetCruise | K11016 SetCruise | `[value:1]` | |
 | motion_tracking (pan) | — | K11020 GetMotionTracking | K11022 SetMotionTracking | `[value:1]` | |
@@ -351,9 +355,10 @@ Confidence rating per command family:
 |---|---|---|---|
 | SET `night_vision` (on/off/auto) | K10042 | HW-verified: V3 | 1/2/3 |
 | SET `ir_led` (on/off) | K10046 | HW-verified: V3 | 1/2 (850nm / 940nm) |
-| SET `hor_flip` (on/off) | K10052 (h at [4]) | HW-verified: V3 | |
-| SET `ver_flip` (on/off) | K10052 (v at [5]) | HW-verified: V3 | |
+| SET `hor_flip` (on/off) | K10052 (h at [4]) | HW-verified: V3, V4. `1` normal, `2` flipped | |
+| SET `ver_flip` (on/off) | K10052 (v at [5]) | HW-verified: V3, V4. `1` normal, `2` flipped | |
 | SET `spotlight` (on/off) | K10646 | HW-verified: WYZEC3L | Silent no-op on plain V3 |
+| SET `spotlight` (`HL_CFL2`, `HL_BC`) | K10790 | Third party: `HL_CFL2` (jdeath), `HL_BC` (SecKatie/ha-wyzeapi#1038). Not tested with this bridge | JSON body |
 | SET `siren` (on/off) | K10630 | HW-verified: V3 | See safety note below |
 | CMD `take_photo` | K10058 | HW-verified: V3 | |
 | SET `pan_cruise` (on/off) | K11016 | Spec-only | Pan-cam only |
@@ -362,6 +367,8 @@ Confidence rating per command family:
 | CMD `rotate_degree` (h/v deg + speed) | K11000 | Spec-only | vDeg clamped to int8 range (#862) |
 | CMD `ptz_position` (v 0-40, h 0-350) | K11018 | Spec-only | |
 | CMD `reset_rotation` | K11004 | Spec-only | |
+| GET / SET `cruise_points` | K11010 / K11012 | Spec-only (mrlt8 wire format) | Pan-cam only |
+| CMD `cruise_point` (1-4) | K11010 then K11018 | Spec-only | Pan-cam only |
 
 ### Safety notes
 

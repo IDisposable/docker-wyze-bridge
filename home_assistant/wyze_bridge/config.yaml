@@ -5,7 +5,7 @@ description: >-
 slug: wyze_bridge
 url: https://github.com/IDisposable/docker-wyze-bridge
 image: ghcr.io/idisposable/docker-wyze-bridge-homeassistant
-version: 5.3.0
+version: 5.4.0
 stage: stable
 arch:
   - amd64
@@ -169,6 +169,7 @@ schema:
         is_webrtc: bool?
         is_pan: bool?
         is_doorbell: bool?
+        port_sweep: bool?
   go2rtc:
     api_port: port?
     api_username: str?

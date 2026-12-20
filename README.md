@@ -93,19 +93,19 @@ configure the path, the bridge routes based on the model.
 
 | Camera | Wyze ID | Path | Status |
 | ------ | ------- | ---- | ------ |
-| Wyze Cam V1 (HD only) | `WYZEC1` | TUTK | Should work |
+| Wyze Cam V1 (HD only) | `WYZEC1` | TUTK (no DTLS) | Confirmed ([#188](https://github.com/IDisposable/docker-wyze-bridge/issues/188)) |
 | Wyze Cam V2 | `WYZEC1-JZ` | TUTK | Should work |
 | Wyze Cam V3 | `WYZE_CAKP2JFUS` | TUTK | Confirmed |
 | Wyze Cam V3 Pro (2K) | `HL_CAM3P` | TUTK | Should work |
 | Wyze Cam V4 (2K) | `HL_CAM4` | TUTK / WebRTC | Confirmed on FW <4.52; newer FW blocks TUTK, bridge auto-fallbacks to WebRTC (see below) |
 | Wyze Cam Floodlight | `WYZE_CAKP2JFUS` | TUTK | Should work |
-| Wyze Cam Floodlight V2 (2K) | `HL_CFL2` | TUTK | Should work |
-| Wyze Bulb Cam | `HL_BC` | WebRTC | Confirmed on FW 21.1.7.1256; set `WEBRTC_PROFILE=2k` for 2K (see [Bulb Cam](#bulb-cam-hl_bc)) |
-| Wyze Cam Pan | `WYZECP1_JEF` | TUTK | Should work |
+| Wyze Cam Floodlight V2 (2K) | `HL_CFL2` | TUTK / WebRTC | Confirmed over WebRTC; TUTK finds the camera's port by a sweep (see [Floodlight V2](#floodlight-v2-hl_cfl2)) |
+| Wyze Bulb Cam | `HL_BC` | WebRTC | Confirmed on FW 21.1.7.1256, 2K at quality `hd` (see [Bulb Cam](#bulb-cam-hl_bc)) |
+| Wyze Cam Pan | `WYZECP1_JEF` | TUTK (no DTLS) | Not yet on TUTK SDK 3.1.10 firmware ([#203](https://github.com/IDisposable/docker-wyze-bridge/issues/203)) |
 | Wyze Cam Pan V2 | `HL_PAN2` | TUTK | Should work |
 | Wyze Cam Pan V3 | `HL_PAN3` | TUTK | Mostly working |
 | Wyze Cam Pan Pro (2K) | `HL_PANP` | TUTK | Should work |
-| Wyze Cam Pan v4 | `HL_PAN4` | WebRTC | Expected (cloud sends no TUTK uid) |
+| Wyze Cam Pan v4 | `HL_PAN4` | Lake (Agora) | Not yet: needs a Lake source ([#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161), [DOCS/LAKE_RESEARCH.md](DOCS/LAKE_RESEARCH.md)) |
 | Wyze Cam Pan Duo | `GW_DUO` | WebRTC | Confirmed on FW 1.0.0.154 |
 | Wyze Cam Outdoor | `WVOD1` | TUTK via base station | Should work |
 | Wyze Cam Outdoor V2 | `HL_WCO2` | TUTK | Should work |
@@ -145,16 +145,37 @@ Registry → Model Overrides** → `model=HL_CAM4, is_webrtc=true`). To
 disable the auto-fallback entirely, set `TUTK_FALLBACK_THRESHOLD=0` —
 the chronic-error hint still points at the manual override.
 
+To try WebRTC on one camera and keep its stream as it is, add a
+temporary stream in go2rtc (port 1984, **add**, **Temporary
+stream**) with the source
+`webrtc:http://127.0.0.1:5080/internal/wyze/webrtc/<cam>#format=wyze`.
+Add `#profile=2k` to ask for a profile. Delete the stream when you are
+done.
+
+### Floodlight V2 (`HL_CFL2`)
+
+The Floodlight V2 does not answer TUTK discovery on UDP 32761, only
+on its own UDP port, which changes when the camera reboots. The
+bridge adds `sweep=true` to its `wyze://` URL: when discovery on
+32761 times out, go2rtc sends discovery to ports 1024-65535 for at
+most 60 s and uses the port that answers. The port is kept for later
+dials. After a sweep that finds nothing, go2rtc waits 10 minutes
+before the next one. Until the sweep finds the port, the TUTK
+fallback streams the camera over WebRTC. The light needs TUTK.
+
+`MODEL_OVERRIDES=<MODEL>:port_sweep=true` turns the sweep on for
+another model, `HL_CFL2:port_sweep=false` turns it off.
+
 ### Bulb Cam (`HL_BC`)
 
 The Bulb Cam streams over WebRTC, like the Doorbell Pro. TUTK
 discovery times out on current firmware. Over WebRTC the camera sends
-only 640x360 until a viewer asks for a higher profile. `QUALITY=hd`
-does not change this. Set `WEBRTC_PROFILE=2k`, or
-`WEBRTC_PROFILE_<CAM>=2k` for one camera (HA add-on:
-`camera.webrtc_profile`, or `webrtc_profile` in `camera.options`).
-go2rtc then asks the camera for 2304x1296. `none` or an empty value
-asks for nothing.
+only 640x360 until a viewer asks for a higher profile. At quality
+`hd` (the default) go2rtc asks it for the `2k` profile, 2304x1296; at
+`sd` it asks for nothing. `WEBRTC_PROFILE`, or
+`WEBRTC_PROFILE_<CAM>` for one camera (HA add-on:
+`camera.webrtc_profile`, or `webrtc_profile` in `camera.options`),
+sets the profile for any quality; `none` asks for nothing.
 
 ### Cameras whose LAN IP changed (`discovery timeout`)
 
@@ -240,20 +261,27 @@ own flip settings (see the detail page).
 ### Camera controls
 
 The detail page has a **Camera** row for settings that live on the
-camera itself and go through the Wyze cloud: flip horizontal, flip
-vertical, night vision (auto / on / off) and **⟲ Reboot camera**.
-These are the same properties the MQTT `set` topics drive, so a
-change made here is mirrored to the camera's MQTT state topic and
-Home Assistant stays in step. Wyze doesn't report these values back,
-so the buttons are stateless: green means Wyze accepted it, red means
-it didn't. Reboot asks first, restarts the camera (the stream drops
-for about a minute) and re-registers the go2rtc stream so it dials
+camera itself: flip horizontal, flip vertical, night vision (auto /
+on / off) and **⟲ Reboot camera**. Flip and night vision are TUTK
+commands, so they show only for a camera that streams over TUTK;
+reboot goes through the Wyze cloud and shows for all cameras. These
+are the same properties the MQTT `set` topics drive, so a change
+made here is mirrored to the camera's MQTT state topic and Home
+Assistant stays in step. Green means the command was accepted, red
+means it was not. The page reads the current flip and night vision
+values over the live stream's session and marks the matching buttons;
+with no live stream they stay unmarked. Reboot asks first, restarts
+the camera (the stream drops for about a minute) and re-registers the go2rtc stream so it dials
 the camera fresh when it's back; **Restart Stream** next to it only
 re-registers the stream. REST: `POST /api/cameras/{name}/property`
 with `{"property":"hor_flip","value":"on"}` (any name from the MQTT
-set table), `POST /api/cameras/{name}/reboot`.
+set table), `GET /api/cameras/{name}/settings` (TUTK, live session
+only; no wake), `POST /api/cameras/{name}/reboot`.
 
 ### What the badges mean
+
+On the dashboard, a tile that is `streaming` with `live` video hides
+its badges until you hover over it. Any other state shows them.
 
 The green `streaming` badge means go2rtc accepted the stream; it says
 nothing about video, because go2rtc only dials a camera when something
@@ -579,9 +607,10 @@ Everything is controlled by environment variables. See
 | `WYZE_API_KEY` | yes | API Key from Wyze Developer Console |
 | `WYZE_TOTP_KEY` | optional | TOTP secret for accounts with 2FA enabled |
 | `BRIDGE_IP` | for WebRTC | Host IP that browsers reach the bridge at; injected as a WebRTC ICE candidate |
-| `WEBRTC_PROFILE` | no | Profile go2rtc asks a WebRTC camera for, for example `2k` for the Bulb Cam (see [Bulb Cam](#bulb-cam-hl_bc)). Per camera: `WEBRTC_PROFILE_<CAM>` |
+| `WEBRTC_PROFILE` | no | Profile go2rtc asks a WebRTC camera for, for example `2k`; `none` asks for nothing. Not set: the Bulb Cam asks for `2k` at quality `hd` (see [Bulb Cam](#bulb-cam-hl_bc)). Per camera: `WEBRTC_PROFILE_<CAM>` |
 | `MQTT_HOST` | for MQTT | MQTT broker hostname (enables MQTT) |
-| `LOG_LEVEL` | no | `trace` / `debug` / `info` / `warn` / `error` (default `info`) |
+| `LOG_LEVEL` | no | `trace` / `debug` / `info` / `warn` / `error` (default `info`). The bridge's own log only: go2rtc logs at `warn` |
+| `FORCE_IOTC_DETAIL` | no | `true`: the bridge logs at `trace`, go2rtc at `debug`, and each `wyze://` source logs its TUTK handshake (`verbose=true`). Use it for stream problems |
 
 ### Per-Camera Overrides
 
@@ -595,6 +624,10 @@ WEBRTC_PROFILE_BULB=2k     # WebRTC profile for this camera
 SUBSTREAM_WIDTH_DOORBELL=480  # substream width for this camera, 0 = none
 SUBSTREAM_GARAGE=true      # SD channel substream for this camera
 ```
+
+With audio off, a TUTK camera's stream has no audio track and no
+intercom. The audio switch (WebUI, MQTT) restarts a streaming TUTK
+camera's stream.
 
 Quality can also be set per camera at runtime: the **Video quality**
 table on the Settings page, the HD / SD buttons on a camera's page,
@@ -716,8 +749,10 @@ firmware cannot do this. If the main stream drops to SD, turn it off
 for that camera and use `SUBSTREAM_WIDTH_<CAM>`. For Frigate detect,
 which watches all the time, `SUBSTREAM` costs the host nothing. A
 WebRTC substream is lower than the main stream only when the main
-stream has a `WEBRTC_PROFILE`, such as `2k` on the Bulb Cam. Gwell
-P2P cameras (`GW_GC1`, `GW_GC2`, `GW_WC`) have no `SUBSTREAM`.
+stream asks for a profile, such as `2k` on the Bulb Cam. Gwell
+P2P cameras (`GW_GC1`, `GW_GC2`, `GW_WC`) have no `SUBSTREAM`. The V1
+(`WYZEC1`) streams only 1080p, so it has no `SUBSTREAM` either; use
+`SUBSTREAM_WIDTH_<CAM>`.
 
 ```bash
 SUBSTREAM=true             # SD channel for each TUTK and WebRTC camera

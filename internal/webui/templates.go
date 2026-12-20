@@ -206,6 +206,8 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 		// TUTK. Voice also needs the embedded go2rtc.
 		"PTZ":   snap.Info.IsPanCam() && protocolFor(snap.Info, snap.ForceWebRTC) == "tutk",
 		"Speak": protocolFor(snap.Info, snap.ForceWebRTC) == "tutk" && s.cfg.Go2RTCURL == "",
+		// Flip and night vision are TUTK commands; no cloud command exists.
+		"TUTKSettings": protocolFor(snap.Info, snap.ForceWebRTC) == "tutk",
 	}
 
 	tmpl, err := template.New("camera").Funcs(templateFuncs).Parse(cameraHTML)
@@ -562,7 +564,8 @@ const cameraHTML = `<!DOCTYPE html>
                 <button type="button" class="record-btn {{if .Recording}}on{{end}}" data-cam="{{.Name}}" data-recording="{{.Recording}}">{{if .Recording}}⏹ Stop Recording{{else}}⏺ Start Recording{{end}}</button>
             </div>
             <h3 class="controls-title">Camera <small>(settings on the camera itself, via Wyze)</small></h3>
-            <div class="actions camera-controls">
+            <div class="actions camera-controls" data-cam="{{.Name}}">
+                {{if .TUTKSettings}}
                 <span class="control-label">Flip horizontal</span>
                 <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="hor_flip" data-value="on">On</button>
                 <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="hor_flip" data-value="off">Off</button>
@@ -573,9 +576,11 @@ const cameraHTML = `<!DOCTYPE html>
                 <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="night_vision" data-value="auto">Auto</button>
                 <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="night_vision" data-value="on">On</button>
                 <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="night_vision" data-value="off">Off</button>
+                {{end}}
                 <span class="control-label"></span>
                 <button type="button" class="reboot-btn danger" data-cam="{{.Name}}" data-nickname="{{.Nickname}}" title="Reboot the camera itself (takes a minute to come back)">⟲ Reboot camera</button>
             </div>
+            {{if .TUTKSettings}}<p class="settings-state" id="settings-state"></p>{{end}}
         </div>
     </main>
     <script src="{{.BasePath}}/static/app.js"></script>

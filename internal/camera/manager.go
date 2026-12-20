@@ -263,8 +263,8 @@ func (m *Manager) Discover(ctx context.Context) error {
 		}
 	}
 
-	renamed := m.reapRenameOrphans(ctx, filtered)
-	excluded := m.dropExcludedLocked(ctx, dropped)
+	renamed := m.reapRenameOrphans(filtered)
+	excluded := m.dropExcludedLocked(dropped)
 
 	// Mark cameras not in discovery as offline
 	for name, cam := range m.cameras {
@@ -275,6 +275,12 @@ func (m *Manager) Discover(ctx context.Context) error {
 	}
 
 	m.mu.Unlock()
+
+	// go2rtc calls run outside the lock.
+	go2rtc := m.go2rtcClient()
+	for _, cam := range append(append([]*Camera(nil), renamed...), excluded...) {
+		m.removeStreams(ctx, go2rtc, cam)
+	}
 
 	// Observers run outside the lock: they enumerate Cameras().
 	for _, cam := range renamed {
@@ -337,6 +343,9 @@ func (m *Manager) ConnectAll(ctx context.Context) {
 //   - Gwell P2P (OG, Window Cam): empty URL, a publish-only slot. The
 //     gwell-proxy sidecar's ffmpeg RTSP PUBLISH lands on this slot.
 func (m *Manager) connectCamera(ctx context.Context, cam *Camera) {
+	if cam.streams.stopped.Load() {
+		return
+	}
 	m.changeState(cam, StateConnecting)
 
 	go2rtc := m.go2rtcClient()
@@ -353,120 +362,6 @@ func (m *Manager) connectCamera(ctx context.Context, cam *Camera) {
 	}
 
 	m.registerStream(ctx, go2rtc, cam)
-}
-
-// registerStream is the go2rtc half of connectCamera: hand the stream
-// source to go2rtc and move the camera to Streaming (or Error). Split
-// out so the LAN IP recheck can re-register a camera whose address
-// moved without re-running the resolver it just ran.
-func (m *Manager) registerStream(ctx context.Context, go2rtc *go2rtcmgr.APIClient, cam *Camera) {
-	streamURL, protocol := m.streamSourceFor(cam)
-	snap := cam.Snapshot()
-
-	m.log.Info().
-		Str("cam", cam.Name()).
-		Str("ip", snap.Info.LanIP).
-		Str("model", snap.Info.ModelName()).
-		Str("protocol", protocol).
-		Str("quality", snap.Quality).
-		Bool("audio", snap.AudioOn).
-		Bool("record", snap.Record).
-		Bool("dtls", snap.Info.DTLS).
-		Msg("connecting camera to go2rtc")
-
-	// No DeleteStream first: go2rtc's PUT builds a fresh stream and
-	// swaps it into its table, so the old (dead) source pool is already
-	// gone from the name. (The delete that used to sit here never
-	// deleted anything, see DeleteStream, and go2rtc's DELETE handler
-	// writes its table without the lock its readers take.)
-	if err := go2rtc.AddStream(ctx, cam.Name(), streamURL); err != nil {
-		backoff := cam.IncrementError()
-		errors := cam.GetErrorCount()
-		if go2rtcmgr.Unreachable(err) {
-			// go2rtc is down, not the camera: no chronic report and no
-			// strike toward the WebRTC fallback. Reregister puts the
-			// stream back as soon as go2rtc is up again.
-			m.log.Warn().Err(err).
-				Str("cam", cam.Name()).
-				Dur("backoff", backoff).
-				Msg("go2rtc not reachable; stream not added")
-			return
-		}
-		m.log.Error().Err(err).
-			Str("cam", cam.Name()).
-			Str("protocol", protocol).
-			Dur("backoff", backoff).
-			Int("errors", errors).
-			Msg("failed to add stream to go2rtc")
-		m.maybeReportChronic(cam.Name(), errors)
-		m.recordTUTKFailure(cam, protocol)
-		return
-	}
-
-	m.log.Info().
-		Str("cam", cam.Name()).
-		Str("protocol", protocol).
-		Msg("camera connected successfully")
-	m.addSubstream(ctx, go2rtc, cam)
-	m.changeState(cam, StateStreaming)
-}
-
-// substreamWanted says whether the config asks for a substream of name.
-func (m *Manager) substreamWanted(name string) bool {
-	return m.cfg.CamSubstreamWidth(name) > 0 || m.cfg.CamSubstream(name)
-}
-
-// substreamSource is the go2rtc source of cam's substream, or "" for
-// none: the SUBSTREAM_WIDTH transcode, else with SUBSTREAM the SD
-// channel of a TUTK camera, or a second WebRTC session that asks for
-// no profile, which gives the camera's default (lowest) profile.
-func (m *Manager) substreamSource(cam *Camera) string {
-	name := cam.Name()
-	if width := m.cfg.CamSubstreamWidth(name); width > 0 {
-		return go2rtcmgr.SubstreamSource(name, width)
-	}
-	if !m.cfg.CamSubstream(name) {
-		return ""
-	}
-	switch _, protocol := m.streamSourceFor(cam); protocol {
-	case "tutk":
-		return cam.SubstreamURL()
-	case "webrtc":
-		return m.webrtcSource(cam.Name(), "")
-	}
-	return ""
-}
-
-// HasSubstream says whether camera name has a <name>_sub stream.
-func (m *Manager) HasSubstream(name string) bool {
-	cam := m.GetCamera(name)
-	return cam != nil && m.substreamSource(cam) != ""
-}
-
-// addSubstream adds cam's substream when it has one. It removes one
-// left from a protocol that had it, such as TUTK before the WebRTC
-// fallback.
-func (m *Manager) addSubstream(ctx context.Context, go2rtc *go2rtcmgr.APIClient, cam *Camera) {
-	name := cam.Name()
-	sub := name + go2rtcmgr.SubstreamSuffix
-	src := m.substreamSource(cam)
-	if src == "" {
-		if m.substreamWanted(name) {
-			_ = go2rtc.DeleteStream(ctx, sub)
-		}
-		return
-	}
-	if err := go2rtc.AddStream(ctx, sub, src); err != nil {
-		m.log.Warn().Err(err).Str("cam", name).Str("stream", sub).Msg("failed to add substream to go2rtc")
-	}
-}
-
-// deleteStreams removes name's go2rtc stream and its substream.
-func (m *Manager) deleteStreams(ctx context.Context, go2rtc *go2rtcmgr.APIClient, name string) {
-	_ = go2rtc.DeleteStream(ctx, name)
-	if m.substreamWanted(name) {
-		_ = go2rtc.DeleteStream(ctx, name+go2rtcmgr.SubstreamSuffix)
-	}
 }
 
 // Reregister adds every camera's stream to go2rtc again, all at once.
@@ -510,9 +405,21 @@ func (m *Manager) Reregister(ctx context.Context) {
 func (m *Manager) streamSourceFor(cam *Camera) (url, protocol string) {
 	name, url, protocol := cam.streamRoute()
 	if protocol == "webrtc" {
-		url = m.webrtcSource(name, m.cfg.CamWebRTCProfile(name))
+		url = m.webrtcSource(name, m.webrtcProfile(cam))
 	}
 	return url, protocol
+}
+
+// webrtcProfile is the profile go2rtc asks cam for: WEBRTC_PROFILE, else
+// at quality hd the model's HDProfile.
+func (m *Manager) webrtcProfile(cam *Camera) string {
+	if p := m.cfg.CamWebRTCProfile(cam.Name()); p != "" {
+		return p
+	}
+	if cam.GetQuality() == "hd" {
+		return cam.GetInfo().HDProfile()
+	}
+	return ""
 }
 
 // webrtcSource is cam's go2rtc #format=wyze source. go2rtc sends a
@@ -682,9 +589,9 @@ func registryName(info wyzeapi.CameraInfo) string {
 // entry's go2rtc stream lingers forever — Discover only ever adds
 // new entries, and the old name stays "offline" while a fresh entry
 // is created under the new name. Called under m.mu.Lock() by Discover;
-// returns the dropped cameras so Discover can notify observers once
-// the lock is released.
-func (m *Manager) reapRenameOrphans(ctx context.Context, filtered []wyzeapi.CameraInfo) []*Camera {
+// returns the dropped cameras so Discover can remove their go2rtc
+// streams and notify observers once the lock is released.
+func (m *Manager) reapRenameOrphans(filtered []wyzeapi.CameraInfo) []*Camera {
 	var removed []*Camera
 	newByMAC := make(map[string]string, len(filtered))
 	for _, info := range filtered {
@@ -707,9 +614,6 @@ func (m *Manager) reapRenameOrphans(ctx context.Context, filtered []wyzeapi.Came
 			Str("new_name", newName).
 			Str("mac", info.MAC).
 			Msg("camera rename detected, dropping orphan entry")
-		if go2rtc := m.go2rtcClient(); go2rtc != nil {
-			m.deleteStreams(ctx, go2rtc, oldName)
-		}
 		delete(m.cameras, oldName)
 		removed = append(removed, existing)
 	}
@@ -761,6 +665,7 @@ func (m *Manager) RestartStream(ctx context.Context, name string) {
 		return
 	}
 
+	m.startStreams(cam)
 	m.changeState(cam, StateOffline)
 	m.connectCamera(ctx, cam)
 	if cam.GetState() == StateStreaming && m.onStreamRestart != nil {
@@ -774,6 +679,7 @@ func (m *Manager) StartStream(ctx context.Context, name string) {
 	if cam == nil {
 		return
 	}
+	m.startStreams(cam)
 	if cam.GetState() == StateStreaming {
 		return
 	}
@@ -787,10 +693,7 @@ func (m *Manager) StopStream(ctx context.Context, name string) {
 	if cam == nil {
 		return
 	}
-	if go2rtc := m.go2rtcClient(); go2rtc != nil {
-		m.deleteStreams(ctx, go2rtc, name)
-	}
-	m.changeState(cam, StateOffline)
+	m.stopStreams(ctx, m.go2rtcClient(), cam)
 }
 
 func (m *Manager) changeState(cam *Camera, newState State) {

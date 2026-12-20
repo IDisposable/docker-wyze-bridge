@@ -148,7 +148,7 @@ func (s *Server) handleAPICameraAction(w http.ResponseWriter, r *http.Request) {
 			writeJSONError(w, http.StatusBadRequest, "invalid body")
 			return
 		}
-		cam.SetAudioOn(body.Enabled)
+		s.camMgr.SetAudio(reqCtx, name, body.Enabled)
 		writeJSON(w, map[string]any{"status": "ok", "audio": body.Enabled})
 
 	case action == "snapshot" && r.Method == "POST":
@@ -195,6 +195,8 @@ func (s *Server) handleAPICameraAction(w http.ResponseWriter, r *http.Request) {
 
 	case action == "speak":
 		s.handleSpeak(w, r, cam)
+	case action == "settings":
+		s.handleSettings(w, r, cam)
 	case action == "property" && r.Method == "POST":
 		// Camera-side setting: body {"property":"hor_flip","value":"on"}.
 		// camcmd sends it locally first, then to the cloud; the reply

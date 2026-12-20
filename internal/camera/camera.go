@@ -114,6 +114,8 @@ type Camera struct {
 	dialFailures int
 	lastRestart  time.Time // last stream restart by the health poll; see video.go
 	mu           sync.RWMutex
+	// streams orders the camera's go2rtc calls; see streams.go.
+	streams streamSet
 }
 
 // NewCamera creates a new Camera from discovered info with default settings.
@@ -224,7 +226,7 @@ func (c *Camera) streamRoute() (name, url, protocol string) {
 	case c.Info.IsGwell():
 		return name, "", "gwell"
 	default:
-		return name, c.info().StreamURL(c.Quality), "tutk"
+		return name, c.streamURLLocked(c.Quality), "tutk"
 	}
 }
 
@@ -283,14 +285,24 @@ func (c *Camera) Name() string {
 func (c *Camera) StreamURL() string {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	return c.info().StreamURL(c.Quality)
+	return c.streamURLLocked(c.Quality)
 }
 
 // SubstreamURL is StreamURL on the camera's SD channel.
 func (c *Camera) SubstreamURL() string {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	return c.info().StreamURL("sd")
+	return c.streamURLLocked("sd")
+}
+
+// streamURLLocked is the wyze:// URL at quality. With audio off it asks
+// go2rtc for no audio track. Caller holds c.mu.
+func (c *Camera) streamURLLocked(quality string) string {
+	u := c.info().StreamURL(quality)
+	if !c.AudioOn {
+		u += "&audio=false"
+	}
+	return u
 }
 
 // SetPower records the Wyze cloud power state after a power command.

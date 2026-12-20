@@ -259,6 +259,10 @@ func (b *ConfigBuilder) SetSubstreamWidths(widths []int) {
 // SubstreamSuffix is added to a camera name for its substream.
 const SubstreamSuffix = "_sub"
 
+// LightSuffix is added to a camera name for the TUTK stream that carries
+// light commands for a camera that streams over WebRTC.
+const LightSuffix = "_tutk"
+
 // substreamPreset is the go2rtc ffmpeg template for one width. The
 // width is in the template, not in #width=: go2rtc scales to W:-1,
 // which can give an odd height, and libx264 refuses that.

@@ -24,11 +24,24 @@ type ModelSpec struct {
 	IsWebRTCStreamer bool
 	IsPan            bool
 	IsDoorbell       bool
+	// FixedResolution: go2rtc sends no SetResolution (K10052), so the
+	// SD channel is the same stream as HD.
+	FixedResolution bool
+	// LocalLight: an integrated light that go2rtc switches over TUTK
+	// (K10790). The cloud accepts the command and the light does not
+	// change.
+	LocalLight bool
+	// PortSweep: the camera does not answer discovery on UDP 32761, so
+	// go2rtc sweeps for its port (sweep=true).
+	PortSweep bool
+	// HDProfile: the WebRTC profile go2rtc asks for at quality hd when
+	// WEBRTC_PROFILE is not set.
+	HDProfile string
 }
 
 // modelRegistry is the single source of truth for per-model routing.
 var modelRegistry = map[string]ModelSpec{
-	"WYZEC1":         {Name: "V1"},
+	"WYZEC1":         {Name: "V1", FixedResolution: true},
 	"WYZEC1-JZ":      {Name: "V2"},
 	"WYZE_CAKP2JFUS": {Name: "V3"},
 	"HL_CAM4":        {Name: "V4"},
@@ -39,11 +52,11 @@ var modelRegistry = map[string]ModelSpec{
 	"HL_PANP":        {Name: "Pan Pro", IsPan: true},
 	// Pan v4: the cloud omits the TUTK uid, so TUTK cannot start.
 	"HL_PAN4": {Name: "Pan v4", IsWebRTCStreamer: true, IsPan: true},
-	"HL_CFL2": {Name: "Floodlight V2"},
+	"HL_CFL2": {Name: "Floodlight V2", LocalLight: true, PortSweep: true},
 	// Bulb Cam: TUTK discovery times out (IOTC_ER_TIMEOUT) and
 	// get_streams returns a mars-webcsrv URL. It sends 640x360 until a
-	// viewer asks for a higher profile (WEBRTC_PROFILE).
-	"HL_BC":   {Name: "Bulb Cam", IsWebRTCStreamer: true},
+	// viewer asks for a higher profile; 2k gives 2304x1296.
+	"HL_BC":   {Name: "Bulb Cam", IsWebRTCStreamer: true, LocalLight: true, HDProfile: "2k"},
 	"WYZEDB3": {Name: "Doorbell", IsDoorbell: true},
 	"HL_DB2":  {Name: "Doorbell V2", IsDoorbell: true},
 	"GW_BE1":  {Name: "Doorbell Pro", IsGwell: true, IsWebRTCStreamer: true, IsDoorbell: true},
@@ -91,7 +104,7 @@ func RegisterModel(model string, spec ModelSpec) {
 //	GW_NEW:name=Made-up Cam,is_gwell=true,is_gwell_p2p=true
 //
 // Flag names (case-insensitive): name, is_gwell, is_gwell_p2p,
-// is_webrtc, is_pan, is_doorbell. Returns a slice of (model, err)
+// is_webrtc, is_pan, is_doorbell, port_sweep. Returns a slice of (model, err)
 // for entries that failed to parse so the caller can log them; the
 // successful entries are applied regardless.
 func ApplyModelOverrides(raw string) []ModelOverrideError {
@@ -135,6 +148,8 @@ func ApplyModelOverrides(raw string) []ModelOverrideError {
 				spec.IsPan = parseBoolFlag(v)
 			case "is_doorbell":
 				spec.IsDoorbell = parseBoolFlag(v)
+			case "port_sweep":
+				spec.PortSweep = parseBoolFlag(v)
 			default:
 				errs = append(errs, ModelOverrideError{Entry: entry, Err: fmt.Errorf("unknown flag %q", k)})
 				entryErr = true
@@ -272,6 +287,30 @@ func (c CameraInfo) IsPanCam() bool {
 	return modelRegistry[c.Model].IsPan
 }
 
+// HasFixedResolution reports whether the camera streams one resolution
+// only, so it has no SD substream.
+func (c CameraInfo) HasFixedResolution() bool {
+	return modelRegistry[c.Model].FixedResolution
+}
+
+// HasLocalLight reports whether the camera's light is switched over
+// TUTK only.
+func (c CameraInfo) HasLocalLight() bool {
+	return modelRegistry[c.Model].LocalLight
+}
+
+// HDProfile is the WebRTC profile asked for at quality hd when no
+// WEBRTC_PROFILE is set, or "".
+func (c CameraInfo) HDProfile() string {
+	return modelRegistry[c.Model].HDProfile
+}
+
+// HasPortSweep reports whether go2rtc sweeps for the camera's port when
+// it does not answer discovery on UDP 32761.
+func (c CameraInfo) HasPortSweep() bool {
+	return modelRegistry[c.Model].PortSweep
+}
+
 // IsDoorbell returns true if this is a doorbell camera.
 func (c CameraInfo) IsDoorbell() bool {
 	return modelRegistry[c.Model].IsDoorbell
@@ -304,6 +343,9 @@ func (c CameraInfo) StreamURL(quality string) string {
 	)
 	if c.ParentMAC != "" {
 		u += "&parent_mac=" + c.ParentMAC + "&parent_enr=" + url.QueryEscape(c.ParentENR)
+	}
+	if c.HasPortSweep() {
+		u += "&sweep=true"
 	}
 	if VerboseStreams {
 		u += "&verbose=true"

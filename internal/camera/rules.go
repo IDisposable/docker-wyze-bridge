@@ -1,7 +1,6 @@
 package camera
 
 import (
-	"context"
 	"fmt"
 	"net"
 	"sort"
@@ -306,11 +305,11 @@ func joinNets(nets []*net.IPNet) string {
 }
 
 // dropExcludedLocked removes cameras already in the registry that this
-// discovery's rules excluded: the go2rtc stream goes, the camera is
-// marked offline so recording, MQTT and webhooks see a normal shutdown,
-// and it leaves the registry. Returns them so Discover can fire
-// onRemoved once the lock is released. Call with m.mu held.
-func (m *Manager) dropExcludedLocked(ctx context.Context, dropped []Excluded) []*Camera {
+// discovery's rules excluded: the camera is marked offline so
+// recording, MQTT and webhooks see a normal shutdown, and it leaves the
+// registry. Returns them so Discover can remove their go2rtc streams
+// and fire onRemoved once the lock is released. Call with m.mu held.
+func (m *Manager) dropExcludedLocked(dropped []Excluded) []*Camera {
 	if len(dropped) == 0 {
 		return nil
 	}
@@ -322,9 +321,6 @@ func (m *Manager) dropExcludedLocked(ctx context.Context, dropped []Excluded) []
 	for name, cam := range m.cameras {
 		if !byMAC[normalizeIgnoreMAC(cam.Info.MAC)] {
 			continue
-		}
-		if go2rtc := m.go2rtcClient(); go2rtc != nil {
-			m.deleteStreams(ctx, go2rtc, name)
 		}
 		m.changeState(cam, StateOffline)
 		delete(m.cameras, name)

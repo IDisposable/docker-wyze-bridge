@@ -4,6 +4,7 @@ import (
 	"crypto/subtle"
 	"net"
 	"net/http"
+	"strings"
 )
 
 // haIngressPeer is the address of the Home Assistant Supervisor ingress
@@ -79,6 +80,10 @@ func (a *AuthMiddleware) Wrap(handler http.HandlerFunc) http.HandlerFunc {
 			subtle.ConstantTimeCompare([]byte(user), []byte(a.username)) != 1 ||
 			subtle.ConstantTimeCompare([]byte(pass), []byte(a.password)) != 1 {
 			w.Header().Set("WWW-Authenticate", `Basic realm="Wyze Bridge"`)
+			if strings.HasPrefix(r.URL.Path, "/api/") {
+				writeJSONError(w, http.StatusUnauthorized, "unauthorized")
+				return
+			}
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return
 		}

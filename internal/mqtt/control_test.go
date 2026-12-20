@@ -26,6 +26,7 @@ type fakeControl struct {
 	reset       int
 	nightVision wyzectl.NightVisionMode
 	settings    []string
+	points      []wyzectl.CruisePoint
 }
 
 func (f *fakeControl) SetSpotlight(_ context.Context, _ string, on bool) error {
@@ -60,6 +61,13 @@ func (f *fakeControl) ResetRotation(context.Context, string) error {
 func (f *fakeControl) SetPanCruise(_ context.Context, _ string, on bool) error {
 	f.cruiseHit = true
 	f.cruiseOn = on
+	return nil
+}
+func (f *fakeControl) GetCruisePoints(context.Context, string) ([]wyzectl.CruisePoint, error) {
+	return []wyzectl.CruisePoint{{Vertical: 10, Horizontal: 90}, {Vertical: 20, Horizontal: 270}}, nil
+}
+func (f *fakeControl) SetCruisePoints(_ context.Context, _ string, points []wyzectl.CruisePoint) error {
+	f.points = points
 	return nil
 }
 func (f *fakeControl) SetMotionTracking(context.Context, string, bool) error { return nil }
@@ -143,6 +151,36 @@ func TestApplyTutkSet_PanAndPhoto(t *testing.T) {
 	}
 	if !ctl.cruiseHit || !ctl.cruiseOn {
 		t.Fatal("cruise not set")
+	}
+}
+
+func TestApplyTutkSet_CruisePoints(t *testing.T) {
+	cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "pan", Model: "HL_PAN3"}, "hd", true, false)
+	ctl := &fakeControl{}
+	c := testClient(cam, ctl, false)
+
+	// Point 2 moves to the second stored position.
+	c.applyTutkSet("pan", cam, "cruise_point", "2")
+	if ctl.ptz != "20,270" {
+		t.Fatalf("ptz = %q, want 20,270", ctl.ptz)
+	}
+	// A point the camera does not store, or a bad payload, sends nothing.
+	ctl.ptz = ""
+	for _, raw := range []string{"3", "0", "x"} {
+		c.applyTutkSet("pan", cam, "cruise_point", raw)
+	}
+	if ctl.ptz != "" {
+		t.Fatalf("ptz = %q, want no move", ctl.ptz)
+	}
+
+	c.applyTutkSet("pan", cam, "cruise_points", `[{"vertical":5,"horizontal":180,"time":15}]`)
+	if len(ctl.points) != 1 || ctl.points[0] != (wyzectl.CruisePoint{Vertical: 5, Horizontal: 180, Time: 15}) {
+		t.Fatalf("points = %+v", ctl.points)
+	}
+	ctl.points = nil
+	c.applyTutkSet("pan", cam, "cruise_points", "not json")
+	if ctl.points != nil {
+		t.Fatalf("bad JSON stored %+v", ctl.points)
 	}
 }
 

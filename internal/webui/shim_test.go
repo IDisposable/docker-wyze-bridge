@@ -254,3 +254,25 @@ func TestShim_RequireLoopback_RejectsNonLoopback(t *testing.T) {
 		t.Errorf("LAN caller got %d, want 404 (loopback-only)", w.Code)
 	}
 }
+
+func TestShim_ErrorsAreJSON(t *testing.T) {
+	srv, _ := testServer(t)
+	for _, tc := range []struct {
+		path   string
+		status int
+		h      http.HandlerFunc
+	}{
+		{"/internal/wyze/Camera/DeviceInfo", http.StatusBadRequest, srv.handleShimDeviceInfo},
+		{"/internal/wyze/Camera/DeviceInfo?deviceId=AABBCCDDEEFF", http.StatusNotFound, srv.handleShimDeviceInfo},
+	} {
+		w := httptest.NewRecorder()
+		tc.h(w, newShimReq("GET", tc.path))
+		if w.Code != tc.status {
+			t.Errorf("%s: status %d, want %d", tc.path, w.Code, tc.status)
+		}
+		var got map[string]string
+		if err := json.NewDecoder(w.Body).Decode(&got); err != nil || got["error"] == "" {
+			t.Errorf("%s: body not a JSON error: %v %v", tc.path, got, err)
+		}
+	}
+}

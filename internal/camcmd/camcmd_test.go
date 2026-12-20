@@ -89,8 +89,10 @@ func TestSetRoutes(t *testing.T) {
 	}{
 		{"night_vision", "auto", []string{"garage:night_vision=3"}, nil, "auto", ""},
 		{"irled", "on", []string{"garage:irled=true"}, nil, "1", ""},
-		{"hor_flip", "OFF", []string{"garage:hor_flip=false"}, nil, "2", ""},
-		{"ver_flip", "1", []string{"garage:ver_flip=true"}, nil, "1", ""},
+		{"hor_flip", "OFF", []string{"garage:hor_flip=false"}, nil, "1", ""},
+		{"hor_flip", "on", []string{"garage:hor_flip=true"}, nil, "2", ""},
+		{"ver_flip", "1", []string{"garage:ver_flip=false"}, nil, "1", ""},
+		{"ver_flip", "2", []string{"garage:ver_flip=true"}, nil, "2", ""},
 		{"motion_detection", "off", []string{"garage:motion_detection=false"}, []string{"P1047=0", "P1001=0"}, "2", ""},
 		{"motion_detection", "on", []string{"garage:motion_detection=true"}, []string{"P1029=1"}, "1", "WVOD1"},
 		{"motion_detection", "off", []string{"garage:motion_detection=false"}, []string{"P1029=0"}, "2", "HL_WCO2"},
@@ -223,4 +225,27 @@ func FuzzParse(f *testing.F) {
 			t.Fatalf("accepted %q=%q with empty output", property, raw)
 		}
 	})
+}
+
+func TestSpotlightLocalLightUsesLightSender(t *testing.T) {
+	l, light, cl := &fakeLocal{}, &fakeLocal{}, &fakeCloud{}
+	s := &Sender{Local: l, Light: light, Cloud: cl, Log: zerolog.Nop()}
+
+	flood := Target{Name: "yard", Info: wyzeapi.CameraInfo{Model: "HL_CFL2"}, TUTK: true}
+	bulb := Target{Name: "porch", Info: wyzeapi.CameraInfo{Model: "HL_BC"}, LightStream: "porch_tutk"}
+	noTUTK := Target{Name: "shed", Info: wyzeapi.CameraInfo{Model: "HL_BC"}}
+	for _, tgt := range []Target{flood, bulb, noTUTK} {
+		if _, err := send(t, s, tgt, "spotlight", "on"); err != nil {
+			t.Fatalf("%s: %v", tgt.Name, err)
+		}
+	}
+	if want := []string{"yard:spotlight=true", "porch_tutk:spotlight=true"}; !slices.Equal(light.calls, want) {
+		t.Errorf("light calls %v, want %v", light.calls, want)
+	}
+	if len(l.calls) != 0 {
+		t.Errorf("plain local calls %v, want none", l.calls)
+	}
+	if want := []string{"P1056=1", "floodlight_on", "floodlight_on"}; !slices.Equal(cl.calls, want) {
+		t.Errorf("cloud calls %v, want %v", cl.calls, want)
+	}
 }

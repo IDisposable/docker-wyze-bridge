@@ -1,0 +1,274 @@
+package camera
+
+import (
+	"context"
+	"sync"
+	"sync/atomic"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
+)
+
+// streamSet is one camera's go2rtc streams: <cam>, <cam>_sub and
+// <cam>_tutk. mu orders every PUT and DELETE for the camera, and each
+// source is built inside the lock, so the last call goes out with the
+// camera's state at that time. Manager.mu is never held across a go2rtc
+// call.
+type streamSet struct {
+	mu      sync.Mutex
+	sub     atomic.Bool // <cam>_sub was put in go2rtc
+	light   atomic.Bool // <cam>_tutk was put in go2rtc
+	removed bool        // the camera left the registry: no more PUTs
+	// stopped is a stop command: no PUTs until a start. Written under mu,
+	// read without it to skip a connect.
+	stopped atomic.Bool
+}
+
+// registerStream is the go2rtc half of connectCamera: hand the stream
+// sources to go2rtc and move the camera to Streaming (or Error). Split
+// out so the LAN IP recheck can re-register a camera whose address
+// moved without re-running the resolver it just ran.
+func (m *Manager) registerStream(ctx context.Context, go2rtc *go2rtcmgr.APIClient, cam *Camera) {
+	cam.streams.mu.Lock()
+	defer cam.streams.mu.Unlock()
+	if cam.streams.removed {
+		return
+	}
+	if cam.streams.stopped.Load() {
+		m.changeState(cam, StateOffline)
+		return
+	}
+
+	streamURL, protocol := m.streamSourceFor(cam)
+	snap := cam.Snapshot()
+
+	m.log.Info().
+		Str("cam", cam.Name()).
+		Str("ip", snap.Info.LanIP).
+		Str("model", snap.Info.ModelName()).
+		Str("protocol", protocol).
+		Str("quality", snap.Quality).
+		Bool("audio", snap.AudioOn).
+		Bool("record", snap.Record).
+		Bool("dtls", snap.Info.DTLS).
+		Msg("connecting camera to go2rtc")
+
+	// No DeleteStream first: go2rtc's PUT builds a fresh stream and
+	// swaps it into its table, so the old (dead) source pool is already
+	// gone from the name. go2rtc's DELETE handler writes its table
+	// without the lock its readers take.
+	if err := go2rtc.AddStream(ctx, cam.Name(), streamURL); err != nil {
+		backoff := cam.IncrementError()
+		errors := cam.GetErrorCount()
+		if go2rtcmgr.Unreachable(err) {
+			// go2rtc is down, not the camera: no chronic report and no
+			// strike toward the WebRTC fallback. Reregister puts the
+			// stream back as soon as go2rtc is up again.
+			m.log.Warn().Err(err).
+				Str("cam", cam.Name()).
+				Dur("backoff", backoff).
+				Msg("go2rtc not reachable; stream not added")
+			return
+		}
+		m.log.Error().Err(err).
+			Str("cam", cam.Name()).
+			Str("protocol", protocol).
+			Dur("backoff", backoff).
+			Int("errors", errors).
+			Msg("failed to add stream to go2rtc")
+		m.maybeReportChronic(cam.Name(), errors)
+		m.recordTUTKFailure(cam, protocol)
+		return
+	}
+
+	m.log.Info().
+		Str("cam", cam.Name()).
+		Str("protocol", protocol).
+		Msg("camera connected successfully")
+	m.applySubstreamLocked(ctx, go2rtc, cam)
+	m.applyLightStreamLocked(ctx, go2rtc, cam)
+	m.changeState(cam, StateStreaming)
+}
+
+// addSubstream adds or removes cam's substream alone. Reregister uses it
+// for a Gwell camera, whose own slot comes from go2rtc.yaml.
+func (m *Manager) addSubstream(ctx context.Context, go2rtc *go2rtcmgr.APIClient, cam *Camera) {
+	cam.streams.mu.Lock()
+	defer cam.streams.mu.Unlock()
+	if !cam.streams.removed && !cam.streams.stopped.Load() {
+		m.applySubstreamLocked(ctx, go2rtc, cam)
+	}
+}
+
+// stopStreams removes cam's go2rtc streams and takes it offline until
+// startStreams. The camera stays in the registry. go2rtc may be nil.
+func (m *Manager) stopStreams(ctx context.Context, go2rtc *go2rtcmgr.APIClient, cam *Camera) {
+	cam.streams.mu.Lock()
+	defer cam.streams.mu.Unlock()
+	cam.streams.stopped.Store(true)
+	if go2rtc != nil {
+		m.deleteStreamsLocked(ctx, go2rtc, cam)
+	}
+	m.changeState(cam, StateOffline)
+}
+
+// startStreams lets cam's streams go to go2rtc again after stopStreams.
+func (m *Manager) startStreams(cam *Camera) {
+	cam.streams.mu.Lock()
+	defer cam.streams.mu.Unlock()
+	cam.streams.stopped.Store(false)
+}
+
+// removeStreams removes cam's go2rtc streams for good: the camera left
+// the registry, and a registerStream still in flight for it does
+// nothing. go2rtc may be nil; the camera is still marked removed.
+func (m *Manager) removeStreams(ctx context.Context, go2rtc *go2rtcmgr.APIClient, cam *Camera) {
+	cam.streams.mu.Lock()
+	defer cam.streams.mu.Unlock()
+	cam.streams.removed = true
+	if go2rtc != nil {
+		m.deleteStreamsLocked(ctx, go2rtc, cam)
+	}
+}
+
+func (m *Manager) deleteStreamsLocked(ctx context.Context, go2rtc *go2rtcmgr.APIClient, cam *Camera) {
+	name := cam.Name()
+	m.deleteStream(ctx, go2rtc, name, name)
+	// A substream may also come from a go2rtc that ran before this bridge
+	// did, so the config decides too.
+	if cam.streams.sub.Swap(false) || m.substreamWanted(name) {
+		if !m.deleteStream(ctx, go2rtc, name, name+go2rtcmgr.SubstreamSuffix) {
+			cam.streams.sub.Store(true)
+		}
+	}
+	if cam.streams.light.Swap(false) {
+		if !m.deleteStream(ctx, go2rtc, name, name+go2rtcmgr.LightSuffix) {
+			cam.streams.light.Store(true)
+		}
+	}
+}
+
+// deleteStream removes stream from go2rtc and says whether it is gone.
+// go2rtc answers 200 for a name it does not have. A go2rtc that does not
+// answer has lost its streams with its process; after a restart only
+// Reregister adds them back. On false the caller keeps its flag set, so
+// the next delete tries again.
+func (m *Manager) deleteStream(ctx context.Context, go2rtc *go2rtcmgr.APIClient, cam, stream string) bool {
+	err := go2rtc.DeleteStream(ctx, stream)
+	if err == nil {
+		return true
+	}
+	if go2rtcmgr.Unreachable(err) {
+		m.log.Debug().Err(err).Str("cam", cam).Str("stream", stream).Msg("go2rtc not reachable; stream gone with it")
+		return true
+	}
+	m.log.Warn().Err(err).Str("cam", cam).Str("stream", stream).Msg("failed to delete stream from go2rtc")
+	return false
+}
+
+// substreamWanted says whether the config asks for a substream of name.
+func (m *Manager) substreamWanted(name string) bool {
+	return m.cfg.CamSubstreamWidth(name) > 0 || m.cfg.CamSubstream(name)
+}
+
+// substreamSource is the go2rtc source of cam's substream, or "" for
+// none: the SUBSTREAM_WIDTH transcode, else with SUBSTREAM the SD
+// channel of a TUTK camera, or a second WebRTC session that asks for
+// no profile, which gives the camera's default (lowest) profile. A
+// TUTK camera with one resolution has no SD channel.
+func (m *Manager) substreamSource(cam *Camera) string {
+	name := cam.Name()
+	if width := m.cfg.CamSubstreamWidth(name); width > 0 {
+		return go2rtcmgr.SubstreamSource(name, width)
+	}
+	if !m.cfg.CamSubstream(name) {
+		return ""
+	}
+	switch _, protocol := m.streamSourceFor(cam); protocol {
+	case "tutk":
+		if cam.GetInfo().HasFixedResolution() {
+			return ""
+		}
+		return cam.SubstreamURL()
+	case "webrtc":
+		return m.webrtcSource(cam.Name(), "")
+	}
+	return ""
+}
+
+// HasSubstream says whether camera name has a <name>_sub stream.
+func (m *Manager) HasSubstream(name string) bool {
+	cam := m.GetCamera(name)
+	return cam != nil && m.substreamSource(cam) != ""
+}
+
+// applySubstreamLocked adds cam's substream when it has one. It removes
+// one left from a protocol that had it, such as TUTK before the WebRTC
+// fallback. Call with cam.streams.mu held.
+func (m *Manager) applySubstreamLocked(ctx context.Context, go2rtc *go2rtcmgr.APIClient, cam *Camera) {
+	name := cam.Name()
+	sub := name + go2rtcmgr.SubstreamSuffix
+	src := m.substreamSource(cam)
+	if src == "" {
+		if cam.streams.sub.Swap(false) || m.substreamWanted(name) {
+			if !m.deleteStream(ctx, go2rtc, name, sub) {
+				cam.streams.sub.Store(true)
+			}
+			if m.substreamWanted(name) && cam.GetInfo().HasFixedResolution() {
+				m.log.Info().Str("cam", name).Msg("camera has one resolution, no SD substream; SUBSTREAM_WIDTH makes a smaller one")
+			}
+		}
+		return
+	}
+	if err := go2rtc.AddStream(ctx, sub, src); err != nil {
+		m.log.Warn().Err(err).Str("cam", name).Str("stream", sub).Msg("failed to add substream to go2rtc")
+		return
+	}
+	cam.streams.sub.Store(true)
+}
+
+// lightStreamSource is the TUTK source of the go2rtc stream that carries
+// light commands for cam, or "" for none. Only a camera with a local
+// light that streams over WebRTC has one; a TUTK camera's own stream
+// does it.
+func (m *Manager) lightStreamSource(cam *Camera) string {
+	info := cam.GetInfo()
+	if !info.HasLocalLight() || info.P2PID == "" || info.ENR == "" {
+		return ""
+	}
+	if _, protocol := m.streamSourceFor(cam); protocol != "webrtc" {
+		return ""
+	}
+	if info.LanIP == "" || info.LanIP == "0.0.0.0" {
+		return ""
+	}
+	return cam.StreamURL()
+}
+
+// LightStream is the go2rtc stream for name's light commands when the
+// camera streams over WebRTC, or "".
+func (m *Manager) LightStream(name string) string {
+	cam := m.GetCamera(name)
+	if cam == nil || !cam.streams.light.Load() {
+		return ""
+	}
+	return name + go2rtcmgr.LightSuffix
+}
+
+// applyLightStreamLocked adds or removes cam's light stream. go2rtc
+// dials it only for a command (wake=control), never for video unless a
+// client opens it. Call with cam.streams.mu held.
+func (m *Manager) applyLightStreamLocked(ctx context.Context, go2rtc *go2rtcmgr.APIClient, cam *Camera) {
+	name := cam.Name() + go2rtcmgr.LightSuffix
+	src := m.lightStreamSource(cam)
+	if src == "" {
+		if cam.streams.light.Swap(false) && !m.deleteStream(ctx, go2rtc, cam.Name(), name) {
+			cam.streams.light.Store(true)
+		}
+		return
+	}
+	if err := go2rtc.AddStream(ctx, name, src); err != nil {
+		m.log.Warn().Err(err).Str("cam", cam.Name()).Msg("failed to add light stream to go2rtc")
+		return
+	}
+	cam.streams.light.Store(true)
+}

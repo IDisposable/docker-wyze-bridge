@@ -184,6 +184,21 @@ func (c *Client) handleGetCommand(camName, property string) {
 		}
 		return
 	}
+	if property == "cruise_points" {
+		if c.ctl == nil || !cam.UsesTUTK() || !cam.GetInfo().IsPanCam() {
+			c.log.Warn().Str("cam", camName).Msg("cruise_points readback needs a TUTK pan camera and go2rtc")
+			return
+		}
+		c.runOrdered(camName, func() {
+			points, err := c.ctl.GetCruisePoints(c.ctx(), camName)
+			if err != nil {
+				c.logControlErr(camName, "cruise_points", err)
+				return
+			}
+			c.publishCruisePoints(camName, points)
+		})
+		return
+	}
 	if !readable(property) {
 		c.log.Debug().Str("cam", camName).Str("property", property).Msg("MQTT get for a property with no readback")
 		return

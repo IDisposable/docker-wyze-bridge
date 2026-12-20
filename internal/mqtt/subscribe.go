@@ -95,8 +95,11 @@ func (c *Client) dispatchSet(camName, property, value string) {
 			})
 		}
 	case "audio":
-		cam.SetAudioOn(value == "true")
-		c.publish(fmt.Sprintf("%s/%s/audio", c.topic, camName), value, true)
+		on := value == "true"
+		c.runOrdered(camName, func() {
+			c.camMgr.SetAudio(c.rootCtx, camName, on)
+			c.publish(fmt.Sprintf("%s/%s/audio", c.topic, camName), value, true)
+		})
 	case "night_vision", "irled", "status_light", "motion_detection", "motion_tagging", "notifications",
 		"hor_flip", "ver_flip", "bitrate", "fps", "spotlight":
 		c.applySetting(camName, cam, property, property, value)
@@ -107,7 +110,7 @@ func (c *Client) dispatchSet(camName, property, value string) {
 		}
 		c.applySetting(camName, cam, "siren", "alarm", value)
 	case "take_photo",
-		"pan_cruise", "motion_tracking",
+		"pan_cruise", "motion_tracking", "cruise_point", "cruise_points",
 		"rotary_action", "rotary_degree", "ptz_position", "reset_rotation":
 		c.runOrdered(camName, func() { c.applyTutkSet(camName, cam, property, value) })
 	}

@@ -171,7 +171,8 @@ func newFallbackRetryMgr(t *testing.T, threshold int) (*Manager, *Camera, func()
 	var mu sync.Mutex
 	var srcs []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPut {
+		// The camera's own stream only, not its light stream.
+		if r.Method == http.MethodPut && !strings.HasSuffix(r.URL.Query().Get("name"), go2rtcmgr.LightSuffix) {
 			mu.Lock()
 			srcs = append(srcs, r.URL.Query().Get("src"))
 			mu.Unlock()

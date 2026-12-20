@@ -19,7 +19,7 @@ Three streaming paths, chosen per-camera from the model ID:
 | ---- | -------- | --- |
 | **TUTK** | Most models (V1, V2, V3, V3 Pro, V4, Doorbell v2, Pan V1/V2/V3/Pro, Floodlight v1/v2, Outdoor v1/v2) | go2rtc's built-in `wyze://` source speaks Wyze's pure-Go TUTK P2P. LAN-direct UDP; no binary SDK. |
 | **Gwell P2P** | OG family (`GW_GC1`, `GW_GC2`) | `gwell-proxy` sidecar handles the Gwell/IoTVideo handshake and RTSP-PUBLISH-es H.264 into go2rtc. |
-| **WebRTC (KVS)** | Doorbell lineage (`GW_BE1` Doorbell Pro, `GW_DBD` Doorbell Duo) | go2rtc's native `#format=wyze` source fetches the signaling URL + ICE servers from our loopback shim (`/internal/wyze/webrtc/<cam>`, which calls Wyze's `/v4/camera/get_streams`) and dials `wyze-mars-webcsrv.wyzecam.com` itself. No sidecar. |
+| **WebRTC (KVS)** | Doorbell lineage (`GW_BE1` Doorbell Pro, `GW_DBD` Doorbell Duo) | go2rtc's native `#format=wyze` source fetches the signaling URL + ICE servers from our loopback shim (`/internal/wyze/webrtc/<cam>`, which calls Wyze's `/v4/camera/get_streams`) and dials `wyze-mars-webcsrv.wyzecam.com` itself. No sidecar. The shim serves any camera with a MAC and a model, so a temporary go2rtc stream can try WebRTC on a TUTK camera; its errors are JSON `{"result": ...}`, because go2rtc decodes the body before the status. |
 
 The bridge orchestrates: Wyze API auth, camera discovery, go2rtc
 subprocess + stream registration (via API, not YAML), MQTT
@@ -388,7 +388,9 @@ The tile order and lock flag are server-side (`StateFile.Layout`), not a browser
 
 **Saved quality (`quality.go`):** `Manager.SetQuality` (Settings page table, detail page buttons, MQTT `set/quality`, `POST /api/cameras/{name}/quality`) stores the operator's `hd` / `sd` by MAC, persisted as `qualities` in the state file through `OnQualityChange` and installed with `SetSavedQualities` before the first discovery; `""` deletes the entry and the camera falls back to `CamQuality` (`QUALITY_<CAM>`, then `QUALITY`). Only TUTK cameras take it (`ErrQualityNotTUTK` otherwise; the `subtype` in the `wyze://` URL is the only knob, and go2rtc maps `hd` to the model's best frame size and `sd` to 360p at a low bitrate). A change that alters the effective quality of a streaming camera re-registers it (`registerStream`, no delete) and fires `OnStreamRestart` with the reason, so its players reconnect to the new stream.
 
-**Substreams (`SUBSTREAM_WIDTH`, `SUBSTREAM`):** `Manager.substreamSource` picks the `<cam>_sub` source. A camera with a width (`CamSubstreamWidth`: `SUBSTREAM_WIDTH_<CAM>`, then `SUBSTREAM_WIDTH`, rounded down to even, at most 1280) gets `ffmpeg:<cam>#video=h264/sub<W>#audio=copy`. Else a TUTK camera with `CamSubstream` (`SUBSTREAM_<CAM>`, then `SUBSTREAM`) gets its own `wyze://` URL with `subtype=sd`: a second camera session on the SD channel, with no transcode. A WebRTC camera with `CamSubstream` gets `webrtcSource` with no profile: a second KVS session from the same shim path, so the camera sends its default (lowest) profile. A Gwell P2P camera gets no `SUBSTREAM` substream; `addSubstream` deletes one left from another protocol. `HasSubstream` feeds the WebUI and MQTT `rtsp_sub_url`. `registerStream` adds the substream after the camera's own stream; `Reregister` also adds it for Gwell cameras, whose own slots come from the YAML. `deleteStreams` removes both on ignore, exclusion, removal and rename. For the transcode, go2rtc runs ffmpeg only while the substream has a viewer, and feeds it the camera's stream through a pipe, so it works with RTSP auth and the camera keeps one connection. The `ffmpeg:` presets are in `go2rtc.yaml`, one per width in use: libx264 baseline, 15 fps, 1.2 Mbps cap, `-vf scale=W:-2`. The width is in the preset because go2rtc's `#width=` scales to `W:-1`, which can give an odd height that libx264 refuses. The WebUI proxies accept `<cam>_sub` for a camera with a substream; a substream viewer counts as a puller of the camera, but its errors are not recorded on the camera, because they can be the transcode's. `SUBSTREAM_WIDTH` is off with an external go2rtc, which has no presets; `SUBSTREAM` still works there.
+**Substreams (`SUBSTREAM_WIDTH`, `SUBSTREAM`):** `Manager.substreamSource` picks the `<cam>_sub` source. A camera with a width (`CamSubstreamWidth`: `SUBSTREAM_WIDTH_<CAM>`, then `SUBSTREAM_WIDTH`, rounded down to even, at most 1280) gets `ffmpeg:<cam>#video=h264/sub<W>#audio=copy`. Else a TUTK camera with `CamSubstream` (`SUBSTREAM_<CAM>`, then `SUBSTREAM`) gets its own `wyze://` URL with `subtype=sd`: a second camera session on the SD channel, with no transcode. A WebRTC camera with `CamSubstream` gets `webrtcSource` with no profile: a second KVS session from the same shim path, so the camera sends its default (lowest) profile. A camera with `HasLocalLight` (`HL_CFL2`, `HL_BC`) that streams over WebRTC also gets `<cam>_tutk` (`applyLightStreamLocked`), its TUTK URL: the spotlight command goes there with `wake=control`, and the fork dials a commands-only session from it. go2rtc never dials it for video unless a client opens it. A Gwell P2P camera, and a TUTK camera with `HasFixedResolution` (`WYZEC1`: go2rtc sends it no K10052, so its SD channel is 1080p), gets no `SUBSTREAM` substream; `applySubstreamLocked` deletes one left from another protocol. `HasSubstream` feeds the WebUI and MQTT `rtsp_sub_url`. `registerStream` adds the substream after the camera's own stream; `Reregister` also adds it for Gwell cameras, whose own slots come from the YAML. `removeStreams` deletes all three on ignore, exclusion and rename, and marks the camera removed so a `registerStream` still in flight puts nothing back; `stopStreams` (StopStream) deletes them, keeps the camera, and marks it stopped: `registerStream` and `connectCamera` leave it offline (Reregister, LAN recheck, refresh `ConnectAll`) until `StartStream` or `RestartStream` calls `startStreams`.
+
+**Stream ordering (`streams.go`):** each `Camera` has a `streamSet` whose mutex orders every go2rtc PUT and DELETE for that camera (`<cam>`, `<cam>_sub`, `<cam>_tutk`). `registerStream` builds the sources inside the lock, so when quality, audio, the LAN recheck and the health poll overlap, the last PUT carries the camera's final state. The set records which of `_sub` and `_tutk` the bridge put in go2rtc. `Manager.mu` guards only the registry maps and is never held across a go2rtc call: `Discover` collects renamed and excluded cameras under the lock and calls `removeStreams` after it releases it. For the transcode, go2rtc runs ffmpeg only while the substream has a viewer, and feeds it the camera's stream through a pipe, so it works with RTSP auth and the camera keeps one connection. The `ffmpeg:` presets are in `go2rtc.yaml`, one per width in use: libx264 baseline, 15 fps, 1.2 Mbps cap, `-vf scale=W:-2`. The width is in the preset because go2rtc's `#width=` scales to `W:-1`, which can give an odd height that libx264 refuses. The WebUI proxies accept `<cam>_sub` for a camera with a substream; a substream viewer counts as a puller of the camera, but its errors are not recorded on the camera, because they can be the transcode's. `SUBSTREAM_WIDTH` is off with an external go2rtc, which has no presets; `SUBSTREAM` still works there.
 
 ### 5.4 MQTT (`internal/mqtt/`)
 
@@ -517,6 +519,7 @@ POST /api/cameras/{name}/audio   body: {"enabled":true|false}
 POST /api/cameras/{name}/record  body: {"action":"start"|"stop"} — toggles ffmpeg recorder
 POST /api/cameras/{name}/snapshot Force capture to SNAPSHOT_PATH
 POST /api/cameras/{name}/property body: {"property":"hor_flip","value":"on"} — camera-side setting through internal/camcmd (local first, then cloud; same as MQTT set topics); mirrored to the MQTT state topic
+GET  /api/cameras/{name}/settings {"settings":{"hor_flip":"off","ver_flip":"off","night_vision":"auto"}}; K10020 read over the live TUTK session, no wake; 409 with no session, 501 for non-TUTK
 POST /api/cameras/{name}/reboot   Reboot the camera itself (Wyze run_action "restart"), then re-register the stream
 POST /api/cameras/{name}/pin      body: {"ip":"192.168.4.151"} — pin the LAN address (TUTK only; "" unpins); persisted by MAC
 POST /api/cameras/{name}/ignore   Drop the camera + remember its MAC (persisted; see 5.3.2)
@@ -888,7 +891,7 @@ FILTER_BLOCKS       bool     invert: listed cameras are excluded
 
 # ── Camera Defaults ───────────────────────────────────────────────────────────
 QUALITY             string   "hd" | "sd", default "hd"
-AUDIO               bool     default true
+AUDIO               bool     default true; false adds audio=false to a TUTK camera's wyze:// URL
 HA_STREAM_CAMERAS   bool     add-on only: a Generic Camera in HA per camera, with its RTSP stream, default false
 
 # ── LAN IP resolution (TUTK cameras; see 5.3.1) ───────────────────────────────
@@ -919,7 +922,7 @@ LONGITUDE           float    decimal degrees
 QUALITY_{CAM_NAME}  string   "hd" | "sd"
 AUDIO_{CAM_NAME}    bool
 RECORD_{CAM_NAME}   bool
-WEBRTC_PROFILE      string   KVS profile for WebRTC cameras, e.g. "2k"; "none" = no request
+WEBRTC_PROFILE      string   KVS profile for WebRTC cameras, e.g. "2k"; "none" = no request; unset = the model's HDProfile at quality hd (HL_BC: "2k")
 WEBRTC_PROFILE_{CAM_NAME}  string
 ONVIF_PORT_{CAM_NAME}      int      a port of its own for one camera, at /onvif/device_service
 SUBSTREAM_WIDTH     int      adds <cam>_sub, transcoded by go2rtc's ffmpeg to this width on demand; 0 = off
@@ -1024,7 +1027,7 @@ go2rtc stdout/stderr re-emitted through `go2rtcLog`:
 
 Camera-specific log lines include `Str("cam", name)` for easy filtering.
 
-`FORCE_IOTC_DETAIL=true` sets `zerolog.GlobalLevel = TraceLevel` and passes `verbose=true` in the go2rtc stream URLs.
+`FORCE_IOTC_DETAIL=true` sets `zerolog.GlobalLevel = TraceLevel`, sets go2rtc's log level to `debug`, and passes `verbose=true` in the go2rtc stream URLs. `LOG_LEVEL` alone leaves go2rtc at `warn`.
 
 ---
 
@@ -1157,7 +1160,7 @@ the broken path is demoted to trace level by `emitLogLine` in
 ## Appendix A: go2rtc Stream URL Reference
 
 ```text
-wyze://[IP]?uid=[P2P_ID]&enr=[ENR]&mac=[MAC]&model=[MODEL]&subtype=[hd|sd]&dtls=true
+wyze://[IP]?uid=[P2P_ID]&enr=[ENR]&mac=[MAC]&model=[MODEL]&subtype=[hd|sd]&dtls=[true|false]
 ```
 
 | Param | Source | Notes |
@@ -1168,7 +1171,10 @@ wyze://[IP]?uid=[P2P_ID]&enr=[ENR]&mac=[MAC]&model=[MODEL]&subtype=[hd|sd]&dtls=
 | `mac` | `device.mac` | Uppercase, no separators |
 | `model` | `device.product_model` | e.g. `WYZE_CAKP2JFUS` |
 | `subtype` | `hd` or `sd` | Quality selection |
-| `dtls` | always `true` | Modern firmware requirement |
+| `dtls` | `device.dtls` | `false`: plain TUTK (V1, V2, Pan v1) |
+| `audio` | `AUDIO`, `AUDIO_<CAM>` | Only `false` is sent: no audio track, no intercom |
+| `sweep` | `ModelSpec.PortSweep` (`HL_CFL2`), `MODEL_OVERRIDES` `port_sweep` | `true`: when discovery on UDP 32761 times out, go2rtc sweeps ports 1024-65535 for the camera's own port (at most 60 s), keeps it for later dials, and waits 10 min after a sweep that finds nothing |
+| `verbose` | `FORCE_IOTC_DETAIL` | `true`: go2rtc logs the TUTK handshake |
 
 ---
 

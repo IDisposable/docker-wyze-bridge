@@ -370,8 +370,11 @@ func TestManager_ReapRenameOrphans(t *testing.T) {
 	}
 
 	mgr.mu.Lock()
-	mgr.reapRenameOrphans(ctx, discovered)
+	renamed := mgr.reapRenameOrphans(discovered)
 	mgr.mu.Unlock()
+	for _, cam := range renamed {
+		mgr.removeStreams(ctx, go2rtcAPI, cam)
+	}
 
 	if _, still := mgr.cameras["front_door"]; still {
 		t.Error("front_door orphan should have been reaped")

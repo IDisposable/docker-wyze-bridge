@@ -2,6 +2,7 @@ package mqtt
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
@@ -22,6 +23,8 @@ type cameraControl interface {
 	SetPTZPosition(ctx context.Context, cam string, vertical uint8, horizontal uint16) error
 	ResetRotation(ctx context.Context, cam string) error
 	SetPanCruise(ctx context.Context, cam string, on bool) error
+	GetCruisePoints(ctx context.Context, cam string) ([]wyzectl.CruisePoint, error)
+	SetCruisePoints(ctx context.Context, cam string, points []wyzectl.CruisePoint) error
 	SetMotionTracking(ctx context.Context, cam string, on bool) error
 }
 
@@ -41,6 +44,9 @@ func (c *Client) SetCameraControl(ctl cameraControl, sirenEnabled bool) {
 			c.cmd.Wake = woken
 			c.wokenReader = woken
 		}
+		if w, ok := ctl.(interface{ ControlWoken() *wyzectl.Client }); ok {
+			c.cmd.Light = w.ControlWoken()
+		}
 	}
 	if c.wyzeAPI != nil {
 		c.cmd.Cloud = c.wyzeAPI
@@ -59,7 +65,7 @@ func (c *Client) applySetting(camName string, cam *camera.Camera, property, topi
 		return
 	}
 	info := cam.GetInfo()
-	target := camcmd.Target{Name: camName, Info: info, TUTK: cam.UsesTUTK()}
+	target := camcmd.Target{Name: camName, Info: info, TUTK: cam.UsesTUTK(), LightStream: c.camMgr.LightStream(camName)}
 	ctx := c.rootCtx
 	if ctx == nil {
 		ctx = context.Background()
@@ -107,6 +113,44 @@ func (c *Client) applyTutkSet(camName string, cam *camera.Camera, property, raw 
 		err = c.ctl.SetPanCruise(ctx, camName, on)
 		if err == nil {
 			c.publish(fmt.Sprintf("%s/%s/pan_cruise", c.topic, camName), onOffWord(on), true)
+		}
+	case "cruise_point":
+		if !info.IsPanCam() {
+			c.log.Warn().Str("cam", camName).Msg("cruise_point is only for pan cameras")
+			return
+		}
+		n, convErr := strconv.Atoi(strings.TrimSpace(raw))
+		if convErr != nil || n < 1 {
+			c.rejectPayload(camName, property, raw)
+			return
+		}
+		var points []wyzectl.CruisePoint
+		points, err = c.ctl.GetCruisePoints(ctx, camName)
+		if err != nil {
+			break
+		}
+		if n > len(points) {
+			c.log.Warn().Str("cam", camName).Int("point", n).Int("stored", len(points)).Msg("cruise point not stored on the camera")
+			return
+		}
+		p := points[n-1]
+		err = c.ctl.SetPTZPosition(ctx, camName, p.Vertical, p.Horizontal)
+		if err == nil {
+			c.publish(fmt.Sprintf("%s/%s/cruise_point", c.topic, camName), strconv.Itoa(n), true)
+		}
+	case "cruise_points":
+		if !info.IsPanCam() {
+			c.log.Warn().Str("cam", camName).Msg("cruise_points is only for pan cameras")
+			return
+		}
+		var points []wyzectl.CruisePoint
+		if json.Unmarshal([]byte(raw), &points) != nil {
+			c.rejectPayload(camName, property, raw)
+			return
+		}
+		err = c.ctl.SetCruisePoints(ctx, camName, points)
+		if err == nil {
+			c.publishCruisePoints(camName, points)
 		}
 	case "motion_tracking":
 		if !info.IsPanCam() {
@@ -273,4 +317,17 @@ func parsePTZPosition(raw string) (uint8, uint16, bool) {
 		return 0, 0, false
 	}
 	return uint8(v), uint16(h), true
+}
+
+// publishCruisePoints publishes the camera's cruise points as a JSON list
+// on the cruise_points state topic.
+func (c *Client) publishCruisePoints(camName string, points []wyzectl.CruisePoint) {
+	if points == nil {
+		points = []wyzectl.CruisePoint{}
+	}
+	b, err := json.Marshal(points)
+	if err != nil {
+		return
+	}
+	c.publish(fmt.Sprintf("%s/%s/cruise_points", c.topic, camName), string(b), true)
 }
