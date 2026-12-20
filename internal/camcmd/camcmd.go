@@ -97,15 +97,15 @@ var settings = map[string]setting{
 		},
 	},
 	"hor_flip": {
-		parse: parseSwitch,
+		parse: parseFlip,
 		local: func(ctx context.Context, l Local, cam string, v value) error {
-			return l.SetHorizontalFlip(ctx, cam, v.n == 1)
+			return l.SetHorizontalFlip(ctx, cam, v.n == 2)
 		},
 	},
 	"ver_flip": {
-		parse: parseSwitch,
+		parse: parseFlip,
 		local: func(ctx context.Context, l Local, cam string, v value) error {
-			return l.SetVerticalFlip(ctx, cam, v.n == 1)
+			return l.SetVerticalFlip(ctx, cam, v.n == 2)
 		},
 	},
 	"motion_detection": {
@@ -293,6 +293,18 @@ func parseSwitch(raw string) (value, bool) {
 		return value{1, "1"}, true
 	case "off", "false", "2", "0":
 		return value{2, "2"}, true
+	}
+	return value{}, false
+}
+
+// parseFlip takes on / off and the camera's own flip values: 1 is the
+// normal image and 2 is flipped, so on is 2.
+func parseFlip(raw string) (value, bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "on", "true", "2":
+		return value{2, "2"}, true
+	case "off", "false", "1", "0":
+		return value{1, "1"}, true
 	}
 	return value{}, false
 }

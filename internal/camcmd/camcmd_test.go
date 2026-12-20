@@ -89,8 +89,10 @@ func TestSetRoutes(t *testing.T) {
 	}{
 		{"night_vision", "auto", []string{"garage:night_vision=3"}, nil, "auto", ""},
 		{"irled", "on", []string{"garage:irled=true"}, nil, "1", ""},
-		{"hor_flip", "OFF", []string{"garage:hor_flip=false"}, nil, "2", ""},
-		{"ver_flip", "1", []string{"garage:ver_flip=true"}, nil, "1", ""},
+		{"hor_flip", "OFF", []string{"garage:hor_flip=false"}, nil, "1", ""},
+		{"hor_flip", "on", []string{"garage:hor_flip=true"}, nil, "2", ""},
+		{"ver_flip", "1", []string{"garage:ver_flip=false"}, nil, "1", ""},
+		{"ver_flip", "2", []string{"garage:ver_flip=true"}, nil, "2", ""},
 		{"motion_detection", "off", []string{"garage:motion_detection=false"}, []string{"P1047=0", "P1001=0"}, "2", ""},
 		{"motion_detection", "on", []string{"garage:motion_detection=true"}, []string{"P1029=1"}, "1", "WVOD1"},
 		{"motion_detection", "off", []string{"garage:motion_detection=false"}, []string{"P1029=0"}, "2", "HL_WCO2"},

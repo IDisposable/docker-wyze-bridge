@@ -103,8 +103,8 @@ property is set from the WebUI's camera controls
 | `{topic}/{cam}/res` | integer (camera resolution code) | none | `param_info` 4, or K10050 `res` |
 | `{topic}/{cam}/wifi` | integer, unit not known | sensor | Device list `signal_strength`, each 30s from the last refresh. Only when the device list has it |
 | `{topic}/{cam}/rssi` | integer (dBm) | sensor | Device list `rssi`, each 30s from the last refresh. Only when the device list has it |
-| `{topic}/{cam}/hor_flip` | `1` / `2` | switch | `param_info` 6; `1`=on, `2`=off |
-| `{topic}/{cam}/ver_flip` | `1` / `2` | switch | `param_info` 7; `1`=on, `2`=off |
+| `{topic}/{cam}/hor_flip` | `1` / `2` | switch | `param_info` 6; `1`=normal, `2`=flipped |
+| `{topic}/{cam}/ver_flip` | `1` / `2` | switch | `param_info` 7; `1`=normal, `2`=flipped. The Wyze app's Rotate 180 sets both to `2` |
 | `{topic}/{cam}/alarm` | `on` / `off` | siren | Cloud `P1049` (`1` on, `2` off), read every 5 min |
 | `{topic}/{cam}/spotlight` | `on` / `off` | switch | Cloud `P1056` (`1` on, `2` off), read every 5 min. Not on a camera with the garage door controller (`HL_CGDC`) |
 | `{topic}/{cam}/recording` | `ON` / `OFF` | switch | Bridge-managed recording |
@@ -132,8 +132,8 @@ property is set from the WebUI's camera controls
 | `audio` | `true` / `false` | `camera.Manager.SetAudio`: a streaming TUTK camera reconnects, with `audio=false` in its URL when off |
 | `night_vision` | `auto` / `on` / `off` | Local K10042 |
 | `irled` | `on` / `off` / `1` / `2` | Local K10046 |
-| `hor_flip` | `on` / `off` / `1` / `2` | Local K10052 |
-| `ver_flip` | `on` / `off` / `1` / `2` | Local K10052 |
+| `hor_flip` | `on` / `off` / `1` / `2` | Local K10052. `on` and `2` flip the image; `off` and `1` make it normal |
+| `ver_flip` | `on` / `off` / `1` / `2` | Local K10052. `on` and `2` flip the image; `off` and `1` make it normal |
 | `spotlight` | `on` / `off` | Local K10646, then cloud `P1056` (`HL_BC`: `floodlight_on` / `floodlight_off`). No cloud write with the garage door controller (`HL_CGDC`), where `P1056` is the door. `HL_CFL2` and `HL_BC`: local K10790 with `wake=control`, so go2rtc opens a commands-only session when no viewer holds one; for an `HL_BC` (WebRTC) it goes to the `<cam>_tutk` stream. The cloud command is still sent, but it does not move these lights |
 | `alarm` | `on` / `off` | Local K10630, then cloud `siren_on` / `siren_off`. Needs `SIREN_ENABLED=true` |
 | `motion_detection` | `on` / `off` / `1` / `2` | Local K10202 or K10206 (by model), then cloud `P1047` and `P1001` (`1` / `0`); `WVOD1` and `HL_WCO2`: cloud `P1029` alone |
@@ -219,8 +219,8 @@ All entities use availability from `{topic}/{cam}/state` (connected/disconnected
 | `motion_tagging` | `switch` | `{base}motion_tagging` | `{base}set/motion_tagging` | `payload_on=1`, `payload_off=2` |
 | `bitrate` | `number` | `{base}bitrate` | `{base}set/bitrate` | min=1, max=1000, device_class=data_rate |
 | `fps` | `number` | `{base}fps` | `{base}set/fps` | min=1, max=30 |
-| `flip_horizontal` | `switch` | `{base}hor_flip` | `{base}set/hor_flip` | `payload_on=1`, `payload_off=2` |
-| `flip_vertical` | `switch` | `{base}ver_flip` | `{base}set/ver_flip` | `payload_on=1`, `payload_off=2` |
+| `flip_horizontal` | `switch` | `{base}hor_flip` | `{base}set/hor_flip` | `payload_on=2`, `payload_off=1` |
+| `flip_vertical` | `switch` | `{base}ver_flip` | `{base}set/ver_flip` | `payload_on=2`, `payload_off=1` |
 | `res` | `sensor` | `{base}res` | — | diagnostic |
 | `signal` | `sensor` | `{base}wifi` | — | diagnostic |
 | `recording` | `switch` | `{base}recording` | `{base}record/set` | Bridge-managed; `payload_on=start`, `state_on=ON` |
@@ -352,8 +352,8 @@ Confidence rating per command family:
 |---|---|---|---|
 | SET `night_vision` (on/off/auto) | K10042 | HW-verified: V3 | 1/2/3 |
 | SET `ir_led` (on/off) | K10046 | HW-verified: V3 | 1/2 (850nm / 940nm) |
-| SET `hor_flip` (on/off) | K10052 (h at [4]) | HW-verified: V3 | |
-| SET `ver_flip` (on/off) | K10052 (v at [5]) | HW-verified: V3 | |
+| SET `hor_flip` (on/off) | K10052 (h at [4]) | HW-verified: V3, V4. `1` normal, `2` flipped | |
+| SET `ver_flip` (on/off) | K10052 (v at [5]) | HW-verified: V3, V4. `1` normal, `2` flipped | |
 | SET `spotlight` (on/off) | K10646 | HW-verified: WYZEC3L | Silent no-op on plain V3 |
 | SET `spotlight` (`HL_CFL2`, `HL_BC`) | K10790 | Third party: `HL_CFL2` (jdeath), `HL_BC` (SecKatie/ha-wyzeapi#1038). Not tested with this bridge | JSON body |
 | SET `siren` (on/off) | K10630 | HW-verified: V3 | See safety note below |

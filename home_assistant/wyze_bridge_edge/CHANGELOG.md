@@ -4,6 +4,18 @@
 
 Edge builds are numbered `5.4.0-edgeYYYYMMDDHHMM`.
 
+**Breaking**
+
+- **Flip switches the right way round**: the camera's flip value is `1`
+	for the normal image and `2` for flipped. The Web UI's Flip On, the
+	MQTT `on` payload and the Home Assistant flip switches sent `1`, so
+	On made the image normal. On now flips the image, and a normal
+	camera shows its flip switches off. The Wyze app's Rotate 180 is
+	both flips on. An automation that sends `on` / `off` or turns the
+	HA flip switch on or off now does the opposite: swap on and off.
+	The raw values `1` and `2` keep their meaning. Needs the go2rtc
+	build in this release.
+
 **Changes**
 
 - **Audio off** (`camera.audio`, per camera `audio: false`): a TUTK
