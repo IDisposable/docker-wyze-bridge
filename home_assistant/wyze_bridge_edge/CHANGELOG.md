@@ -18,6 +18,9 @@ Edge builds are numbered `5.4.0-edgeYYYYMMDDHHMM`.
 
 **Changes**
 
+- **Quiet dashboard tiles** ([#136](https://github.com/IDisposable/docker-wyze-bridge/issues/136)):
+	a tile that is streaming with live video hides its badges until
+	hover. A tile with a problem still shows them.
 - **Camera settings shown**: the detail page reads a TUTK camera's
 	flip and night vision values over the live stream's session and
 	marks the matching buttons. REST: `GET

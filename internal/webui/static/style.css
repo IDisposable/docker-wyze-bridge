@@ -266,6 +266,13 @@ main { padding: 1.5rem; max-width: 1600px; margin: 0 auto; }
     0% { box-shadow: 0 0 0 0 rgba(53, 199, 111, 0.6); }
     100% { box-shadow: 0 0 0 6px rgba(53, 199, 111, 0); }
 }
+/* A healthy tile (streaming, video live) hides its badges until hover;
+   any other state shows them. */
+.camera-preview .state-badge,
+.camera-preview .video-badge { transition: opacity 0.2s; }
+.camera-preview:has(.state-badge.streaming:not(.degraded)):has(.video-badge.live):not(:hover) .state-badge,
+.camera-preview:has(.state-badge.streaming:not(.degraded)):has(.video-badge.live):not(:hover) .video-badge { opacity: 0; }
+
 .camera-meta .state-badge,
 .camera-meta .video-badge { position: static; display: inline-block; backdrop-filter: none; pointer-events: auto; }
 .camera-meta .video-badge { margin-left: 0.4rem; }

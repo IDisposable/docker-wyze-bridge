@@ -279,6 +279,9 @@ only; no wake), `POST /api/cameras/{name}/reboot`.
 
 ### What the badges mean
 
+On the dashboard, a tile that is `streaming` with `live` video hides
+its badges until you hover over it. Any other state shows them.
+
 The green `streaming` badge means go2rtc accepted the stream; it says
 nothing about video, because go2rtc only dials a camera when something
 pulls the stream and never reports a failed dial. The second badge is
