@@ -48,7 +48,12 @@ Edge builds are numbered `5.5.0-edgeYYYYMMDDHHMM`.
 	(`sensor.wyze_bridge_panics`, `sensor.wyze_bridge_gwell_proxy_panics`),
 	on Prometheus (`wyze_bridge_panics_recovered_total`) and on the
 	`/metrics` page, so a part that keeps failing shows.
-
+- **OG timestamps** ([#207](https://github.com/IDisposable/docker-wyze-bridge/issues/207)):
+	the OG stream keeps one clock when the Gwell P2P session connects
+	again, so Home Assistant's `stream` no longer stops with
+	"Timestamp discontinuity detected". Before, each reconnect started
+	a new ffmpeg push with new timestamps. Not yet confirmed by the
+	reporter.
 - **V3 stays on TUTK**: Wyze has no WebRTC route for the V3, so TUTK
 	failures no longer move it to WebRTC. The new `no_webrtc` model
 	override does the same for another model, for example the V3 Pro
