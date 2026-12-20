@@ -23,6 +23,23 @@ Edge builds are numbered `5.4.0-edgeYYYYMMDDHHMM`.
 	opens a short session for the command only. A Bulb Cam streams
 	over WebRTC, so it gets a second go2rtc stream, `<cam>_tutk`, for
 	the light. Not yet tested with this bridge.
+- **Bulb Cam in 2K** ([#124](https://github.com/IDisposable/docker-wyze-bridge/issues/124)):
+	at quality `hd` (the default) go2rtc asks the `HL_BC` for the `2k`
+	profile, 2304x1296, when `camera.webrtc_profile` is not set. At
+	`sd` it asks for nothing, so the camera sends 640x360. Set
+	`webrtc_profile: none` to keep 640x360 at `hd`.
+- **Floodlight V2 over TUTK** ([#144](https://github.com/IDisposable/docker-wyze-bridge/issues/144)):
+	the `HL_CFL2` does not answer TUTK discovery on UDP 32761. go2rtc
+	now sweeps the camera's UDP ports for at most 60 s and keeps the
+	port that answers, so the camera streams and switches its light
+	over TUTK. The new `port_sweep` model override turns this on or off
+	for a model. Not yet tested with this bridge.
+- **Try WebRTC on a TUTK camera**: the bridge's WebRTC shim now serves
+	any camera, so a temporary go2rtc stream
+	`webrtc:http://127.0.0.1:5080/internal/wyze/webrtc/<cam>#format=wyze`
+	can test WebRTC without a change to the camera's own stream. Shim
+	errors and `/api/` sign-in errors are now JSON, so go2rtc shows
+	the reason and not "invalid character".
 - **Stopped stays stopped**: a camera stopped over MQTT (`state` or
 	`power` off) no longer streams again when go2rtc restarts or at the
 	next discovery refresh. A start or restart command brings it back.

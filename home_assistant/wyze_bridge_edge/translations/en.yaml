@@ -99,9 +99,9 @@ configuration:
       webrtc_profile:
         name: WebRTC Profile
         description: >-
-          Profile that go2rtc asks a WebRTC camera for, for example 2k for
-          the Bulb Cam. The Bulb Cam sends 640x360 without it. Empty or none
-          asks for nothing.
+          Profile that go2rtc asks a WebRTC camera for, for example 2k. none
+          asks for nothing. Empty: the Bulb Cam asks for 2k at quality hd and
+          sends 640x360 at sd.
       tutk_fallback_threshold:
         name: TUTK to WebRTC Fallback
         description: >-
@@ -399,8 +399,10 @@ configuration:
           flags the model needs. An empty name keeps the built-in name.
           `is_gwell` marks a Gwell camera. `is_gwell_p2p` streams it through
           gwell-proxy on the LAN. `is_webrtc` streams over Wyze WebRTC.
-          `is_pan` and `is_doorbell` change only the UI. See DEVELOPER.md,
-          "Adding a camera model".
+          `is_pan` and `is_doorbell` change only the UI. `port_sweep` finds
+          the port of a camera that does not answer TUTK discovery on UDP
+          32761; not set keeps the built-in value. See DEVELOPER.md, "Adding
+          a camera model".
         fields:
           model:
             name: Model Code
@@ -423,6 +425,11 @@ configuration:
           is_doorbell:
             name: Doorbell
             description: Show the camera as a doorbell
+          port_sweep:
+            name: TUTK Port Sweep
+            description: >-
+              Sweep the UDP ports for a camera that does not answer TUTK
+              discovery on 32761. On for the Floodlight V2 (HL_CFL2)
 
   go2rtc:
     name: go2rtc
