@@ -265,14 +265,17 @@ camera itself and go through the Wyze cloud: flip horizontal, flip
 vertical, night vision (auto / on / off) and **⟲ Reboot camera**.
 These are the same properties the MQTT `set` topics drive, so a
 change made here is mirrored to the camera's MQTT state topic and
-Home Assistant stays in step. Wyze doesn't report these values back,
-so the buttons are stateless: green means Wyze accepted it, red means
-it didn't. Reboot asks first, restarts the camera (the stream drops
+Home Assistant stays in step. Green means the command was accepted,
+red means it was not. On a TUTK camera the page reads the current flip
+and night vision values over the live stream's session and marks the
+matching buttons; with no live stream they stay unmarked. Reboot asks
+first, restarts the camera (the stream drops
 for about a minute) and re-registers the go2rtc stream so it dials
 the camera fresh when it's back; **Restart Stream** next to it only
 re-registers the stream. REST: `POST /api/cameras/{name}/property`
 with `{"property":"hor_flip","value":"on"}` (any name from the MQTT
-set table), `POST /api/cameras/{name}/reboot`.
+set table), `GET /api/cameras/{name}/settings` (TUTK, live session
+only; no wake), `POST /api/cameras/{name}/reboot`.
 
 ### What the badges mean
 

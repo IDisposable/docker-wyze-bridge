@@ -186,10 +186,54 @@
             .catch(function(err) { console.error('Quality change failed:', err); });
     };
 
+    // Marks the button of each property whose value matches the camera's.
+    function markSettings(settings) {
+        document.querySelectorAll('.prop-btn').forEach(function(btn) {
+            const prop = btn.getAttribute('data-property');
+            if (!(prop in settings)) return;
+            const on = settings[prop] === btn.getAttribute('data-value');
+            btn.classList.toggle('active', on);
+            btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+    }
+
+    // Reads the camera's flip and night vision values over its live
+    // session. The page's player opens that session, so a 409 (no
+    // session yet) is tried again a few times.
+    function loadSettings() {
+        const box = document.querySelector('.camera-controls');
+        const note = document.getElementById('settings-state');
+        if (!box || !note) return;
+        const cam = box.getAttribute('data-cam');
+        let tries = 0;
+        function read() {
+            fetch(B + '/api/cameras/' + cam + '/settings')
+                .then(function(resp) {
+                    return resp.json().then(function(body) { return { status: resp.status, body: body }; });
+                })
+                .then(function(r) {
+                    if (r.status === 200) {
+                        markSettings(r.body.settings || {});
+                        note.textContent = 'Highlighted: the current value on the camera.';
+                        return;
+                    }
+                    if (r.status === 409 && ++tries < 6) {
+                        note.textContent = 'Waiting for the live stream to read the current values...';
+                        setTimeout(read, 5000);
+                        return;
+                    }
+                    note.textContent = r.status === 501 ? '' : 'Current values unknown: ' + (r.body.error || r.status);
+                })
+                .catch(function(err) {
+                    note.textContent = 'Current values unknown: ' + err.message;
+                });
+        }
+        read();
+    }
+
     // Camera-side controls on the detail page. Each button POSTs one
-    // property; the server replies with the value Wyze accepted. There
-    // is no readback from Wyze for these, so the buttons are stateless
-    // and just flash green (sent) or red (failed).
+    // property and flashes green (sent) or red (failed); a sent value
+    // becomes the property's marked button.
     function wirePropertyButtons() {
         document.querySelectorAll('.prop-btn').forEach(function(btn) {
             btn.addEventListener('click', function(e) {
@@ -205,6 +249,9 @@
                     .then(function(resp) {
                         if (!resp.ok) throw new Error(resp.status + ' ' + resp.statusText);
                         btn.classList.add('sent');
+                        const s = {};
+                        s[btn.getAttribute('data-property')] = btn.getAttribute('data-value');
+                        markSettings(s);
                     })
                     .catch(function(err) {
                         console.error('Property change failed:', err);
@@ -814,6 +861,7 @@
         wireIgnoreButtons();
         wireRestoreButtons();
         wirePropertyButtons();
+        loadSettings();
         wireRebootButtons();
         wirePinForms();
         wireRulesForm();

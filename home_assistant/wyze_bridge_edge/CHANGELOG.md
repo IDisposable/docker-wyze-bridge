@@ -18,6 +18,10 @@ Edge builds are numbered `5.4.0-edgeYYYYMMDDHHMM`.
 
 **Changes**
 
+- **Camera settings shown**: the detail page reads a TUTK camera's
+	flip and night vision values over the live stream's session and
+	marks the matching buttons. REST: `GET
+	/api/cameras/{name}/settings`.
 - **Audio off** (`camera.audio`, per camera `audio: false`): a TUTK
 	camera's stream now has no audio track and no intercom. The audio
 	switch in the Web UI and over MQTT restarts a streaming TUTK

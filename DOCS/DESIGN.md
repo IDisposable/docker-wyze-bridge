@@ -519,6 +519,7 @@ POST /api/cameras/{name}/audio   body: {"enabled":true|false}
 POST /api/cameras/{name}/record  body: {"action":"start"|"stop"} — toggles ffmpeg recorder
 POST /api/cameras/{name}/snapshot Force capture to SNAPSHOT_PATH
 POST /api/cameras/{name}/property body: {"property":"hor_flip","value":"on"} — camera-side setting through internal/camcmd (local first, then cloud; same as MQTT set topics); mirrored to the MQTT state topic
+GET  /api/cameras/{name}/settings {"settings":{"hor_flip":"off","ver_flip":"off","night_vision":"auto"}}; K10020 read over the live TUTK session, no wake; 409 with no session, 501 for non-TUTK
 POST /api/cameras/{name}/reboot   Reboot the camera itself (Wyze run_action "restart"), then re-register the stream
 POST /api/cameras/{name}/pin      body: {"ip":"192.168.4.151"} — pin the LAN address (TUTK only; "" unpins); persisted by MAC
 POST /api/cameras/{name}/ignore   Drop the camera + remember its MAC (persisted; see 5.3.2)

@@ -562,7 +562,7 @@ const cameraHTML = `<!DOCTYPE html>
                 <button type="button" class="record-btn {{if .Recording}}on{{end}}" data-cam="{{.Name}}" data-recording="{{.Recording}}">{{if .Recording}}⏹ Stop Recording{{else}}⏺ Start Recording{{end}}</button>
             </div>
             <h3 class="controls-title">Camera <small>(settings on the camera itself, via Wyze)</small></h3>
-            <div class="actions camera-controls">
+            <div class="actions camera-controls" data-cam="{{.Name}}">
                 <span class="control-label">Flip horizontal</span>
                 <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="hor_flip" data-value="on">On</button>
                 <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="hor_flip" data-value="off">Off</button>
@@ -576,6 +576,7 @@ const cameraHTML = `<!DOCTYPE html>
                 <span class="control-label"></span>
                 <button type="button" class="reboot-btn danger" data-cam="{{.Name}}" data-nickname="{{.Nickname}}" title="Reboot the camera itself (takes a minute to come back)">⟲ Reboot camera</button>
             </div>
+            <p class="settings-state" id="settings-state"></p>
         </div>
     </main>
     <script src="{{.BasePath}}/static/app.js"></script>
