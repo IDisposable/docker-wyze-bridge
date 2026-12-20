@@ -15,9 +15,11 @@ import (
 	"github.com/rs/zerolog"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/alerts"
+	"github.com/IDisposable/docker-wyze-bridge/internal/camcmd"
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/config"
 	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
+	"github.com/IDisposable/docker-wyze-bridge/internal/gwellctl"
 	"github.com/IDisposable/docker-wyze-bridge/internal/hacore"
 	"github.com/IDisposable/docker-wyze-bridge/internal/issues"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
@@ -76,6 +78,7 @@ type Server struct {
 	onDiscoverReq DiscoverRequester
 	mars          MarsTokenMinter
 	cloud         CloudCommander
+	gwell         camcmd.Gwell // nil when GWELL_ENABLED is off
 	onPropertySet PropertySetObserver
 	lanResolver   LanResolverInfo
 	// layouts holds the dashboard tile order + lock; see layout.go.
@@ -201,6 +204,9 @@ func NewServer(opts Options) *Server {
 	}
 	if s.rootCtx == nil {
 		s.rootCtx = context.Background()
+	}
+	if opts.Config.GwellEnabled {
+		s.gwell = gwellctl.New(opts.Config.GwellProxyPort())
 	}
 	s.auth = NewAuthMiddleware(
 		opts.Config.BridgeAuth,

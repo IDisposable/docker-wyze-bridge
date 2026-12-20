@@ -21,6 +21,14 @@ Edge builds are numbered `5.5.0-edgeYYYYMMDDHHMM`.
 	`GWELL_FFMPEG_LOGLEVEL` (`gwell.ffmpeg_log_level`). A viewer now
 	stays connected while gwell-proxy connects a camera again.
 	Remove the two options from the add-on configuration.
+- **Night vision on the Cam Pan Duo and the OG**: MQTT
+	`set/night_vision` and the detail page set it through gwell-proxy,
+	over a short Gwell control session. The state is published when the
+	camera shows the new value, some seconds after the write. Needs
+	`GWELL_ENABLED`. The Duo protocol is from PR #195; not yet tested
+	on a camera here, and the OG setting layout is not verified.
+	`MODEL_OVERRIDES` `gwell_lenses` (models list field `gwell_lenses`)
+	turns it on for another Gwell model.
 - **External go2rtc** (`GO2RTC_URL`): gwell-proxy listens on loopback
 	only, so an external go2rtc must share the bridge's network
 	namespace (for example host networking) to pull OG cameras.

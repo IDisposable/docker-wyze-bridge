@@ -171,6 +171,7 @@ schema:
         is_doorbell: bool?
         port_sweep: bool?
         no_webrtc: bool?
+        gwell_lenses: int(0,2)?
   go2rtc:
     api_port: port?
     api_username: str?

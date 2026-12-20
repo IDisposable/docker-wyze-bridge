@@ -1,0 +1,75 @@
+// Package gwellctl is the bridge's client for gwell-proxy's control
+// API (/control/<cameraID>/...). gwell-proxy sends the setting over a
+// short Gwell control session and replies when a read from the camera
+// shows the new value.
+package gwellctl
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"time"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
+)
+
+// Client calls gwell-proxy on the loopback port.
+type Client struct {
+	base string
+	http *http.Client
+}
+
+// New returns a client for gwell-proxy on 127.0.0.1:port. The timeout
+// is above gwell-proxy's own 90 s limit for a set.
+func New(port int) *Client {
+	return &Client{
+		base: "http://127.0.0.1:" + strconv.Itoa(port),
+		http: &http.Client{Timeout: 100 * time.Second},
+	}
+}
+
+// lensMode is gwell-proxy's name for a night vision mode.
+func lensMode(m wyzectl.NightVisionMode) (string, error) {
+	switch m {
+	case wyzectl.NightVisionAuto, wyzectl.NightVisionOn, wyzectl.NightVisionOff:
+		return m.String(), nil
+	}
+	return "", fmt.Errorf("gwellctl: bad night vision mode %d", m)
+}
+
+// SetNightVision sets every lens of camera mac to mode. It returns nil
+// only when the camera shows the new value.
+func (c *Client) SetNightVision(ctx context.Context, mac string, lenses int, mode wyzectl.NightVisionMode) error {
+	m, err := lensMode(mode)
+	if err != nil {
+		return err
+	}
+	body, _ := json.Marshal(map[string]any{"mode": m, "lenses": lenses})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut,
+		c.base+"/control/"+url.PathEscape(mac)+"/nightvision", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("gwellctl: %w", err)
+	}
+	defer resp.Body.Close()
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	if resp.StatusCode != http.StatusOK {
+		var e struct {
+			Error string `json:"error"`
+		}
+		if json.Unmarshal(data, &e) != nil || e.Error == "" {
+			e.Error = string(data)
+		}
+		return fmt.Errorf("gwellctl: night vision %s: %d %s", mac, resp.StatusCode, e.Error)
+	}
+	return nil
+}

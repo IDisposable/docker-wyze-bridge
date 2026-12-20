@@ -1,0 +1,370 @@
+package gwell
+
+import (
+	"bytes"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"strconv"
+	"time"
+)
+
+// Wire format of the GDM settings frames: a 0xB7 read of a data object
+// and its 0xB8 reply, a 0xAE write and its 0xAF reply, the ACKs, and
+// the 0x70 fragments a long reply arrives in. Layouts are from
+// IDisposable/docker-wyze-bridge PR #195, which proved them on a
+// GW_DUO.
+//
+// A routed frame (0x7E) has a 24-byte header:
+//
+//	[0] 0x7E  [1] sub  [2:4] length  [4:12] routing ID  [12:16] sqnum
+//	[16:20] chkval; in a reply, the sqnum of the request
+//	[20:24] flags: bit 0 zipped (bits 1-15 unzipped length), bits 16-17
+//	        encryption mode, bits 18-19 send type, bit 20 ACK, bit 21 reply
+const (
+	ctlProtoRouted = 0x7E
+	ctlProtoFrag   = 0x70
+	ctlFragData    = 0x01
+	ctlFragAck     = 0x02
+
+	ctlSubRead      = 0xB7
+	ctlSubReadResp  = 0xB8
+	ctlSubWrite     = 0xAE
+	ctlSubWriteResp = 0xAF
+
+	ctlHdrLen       = 24
+	ctlMaxDatagram  = 0x601
+	ctlMaxFrame     = 0x8000
+	ctlFlagZip      = 1 << 0
+	ctlFlagAck      = 1 << 20
+	ctlFlagResp     = 1 << 21
+	ctlModeSendType = 2<<16 | 3<<18
+
+	// ctlLeafProWritable is the data object that holds the writable
+	// settings.
+	ctlLeafProWritable = "ProWritable"
+	// ctlNightViewPath is the only path a write can name.
+	ctlNightViewPath = "ProWritable.videoSetting.setVal.nightViewMode"
+	// ctlTrgTypeSet is the write's target type for a setting.
+	ctlTrgTypeSet = 4
+	// ctlErrOKApp is the success code some firmware puts in a 0xAF.
+	ctlErrOKApp = 20000
+)
+
+func le16(b []byte) uint16 { return binary.LittleEndian.Uint16(b) }
+func le32(b []byte) uint32 { return binary.LittleEndian.Uint32(b) }
+func le64(b []byte) uint64 { return binary.LittleEndian.Uint64(b) }
+
+// ctlHeader fills the common header of a frame we send.
+func ctlHeader(f []byte, sub byte, routingID uint64, sqnum, flags uint32) {
+	f[0] = ctlProtoRouted
+	f[1] = sub
+	binary.LittleEndian.PutUint16(f[2:], uint16(len(f)))
+	binary.LittleEndian.PutUint64(f[4:], routingID)
+	binary.LittleEndian.PutUint32(f[12:], sqnum)
+	binary.LittleEndian.PutUint32(f[20:], flags)
+}
+
+// buildReadReq is the clear 0xB7 read of leaf on device dst.
+//
+//	[24:32] device TID  [32:36] 0  [36:38] leaf length  [38:] leaf, NUL
+func buildReadReq(routingID uint64, sqnum uint32, dst uint64, leaf string) []byte {
+	f := make([]byte, 0x26+len(leaf)+1)
+	ctlHeader(f, ctlSubRead, routingID, sqnum, ctlModeSendType)
+	binary.LittleEndian.PutUint64(f[24:], dst)
+	binary.LittleEndian.PutUint16(f[36:], uint16(len(leaf)))
+	copy(f[38:], leaf)
+	return f
+}
+
+// buildNightViewWrite is the clear 0xAE that sets ctlNightViewPath to
+// value on device dst. termID is the access ID of the session's token.
+//
+//	[24:32] term ID  [32:36] message ID  [36:38] 1 (dst present)
+//	[38] target type  [39] path length  [40:42] value length
+//	[42:50] device TID  [50:] path, NUL, decimal value, NUL
+func buildNightViewWrite(routingID uint64, sqnum uint32, termID uint64, msgID uint32, dst uint64, value int) []byte {
+	val := strconv.Itoa(value)
+	f := make([]byte, 0x2a+8+len(ctlNightViewPath)+1+len(val)+1)
+	ctlHeader(f, ctlSubWrite, routingID, sqnum, ctlModeSendType)
+	binary.LittleEndian.PutUint64(f[24:], termID)
+	binary.LittleEndian.PutUint32(f[32:], msgID)
+	binary.LittleEndian.PutUint16(f[36:], 1)
+	f[38] = ctlTrgTypeSet
+	f[39] = byte(len(ctlNightViewPath))
+	binary.LittleEndian.PutUint16(f[40:], uint16(len(val)))
+	binary.LittleEndian.PutUint64(f[42:], dst)
+	off := 50 + copy(f[50:], ctlNightViewPath) + 1
+	copy(f[off:], val)
+	return f
+}
+
+// buildAck is the clear 32-byte ACK of a received frame: the frame's sub
+// type and its own sqnum.
+func buildAck(sub byte, routingID uint64, sqnum uint32) []byte {
+	f := make([]byte, 32)
+	ctlHeader(f, sub, routingID, sqnum, 2<<16|ctlFlagAck)
+	binary.LittleEndian.PutUint16(f[24:], 4)
+	return f
+}
+
+// ackRequired says whether a received frame with flags wants an ACK.
+func ackRequired(flags uint32) bool {
+	st := (flags >> 18) & 3
+	switch {
+	case flags&ctlFlagAck != 0:
+		return false
+	case flags&ctlFlagResp != 0:
+		return st != 0
+	default:
+		return st == 1 || st == 3
+	}
+}
+
+// fragment is a decoded 0x70 data fragment. The header words [4:20] are
+// XORed with the key at [20:22]; [22:24] is the key ORed with every
+// clear word.
+//
+//	[0:8] peer ID  [8:12] sqnum  [12:14] frame length
+//	[14] count (bit 7: LAN)  [15] index
+type fragment struct {
+	clear   [16]byte
+	peer    uint64
+	sqnum   uint32
+	total   int
+	count   int
+	index   int
+	payload []byte
+}
+
+func fragCheck(clear []byte, key uint16) uint16 {
+	c := key
+	for i := 0; i < 16; i += 2 {
+		c |= le16(clear[i:])
+	}
+	return c
+}
+
+func parseFragment(d []byte) (fragment, error) {
+	var f fragment
+	if len(d) <= ctlHdrLen || d[0] != ctlProtoFrag || d[1] != ctlFragData ||
+		int(le16(d[2:])) != len(d) || len(d) >= ctlMaxDatagram {
+		return f, errors.New("not a fragment")
+	}
+	key := le16(d[20:])
+	for i := 0; i < 16; i += 2 {
+		binary.LittleEndian.PutUint16(f.clear[i:], le16(d[4+i:])^key)
+	}
+	if fragCheck(f.clear[:], key) != le16(d[22:]) {
+		return f, errors.New("fragment check")
+	}
+	f.peer = le64(f.clear[0:])
+	f.sqnum = le32(f.clear[8:])
+	f.total = int(le16(f.clear[12:]))
+	f.count = int(f.clear[14] & 0x7f)
+	f.index = int(f.clear[15])
+	if f.total < ctlHdrLen || f.total > ctlMaxFrame || f.count == 0 || f.index >= f.count {
+		return f, errors.New("fragment header")
+	}
+	f.payload = d[ctlHdrLen:]
+	return f, nil
+}
+
+// buildFragAck is the 24-byte ACK of a fragment: its clear header,
+// encoded again with a new key.
+func buildFragAck(f fragment, key uint16) []byte {
+	a := make([]byte, ctlHdrLen)
+	a[0] = ctlProtoFrag
+	a[1] = ctlFragAck
+	binary.LittleEndian.PutUint16(a[2:], ctlHdrLen)
+	for i := 0; i < 16; i += 2 {
+		binary.LittleEndian.PutUint16(a[4+i:], le16(f.clear[i:])^key)
+	}
+	binary.LittleEndian.PutUint16(a[20:], key)
+	binary.LittleEndian.PutUint16(a[22:], fragCheck(f.clear[:], key))
+	return a
+}
+
+// Reassembly limits. A control session lives for a minute at most and
+// has few reads in flight, so small caps do.
+const (
+	fragTTL      = 10 * time.Second
+	fragDoneTTL  = 30 * time.Second
+	fragMaxSets  = 16
+	fragMaxCount = 64
+)
+
+type fragKey struct {
+	peer  uint64
+	sqnum uint32
+}
+
+type fragSet struct {
+	total, count int
+	parts        map[int][]byte
+	at           time.Time
+}
+
+// reassembler joins fragments by (peer ID, sqnum). A set whose
+// fragments disagree is dropped. A finished key is kept for fragDoneTTL
+// so a resent fragment does not start a new set.
+type reassembler struct {
+	sets map[fragKey]*fragSet
+	done map[fragKey]time.Time
+}
+
+func newReassembler() *reassembler {
+	return &reassembler{sets: map[fragKey]*fragSet{}, done: map[fragKey]time.Time{}}
+}
+
+// add stores f and returns the whole frame when the set is complete.
+func (r *reassembler) add(f fragment, now time.Time) []byte {
+	for k, s := range r.sets {
+		if now.Sub(s.at) > fragTTL {
+			delete(r.sets, k)
+		}
+	}
+	for k, t := range r.done {
+		if now.Sub(t) > fragDoneTTL {
+			delete(r.done, k)
+		}
+	}
+	k := fragKey{f.peer, f.sqnum}
+	if _, ok := r.done[k]; ok || f.count > fragMaxCount {
+		return nil
+	}
+	s := r.sets[k]
+	if s == nil {
+		if len(r.sets) >= fragMaxSets {
+			return nil
+		}
+		s = &fragSet{total: f.total, count: f.count, parts: map[int][]byte{}, at: now}
+		r.sets[k] = s
+	}
+	old, seen := s.parts[f.index]
+	if s.total != f.total || s.count != f.count || (seen && !bytes.Equal(old, f.payload)) {
+		delete(r.sets, k)
+		r.done[k] = now
+		return nil
+	}
+	if seen {
+		return nil
+	}
+	s.parts[f.index] = append([]byte(nil), f.payload...)
+	if len(s.parts) < s.count {
+		return nil
+	}
+	delete(r.sets, k)
+	r.done[k] = now
+	out := make([]byte, 0, s.total)
+	for i := range s.count {
+		p := s.parts[i]
+		if i < s.count-1 && len(p) != len(s.parts[0]) {
+			return nil
+		}
+		out = append(out, p...)
+	}
+	if len(out) != s.total {
+		return nil
+	}
+	return out
+}
+
+// unzipFrame expands a decrypted frame whose zip flag is set. The
+// result has the unzipped length and the low 16 flag bits clear.
+func unzipFrame(f []byte) ([]byte, error) {
+	flags := le32(f[20:])
+	if flags&ctlFlagZip == 0 {
+		return f, nil
+	}
+	plain, err := qlzDecompress(f[ctlHdrLen:])
+	if err != nil {
+		return nil, err
+	}
+	if len(plain) != int((flags>>1)&0x7fff) {
+		return nil, errors.New("unzipped length")
+	}
+	out := append(append(make([]byte, 0, ctlHdrLen+len(plain)), f[:ctlHdrLen]...), plain...)
+	binary.LittleEndian.PutUint16(out[2:], uint16(len(out)))
+	binary.LittleEndian.PutUint32(out[20:], flags&0xffff0000)
+	return out, nil
+}
+
+// parseReadResp returns the JSON of a decrypted, unzipped 0xB8.
+//
+//	[32] bit 0: JSON present  [36:38] error  [38:40] JSON length
+//	[40:] JSON, NUL
+func parseReadResp(f []byte) ([]byte, error) {
+	if len(f) < 40 || f[1] != ctlSubReadResp || int(le16(f[2:])) != len(f) {
+		return nil, errors.New("bad 0xB8")
+	}
+	if code := le16(f[36:]); code != 0 {
+		return nil, &ControlError{Op: "read", Code: int(code)}
+	}
+	n := int(le16(f[38:]))
+	if f[32]&1 == 0 || len(f) != 40+n+1 {
+		return nil, errors.New("bad 0xB8 body")
+	}
+	js := f[40 : 40+n]
+	if i := bytes.IndexByte(js, 0); i >= 0 {
+		js = js[:i]
+	}
+	return js, nil
+}
+
+// parseWriteResp checks a decrypted, unzipped 0xAF for msgID.
+//
+//	[48:52] message ID  [52:54] error
+func parseWriteResp(f []byte, msgID uint32) error {
+	if len(f) < 54 || f[1] != ctlSubWriteResp || int(le16(f[2:])) != len(f) {
+		return errors.New("bad 0xAF")
+	}
+	if code := le16(f[52:]); code != 0 && code != ctlErrOKApp {
+		return &ControlError{Op: "write", Code: int(code)}
+	}
+	if le32(f[48:]) != msgID {
+		return errors.New("0xAF message ID mismatch")
+	}
+	return nil
+}
+
+// NightView reads nightViewMode from a ProWritable JSON document. The
+// value has one byte per lens: 0 auto, 1 off, 2 on.
+func NightView(prowritable []byte) (int, error) {
+	var root map[string]json.RawMessage
+	if err := json.Unmarshal(bytes.TrimSpace(prowritable), &root); err != nil {
+		return 0, err
+	}
+	if pw, ok := root["ProWritable"]; ok {
+		root = nil
+		if err := json.Unmarshal(pw, &root); err != nil {
+			return 0, err
+		}
+	}
+	var v struct {
+		SetVal struct {
+			NightViewMode *json.Number `json:"nightViewMode"`
+		} `json:"setVal"`
+	}
+	if err := json.Unmarshal(root["videoSetting"], &v); err != nil || v.SetVal.NightViewMode == nil {
+		return 0, errors.New("no videoSetting.setVal.nightViewMode")
+	}
+	n, err := strconv.Atoi(v.SetVal.NightViewMode.String())
+	if err != nil || !ValidNightView(n) {
+		return 0, errors.New("bad nightViewMode " + v.SetVal.NightViewMode.String())
+	}
+	return n, nil
+}
+
+// ValidNightView says whether v is two lens bytes of 0, 1 or 2.
+func ValidNightView(v int) bool {
+	return v >= 0 && v <= 0x0202 && v&0xff <= 2 && v>>8 <= 2
+}
+
+// SetLensModes puts mode in the low lenses bytes of v.
+func SetLensModes(v, lenses, mode int) int {
+	for i := range lenses {
+		v = v&^(0xff<<(8*i)) | mode<<(8*i)
+	}
+	return v
+}

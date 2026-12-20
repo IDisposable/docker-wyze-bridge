@@ -90,6 +90,13 @@ the package references nothing across module paths.
      `devices[0]`, which streams a different camera.
    When rebasing, re-apply both.
 
+7. **Settings control (our files, not in upstream).**
+   `gwell/control.go`, `gwell/controlwire.go` and `gwell/quicklz.go`,
+   with their tests, are the control session that gwell-proxy uses for
+   camera settings (DOCS/DESIGN.md 4.4). They use the handshake in
+   `session.go` and the RC5 helpers, and change no upstream file.
+   When rebasing, keep them.
+
 ## Updating
 
 When upstream cuts a new commit:

@@ -8,7 +8,9 @@
 // siren_on / siren_off actions. Night vision, IR LED, flip, status
 // light, motion tagging, bitrate and fps have no known cloud command,
 // so Set sends them only through go2rtc's local TUTK session, with
-// Sender.Wake so go2rtc dials a camera that has no viewer.
+// Sender.Wake so go2rtc dials a camera that has no viewer. A camera
+// with Gwell settings (CameraInfo.GwellLenses) takes night vision
+// through gwell-proxy.
 package camcmd
 
 import (
@@ -37,6 +39,12 @@ type Local interface {
 	SetMotionTagging(ctx context.Context, cam string, on bool) error
 	SetBitrate(ctx context.Context, cam string, kbps int) error
 	SetFPS(ctx context.Context, cam string, fps int) error
+}
+
+// Gwell is the settings control of gwell-proxy. *gwellctl.Client has
+// it. SetNightVision returns nil only when the camera shows the value.
+type Gwell interface {
+	SetNightVision(ctx context.Context, mac string, lenses int, mode wyzectl.NightVisionMode) error
 }
 
 // Cloud is the Wyze cloud control. *wyzeapi.Client has it.
@@ -80,6 +88,7 @@ type value struct {
 type setting struct {
 	parse func(raw string) (value, bool)
 	local func(ctx context.Context, l Local, cam string, v value) error
+	gwell func(ctx context.Context, g Gwell, info wyzeapi.CameraInfo, v value) error
 	cloud func(c Cloud, info wyzeapi.CameraInfo, v value) error
 }
 
@@ -88,6 +97,9 @@ var settings = map[string]setting{
 		parse: parseNightVision,
 		local: func(ctx context.Context, l Local, cam string, v value) error {
 			return l.SetNightVision(ctx, cam, wyzectl.NightVisionMode(v.n))
+		},
+		gwell: func(ctx context.Context, g Gwell, info wyzeapi.CameraInfo, v value) error {
+			return g.SetNightVision(ctx, info.MAC, info.GwellLenses(), wyzectl.NightVisionMode(v.n))
 		},
 	},
 	"irled": {
@@ -210,12 +222,15 @@ type Sender struct {
 	// opens a commands-only session when no viewer holds one
 	// (wyzectl.Client.ControlWoken). The cloud does not move this light.
 	Light Local
+	// Gwell sends Gwell settings for a camera that does not stream over
+	// TUTK.
+	Gwell Gwell
 	Cloud Cloud
 	Log   zerolog.Logger
 }
 
 // Set sends property=raw to t: locally first when t streams over TUTK,
-// then to the Wyze cloud when the setting has a cloud command. applied
+// through gwell-proxy for a Gwell setting, then to the Wyze cloud when the setting has a cloud command. applied
 // runs once, with the value to publish, when the first path succeeds,
 // so the caller does not wait for the cloud. Set returns an error only
 // when no path succeeded.
@@ -255,6 +270,14 @@ func (s *Sender) Set(ctx context.Context, t Target, property, raw string, applie
 		tried = true
 		if err := spec.local(ctx, local, name, v); err != nil {
 			errs = append(errs, fmt.Errorf("local: %w", err))
+		} else {
+			mark()
+		}
+	}
+	if spec.gwell != nil && s.Gwell != nil && !tutk && t.Info.GwellLenses() > 0 {
+		tried = true
+		if err := spec.gwell(ctx, s.Gwell, t.Info, v); err != nil {
+			errs = append(errs, fmt.Errorf("gwell: %w", err))
 		} else {
 			mark()
 		}

@@ -18,6 +18,7 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/config"
 	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
+	"github.com/IDisposable/docker-wyze-bridge/internal/gwellctl"
 	"github.com/IDisposable/docker-wyze-bridge/internal/hacore"
 	"github.com/IDisposable/docker-wyze-bridge/internal/issues"
 	"github.com/IDisposable/docker-wyze-bridge/internal/lanresolve"
@@ -527,6 +528,9 @@ func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, 
 	ctl := wyzectl.NewClient(ctlBase, mqttLog)
 	ctl.SetBasicAuth(go2rtcAPI.BasicAuthCreds())
 	mqttClient.SetCameraControl(ctl, cfg.SirenEnabled)
+	if cfg.GwellEnabled {
+		mqttClient.SetGwellControl(gwellctl.New(cfg.GwellProxyPort()))
+	}
 	camMgr.OnPowerChange(func(cam *camera.Camera, power string) {
 		if mqttClient.IsConnected() {
 			mqttClient.PublishPower(cam.Name(), power)

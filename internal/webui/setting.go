@@ -24,6 +24,7 @@ func (s *Server) setCameraProperty(cam *camera.Camera, property, raw string) (st
 	if s.cloud != nil {
 		sender.Cloud = s.cloud
 	}
+	sender.Gwell = s.gwell
 	info := cam.GetInfo()
 	target := camcmd.Target{Name: cam.Name(), Info: info, TUTK: cam.UsesTUTK()}
 	if s.camMgr != nil {

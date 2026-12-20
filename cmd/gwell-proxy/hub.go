@@ -166,6 +166,8 @@ type proxy struct {
 	linger        time.Duration
 	readerTimeout time.Duration
 	fps           int
+	// ctl serves /control when set.
+	ctl *controlBroker
 
 	mu   sync.Mutex
 	hubs map[string]*hub
@@ -187,6 +189,9 @@ var cameraIDPattern = regexp.MustCompile(`^[0-9A-Z_]{1,64}$`)
 func (p *proxy) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /stream/{cam}", p.serveStream)
+	if p.ctl != nil {
+		p.controlRoutes(mux)
+	}
 	return mux
 }
 

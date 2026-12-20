@@ -63,7 +63,8 @@ go2rtc handles all TUTK cameras and all WebRTC (doorbell-lineage) cameras. For O
 | `internal/config/` | Env vars, Docker secrets, YAML config, per-camera overrides |
 | `internal/wyzeapi/` | Wyze API client: auth (HMAC-MD5, triple-MD5), camera discovery, commands, TOTP |
 | `internal/go2rtcmgr/` | go2rtc subprocess management, YAML config generation, HTTP API client |
-| `internal/gwell/` | gwell-proxy subprocess management + vendored Gwell P2P protocol for OG-family cameras (GW_GC1/GC2) |
+| `internal/gwell/` | gwell-proxy subprocess management + vendored Gwell P2P protocol for OG-family cameras (GW_GC1/GC2), plus our settings control session (`upstream/gwell/control*.go`) |
+| `internal/gwellctl/` | Bridge client for gwell-proxy's `/control/<MAC>/` API: night vision on `GW_DUO` and `GW_GC1` (`ModelSpec.GwellLenses`), the camcmd Gwell route |
 | `internal/webui/shim_kvs.go` | `/internal/wyze/webrtc/<cam>` shim — feeds go2rtc's native `#format=wyze` source with signaling URL + ICE servers minted from `/v4/camera/get_streams`. Used for `GW_BE1` / `GW_DBD` doorbells. |
 | `internal/camera/` | Per-camera state machine (offline→discovering→connecting→streaming), filter, manager |
 | `internal/mqtt/` | Paho MQTT client, pub/sub, Home Assistant discovery messages |

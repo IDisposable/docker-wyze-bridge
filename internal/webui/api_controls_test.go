@@ -2,6 +2,7 @@ package webui
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,7 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
 )
 
 // fakeCloud records what the handlers asked the Wyze cloud to do.
@@ -225,5 +227,37 @@ func TestRenderCamera_NoTUTKSettings(t *testing.T) {
 	}
 	if !strings.Contains(body, `class="reboot-btn danger" data-cam="door"`) {
 		t.Error("WebRTC camera page has no reboot button")
+	}
+}
+
+type nopGwell struct{}
+
+func (nopGwell) SetNightVision(context.Context, string, int, wyzectl.NightVisionMode) error {
+	return nil
+}
+
+func TestRenderCamera_GwellNightVision(t *testing.T) {
+	// A Cam Pan Duo streams over WebRTC and takes night vision through
+	// gwell-proxy; flip stays TUTK only.
+	srv, _ := testServer(t)
+	srv.gwell = nopGwell{}
+	cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "duo", Model: "GW_DUO", MAC: "AABBCCDDEE02"}, "hd", true, false)
+	cam.SetState(camera.StateStreaming)
+	srv.camMgr.InjectCamera("duo", cam)
+	w := httptest.NewRecorder()
+	srv.handleCameraPage(w, httptest.NewRequest("GET", "/camera/duo", nil))
+	body := w.Body.String()
+	if !strings.Contains(body, `data-property="night_vision" data-value="on"`) {
+		t.Error("Duo page has no night vision controls")
+	}
+	if strings.Contains(body, `data-property="hor_flip"`) {
+		t.Error("Duo page has flip controls")
+	}
+
+	srv.gwell = nil
+	w = httptest.NewRecorder()
+	srv.handleCameraPage(w, httptest.NewRequest("GET", "/camera/duo", nil))
+	if strings.Contains(w.Body.String(), `data-property="night_vision"`) {
+		t.Error("night vision shown with GWELL_ENABLED off")
 	}
 }

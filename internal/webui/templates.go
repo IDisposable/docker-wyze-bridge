@@ -207,7 +207,10 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 		"PTZ":   snap.Info.IsPanCam() && protocolFor(snap.Info, snap.ForceWebRTC) == "tutk",
 		"Speak": protocolFor(snap.Info, snap.ForceWebRTC) == "tutk" && s.cfg.Go2RTCURL == "",
 		// Flip and night vision are TUTK commands; no cloud command exists.
+		// Night vision also goes over Gwell for a camera that takes it.
 		"TUTKSettings": protocolFor(snap.Info, snap.ForceWebRTC) == "tutk",
+		"NightVision": protocolFor(snap.Info, snap.ForceWebRTC) == "tutk" ||
+			(s.gwell != nil && snap.Info.GwellLenses() > 0),
 	}
 
 	tmpl, err := template.New("camera").Funcs(templateFuncs).Parse(cameraHTML)
@@ -572,6 +575,8 @@ const cameraHTML = `<!DOCTYPE html>
                 <span class="control-label">Flip vertical</span>
                 <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="ver_flip" data-value="on">On</button>
                 <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="ver_flip" data-value="off">Off</button>
+                {{end}}
+                {{if .NightVision}}
                 <span class="control-label">Night vision</span>
                 <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="night_vision" data-value="auto">Auto</button>
                 <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="night_vision" data-value="on">On</button>

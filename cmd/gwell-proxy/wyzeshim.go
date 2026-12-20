@@ -13,12 +13,16 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"time"
 )
+
+// errShimNotFound is a camera the bridge does not know.
+var errShimNotFound = errors.New("camera not known to the bridge")
 
 type wyzeShimClient struct {
 	baseURL    string
@@ -86,6 +90,9 @@ func (c *wyzeShimClient) getJSON(path string, out any) error {
 		return fmt.Errorf("shim GET %s: %w", path, err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return fmt.Errorf("shim GET %s: %w", path, errShimNotFound)
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		body, _ := io.ReadAll(resp.Body)
 		return fmt.Errorf("shim GET %s: %d %s", path, resp.StatusCode, string(body))

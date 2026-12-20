@@ -13,6 +13,8 @@
 //   - Video goes out over HTTP as MPEG-TS (tsmux.go, frames.go), not
 //     through an ffmpeg RTSP publisher.
 //   - Sessions start on demand, not for every camera at start-up.
+//   - /control/<cameraID>/ sets camera settings over a control session
+//     of its own (control.go, DOCS/DESIGN.md 4.4).
 //   - The token cache is in $STATE_DIR/gwell.
 //
 // Kept from upstream: P2P session setup is serialized (connectMu), with
@@ -68,6 +70,9 @@ var opts proxyOpts
 // causing "bad count" decryption failures. Only one camera should be in
 // the connect, certify, initInfo, subscribe, calling phase at a time.
 var connectMu sync.Mutex
+
+// controlBrk runs the settings control sessions (control.go).
+var controlBrk *controlBroker
 
 // tokenCache persists credentials across restarts.
 type tokenCache struct {
@@ -182,7 +187,9 @@ func main() {
 		*apiURL, *listen, *linger, opts.deadmanTimeout, opts.stallTimeout, opts.reconnectDelay)
 
 	client := newWyzeShimClient(*apiURL)
+	controlBrk = newControlBroker(openControl(client))
 	p := &proxy{
+		ctl:           controlBrk,
 		client:        client,
 		loop:          func(id string, newSink func() io.Writer, stop <-chan struct{}) { runCamera(client, id, newSink, stop) },
 		linger:        *linger,
@@ -201,7 +208,7 @@ func main() {
 			log.Fatalf("[main] serve: %v", err)
 		}
 	}()
-	log.Printf("[main] serving MPEG-TS on http://%s/stream/<cameraID>", ln.Addr())
+	log.Printf("[main] serving MPEG-TS on http://%s/stream/<cameraID>, settings on /control/<cameraID>/", ln.Addr())
 
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGTERM, syscall.SIGINT)
@@ -209,6 +216,7 @@ func main() {
 	log.Printf("[main] Received signal %v, shutting down...", sig)
 	_ = srv.Close()
 	p.shutdown()
+	controlBrk.shutdown()
 	log.Println("[main] Shutdown complete")
 }
 
@@ -401,6 +409,8 @@ func streamCamera(client *wyzeShimClient, cameraID string, sink io.Writer, stop 
 	log.Printf("[%s] Waiting for connect lock...", cameraID)
 	connectMu.Lock()
 	log.Printf("[%s] Acquired connect lock, starting P2P session", cameraID)
+	handshakes.started(time.Now())
+	controlBrk.videoStarting()
 
 	token, serverAddr, devices := getSharedState()
 

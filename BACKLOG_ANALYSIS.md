@@ -107,6 +107,7 @@ From a source review of wyzeapy, ha-wyzeapi, wyze-sdk, jfarmer08/wyze-api, homeb
 
 | Item | Plan |
 |---|---|
+| Gwell night vision | **On branch `gwell-control`, hardware test open.** Own code from the PR #195 research (DOCS/DESIGN.md 4.4). Test on a Duo and an OG: `set/night_vision`, then `GET /control/<MAC>/prowritable` on the OG to check its layout. |
 | gwell-proxy pull | **On dev, hardware test open.** gwell-proxy serves MPEG-TS that go2rtc pulls; the P2P session runs only while there is a viewer (DOCS/DESIGN.md 4.3). Test on an OG: smoothness, first-picture time, the 45 s stop, a snapshot with no viewer. |
 | Lake source | Lake (Agora) cameras: `ME_WCO3`, `HL_PAN4`. A loopback shim for go2rtc's webrtc source plus the Agora gateway session in the bridge, from #161, with no FFmpeg. Plan and protocol: [DOCS/LAKE_RESEARCH.md](DOCS/LAKE_RESEARCH.md). |
 | Not in the go2rtc fork | Keep Gwell out of go2rtc. In go2rtc, a Gwell hang stops all cameras, the fork diverges more from upstream, and the GPL header of the vendored code mixes with go2rtc's MIT license. The separate process costs some duplicate memory. |

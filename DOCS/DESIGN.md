@@ -40,6 +40,7 @@ segment writing.
 | Recording | `ffmpeg -c copy -f segment` per camera pulling from our own RTSP endpoint | go2rtc v1.9.x doesn't expose per-stream recording via YAML or API |
 | P2P mode | LAN-only | go2rtc's TUTK requires same-subnet; remote P2P is a VPN job |
 | gwell-proxy output | MPEG-TS over HTTP, own muxer, go2rtc pulls | Gwell frames have no timestamps; see 4.3 |
+| Gwell settings | A short control session of their own, in gwell-proxy | The server answers settings only on the account's newest session; see 4.4 |
 | Repo strategy | Replaced the Python bridge in-place on branch `go-rewrite` | Preserves stars, issue history, CI setup |
 
 ## 3. Background
@@ -157,6 +158,57 @@ go2rtc gives the frame out without waiting for the next one.
 The muxer still puts one first in each access unit: H.222.0 requires
 it for AVC in a transport stream, other TS readers (ffmpeg, VLC, iOS)
 expect it, and it costs 6 bytes per frame.
+
+### 4.4 Gwell settings control
+
+gwell-proxy sets night vision on a camera with Gwell settings
+(`ModelSpec.GwellLenses`: `GW_DUO` 2 lenses, `GW_GC1` 1 lens). The
+bridge sends `night_vision` for such a camera (MQTT `set`, the detail
+page) to `PUT /control/<MAC>/nightvision` on gwell-proxy's loopback
+port, and publishes the value only when gwell-proxy replies 200.
+The frame layouts and the timing come from PR #195, which proved them
+on a GW_DUO. The OG layout is not verified on a camera.
+
+**Own session.** The P2P server answers settings traffic only on the
+account's newest session. A video session stops getting ACKs as soon
+as a newer one opens, so settings never use one. gwell-proxy opens a
+control session (connect, certify, initInfo, no calling), uses it for
+every camera on the account, and closes it 20 s after the last
+request. A session takes no new request after 60 s or once a video
+handshake starts. A request that gets no ACK runs once more on a new
+session.
+
+**Handshake spacing.** A session that opens within about 15 s of the
+account's previous handshake gets no device list. A control handshake
+waits until 18 s after the latest handshake of any kind and 12 s
+after the latest control session closed, and runs under `connectMu`.
+
+**Frames.** A 0xB7 reads the `ProWritable` data object; the 0xB8
+reply is JSON, often zipped with QuickLZ 1.5.0 level 2 and split into
+0x70 fragments. A 0xAE writes
+`ProWritable.videoSetting.setVal.nightViewMode`; the 0xAF reply holds
+an error code. Each reply carries the sqnum of its request, so
+requests for different cameras run at once on one session. The value
+has one byte per lens (byte 0 the pan lens on the Duo): 0 auto, 1 off,
+2 on.
+
+**Set.** gwell-proxy reads the value, writes it when it differs, then
+reads every 3 s for 15 s until the camera shows it: a read returns
+the old value for about 10 s after a write. A set that no read
+confirms replies 504 and the bridge publishes nothing. A second try
+after a superseded session writes the same absolute value, so it is
+safe. One request runs at a time for each camera.
+
+API (loopback only):
+
+| Request | Reply |
+| ------- | ----- |
+| `GET /control/<MAC>/nightvision?lenses=N` | `{"value":514,"modes":["on","on"]}` |
+| `PUT /control/<MAC>/nightvision` `{"mode":"on","lenses":2}` | `{"before":0,"target":514,"value":514}`; 504 when not confirmed |
+| `GET /control/<MAC>/prowritable` | The camera's ProWritable JSON, to find more settings |
+
+`MODEL_OVERRIDES=<MODEL>:gwell_lenses=N` turns the control on for
+another Gwell model.
 
 ---
 

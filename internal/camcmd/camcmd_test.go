@@ -249,3 +249,45 @@ func TestSpotlightLocalLightUsesLightSender(t *testing.T) {
 		t.Errorf("cloud calls %v, want %v", cl.calls, want)
 	}
 }
+
+type fakeGwell struct {
+	calls []string
+	fail  error
+}
+
+func (f *fakeGwell) SetNightVision(_ context.Context, mac string, lenses int, m wyzectl.NightVisionMode) error {
+	f.calls = append(f.calls, fmt.Sprintf("%s:%d=%s", mac, lenses, m))
+	return f.fail
+}
+
+func TestNightVisionOverGwell(t *testing.T) {
+	l, g := &fakeLocal{}, &fakeGwell{}
+	s := &Sender{Local: l, Gwell: g, Log: zerolog.Nop()}
+	duo := Target{Name: "duo", Info: wyzeapi.CameraInfo{Model: "GW_DUO", MAC: "GW_DUO_AABB"}}
+	pub, err := send(t, s, duo, "night_vision", "on")
+	if err != nil || !slices.Equal(pub, []string{"on"}) || !slices.Equal(g.calls, []string{"GW_DUO_AABB:2=on"}) || len(l.calls) != 0 {
+		t.Fatalf("duo: err %v published %v gwell %v local %v", err, pub, g.calls, l.calls)
+	}
+
+	// A failed set publishes nothing.
+	g.fail = errors.New("not confirmed")
+	if pub, err := send(t, s, duo, "night_vision", "off"); err == nil || len(pub) != 0 {
+		t.Fatalf("failed set: err %v published %v", err, pub)
+	}
+
+	// Other settings and other cameras do not go to gwell-proxy.
+	g.calls, g.fail = nil, nil
+	if _, err := send(t, s, duo, "hor_flip", "on"); !errors.Is(err, ErrNoRoute) {
+		t.Errorf("flip on Duo: %v", err)
+	}
+	door := Target{Name: "door", Info: wyzeapi.CameraInfo{Model: "GW_BE1"}}
+	if _, err := send(t, s, door, "night_vision", "on"); !errors.Is(err, ErrNoRoute) {
+		t.Errorf("night vision on GW_BE1: %v", err)
+	}
+	if _, err := send(t, s, tutk, "night_vision", "auto"); err != nil || len(g.calls) != 0 || len(l.calls) != 1 {
+		t.Errorf("TUTK: err %v gwell %v local %v", err, g.calls, l.calls)
+	}
+	if _, err := send(t, &Sender{Log: zerolog.Nop()}, duo, "night_vision", "on"); !errors.Is(err, ErrNoRoute) {
+		t.Errorf("no gwell client: %v", err)
+	}
+}
