@@ -31,6 +31,9 @@ type ModelSpec struct {
 	// (K10790). The cloud accepts the command and the light does not
 	// change.
 	LocalLight bool
+	// PortSweep: the camera does not answer discovery on UDP 32761, so
+	// go2rtc sweeps for its port (sweep=true).
+	PortSweep bool
 }
 
 // modelRegistry is the single source of truth for per-model routing.
@@ -46,7 +49,7 @@ var modelRegistry = map[string]ModelSpec{
 	"HL_PANP":        {Name: "Pan Pro", IsPan: true},
 	// Pan v4: the cloud omits the TUTK uid, so TUTK cannot start.
 	"HL_PAN4": {Name: "Pan v4", IsWebRTCStreamer: true, IsPan: true},
-	"HL_CFL2": {Name: "Floodlight V2", LocalLight: true},
+	"HL_CFL2": {Name: "Floodlight V2", LocalLight: true, PortSweep: true},
 	// Bulb Cam: TUTK discovery times out (IOTC_ER_TIMEOUT) and
 	// get_streams returns a mars-webcsrv URL. It sends 640x360 until a
 	// viewer asks for a higher profile (WEBRTC_PROFILE).
@@ -98,7 +101,7 @@ func RegisterModel(model string, spec ModelSpec) {
 //	GW_NEW:name=Made-up Cam,is_gwell=true,is_gwell_p2p=true
 //
 // Flag names (case-insensitive): name, is_gwell, is_gwell_p2p,
-// is_webrtc, is_pan, is_doorbell. Returns a slice of (model, err)
+// is_webrtc, is_pan, is_doorbell, port_sweep. Returns a slice of (model, err)
 // for entries that failed to parse so the caller can log them; the
 // successful entries are applied regardless.
 func ApplyModelOverrides(raw string) []ModelOverrideError {
@@ -142,6 +145,8 @@ func ApplyModelOverrides(raw string) []ModelOverrideError {
 				spec.IsPan = parseBoolFlag(v)
 			case "is_doorbell":
 				spec.IsDoorbell = parseBoolFlag(v)
+			case "port_sweep":
+				spec.PortSweep = parseBoolFlag(v)
 			default:
 				errs = append(errs, ModelOverrideError{Entry: entry, Err: fmt.Errorf("unknown flag %q", k)})
 				entryErr = true
@@ -291,6 +296,12 @@ func (c CameraInfo) HasLocalLight() bool {
 	return modelRegistry[c.Model].LocalLight
 }
 
+// HasPortSweep reports whether go2rtc sweeps for the camera's port when
+// it does not answer discovery on UDP 32761.
+func (c CameraInfo) HasPortSweep() bool {
+	return modelRegistry[c.Model].PortSweep
+}
+
 // IsDoorbell returns true if this is a doorbell camera.
 func (c CameraInfo) IsDoorbell() bool {
 	return modelRegistry[c.Model].IsDoorbell
@@ -323,6 +334,9 @@ func (c CameraInfo) StreamURL(quality string) string {
 	)
 	if c.ParentMAC != "" {
 		u += "&parent_mac=" + c.ParentMAC + "&parent_enr=" + url.QueryEscape(c.ParentENR)
+	}
+	if c.HasPortSweep() {
+		u += "&sweep=true"
 	}
 	if VerboseStreams {
 		u += "&verbose=true"

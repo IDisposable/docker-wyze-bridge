@@ -1172,6 +1172,7 @@ wyze://[IP]?uid=[P2P_ID]&enr=[ENR]&mac=[MAC]&model=[MODEL]&subtype=[hd|sd]&dtls=
 | `subtype` | `hd` or `sd` | Quality selection |
 | `dtls` | `device.dtls` | `false`: plain TUTK (V1, V2, Pan v1) |
 | `audio` | `AUDIO`, `AUDIO_<CAM>` | Only `false` is sent: no audio track, no intercom |
+| `sweep` | `ModelSpec.PortSweep` (`HL_CFL2`), `MODEL_OVERRIDES` `port_sweep` | `true`: when discovery on UDP 32761 times out, go2rtc sweeps ports 1024-65535 for the camera's own port (at most 60 s), keeps it for later dials, and waits 10 min after a sweep that finds nothing |
 | `verbose` | `FORCE_IOTC_DETAIL` | `true`: go2rtc logs the TUTK handshake |
 
 ---

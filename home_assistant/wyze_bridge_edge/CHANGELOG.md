@@ -23,6 +23,12 @@ Edge builds are numbered `5.4.0-edgeYYYYMMDDHHMM`.
 	opens a short session for the command only. A Bulb Cam streams
 	over WebRTC, so it gets a second go2rtc stream, `<cam>_tutk`, for
 	the light. Not yet tested with this bridge.
+- **Floodlight V2 over TUTK** ([#144](https://github.com/IDisposable/docker-wyze-bridge/issues/144)):
+	the `HL_CFL2` does not answer TUTK discovery on UDP 32761. go2rtc
+	now sweeps the camera's UDP ports for at most 60 s and keeps the
+	port that answers, so the camera streams and switches its light
+	over TUTK. The new `port_sweep` model override turns this on or off
+	for a model. Not yet tested with this bridge.
 - **Stopped stays stopped**: a camera stopped over MQTT (`state` or
 	`power` off) no longer streams again when go2rtc restarts or at the
 	next discovery refresh. A start or restart command brings it back.

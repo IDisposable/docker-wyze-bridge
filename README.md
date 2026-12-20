@@ -99,7 +99,7 @@ configure the path, the bridge routes based on the model.
 | Wyze Cam V3 Pro (2K) | `HL_CAM3P` | TUTK | Should work |
 | Wyze Cam V4 (2K) | `HL_CAM4` | TUTK / WebRTC | Confirmed on FW <4.52; newer FW blocks TUTK, bridge auto-fallbacks to WebRTC (see below) |
 | Wyze Cam Floodlight | `WYZE_CAKP2JFUS` | TUTK | Should work |
-| Wyze Cam Floodlight V2 (2K) | `HL_CFL2` | TUTK | Should work |
+| Wyze Cam Floodlight V2 (2K) | `HL_CFL2` | TUTK / WebRTC | Confirmed over WebRTC; TUTK finds the camera's port by a sweep (see [Floodlight V2](#floodlight-v2-hl_cfl2)) |
 | Wyze Bulb Cam | `HL_BC` | WebRTC | Confirmed on FW 21.1.7.1256; set `WEBRTC_PROFILE=2k` for 2K (see [Bulb Cam](#bulb-cam-hl_bc)) |
 | Wyze Cam Pan | `WYZECP1_JEF` | TUTK | Should work |
 | Wyze Cam Pan V2 | `HL_PAN2` | TUTK | Should work |
@@ -144,6 +144,20 @@ To pin a camera to WebRTC immediately (skipping the streak), set
 Registry → Model Overrides** → `model=HL_CAM4, is_webrtc=true`). To
 disable the auto-fallback entirely, set `TUTK_FALLBACK_THRESHOLD=0` —
 the chronic-error hint still points at the manual override.
+
+### Floodlight V2 (`HL_CFL2`)
+
+The Floodlight V2 does not answer TUTK discovery on UDP 32761, only
+on its own UDP port, which changes when the camera reboots. The
+bridge adds `sweep=true` to its `wyze://` URL: when discovery on
+32761 times out, go2rtc sends discovery to ports 1024-65535 for at
+most 60 s and uses the port that answers. The port is kept for later
+dials. After a sweep that finds nothing, go2rtc waits 10 minutes
+before the next one. Until the sweep finds the port, the TUTK
+fallback streams the camera over WebRTC. The light needs TUTK.
+
+`MODEL_OVERRIDES=<MODEL>:port_sweep=true` turns the sweep on for
+another model, `HL_CFL2:port_sweep=false` turns it off.
 
 ### Bulb Cam (`HL_BC`)
 
