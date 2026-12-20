@@ -16,6 +16,16 @@ Edge builds are numbered `5.4.0-edgeYYYYMMDDHHMM`.
 - **V1 substream** ([#188](https://github.com/IDisposable/docker-wyze-bridge/issues/188)):
 	the V1 (`WYZEC1`) streams only 1080p, so `go2rtc.substream` makes
 	no `_sub` stream for it. Use `substream_width` for a smaller one.
+- **Floodlight V2 and Bulb Cam light** ([#205](https://github.com/IDisposable/docker-wyze-bridge/issues/205)):
+	the Spotlight switch now sends the command the Wyze app uses for
+	the `HL_CFL2` and `HL_BC` light (K10790). The cloud command was
+	accepted, but the light did not change. With no viewer, go2rtc
+	opens a short session for the command only. A Bulb Cam streams
+	over WebRTC, so it gets a second go2rtc stream, `<cam>_tutk`, for
+	the light. Not yet tested with this bridge.
+- **Stopped stays stopped**: a camera stopped over MQTT (`state` or
+	`power` off) no longer streams again when go2rtc restarts or at the
+	next discovery refresh. A start or restart command brings it back.
 
 **Docs**
 
