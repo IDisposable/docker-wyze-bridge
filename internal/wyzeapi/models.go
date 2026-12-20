@@ -37,13 +37,16 @@ type ModelSpec struct {
 	// HDProfile: the WebRTC profile go2rtc asks for at quality hd when
 	// WEBRTC_PROFILE is not set.
 	HDProfile string
+	// NoWebRTC: Wyze has no WebRTC (KVS) route for the model, so TUTK
+	// failures do not promote it to WebRTC.
+	NoWebRTC bool
 }
 
 // modelRegistry is the single source of truth for per-model routing.
 var modelRegistry = map[string]ModelSpec{
 	"WYZEC1":         {Name: "V1", FixedResolution: true},
 	"WYZEC1-JZ":      {Name: "V2"},
-	"WYZE_CAKP2JFUS": {Name: "V3"},
+	"WYZE_CAKP2JFUS": {Name: "V3", NoWebRTC: true},
 	"HL_CAM4":        {Name: "V4"},
 	"HL_CAM3P":       {Name: "V3 Pro"},
 	"WYZECP1_JEF":    {Name: "Pan", IsPan: true},
@@ -309,6 +312,12 @@ func (c CameraInfo) HDProfile() string {
 // it does not answer discovery on UDP 32761.
 func (c CameraInfo) HasPortSweep() bool {
 	return modelRegistry[c.Model].PortSweep
+}
+
+// HasWebRTCRoute reports whether Wyze can serve the camera over WebRTC,
+// so a TUTK failure streak can promote it.
+func (c CameraInfo) HasWebRTCRoute() bool {
+	return !modelRegistry[c.Model].NoWebRTC
 }
 
 // IsDoorbell returns true if this is a doorbell camera.

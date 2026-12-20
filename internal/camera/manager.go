@@ -729,8 +729,9 @@ const promotedWebRTCDemoteThreshold = 2
 // recordTUTKFailure bumps the camera's TUTK-fail streak and, if the
 // configured threshold is met, flips the camera to the WebRTC path.
 // Returns true if this call promoted the camera. Only counts when we're
-// currently attempting the TUTK protocol — WebRTC / Gwell paths and
-// already-promoted cameras are skipped. Wyze's 2025-02 firmware
+// currently attempting the TUTK protocol — WebRTC / Gwell paths,
+// already-promoted cameras and models with no WebRTC route are skipped.
+// Wyze's 2025-02 firmware
 // disabled TUTK on newer HL_CAM4 units without disabling the
 // mars-webcsrv KVS path, so promotion recovers those cameras without
 // operator intervention.
@@ -749,17 +750,15 @@ func (m *Manager) recordTUTKFailureAt(cam *Camera, protocol string, now time.Tim
 	if cam.ForceWebRTC() {
 		return false // already promoted
 	}
+	if !cam.GetInfo().HasWebRTCRoute() {
+		return false
+	}
 	streak := cam.IncrementTUTKFail()
 	if streak < threshold {
 		return false
 	}
-	// Cross-check: only promote if the model can plausibly stream
-	// via WebRTC. The shim will call /v4/camera/get_streams which
-	// only returns a KVS URL for cameras Wyze configured for WebRTC;
-	// blindly flipping a model that doesn't have WebRTC available
-	// would just swap one failure mode for another. We approximate
-	// this by allowing promotion for any camera Wyze exposes MAC +
-	// Model on — if promoted WebRTC also fails to deliver video,
+	// A model not flagged NoWebRTC may still have no KVS URL from
+	// /v4/camera/get_streams. If promoted WebRTC delivers no video,
 	// recordPromotedWebRTCFailureAt demotes the camera back to TUTK.
 	if !cam.setForceWebRTCAt(true, now) {
 		return false

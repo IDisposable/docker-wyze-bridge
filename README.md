@@ -139,7 +139,8 @@ plays them. The stream is still available via Wyze's WebRTC backend
 bridge promotes the camera to the WebRTC path for the rest of the
 process lifetime. No config change needed. Watch `/metrics` for the
 `camera/fallback/<name>` issue and the `webrtc (forced)` label on
-the camera row.
+the camera row. The V3 (`WYZE_CAKP2JFUS`) has no WebRTC route, so it
+stays on TUTK.
 
 To pin a camera to WebRTC immediately (skipping the streak), set
 `MODEL_OVERRIDES=HL_CAM4:is_webrtc=true` (HA add-on: **Camera Model

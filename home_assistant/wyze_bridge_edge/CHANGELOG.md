@@ -25,6 +25,15 @@ Edge builds are numbered `5.5.0-edgeYYYYMMDDHHMM`.
 	only, so an external go2rtc must share the bridge's network
 	namespace (for example host networking) to pull OG cameras.
 
+**Fixes**
+
+- **V3 stays on TUTK**: Wyze has no WebRTC route for the V3, so TUTK
+	failures no longer move it to WebRTC.
+- **go2rtc config write errors**: when go2rtc adds or removes a
+	stream but cannot write its config file (a 400 that starts with
+	`yaml:`), the bridge logs a warning and keeps the stream. Before, it
+	took the stream as failed.
+
 ## 5.4.0-edge
 
 Edge builds are numbered `5.4.0-edgeYYYYMMDDHHMM`.

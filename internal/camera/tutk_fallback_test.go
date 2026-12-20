@@ -114,6 +114,23 @@ func TestRecordTUTKFailure_IgnoresNonTUTKProtocols(t *testing.T) {
 	}
 }
 
+func TestRecordTUTKFailure_NoWebRTCRouteNeverPromotes(t *testing.T) {
+	mgr, _ := newTestManager(t)
+	mgr.cfg.TUTKFallbackThreshold = 2
+	cam := newTUTKCam(t, "v3", "WYZE_CAKP2JFUS")
+	for range 10 {
+		if mgr.recordTUTKFailure(cam, "tutk") {
+			t.Fatal("V3 promoted to WebRTC")
+		}
+	}
+	if cam.ForceWebRTC() || cam.TUTKFailStreak() != 0 {
+		t.Errorf("forced=%v streak=%d, want false and 0", cam.ForceWebRTC(), cam.TUTKFailStreak())
+	}
+	if _, p := mgr.streamSourceFor(cam); p != "tutk" {
+		t.Errorf("protocol = %q, want tutk", p)
+	}
+}
+
 func TestRecordTUTKFailure_ThresholdZeroDisables(t *testing.T) {
 	mgr, _ := newTestManager(t)
 	mgr.cfg.TUTKFallbackThreshold = 0
