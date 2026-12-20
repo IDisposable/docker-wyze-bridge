@@ -169,6 +169,7 @@ schema:
         is_webrtc: bool?
         is_pan: bool?
         is_doorbell: bool?
+        port_sweep: bool?
   go2rtc:
     api_port: port?
     api_username: str?

@@ -2,8 +2,81 @@
 
 ## 5.4.0
 
-Not released yet. The changes so far are in the edge add-on's
-CHANGELOG under 5.4.0-edge.
+The go2rtc fork pin is now `fb35170`. It adds the Floodlight V2
+port sweep, the K10790 light command, the commands-only session,
+`audio=false`, the corrected flip values and the cruise point
+endpoints.
+
+**Breaking**
+
+- **Flip switches the right way round**: the camera's flip value is `1`
+	for the normal image and `2` for flipped. The Web UI's Flip On, the
+	MQTT `on` payload and the Home Assistant flip switches sent `1`, so
+	On made the image normal. On now flips the image, and a normal
+	camera shows its flip switches off. The Wyze app's Rotate 180 is
+	both flips on. An automation that sends `on` / `off` or turns the
+	HA flip switch on or off now does the opposite: swap on and off.
+	The raw values `1` and `2` keep their meaning. Needs the go2rtc
+	build in this release.
+
+**Changes**
+
+- **Pan cruise points** ([#105](https://github.com/IDisposable/docker-wyze-bridge/issues/105)):
+	MQTT `set/cruise_point` (`1`-`4`, also a Home Assistant select)
+	moves a pan camera to a stored cruise point. `set/cruise_points`
+	stores a JSON list of `{vertical, horizontal, time}`, and
+	`cruise_points/get` publishes the stored list. Needs the go2rtc
+	build in this release. Not yet tested with this bridge.
+- **Quiet dashboard tiles** ([#136](https://github.com/IDisposable/docker-wyze-bridge/issues/136)):
+	a tile that is streaming with live video hides its badges until
+	hover. A tile with a problem still shows them.
+- **Camera settings shown**: the detail page reads a TUTK camera's
+	flip and night vision values over the live stream's session and
+	marks the matching buttons. REST: `GET
+	/api/cameras/{name}/settings`. Flip and night vision are TUTK
+	commands, so the page shows them only for a TUTK camera.
+- **Audio off** (`camera.audio`, per camera `audio: false`): a TUTK
+	camera's stream now has no audio track and no intercom. The audio
+	switch in the Web UI and over MQTT restarts a streaming TUTK
+	camera's stream.
+- **Faster connects** ([#188](https://github.com/IDisposable/docker-wyze-bridge/issues/188)):
+	after go2rtc finds video, it waits at most 2 s for audio, not 5 s.
+	Some cameras, such as the V1, say they have audio and send none.
+- **V1 substream** ([#188](https://github.com/IDisposable/docker-wyze-bridge/issues/188)):
+	the V1 (`WYZEC1`) streams only 1080p, so `go2rtc.substream` makes
+	no `_sub` stream for it. Use `substream_width` for a smaller one.
+- **Floodlight V2 and Bulb Cam light** ([#205](https://github.com/IDisposable/docker-wyze-bridge/issues/205)):
+	the Spotlight switch now sends the command the Wyze app uses for
+	the `HL_CFL2` and `HL_BC` light (K10790). The cloud command was
+	accepted, but the light did not change. With no viewer, go2rtc
+	opens a short session for the command only. A Bulb Cam streams
+	over WebRTC, so it gets a second go2rtc stream, `<cam>_tutk`, for
+	the light. Not yet tested with this bridge.
+- **Bulb Cam in 2K** ([#124](https://github.com/IDisposable/docker-wyze-bridge/issues/124)):
+	at quality `hd` (the default) go2rtc asks the `HL_BC` for the `2k`
+	profile, 2304x1296, when `camera.webrtc_profile` is not set. At
+	`sd` it asks for nothing, so the camera sends 640x360. Set
+	`webrtc_profile: none` to keep 640x360 at `hd`.
+- **Floodlight V2 over TUTK** ([#144](https://github.com/IDisposable/docker-wyze-bridge/issues/144)):
+	the `HL_CFL2` does not answer TUTK discovery on UDP 32761. go2rtc
+	now sweeps the camera's UDP ports for at most 60 s and keeps the
+	port that answers, so the camera streams and switches its light
+	over TUTK. The new `port_sweep` model override turns this on or off
+	for a model. Not yet tested with this bridge.
+- **Try WebRTC on a TUTK camera**: the bridge's WebRTC shim now serves
+	any camera, so a temporary go2rtc stream
+	`webrtc:http://127.0.0.1:5080/internal/wyze/webrtc/<cam>#format=wyze`
+	can test WebRTC without a change to the camera's own stream. Shim
+	errors and `/api/` sign-in errors are now JSON, so go2rtc shows
+	the reason and not "invalid character".
+- **Stopped stays stopped**: a camera stopped over MQTT (`state` or
+	`power` off) no longer streams again when go2rtc restarts or at the
+	next discovery refresh. A start or restart command brings it back.
+
+**Docs**
+
+- `debug.log_level` changes only the bridge's own log. For go2rtc
+	lines, turn on `debug.force_iotc_detail`.
 
 ## 5.3.0
 
