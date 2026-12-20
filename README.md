@@ -93,7 +93,7 @@ configure the path, the bridge routes based on the model.
 
 | Camera | Wyze ID | Path | Status |
 | ------ | ------- | ---- | ------ |
-| Wyze Cam V1 (HD only) | `WYZEC1` | TUTK | Should work |
+| Wyze Cam V1 (HD only) | `WYZEC1` | TUTK (no DTLS) | Confirmed ([#188](https://github.com/IDisposable/docker-wyze-bridge/issues/188)) |
 | Wyze Cam V2 | `WYZEC1-JZ` | TUTK | Should work |
 | Wyze Cam V3 | `WYZE_CAKP2JFUS` | TUTK | Confirmed |
 | Wyze Cam V3 Pro (2K) | `HL_CAM3P` | TUTK | Should work |
@@ -101,7 +101,7 @@ configure the path, the bridge routes based on the model.
 | Wyze Cam Floodlight | `WYZE_CAKP2JFUS` | TUTK | Should work |
 | Wyze Cam Floodlight V2 (2K) | `HL_CFL2` | TUTK / WebRTC | Confirmed over WebRTC; TUTK finds the camera's port by a sweep (see [Floodlight V2](#floodlight-v2-hl_cfl2)) |
 | Wyze Bulb Cam | `HL_BC` | WebRTC | Confirmed on FW 21.1.7.1256; set `WEBRTC_PROFILE=2k` for 2K (see [Bulb Cam](#bulb-cam-hl_bc)) |
-| Wyze Cam Pan | `WYZECP1_JEF` | TUTK | Should work |
+| Wyze Cam Pan | `WYZECP1_JEF` | TUTK (no DTLS) | Not yet on TUTK SDK 3.1.10 firmware ([#203](https://github.com/IDisposable/docker-wyze-bridge/issues/203)) |
 | Wyze Cam Pan V2 | `HL_PAN2` | TUTK | Should work |
 | Wyze Cam Pan V3 | `HL_PAN3` | TUTK | Mostly working |
 | Wyze Cam Pan Pro (2K) | `HL_PANP` | TUTK | Should work |
