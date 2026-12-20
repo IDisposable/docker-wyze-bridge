@@ -51,7 +51,7 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 
 | PR | Base | Author | Recommendation |
 |---|---|---|---|
-| [#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161) | `dev` | t0nyz0 | **Retest after 5.1.0.** Pan v4 4K over Lake (Agora). Adds an FFmpeg transcode in the bridge for the H.264 preview, which the maintainer does not want. Related: #181. |
+| [#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161) | `dev` | t0nyz0 | **Retest after 5.1.0.** Pan v4 4K over Lake (Agora). Adds an FFmpeg transcode in the bridge for the H.264 preview, which the maintainer does not want. Its Lake client and gateway code are the base for a Lake source; see [DOCS/LAKE_RESEARCH.md](DOCS/LAKE_RESEARCH.md). Related: #141, #181. |
 | [#195](https://github.com/IDisposable/docker-wyze-bridge/pull/195) | `dev` | jaxzin | **Retest after 5.1.0.** GW_DUO night vision over a gwell-proxy control socket, with no bridge client. `GW_DUO` streams over WebRTC, and gwell-proxy starts only for Gwell P2P cameras (OG, Window Cam). |
 | [#167](https://github.com/IDisposable/docker-wyze-bridge/pull/167) | `dev` | KTheMan | **Wait for AlexxIT/go2rtc#2637.** microSD download through an external helper. Try #2637 in the go2rtc fork first. |
 
@@ -64,7 +64,6 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 | [#179](https://github.com/IDisposable/docker-wyze-bridge/issues/179) | TUTK read ignores deadlines. The patch is for go2rtc; take it into the fork. |
 | [#163](https://github.com/IDisposable/docker-wyze-bridge/issues/163) | The #174 escaper is in 5.1.0; ask for a retest. |
 | [#149](https://github.com/IDisposable/docker-wyze-bridge/issues/149), [#190](https://github.com/IDisposable/docker-wyze-bridge/issues/190) | Window Cam freezes on the Gwell relay. The #173 fix is on `dev`; ask for a retest on the next beta, also with `gwell.stall_timeout`. |
-| [#124](https://github.com/IDisposable/docker-wyze-bridge/issues/124) | Ask the reporter to test Bulb Cam on 5.1.0 (WebRTC, `WEBRTC_PROFILE=2k`). |
 | [#147](https://github.com/IDisposable/docker-wyze-bridge/issues/147), [#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170) | WebRTC cameras with no frames. Ask for a retest on the edge add-on with `force_iotc_detail` and `log_level: trace`. |
 | [#133](https://github.com/IDisposable/docker-wyze-bridge/issues/133), [#168](https://github.com/IDisposable/docker-wyze-bridge/issues/168), [#101](https://github.com/IDisposable/docker-wyze-bridge/issues/101) | Doorbell DTLS failures after firmware updates. Get current logs. Merge duplicates when the cause is the same. |
 | [#144](https://github.com/IDisposable/docker-wyze-bridge/issues/144), [#132](https://github.com/IDisposable/docker-wyze-bridge/issues/132) | Floodlight V2 discovery timeout. Ask for a retest with the LAN resolver and the firewall note (#175). |
@@ -83,7 +82,7 @@ Do not add a model without hardware evidence: discovery metadata, firmware and l
 |---|---|---|---|
 | [#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184) | Indoor Cam Pan (`WYZECPANL`) | Firmware 2.1.0.136, no RTSP option. No log. | A `LOG_LEVEL=debug` discovery line. Then try `MODEL_OVERRIDES=WYZECPANL:is_webrtc=true,is_pan=true`. The 2.x firmware is not the 4.x TUTK line; that is a guess. |
 | [#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162) | `ME_DB1` doorbell | Skipped for missing P2P params on 4.5.0; no LAN IP. TUTK gave `IOTC_ER_UNLICENSE` on the old bridge. | `MODEL_OVERRIDES=ME_DB1:is_webrtc=true,is_doorbell=true`. A WebRTC model now needs only MAC and model, so it gets past discovery. If KVS never answers, it is probably Lake, as `ME_WCO3` is. |
-| [#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141) | `ME_WCO3` Solar Cam Pan | Skipped for missing P2P params. SecKatie/wyzeapy#336 played it live over Agora (Lake), not KVS. | None until there is a Lake source. Same work as #181 and #161. |
+| [#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141) | `ME_WCO3` Solar Cam Pan | Skipped for missing P2P params. SecKatie/wyzeapy#336 played it live over Agora (Lake), not KVS, and uses devicemgmt for its settings. | None until there is a Lake source: [DOCS/LAKE_RESEARCH.md](DOCS/LAKE_RESEARCH.md). #161 has the Go client but gates it to `HL_PAN4` and does not send the `device/wakeup` call that wyzeapy#336 sends. |
 | [#125](https://github.com/IDisposable/docker-wyze-bridge/issues/125) | Outdoor V2 (`HL_WCO2`) | Firmware 4.48.4.450, `dtls=false`, base station subnet, next to a `WVODB1`. Failed with `only DTLS cameras are supported`. | Retest on 5.1.1: the fork dials non-DTLS cameras now. If K-auth fails, try a `GO2RTC_EXTRA_STREAMS` copy of the URL with `&hltype=0x100` (see #188). |
 | [#80](https://github.com/IDisposable/docker-wyze-bridge/issues/80) | Battery video doorbell | No model code, no log. | A `LOG_LEVEL=debug` discovery line with the model code. |
 | [#181](https://github.com/IDisposable/docker-wyze-bridge/issues/181) | OG (`GW_GC1`) firmware 1.1.0.123 | Full Lake flow from my.wyze.com; web live view needs a subscription. | Retest on 5.1.1: OG now streams over Gwell LAN-direct (7e62596), which may not need Lake. |
@@ -99,7 +98,7 @@ Do not add a model without hardware evidence: discovery metadata, firmware and l
 | [#140](https://github.com/IDisposable/docker-wyze-bridge/issues/140) | Outdoor v1 (`WVOD1`) behind a `WVODB1` base station: no stream on 4.6.0-beta (`only DTLS cameras are supported`). b27c100 (5.0.0) routes it through the base station. Ask for a retest on 5.1.1. |
 | [#60](https://github.com/IDisposable/docker-wyze-bridge/issues/60) | Unraid. Community docs. |
 | [#142](https://github.com/IDisposable/docker-wyze-bridge/issues/142), [#151](https://github.com/IDisposable/docker-wyze-bridge/issues/151) | Support questions. Answer and close. |
-| [#122](https://github.com/IDisposable/docker-wyze-bridge/issues/122), [#127](https://github.com/IDisposable/docker-wyze-bridge/issues/127), [#136](https://github.com/IDisposable/docker-wyze-bridge/issues/136) | No usable detail. Ask once, then close. |
+| [#122](https://github.com/IDisposable/docker-wyze-bridge/issues/122), [#127](https://github.com/IDisposable/docker-wyze-bridge/issues/127) | No usable detail. Ask once, then close. |
 
 ## Wyze cloud commands
 
@@ -123,6 +122,7 @@ From a source review of wyzeapy, ha-wyzeapi, wyze-sdk, jfarmer08/wyze-api, homeb
 |---|---|
 | gwell-proxy pull | Change gwell-proxy from publish to pull, so the P2P session runs only while there is a viewer. This removes the publish-only slots in `go2rtc.yaml`, the ffmpeg publish step and its timestamp flags. Options: an RTSP server in gwell-proxy (gortsplib) that go2rtc pulls, or go2rtc's `exec:` source on raw H.264 from stdout (check that go2rtc detects it). |
 | gwell-proxy repo | Move gwell-proxy and the vendored Gwell code to its own repository. The Dockerfile builds it from a pinned commit, the same as the go2rtc fork. |
+| Lake source | Lake (Agora) cameras: `ME_WCO3`, `HL_PAN4`. A loopback shim for go2rtc's webrtc source plus the Agora gateway session in the bridge, from #161, with no FFmpeg. Plan and protocol: [DOCS/LAKE_RESEARCH.md](DOCS/LAKE_RESEARCH.md). |
 | Not in the go2rtc fork | Keep Gwell out of go2rtc. In go2rtc, a Gwell hang stops all cameras, the fork diverges more from upstream, and the GPL header of the vendored code mixes with go2rtc's MIT license. The separate process costs some duplicate memory. |
 
 ## Close-out rules
