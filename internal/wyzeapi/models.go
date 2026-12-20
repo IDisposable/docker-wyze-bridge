@@ -34,6 +34,9 @@ type ModelSpec struct {
 	// PortSweep: the camera does not answer discovery on UDP 32761, so
 	// go2rtc sweeps for its port (sweep=true).
 	PortSweep bool
+	// HDProfile: the WebRTC profile go2rtc asks for at quality hd when
+	// WEBRTC_PROFILE is not set.
+	HDProfile string
 }
 
 // modelRegistry is the single source of truth for per-model routing.
@@ -52,8 +55,8 @@ var modelRegistry = map[string]ModelSpec{
 	"HL_CFL2": {Name: "Floodlight V2", LocalLight: true, PortSweep: true},
 	// Bulb Cam: TUTK discovery times out (IOTC_ER_TIMEOUT) and
 	// get_streams returns a mars-webcsrv URL. It sends 640x360 until a
-	// viewer asks for a higher profile (WEBRTC_PROFILE).
-	"HL_BC":   {Name: "Bulb Cam", IsWebRTCStreamer: true, LocalLight: true},
+	// viewer asks for a higher profile; 2k gives 2304x1296.
+	"HL_BC":   {Name: "Bulb Cam", IsWebRTCStreamer: true, LocalLight: true, HDProfile: "2k"},
 	"WYZEDB3": {Name: "Doorbell", IsDoorbell: true},
 	"HL_DB2":  {Name: "Doorbell V2", IsDoorbell: true},
 	"GW_BE1":  {Name: "Doorbell Pro", IsGwell: true, IsWebRTCStreamer: true, IsDoorbell: true},
@@ -294,6 +297,12 @@ func (c CameraInfo) HasFixedResolution() bool {
 // TUTK only.
 func (c CameraInfo) HasLocalLight() bool {
 	return modelRegistry[c.Model].LocalLight
+}
+
+// HDProfile is the WebRTC profile asked for at quality hd when no
+// WEBRTC_PROFILE is set, or "".
+func (c CameraInfo) HDProfile() string {
+	return modelRegistry[c.Model].HDProfile
 }
 
 // HasPortSweep reports whether go2rtc sweeps for the camera's port when

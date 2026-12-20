@@ -921,7 +921,7 @@ LONGITUDE           float    decimal degrees
 QUALITY_{CAM_NAME}  string   "hd" | "sd"
 AUDIO_{CAM_NAME}    bool
 RECORD_{CAM_NAME}   bool
-WEBRTC_PROFILE      string   KVS profile for WebRTC cameras, e.g. "2k"; "none" = no request
+WEBRTC_PROFILE      string   KVS profile for WebRTC cameras, e.g. "2k"; "none" = no request; unset = the model's HDProfile at quality hd (HL_BC: "2k")
 WEBRTC_PROFILE_{CAM_NAME}  string
 ONVIF_PORT_{CAM_NAME}      int      a port of its own for one camera, at /onvif/device_service
 SUBSTREAM_WIDTH     int      adds <cam>_sub, transcoded by go2rtc's ffmpeg to this width on demand; 0 = off

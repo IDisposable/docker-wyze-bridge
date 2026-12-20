@@ -23,6 +23,11 @@ Edge builds are numbered `5.4.0-edgeYYYYMMDDHHMM`.
 	opens a short session for the command only. A Bulb Cam streams
 	over WebRTC, so it gets a second go2rtc stream, `<cam>_tutk`, for
 	the light. Not yet tested with this bridge.
+- **Bulb Cam in 2K** ([#124](https://github.com/IDisposable/docker-wyze-bridge/issues/124)):
+	at quality `hd` (the default) go2rtc asks the `HL_BC` for the `2k`
+	profile, 2304x1296, when `camera.webrtc_profile` is not set. At
+	`sd` it asks for nothing, so the camera sends 640x360. Set
+	`webrtc_profile: none` to keep 640x360 at `hd`.
 - **Floodlight V2 over TUTK** ([#144](https://github.com/IDisposable/docker-wyze-bridge/issues/144)):
 	the `HL_CFL2` does not answer TUTK discovery on UDP 32761. go2rtc
 	now sweeps the camera's UDP ports for at most 60 s and keeps the

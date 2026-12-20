@@ -23,7 +23,7 @@ func TestStreamSourceFor_WebRTCProfile(t *testing.T) {
 		want    string
 		wantNot string
 	}{
-		{"unset", "", "#format=wyze", "profile="},
+		{"unset", "", "#format=wyze#profile=2k", ""},
 		{"none", "none", "#format=wyze", "profile="},
 		{"global 2k", "2k", "#format=wyze#profile=2k", ""},
 	}
@@ -58,5 +58,22 @@ func TestStreamSourceFor_WebRTCProfilePerCamera(t *testing.T) {
 	}
 	if u, _ := mgr.streamSourceFor(newBulbCam("porch")); !strings.HasSuffix(u, "#profile=2k") {
 		t.Errorf("global 2k: got %q", u)
+	}
+}
+
+func TestStreamSourceFor_HDProfileDefault(t *testing.T) {
+	// With no WEBRTC_PROFILE, a Bulb Cam at hd asks for 2k, at sd for
+	// nothing. A model with no HDProfile asks for nothing.
+	mgr, _ := newTestManager(t)
+
+	sd := newBulbCam("bulb")
+	sd.SetQuality("sd")
+	if u, _ := mgr.streamSourceFor(sd); strings.Contains(u, "profile=") {
+		t.Errorf("Bulb Cam at sd: got %q", u)
+	}
+
+	pro := NewCamera(wyzeapi.CameraInfo{Name: "front", Model: "GW_BE1", MAC: "AABBCCDDFF01"}, "hd", true, false)
+	if u, _ := mgr.streamSourceFor(pro); strings.Contains(u, "profile=") {
+		t.Errorf("Doorbell Pro at hd: got %q", u)
 	}
 }

@@ -99,9 +99,9 @@ configuration:
       webrtc_profile:
         name: WebRTC Profile
         description: >-
-          Profile that go2rtc asks a WebRTC camera for, for example 2k for
-          the Bulb Cam. The Bulb Cam sends 640x360 without it. Empty or none
-          asks for nothing.
+          Profile that go2rtc asks a WebRTC camera for, for example 2k. none
+          asks for nothing. Empty: the Bulb Cam asks for 2k at quality hd and
+          sends 640x360 at sd.
       tutk_fallback_threshold:
         name: TUTK to WebRTC Fallback
         description: >-

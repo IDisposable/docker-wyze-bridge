@@ -405,9 +405,21 @@ func (m *Manager) Reregister(ctx context.Context) {
 func (m *Manager) streamSourceFor(cam *Camera) (url, protocol string) {
 	name, url, protocol := cam.streamRoute()
 	if protocol == "webrtc" {
-		url = m.webrtcSource(name, m.cfg.CamWebRTCProfile(name))
+		url = m.webrtcSource(name, m.webrtcProfile(cam))
 	}
 	return url, protocol
+}
+
+// webrtcProfile is the profile go2rtc asks cam for: WEBRTC_PROFILE, else
+// at quality hd the model's HDProfile.
+func (m *Manager) webrtcProfile(cam *Camera) string {
+	if p := m.cfg.CamWebRTCProfile(cam.Name()); p != "" {
+		return p
+	}
+	if cam.GetQuality() == "hd" {
+		return cam.GetInfo().HDProfile()
+	}
+	return ""
 }
 
 // webrtcSource is cam's go2rtc #format=wyze source. go2rtc sends a
