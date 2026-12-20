@@ -261,16 +261,17 @@ own flip settings (see the detail page).
 ### Camera controls
 
 The detail page has a **Camera** row for settings that live on the
-camera itself and go through the Wyze cloud: flip horizontal, flip
-vertical, night vision (auto / on / off) and **⟲ Reboot camera**.
-These are the same properties the MQTT `set` topics drive, so a
-change made here is mirrored to the camera's MQTT state topic and
-Home Assistant stays in step. Green means the command was accepted,
-red means it was not. On a TUTK camera the page reads the current flip
-and night vision values over the live stream's session and marks the
-matching buttons; with no live stream they stay unmarked. Reboot asks
-first, restarts the camera (the stream drops
-for about a minute) and re-registers the go2rtc stream so it dials
+camera itself: flip horizontal, flip vertical, night vision (auto /
+on / off) and **⟲ Reboot camera**. Flip and night vision are TUTK
+commands, so they show only for a camera that streams over TUTK;
+reboot goes through the Wyze cloud and shows for all cameras. These
+are the same properties the MQTT `set` topics drive, so a change
+made here is mirrored to the camera's MQTT state topic and Home
+Assistant stays in step. Green means the command was accepted, red
+means it was not. The page reads the current flip and night vision
+values over the live stream's session and marks the matching buttons;
+with no live stream they stay unmarked. Reboot asks first, restarts
+the camera (the stream drops for about a minute) and re-registers the go2rtc stream so it dials
 the camera fresh when it's back; **Restart Stream** next to it only
 re-registers the stream. REST: `POST /api/cameras/{name}/property`
 with `{"property":"hor_flip","value":"on"}` (any name from the MQTT

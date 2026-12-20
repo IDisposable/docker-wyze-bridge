@@ -12,6 +12,7 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 )
@@ -206,5 +207,23 @@ func TestRenderCamera_Controls(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("detail page missing %q", want)
 		}
+	}
+}
+
+func TestRenderCamera_NoTUTKSettings(t *testing.T) {
+	// A WebRTC camera has no flip or night vision command, so the page
+	// shows only the reboot button.
+	srv, _ := testServer(t)
+	cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "door", Model: "GW_BE1", MAC: "AABBCCDDEEFF"}, "hd", true, false)
+	cam.SetState(camera.StateStreaming)
+	srv.camMgr.InjectCamera("door", cam)
+	w := httptest.NewRecorder()
+	srv.handleCameraPage(w, httptest.NewRequest("GET", "/camera/door", nil))
+	body := w.Body.String()
+	if strings.Contains(body, `class="prop-btn"`) || strings.Contains(body, `id="settings-state"`) {
+		t.Error("WebRTC camera page has flip or night vision controls")
+	}
+	if !strings.Contains(body, `class="reboot-btn danger" data-cam="door"`) {
+		t.Error("WebRTC camera page has no reboot button")
 	}
 }
