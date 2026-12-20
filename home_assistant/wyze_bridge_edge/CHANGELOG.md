@@ -28,7 +28,9 @@ Edge builds are numbered `5.5.0-edgeYYYYMMDDHHMM`.
 **Fixes**
 
 - **V3 stays on TUTK**: Wyze has no WebRTC route for the V3, so TUTK
-	failures no longer move it to WebRTC.
+	failures no longer move it to WebRTC. The new `no_webrtc` model
+	override does the same for another model, for example the V3 Pro
+	(`HL_CAM3P`), which is not tested.
 - **go2rtc config write errors**: when go2rtc adds or removes a
 	stream but cannot write its config file (a 400 that starts with
 	`yaml:`), the bridge logs a warning and keeps the stream. Before, it

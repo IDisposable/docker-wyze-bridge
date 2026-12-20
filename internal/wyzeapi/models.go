@@ -107,7 +107,7 @@ func RegisterModel(model string, spec ModelSpec) {
 //	GW_NEW:name=Made-up Cam,is_gwell=true,is_gwell_p2p=true
 //
 // Flag names (case-insensitive): name, is_gwell, is_gwell_p2p,
-// is_webrtc, is_pan, is_doorbell, port_sweep. Returns a slice of (model, err)
+// is_webrtc, is_pan, is_doorbell, port_sweep, no_webrtc. Returns a slice of (model, err)
 // for entries that failed to parse so the caller can log them; the
 // successful entries are applied regardless.
 func ApplyModelOverrides(raw string) []ModelOverrideError {
@@ -153,6 +153,8 @@ func ApplyModelOverrides(raw string) []ModelOverrideError {
 				spec.IsDoorbell = parseBoolFlag(v)
 			case "port_sweep":
 				spec.PortSweep = parseBoolFlag(v)
+			case "no_webrtc":
+				spec.NoWebRTC = parseBoolFlag(v)
 			default:
 				errs = append(errs, ModelOverrideError{Entry: entry, Err: fmt.Errorf("unknown flag %q", k)})
 				entryErr = true
