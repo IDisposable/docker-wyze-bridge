@@ -8,7 +8,13 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 )
+
+// loopPanicDelay is the wait before a session loop that panicked runs
+// again.
+var loopPanicDelay = 5 * time.Second
 
 // sessionLoop runs a camera's P2P sessions until stop closes. Each P2P
 // session writes its H.264 bytes to a new writer from newSink.
@@ -81,7 +87,10 @@ func (h *hub) detach(r *reader) {
 	}
 	h.gen++
 	gen := h.gen
-	h.timer = time.AfterFunc(h.linger, func() { h.expire(gen) })
+	h.timer = time.AfterFunc(h.linger, func() {
+		defer safe.Recover(h.id + " linger")
+		h.expire(gen)
+	})
 }
 
 func (h *hub) expire(gen int) {
@@ -122,18 +131,27 @@ func (h *hub) startLocked() {
 	newSink := func() io.Writer {
 		return newNALEscaper(newAUBuilder(clock, h.now, h.publish))
 	}
-	go func() {
+	safe.Go(h.id+" hub", func() {
 		defer close(done)
 		if prev != nil {
 			<-prev // never two sessions for one camera
 		}
-		select {
-		case <-stop:
-			return
-		default:
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			if !safe.Call(h.id+" session loop", func() { h.loop(h.id, newSink, stop) }) {
+				return
+			}
+			select {
+			case <-stop:
+				return
+			case <-time.After(loopPanicDelay):
+			}
 		}
-		h.loop(h.id, newSink, stop)
-	}()
+	})
 }
 
 func (h *hub) stopLocked() {
@@ -192,7 +210,7 @@ func (p *proxy) routes() http.Handler {
 	if p.ctl != nil {
 		p.controlRoutes(mux)
 	}
-	return mux
+	return safe.Handler("http", mux)
 }
 
 func (p *proxy) hub(id string) *hub {

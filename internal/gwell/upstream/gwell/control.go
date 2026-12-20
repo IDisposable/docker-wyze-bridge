@@ -9,6 +9,8 @@ import (
 	"net"
 	"sync"
 	"time"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 )
 
 // A ControlSession is a Gwell session that sends settings, never video.
@@ -115,7 +117,7 @@ func OpenControl(ctx context.Context, cfg ControlConfig) (*ControlSession, error
 	}
 	_ = conn.SetReadDeadline(time.Time{})
 	cs := newControlSession(conn, routingID, cfg.Token.AccessID, s.certResult.SessionKey, s.pwdKey, s.devices, s.sqnum)
-	go cs.readLoop()
+	safe.Go("gwell control read", cs.readLoop, func() { _ = cs.conn.Close() })
 	return cs, nil
 }
 

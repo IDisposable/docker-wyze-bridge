@@ -12,6 +12,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/proc"
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 )
 
 // gwell-proxy writes a status line every 10s on gwellStatusFD
@@ -28,6 +29,8 @@ const (
 // gwellStatus is the part of a status line the bridge uses.
 type gwellStatus struct {
 	Cameras map[string]gwellCamStatus `json:"cameras"`
+	Panics  safe.Stats                `json:"panics"`
+	ByName  safe.Names                `json:"panics_by_name"`
 }
 
 // gwellCamStatus is one camera in a status line. ActiveSince is zero
@@ -43,16 +46,20 @@ type gwellWatch struct {
 	started time.Time
 	beat    time.Time
 	last    gwellStatus
+	health  *proc.Tracker // gets the panic counts; nil in tests
 }
 
-func newGwellWatch(started time.Time) *gwellWatch {
-	return &gwellWatch{started: started}
+func newGwellWatch(started time.Time, health *proc.Tracker) *gwellWatch {
+	return &gwellWatch{started: started, health: health}
 }
 
 func (w *gwellWatch) update(st gwellStatus, at time.Time) {
 	w.mu.Lock()
 	w.beat, w.last = at, st
 	w.mu.Unlock()
+	if w.health != nil {
+		w.health.SetRunPanics(st.Panics, st.ByName)
+	}
 }
 
 // read parses status lines from r until EOF.

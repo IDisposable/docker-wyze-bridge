@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 )
 
 // Video is what the bridge actually knows about frames arriving, as
@@ -402,12 +403,12 @@ func (m *Manager) claimRestart(cam *Camera, now time.Time, gap time.Duration) (*
 func (m *Manager) launchRestart(go2rtc *go2rtcmgr.APIClient, cam *Camera, reason string, gap time.Duration) {
 	m.log.Warn().Str("cam", cam.Name()).Str("reason", reason).Dur("next_in", gap).
 		Msg("restarting a stream with no video")
-	go func() {
+	safe.Go("stream restart "+cam.Name(), func() {
 		m.registerStream(context.Background(), go2rtc, cam)
 		if cam.GetState() == StateStreaming && m.onStreamRestart != nil {
 			m.onStreamRestart(cam, reason)
 		}
-	}()
+	})
 }
 
 // restartStream puts a camera's go2rtc stream back (a PUT, which

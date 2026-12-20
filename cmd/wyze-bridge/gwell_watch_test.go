@@ -52,7 +52,7 @@ func TestGwellVerdict(t *testing.T) {
 		{"session just started", long, now, statusAt(cam{long, fresh}), ""},
 	}
 	for _, tt := range tests {
-		w := newGwellWatch(tt.started)
+		w := newGwellWatch(tt.started, nil)
 		if !tt.beat.IsZero() {
 			w.update(tt.st, tt.beat)
 		}
@@ -64,7 +64,7 @@ func TestGwellVerdict(t *testing.T) {
 }
 
 func TestGwellWatchReadsLines(t *testing.T) {
-	w := newGwellWatch(time.Now())
+	w := newGwellWatch(time.Now(), nil)
 	w.read(strings.NewReader("not json\n{\"cameras\":{\"garage\":{\"bytes\":10,\"last_data_at\":\"2026-12-19T12:00:00Z\"}}}\n"), zerolog.Nop())
 	if w.beat.IsZero() {
 		t.Fatal("no beat after a good line")
@@ -88,7 +88,7 @@ func TestWatchGwellKills(t *testing.T) {
 	killed := make(chan string, 1)
 	var health proc.Tracker
 	health.Up()
-	go watchGwell(cmd, newGwellWatch(time.Now().Add(-2*gwellBeatTimeout)), 10*time.Millisecond, exited, killed, &health, zerolog.Nop())
+	go watchGwell(cmd, newGwellWatch(time.Now().Add(-2*gwellBeatTimeout), nil), 10*time.Millisecond, exited, killed, &health, zerolog.Nop())
 
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()

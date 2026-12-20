@@ -9,7 +9,10 @@ import (
 	"time"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/gwell/upstream/gwell"
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 )
+
+var errControlOpenPanic = errors.New("control session open panicked")
 
 // Camera settings go over a short control session of their own
 // (gwell.ControlSession), never over a video session: the P2P server
@@ -185,13 +188,13 @@ func (b *controlBroker) closeLocked() {
 	}
 	// Set before the close ends, so an open that starts now waits.
 	handshakes.closed(time.Now())
-	go func() {
+	safe.Go("control close", func() {
+		if done != nil {
+			defer close(done)
+		}
 		s.Close()
 		log.Printf("[control] session closed after %s", age.Round(time.Second))
-		if done != nil {
-			close(done)
-		}
-	}()
+	})
 }
 
 // acquire returns a usable session, opening one when there is none.
@@ -239,7 +242,11 @@ func (b *controlBroker) acquire(ctx context.Context, camID string) (controlConn,
 		done := make(chan struct{})
 		b.opening = done
 		b.mu.Unlock()
-		s, err := b.open(ctx, camID)
+		// A panic in open must still clear b.opening, or every later
+		// request waits on it.
+		var s controlConn
+		err := errControlOpenPanic
+		safe.Call("control open", func() { s, err = b.open(ctx, camID) })
 		b.mu.Lock()
 		b.opening = nil
 		close(done)
@@ -273,6 +280,7 @@ func (b *controlBroker) release(s controlConn, superseded bool) {
 		b.idle.Stop()
 	}
 	b.idle = time.AfterFunc(ctlIdle, func() {
+		defer safe.Recover("control idle")
 		b.mu.Lock()
 		defer b.mu.Unlock()
 		if b.sess == s && b.users == 0 {

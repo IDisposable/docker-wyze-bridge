@@ -7,6 +7,7 @@ import (
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
 	"github.com/IDisposable/docker-wyze-bridge/internal/lanresolve"
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 )
 
 // LANResolver is the slice of internal/lanresolve the manager uses.
@@ -201,10 +202,11 @@ func (m *Manager) RecheckLanIPs(ctx context.Context) {
 			break
 		}
 		wg.Add(1)
-		go func(c *Camera) {
+		c := cam
+		safe.Go("lan ip recheck "+c.Name(), func() {
 			defer wg.Done()
 			m.recheckLanIP(ctx, r, go2rtc, c)
-		}(cam)
+		})
 	}
 	wg.Wait()
 }

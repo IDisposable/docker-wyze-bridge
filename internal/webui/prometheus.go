@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sort"
 	"strings"
 )
 
@@ -28,6 +29,8 @@ import (
 //	wyze_bridge_recordings_bytes_total
 //	wyze_bridge_recordings_bytes{camera=}
 //	wyze_bridge_sse_clients
+//	wyze_bridge_panics_recovered_total{process=}
+//	wyze_bridge_panics_recovered_by_goroutine_total{process=,goroutine=}
 func (s *Server) handlePrometheus(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	snap := s.buildMetricsSnapshot()
@@ -51,6 +54,8 @@ func (s *Server) handlePrometheus(w http.ResponseWriter, r *http.Request) {
 	writeGauge(w, "wyze_bridge_sse_clients",
 		"Active SSE client connections.",
 		float64(snap.Bridge.SSEClients), nil)
+
+	writePanics(w, snap.Bridge.Panics, snap.Bridge.GwellPanics)
 
 	if snap.Issues != nil {
 		writeGauge(w, "wyze_bridge_issues_total",
@@ -168,6 +173,39 @@ func sortStrings(xs []string) {
 	for i := 1; i < len(xs); i++ {
 		for j := i; j > 0 && xs[j-1] > xs[j]; j-- {
 			xs[j-1], xs[j] = xs[j], xs[j-1]
+		}
+	}
+}
+
+// writePanics writes the recovered panic counters: the total of each
+// process, and the count of each goroutine name.
+func writePanics(w io.Writer, bridge PanicSummary, gwell *PanicSummary) {
+	procs := []struct {
+		name string
+		p    PanicSummary
+	}{{"bridge", bridge}}
+	if gwell != nil {
+		procs = append(procs, struct {
+			name string
+			p    PanicSummary
+		}{"gwell-proxy", *gwell})
+	}
+	fmt.Fprintln(w, "# HELP wyze_bridge_panics_recovered_total Panics recovered since the bridge started.")
+	fmt.Fprintln(w, "# TYPE wyze_bridge_panics_recovered_total counter")
+	for _, pr := range procs {
+		fmt.Fprintf(w, "wyze_bridge_panics_recovered_total%s %d\n", fmtLabels(map[string]string{"process": pr.name}), pr.p.Count)
+	}
+	fmt.Fprintln(w, "# HELP wyze_bridge_panics_recovered_by_goroutine_total Panics recovered since the bridge started, by goroutine name.")
+	fmt.Fprintln(w, "# TYPE wyze_bridge_panics_recovered_by_goroutine_total counter")
+	for _, pr := range procs {
+		names := make([]string, 0, len(pr.p.ByName))
+		for n := range pr.p.ByName {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		for _, n := range names {
+			fmt.Fprintf(w, "wyze_bridge_panics_recovered_by_goroutine_total%s %d\n",
+				fmtLabels(map[string]string{"process": pr.name, "goroutine": n}), pr.p.ByName[n])
 		}
 	}
 }

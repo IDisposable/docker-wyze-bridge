@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 )
 
 type fakeLister []string
@@ -225,4 +227,29 @@ func TestHubPublish_SlowReaderSkipsToKey(t *testing.T) {
 	if f := <-r.frames; !f.key {
 		t.Error("reader did not restart at the key frame")
 	}
+}
+
+func TestHub_SessionLoopPanicRunsAgain(t *testing.T) {
+	old := loopPanicDelay
+	loopPanicDelay = time.Millisecond
+	t.Cleanup(func() { loopPanicDelay = old })
+	safe.SetReporter(func(string, any, []byte) {})
+	t.Cleanup(func() { safe.SetReporter(nil) })
+
+	var runs atomic.Int32
+	again := make(chan struct{})
+	h := newHub("PANIC", func(_ string, _ func() io.Writer, stop <-chan struct{}) {
+		if runs.Add(1) == 1 {
+			panic("bad packet")
+		}
+		close(again)
+		<-stop
+	}, time.Hour, 15)
+	h.attach()
+	select {
+	case <-again:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("session loop did not run again, runs=%d", runs.Load())
+	}
+	h.shutdown()
 }

@@ -13,6 +13,7 @@ import (
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/camcmd"
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 )
 
@@ -132,6 +133,7 @@ func NewClient(ctx context.Context, cfg Config, camMgr *camera.Manager, api *wyz
 	)
 
 	opts.SetOnConnectHandler(func(_ paho.Client) {
+		defer safe.Recover("mqtt on connect")
 		c.mu.Lock()
 		c.connected = true
 		c.mu.Unlock()
@@ -140,6 +142,7 @@ func NewClient(ctx context.Context, cfg Config, camMgr *camera.Manager, api *wyz
 	})
 
 	opts.SetConnectionLostHandler(func(_ paho.Client, err error) {
+		defer safe.Recover("mqtt connection lost")
 		c.mu.Lock()
 		c.connected = false
 		c.mu.Unlock()
@@ -161,7 +164,7 @@ const connectRetryEvery = 15 * time.Second
 func (c *Client) Connect() error {
 	err := c.dial()
 	if err != nil {
-		go c.retryConnect(err)
+		go safe.Loop(c.rootCtx, "mqtt connect retry", func(context.Context) { c.retryConnect(err) })
 	}
 	return err
 }
@@ -274,21 +277,24 @@ func (c *Client) publishGuarded(topic string, payload any, retained bool) {
 		return
 	}
 	token := c.paho.Publish(topic, 1, retained, payload)
-	go func() {
+	safe.Go("mqtt publish "+topic, func() {
 		defer func() { <-c.publishSem }()
 		token.Wait()
 		if err := token.Error(); err != nil {
 			c.log.Warn().Err(err).Str("topic", topic).Msg("MQTT publish failed")
 		}
-	}()
+	})
 }
 
 func (c *Client) subscribe(topic string, handler paho.MessageHandler) {
-	token := c.paho.Subscribe(topic, 1, handler)
-	go func() {
+	token := c.paho.Subscribe(topic, 1, func(cl paho.Client, msg paho.Message) {
+		defer safe.Recover("mqtt handler " + msg.Topic())
+		handler(cl, msg)
+	})
+	safe.Go("mqtt subscribe "+topic, func() {
 		token.Wait()
 		if err := token.Error(); err != nil {
 			c.log.Warn().Err(err).Str("topic", topic).Msg("MQTT subscribe failed")
 		}
-	}()
+	})
 }

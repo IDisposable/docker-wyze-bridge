@@ -22,6 +22,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -39,6 +40,7 @@ import (
 	"time"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/gwell/upstream/gwell"
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 )
 
 const (
@@ -52,7 +54,10 @@ const (
 	nominalFPS = 15
 )
 
-var errTokenFresh = errors.New("token still fresh")
+var (
+	errTokenFresh   = errors.New("token still fresh")
+	errSessionPanic = errors.New("session panicked")
+)
 
 // proxyOpts holds the session tuning flags.
 type proxyOpts struct {
@@ -181,7 +186,8 @@ func main() {
 		log.Fatalf("[main] --shim-url is required")
 	}
 	if *statusFD > 0 {
-		go runStatus(openStatusFD(*statusFD))
+		statusFile := openStatusFD(*statusFD)
+		go safe.Loop(context.Background(), "status", func(context.Context) { runStatus(statusFile) })
 	}
 	log.Printf("[main] shim=%s listen=%s linger=%s deadman=%s stall=%s reconnect-delay=%s",
 		*apiURL, *listen, *linger, opts.deadmanTimeout, opts.stallTimeout, opts.reconnectDelay)
@@ -203,11 +209,11 @@ func main() {
 		log.Fatalf("[main] listen %s: %v", *listen, err)
 	}
 	srv := &http.Server{Handler: p.routes(), ReadHeaderTimeout: 10 * time.Second}
-	go func() {
+	safe.Go("serve", func() {
 		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("[main] serve: %v", err)
 		}
-	}()
+	})
 	log.Printf("[main] serving MPEG-TS on http://%s/stream/<cameraID>, settings on /control/<cameraID>/", ln.Addr())
 
 	sigCh := make(chan os.Signal, 1)
@@ -406,14 +412,6 @@ func streamCamera(client *wyzeShimClient, cameraID string, sink io.Writer, stop 
 	// === SERIALIZED SECTION ===
 	// Only one camera does the P2P handshake at a time, so sessions on
 	// the P2P server do not interfere.
-	log.Printf("[%s] Waiting for connect lock...", cameraID)
-	connectMu.Lock()
-	log.Printf("[%s] Acquired connect lock, starting P2P session", cameraID)
-	handshakes.started(time.Now())
-	controlBrk.videoStarting()
-
-	token, serverAddr, devices := getSharedState()
-
 	// Release the handshake lock as soon as this camera streams (or
 	// after cameraStagger at the latest) so the other cameras do not
 	// wait the full stagger on every reconnect.
@@ -424,6 +422,15 @@ func streamCamera(client *wyzeShimClient, cameraID string, sink io.Writer, stop 
 			log.Printf("[%s] Released connect lock", cameraID)
 		})
 	}
+	log.Printf("[%s] Waiting for connect lock...", cameraID)
+	connectMu.Lock()
+	// A panic must not keep the lock from the other cameras.
+	defer safe.OnPanic(unlock)
+	log.Printf("[%s] Acquired connect lock, starting P2P session", cameraID)
+	handshakes.started(time.Now())
+	controlBrk.videoStarting()
+
+	token, serverAddr, devices := getSharedState()
 	var streamedFlag atomic.Bool
 	sess := gwell.NewSession(gwell.SessionConfig{
 		Token:        token,
@@ -442,13 +449,13 @@ func streamCamera(client *wyzeShimClient, cameraID string, sink io.Writer, stop 
 	defer func() { streamed = streamedFlag.Load() }()
 
 	errCh := make(chan error, 1)
-	go func() {
+	safe.Go(cameraID+" session", func() {
 		errCh <- sess.Run(cameraID)
-	}()
-	go func() {
+	}, func() { errCh <- errSessionPanic })
+	safe.Go(cameraID+" stagger", func() {
 		time.Sleep(cameraStagger)
 		unlock()
-	}()
+	})
 	// === END SERIALIZED SECTION ===
 
 	// Monitor: deadman switch and stop signal.

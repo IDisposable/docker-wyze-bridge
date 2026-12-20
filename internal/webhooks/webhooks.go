@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/rs/zerolog"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 )
 
 // Event types sent to webhook endpoints.
@@ -99,7 +101,7 @@ func (c *Client) Send(ctx context.Context, event, camera string, data map[string
 	}
 
 	for _, url := range c.urls {
-		go c.post(ctx, url, body, event, camera)
+		safe.Go("webhook "+string(event), func() { c.post(ctx, url, body, event, camera) })
 	}
 }
 

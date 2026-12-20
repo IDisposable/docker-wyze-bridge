@@ -15,6 +15,7 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/config"
 	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
 	"github.com/IDisposable/docker-wyze-bridge/internal/onvif"
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
 )
 
@@ -76,7 +77,7 @@ func setupONVIF(ctx context.Context, cfg *config.Config, camMgr *camera.Manager,
 		Bool("discovery", cfg.ONVIFDiscovery).
 		Bool("auth", user != "").
 		Msg("ONVIF server on: one device per camera at /onvif/<cam_name>/device_service")
-	go srv.Run(ctx, 15*time.Second)
+	safe.Go("onvif", func() { srv.Run(ctx, 15*time.Second) })
 	return srv
 }
 

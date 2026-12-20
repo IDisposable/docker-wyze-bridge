@@ -22,6 +22,7 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/gwellctl"
 	"github.com/IDisposable/docker-wyze-bridge/internal/hacore"
 	"github.com/IDisposable/docker-wyze-bridge/internal/issues"
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
 )
@@ -81,6 +82,7 @@ type Server struct {
 	gwell         camcmd.Gwell // nil when GWELL_ENABLED is off
 	onPropertySet PropertySetObserver
 	lanResolver   LanResolverInfo
+	gwellPanics   atomic.Pointer[func() PanicSummary]
 	// layouts holds the dashboard tile order + lock; see layout.go.
 	layouts layoutStore
 	// addon holds the add-on slug for /dashboard.yaml links; see dashboard.go.
@@ -269,7 +271,7 @@ func (s *Server) StartTime() time.Time {
 func (s *Server) Start() error {
 	s.srv = &http.Server{
 		Addr:         fmt.Sprintf(":%d", s.cfg.BridgePort),
-		Handler:      s.handler(),
+		Handler:      safe.Handler("webui", s.handler()),
 		ReadTimeout:  30 * time.Second,
 		WriteTimeout: 60 * time.Second,
 		IdleTimeout:  120 * time.Second,

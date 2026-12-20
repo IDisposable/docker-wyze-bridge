@@ -101,10 +101,54 @@ Docker Container
 
 go2rtc is a separate process because its `internal/` packages aren't
 importable and its HTTP API is stable. `gwell-proxy` is a separate
-process because we vendor `github.com/wlatic/hacky-wyze-gwell` as
-its own Go module (its `go.mod` path doesn't match its repo URL, so
-it can't be `go get`'d) and because it owns the P2P sessions and
-serves their video to go2rtc (4.3).
+process to isolate crashes. The vendored Gwell code
+(`internal/gwell/upstream/gwell`, from
+`github.com/wlatic/hacky-wyze-gwell`) parses camera UDP packets.
+Panic guards (4.2.1) recover a panic, but a Go runtime fatal error,
+such as a concurrent map write or no more memory, ends the process
+and no `recover` catches it. In a separate process, such a crash
+restarts only gwell-proxy (4.7, sidecar processes). The bridge, MQTT,
+the WebUI and go2rtc supervision continue. gwell-proxy owns the P2P
+sessions and serves their video to go2rtc (4.3).
+
+#### 4.2.1 Panic guards
+
+Every goroutine in the bridge and in gwell-proxy starts through
+`internal/safe`, so a panic does not end the process. The only `go`
+statement outside that package is `go safe.Loop(...)`;
+`TestNoBareGoStatements` fails on any other. A recovered panic goes
+to the log at error with the goroutine name and its stack.
+gwell-proxy writes it to stderr as a `panic:` line, so the bridge
+relays it at error.
+
+| Helper | Use | After a panic |
+| ------ | --- | ------------- |
+| `safe.Go(name, fn, then...)` | Every other goroutine | `then` runs after the deferred calls of `fn`, for example to close a Gwell session or to send a failed result to a waiter. The goroutine ends. |
+| `safe.Loop(ctx, name, fn)` | A long-lived loop that can start from its beginning (pollers, pruners, the discovery loop, the gwell-proxy supervisor) | `fn` runs again after 1 s, doubling to 1 min, and back to 1 s once a run lasts 5 min. |
+| `safe.Call(name, fn)` | One pass of a loop that must not start again from its beginning (a snapshot tick, an ONVIF sync, a queued MQTT command, a log relay) | The call returns `true` and the loop continues. |
+| `defer safe.Recover(name, then...)` | The first line of a callback that a library runs on its own goroutine (paho handlers, `time.AfterFunc`) | `then` runs and the callback returns. |
+| `defer safe.OnPanic(fns...)` | Code that holds a resource a recover further up would leave held (the gwell-proxy connect lock, a running child) | `fns` run, then the panic goes on. |
+| `safe.Handler(name, h)` | The WebUI, ONVIF and gwell-proxy HTTP servers | The response is aborted with `http.ErrAbortHandler`. |
+
+A log relay that stops reading blocks its child on the next write,
+so the go2rtc and gwell-proxy relays read again after a panic. When
+the go2rtc exit watcher panics, it still schedules the restart.
+
+Each recovered panic is counted by goroutine name (`safe.Snapshot`,
+`safe.ByName`: the first 16 names keep their place, the other 48
+places go to the names that panicked most recently, and a name that
+loses its place adds its count to `other`). gwell-proxy sends its
+counts on its status line, and the bridge adds them up over
+gwell-proxy restarts (`proc.Tracker`). The counts are on MQTT
+(`bridge/panics`, the `panics` field of `bridge/gwell_proxy`), on
+Prometheus (`wyze_bridge_panics_recovered_total`) and on the
+`/metrics` page. A rising count means a part that fails again and
+again.
+
+A crash that no guard catches ends the bridge. Docker
+(`restart: unless-stopped`) or the HA add-on watchdog starts it
+again, and the next start reports the crash from
+`$STATE_DIR/crash.log` (5.1.3).
 
 Every interaction with go2rtc is through `http://127.0.0.1:1984/api/`.
 The bridge writes a skeletal YAML at startup (listener ports, auth,
@@ -288,6 +332,12 @@ type StateFile struct {
 ```
 
 Path: `$STATE_DIR/wyze-bridge.state.json`
+
+`$STATE_DIR/crash.log` gets the Go runtime's report of a crash that
+no guard can recover (4.2.1), through `debug.SetCrashOutput`. The
+report also goes to stderr. On the next start the bridge moves a
+non-empty `crash.log` to `crash.prev.log`, logs its first 60 lines
+at error, and adds an `error` entry to the WebUI event log.
 
 Refreshed on startup and every `REFRESH_INTERVAL` (default 30 min). Fresh P2P params mean go2rtc can be reconfigured on restart without a cloud round-trip if cache is recent.
 
@@ -518,6 +568,7 @@ LWT: `{topic}/bridge/state` = `"offline"` on disconnect.
 {topic}/bridge/version                JSON: {version, go2rtc_version, go2rtc_revision}
 {topic}/bridge/go2rtc                 JSON: proc.Status
 {topic}/bridge/gwell_proxy            JSON: proc.Status (only when gwell-proxy runs)
+{topic}/bridge/panics                 JSON: {count, last, last_at, by_name} (4.2.1)
 
 {topic}/{cam}/state                   "connected" | "disconnected"
 {topic}/{cam}/stream_ok               "ON" | "OFF"
@@ -889,6 +940,8 @@ Key metrics:
 - `wyze_bridge_recordings_bytes{camera}`
 - `wyze_bridge_issues_total`
 - `wyze_bridge_sse_clients`
+- `wyze_bridge_panics_recovered_total{process}` (`bridge`, `gwell-proxy`)
+- `wyze_bridge_panics_recovered_by_goroutine_total{process,goroutine}`
 
 #### 5.9.4 Health Endpoint (`/api/health`)
 
@@ -1150,6 +1203,7 @@ internal/
 ├── snapshot/                  Periodic + sunrise/sunset capture, pruning
 ├── recording/                 Per-camera ffmpeg supervisor, segment pruning
 ├── webhooks/                  HTTP POST on camera state change
+├── safe/                      Panic guards for goroutines and HTTP handlers (4.2.1)
 ├── config/                    Env / YAML / secrets → Config struct
 └── gwell/
     ├── upstream/              Vendored github.com/wlatic/hacky-wyze-gwell

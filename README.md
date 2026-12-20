@@ -337,7 +337,8 @@ For scripts, read the health from these fields, not from `state`:
 ## Quick Start
 
 ```bash
-docker run -p 5080:5080 -p 8554:8554 -p 8888:8888 -p 8889:8889 -p 8189:8189/udp \
+docker run --restart unless-stopped \
+  -p 5080:5080 -p 8554:8554 -p 8888:8888 -p 8889:8889 -p 8189:8189/udp \
   -e WYZE_EMAIL=you@example.com \
   -e WYZE_PASSWORD=yourpass \
   -e WYZE_API_ID=your-api-id \
@@ -351,6 +352,13 @@ mount: the state file there holds the Wyze login and everything you
 set in the WebUI (ignore list, Settings rules, pinned addresses,
 video quality, tile layout), and without it all of that is lost each
 time the container is recreated.
+
+Keep `--restart unless-stopped` (`restart: unless-stopped` in
+compose). If the bridge crashes, Docker starts it again; without a
+restart policy the container stays stopped. The bridge writes the
+crash report to `crash.log` in `/config`, and the next start logs it
+and keeps it as `crash.prev.log`. The HA add-on has a watchdog that
+restarts it.
 
 > [!TIP]
 > **TUTK / older doorbell users:** if streams fail with `discovery
@@ -564,6 +572,12 @@ Bridge-wide entities:
 - `binary_sensor.wyze_bridge_gwell_proxy_problem` and
   `sensor.wyze_bridge_gwell_proxy_restarts`: the same for gwell-proxy,
   only when it runs
+- `sensor.wyze_bridge_panics` and `sensor.wyze_bridge_gwell_proxy_panics`
+  (diagnostic): the panics the bridge and gwell-proxy recovered from
+  since the bridge started. A rising count means a part of the bridge
+  fails again and again but no longer stops the bridge. The bridge
+  sensor attributes give the last goroutine name, the time and the count
+  of each name; the log has the stack
 
 **Snapshot on a dashboard.** The `camera` entity shows the last
 snapshot, so it has no image until one is taken. Set

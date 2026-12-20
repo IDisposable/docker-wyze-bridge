@@ -14,6 +14,7 @@ import (
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/config"
 	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 )
 
@@ -241,7 +242,8 @@ func (m *Manager) Discover(ctx context.Context) error {
 			oldPower := existing.GetInfo().Power
 			existing.UpdateInfo(info)
 			if info.Power != "" && info.Power != oldPower && m.onPowerChange != nil {
-				go m.onPowerChange(existing, info.Power)
+				power := info.Power
+				safe.Go("power change "+name, func() { m.onPowerChange(existing, power) })
 			}
 			m.log.Debug().Str("cam", name).Str("ip", info.LanIP).Msg("camera info updated")
 		} else {
@@ -325,10 +327,11 @@ func (m *Manager) ConnectAll(ctx context.Context) {
 			break
 		}
 		wg.Add(1)
-		go func(c *Camera) {
+		c := cam
+		safe.Go("connect "+c.Name(), func() {
 			defer wg.Done()
 			m.connectCamera(ctx, c)
-		}(cam)
+		})
 	}
 	wg.Wait()
 }
@@ -385,10 +388,11 @@ func (m *Manager) Reregister(ctx context.Context) {
 	var wg sync.WaitGroup
 	for _, cam := range cams {
 		wg.Add(1)
-		go func(c *Camera) {
+		c := cam
+		safe.Go("register "+c.Name(), func() {
 			defer wg.Done()
 			m.registerStream(ctx, go2rtc, c)
-		}(cam)
+		})
 	}
 	wg.Wait()
 	m.log.Info().Int("cameras", len(cams)).Msg("streams re-added after go2rtc restart")
@@ -630,10 +634,11 @@ func (m *Manager) reconnectErrored(ctx context.Context) {
 			break
 		}
 		wg.Add(1)
-		go func(c *Camera) {
+		c := cam
+		safe.Go("connect "+c.Name(), func() {
 			defer wg.Done()
 			m.connectCamera(ctx, c)
-		}(cam)
+		})
 	}
 	wg.Wait()
 }

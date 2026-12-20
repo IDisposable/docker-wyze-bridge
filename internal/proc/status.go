@@ -3,6 +3,8 @@ package proc
 import (
 	"sync"
 	"time"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 )
 
 // Status is a sidecar's health, as its supervisor sees it.
@@ -15,14 +17,42 @@ type Status struct {
 	Restarts          int       `json:"restarts"`
 	LastRestartReason string    `json:"last_restart_reason,omitempty"`
 	LastRestartAt     time.Time `json:"last_restart_at,omitzero"`
+	// Panics counts the panics the sidecar recovered, over all its
+	// runs since the bridge started. Only gwell-proxy reports them.
+	Panics safe.Stats `json:"panics"`
 }
 
 // Tracker holds a sidecar's Status. The zero value is ready to use and
 // safe for concurrent use.
 type Tracker struct {
-	mu       sync.Mutex
-	s        Status
-	onChange func(Status)
+	mu        sync.Mutex
+	s         Status
+	runBase   uint64     // Panics.Count of the runs before this one
+	baseNames safe.Names // per-name counts of the runs before this one
+	runNames  safe.Names // per-name counts of this run
+	onChange  func(Status)
+}
+
+// SetRunPanics records the panic counts the current run reports: the
+// totals and the count of each goroutine name.
+func (t *Tracker) SetRunPanics(run safe.Stats, names safe.Names) {
+	t.update(func(s *Status) {
+		s.Panics.Count = t.runBase + run.Count
+		if run.Count > 0 {
+			s.Panics.Last, s.Panics.LastAt = run.Last, run.LastAt
+		}
+		t.runNames = names
+	})
+}
+
+// PanicsByName returns the recovered panic count of each goroutine
+// name, over all runs.
+func (t *Tracker) PanicsByName() map[string]uint64 {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	all := t.baseNames.Clone()
+	all.Merge(t.runNames)
+	return all.Counts()
 }
 
 // Status returns the current status.
@@ -62,6 +92,10 @@ func (t *Tracker) Restarting(reason string) {
 		s.Healthy = false
 		s.Problem = reason
 		s.Restarts++
+		// The next run counts from zero.
+		t.runBase = s.Panics.Count
+		t.baseNames.Merge(t.runNames)
+		t.runNames = safe.Names{}
 		s.LastRestartReason = reason
 		s.LastRestartAt = time.Now().UTC()
 	})

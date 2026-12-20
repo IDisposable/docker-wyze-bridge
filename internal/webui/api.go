@@ -13,6 +13,7 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/camcmd"
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
 )
@@ -82,7 +83,7 @@ func (s *Server) handleAPIDiscover(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusServiceUnavailable, "discover hook not wired")
 		return
 	}
-	go s.onDiscoverReq(s.rootCtx)
+	safe.Go("discover", func() { s.onDiscoverReq(s.rootCtx) })
 	writeJSON(w, map[string]string{"status": "ok"})
 }
 
@@ -157,7 +158,7 @@ func (s *Server) handleAPICameraAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// Fire-and-forget: capture outlives the HTTP response.
-		go s.onSnapReq(s.rootCtx, name)
+		safe.Go("snapshot "+name, func() { s.onSnapReq(s.rootCtx, name) })
 		writeJSON(w, map[string]string{"status": "ok", "camera": name})
 
 	case action == "record" && r.Method == "POST":
@@ -230,7 +231,8 @@ func (s *Server) handleAPICameraAction(w http.ResponseWriter, r *http.Request) {
 			evLog.Record(Event{Kind: "command", Camera: name, Message: body.Property + " = " + body.Value})
 		}
 		if s.onPropertySet != nil {
-			go s.onPropertySet(name, body.Property, published)
+			property := body.Property
+			safe.Go("property set "+name, func() { s.onPropertySet(name, property, published) })
 		}
 		writeJSON(w, map[string]any{"status": "ok", "property": body.Property, "value": published})
 
@@ -251,7 +253,7 @@ func (s *Server) handleAPICameraAction(w http.ResponseWriter, r *http.Request) {
 			evLog.Record(Event{Kind: "command", Camera: name, Message: "reboot requested"})
 		}
 		// rootCtx: the reconnect outlives this request.
-		go s.camMgr.RestartStream(s.rootCtx, name)
+		safe.Go("restart "+name, func() { s.camMgr.RestartStream(s.rootCtx, name) })
 		writeJSON(w, map[string]string{"status": "ok"})
 
 	case action == "pin" && r.Method == "POST":
@@ -494,7 +496,7 @@ func (s *Server) handleAPIIgnoredAction(w http.ResponseWriter, r *http.Request) 
 		evLog.Record(Event{Kind: "ignore", Camera: entry.Nickname, Message: "restored (" + entry.MAC + ")"})
 	}
 	if s.onDiscoverReq != nil {
-		go s.onDiscoverReq(s.rootCtx)
+		safe.Go("discover", func() { s.onDiscoverReq(s.rootCtx) })
 	}
 	writeJSON(w, map[string]any{"status": "ok", "restored": entry})
 }
@@ -547,9 +549,18 @@ func (s *Server) snapshot(go2rtc *go2rtcmgr.APIClient, name string) *snapshotCal
 	}
 	c := &snapshotCall{done: make(chan struct{})}
 	s.snapshots.calls[name] = c
-	go func() {
+	safe.Go("snapshot "+name, func() {
+		// The cleanup runs after a panic too, so later calls do not wait
+		// on this one.
+		defer func() {
+			s.snapshots.mu.Lock()
+			delete(s.snapshots.calls, name)
+			s.snapshots.mu.Unlock()
+			close(c.done)
+		}()
 		ctx, cancel := context.WithTimeout(s.rootCtx, snapshotProbeTimeout)
 		defer cancel()
+		c.err = errSnapshotPanic // what a waiter gets if the call panics
 		c.jpeg, c.err = go2rtc.GetSnapshot(ctx, name)
 		if c.err != nil {
 			s.log.Warn().Err(c.err).Str("cam", name).Msg("snapshot failed")
@@ -560,11 +571,7 @@ func (s *Server) snapshot(go2rtc *go2rtcmgr.APIClient, name string) *snapshotCal
 				s.camMgr.RecordSnapshotError(s.rootCtx, name, c.err)
 			}
 		}
-		s.snapshots.mu.Lock()
-		delete(s.snapshots.calls, name)
-		s.snapshots.mu.Unlock()
-		close(c.done)
-	}()
+	})
 	return c
 }
 

@@ -9,6 +9,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 )
 
 // statusEvery is the interval between status lines.
@@ -56,6 +58,8 @@ func statsFor(cameraID string) *camStats {
 // statusLine is one line of the status stream. The bridge reads it.
 type statusLine struct {
 	Cameras map[string]camStatus `json:"cameras"`
+	Panics  safe.Stats           `json:"panics"` // recovered in this run
+	ByName  safe.Names           `json:"panics_by_name"`
 }
 
 type camStatus struct {
@@ -73,7 +77,7 @@ func snapshotStatus() statusLine {
 	statsMu.Unlock()
 	sort.Strings(ids)
 
-	out := statusLine{Cameras: make(map[string]camStatus, len(ids))}
+	out := statusLine{Cameras: make(map[string]camStatus, len(ids)), Panics: safe.Snapshot(), ByName: safe.NamesSnapshot()}
 	for _, id := range ids {
 		s := statsFor(id)
 		cs := camStatus{Bytes: s.bytes.Load()}

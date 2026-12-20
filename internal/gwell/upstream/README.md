@@ -97,6 +97,15 @@ the package references nothing across module paths.
    `session.go` and the RC5 helpers, and change no upstream file.
    When rebasing, keep them.
 
+8. **Panic guards.** `session.go`, `discovery.go` and `control.go`
+   start each goroutine with `safe.Go` (`internal/safe`), not `go`.
+   After a panic in a session goroutine, `closeNow` (in
+   `gwell/guard.go`) closes the session, so `Run` returns and
+   gwell-proxy connects again. A detect probe that panics sends a
+   failed result.
+   When rebasing, change each new `go` statement to `safe.Go`.
+   `TestNoBareGoStatements` finds the ones you miss.
+
 ## Updating
 
 When upstream cuts a new commit:

@@ -20,6 +20,7 @@ import (
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/config"
 	"github.com/IDisposable/docker-wyze-bridge/internal/proc"
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 )
 
 // spawnGwellProxy runs the gwell-proxy subprocess for the lifetime of
@@ -184,25 +185,29 @@ func runGwellProxyOnce(ctx context.Context, bin string, baseArgs []string, resta
 
 	out := &gwellOutput{log: log}
 	relayed := make(chan struct{}, 2)
+	// A relay that stops reading blocks gwell-proxy on its next write,
+	// so a panic starts reading again.
 	relay := func(r *os.File) {
 		defer r.Close()
-		out.relay(r)
+		for safe.Call("gwell-proxy log relay", func() { out.relay(r) }) {
+		}
 		relayed <- struct{}{}
 	}
-	go relay(stdout)
-	go relay(stderr)
+	safe.Go("gwell-proxy stdout relay", func() { relay(stdout) })
+	safe.Go("gwell-proxy stderr relay", func() { relay(stderr) })
 
 	exited := make(chan struct{})
 	killed := make(chan string, 1)
 	if status != nil {
-		watch := newGwellWatch(time.Now())
-		go func() {
+		watch := newGwellWatch(time.Now(), health)
+		safe.Go("gwell-proxy status", func() {
 			defer status.Close()
-			watch.read(status, log)
-		}()
-		go watchGwell(cmd, watch, gwellWatchEvery, exited, killed, health, log)
+			for safe.Call("gwell-proxy status read", func() { watch.read(status, log) }) {
+			}
+		})
+		safe.Go("gwell-proxy watch", func() { watchGwell(cmd, watch, gwellWatchEvery, exited, killed, health, log) })
 	}
-	go func() {
+	safe.Go("gwell-proxy restart", func() {
 		select {
 		case <-exited:
 		case <-restart:
@@ -212,7 +217,9 @@ func runGwellProxyOnce(ctx context.Context, bin string, baseArgs []string, resta
 			}
 			_ = proc.Kill(cmd)
 		}
-	}()
+	})
+	// A panic below must not leave the child running.
+	defer safe.OnPanic(func() { _ = proc.Kill(cmd) })
 
 	err = cmd.Wait()
 	close(exited)

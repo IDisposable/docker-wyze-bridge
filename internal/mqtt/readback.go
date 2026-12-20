@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
 )
 
@@ -180,7 +181,8 @@ func (c *Client) handleGetCommand(camName, property string) {
 		return
 	case "update_snapshot":
 		if c.onSnapshot != nil {
-			go c.onSnapshot(c.ctx(), camName)
+			ctx := c.ctx()
+			safe.Go("snapshot "+camName, func() { c.onSnapshot(ctx, camName) })
 		}
 		return
 	}

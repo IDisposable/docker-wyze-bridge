@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/proc"
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 )
 
 // go2rtcInfoTimeout caps one go2rtc version lookup.
@@ -19,6 +20,13 @@ type sidecar struct {
 	label   string // HA entity name part, e.g. "go2rtc"
 	tracker *proc.Tracker
 	restart func() error // nil: no restart button
+	panics  bool         // the sidecar reports recovered panics
+}
+
+// panicsPayload is the recovered panic counts on MQTT.
+type panicsPayload struct {
+	safe.Stats
+	ByName map[string]uint64 `json:"by_name,omitempty"`
 }
 
 // versionInfo is the bridge/version payload.
@@ -47,9 +55,10 @@ func (c *Client) SetGo2RTCInfo(fn func(ctx context.Context) (version, revision s
 // AddSidecar reports t on <topic>/bridge/<name> and registers HA
 // entities for it. It takes the tracker's OnChange. A non-nil restart
 // runs on <topic>/bridge/<name>/restart and gets a restart button.
-// Call before Connect.
-func (c *Client) AddSidecar(name, label string, t *proc.Tracker, restart func() error) {
-	sc := sidecar{name: name, label: label, tracker: t, restart: restart}
+// With panics, the payload has the per-name panic counts and HA gets a
+// panic counter. Call before Connect.
+func (c *Client) AddSidecar(name, label string, t *proc.Tracker, restart func() error, panics bool) {
+	sc := sidecar{name: name, label: label, tracker: t, restart: restart, panics: panics}
 	c.status.sidecars = append(c.status.sidecars, sc)
 	t.OnChange(func(s proc.Status) { c.publishSidecar(sc, s) })
 }
@@ -71,7 +80,15 @@ func (c *Client) publishSidecar(sc sidecar, s proc.Status) {
 	if !c.IsConnected() {
 		return
 	}
-	data, _ := json.Marshal(s)
+	var data []byte
+	if sc.panics {
+		data, _ = json.Marshal(struct {
+			proc.Status
+			PanicsByName map[string]uint64 `json:"panics_by_name,omitempty"`
+		}{s, sc.tracker.PanicsByName()})
+	} else {
+		data, _ = json.Marshal(s)
+	}
 	c.publishBytes(fmt.Sprintf("%s/bridge/%s", c.topic, sc.name), data, true)
 }
 
@@ -117,6 +134,17 @@ func (c *Client) bridgeStatusDiscovery(device map[string]any) map[string]map[str
 			"icon":                  "mdi:tag-outline",
 			"device":                device,
 		},
+		fmt.Sprintf("%s/sensor/wyze_bridge_panics/config", c.dtopic): {
+			"name":                  "Bridge Recovered Panics",
+			"unique_id":             "wyze_bridge_panics",
+			"state_topic":           c.topic + "/bridge/panics",
+			"value_template":        "{{ value_json.count }}",
+			"json_attributes_topic": c.topic + "/bridge/panics",
+			"state_class":           "total_increasing",
+			"entity_category":       "diagnostic",
+			"icon":                  "mdi:bug-outline",
+			"device":                device,
+		},
 	}
 	for _, sc := range c.status.sidecars {
 		topic := fmt.Sprintf("%s/bridge/%s", c.topic, sc.name)
@@ -140,6 +168,18 @@ func (c *Client) bridgeStatusDiscovery(device map[string]any) map[string]map[str
 			"entity_category":       "diagnostic",
 			"icon":                  "mdi:restart",
 			"device":                device,
+		}
+		if sc.panics {
+			out[fmt.Sprintf("%s/sensor/wyze_bridge_%s_panics/config", c.dtopic, sc.name)] = map[string]any{
+				"name":            "Bridge " + sc.label + " Recovered Panics",
+				"unique_id":       "wyze_bridge_" + sc.name + "_panics",
+				"state_topic":     topic,
+				"value_template":  "{{ value_json.panics.count }}",
+				"state_class":     "total_increasing",
+				"entity_category": "diagnostic",
+				"icon":            "mdi:bug-outline",
+				"device":          device,
+			}
 		}
 		if sc.restart != nil {
 			out[fmt.Sprintf("%s/button/wyze_bridge_%s_restart/config", c.dtopic, sc.name)] = map[string]any{

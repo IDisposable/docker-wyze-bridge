@@ -11,6 +11,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 )
 
 // arpEngine asks the LAN directly. It opens an AF_PACKET socket per
@@ -253,7 +255,7 @@ func (e *arpEngine) listen(ctx context.Context, ifaces []lanInterface) ([]*arpSo
 		}
 		socks = append(socks, s)
 		wg.Add(1)
-		go func(s *arpSocket) {
+		safe.Go("arp recv", func() {
 			defer wg.Done()
 			buf := make([]byte, 128)
 			for ctx.Err() == nil {
@@ -268,16 +270,16 @@ func (e *arpEngine) listen(ctx context.Context, ifaces []lanInterface) ([]*arpSo
 					}
 				}
 			}
-		}(s)
+		})
 	}
 	done := func() {
 		cancel()
-		go func() {
+		safe.Go("arp close", func() {
 			wg.Wait()
 			for _, s := range socks {
 				s.close()
 			}
-		}()
+		})
 	}
 	return socks, replies, done
 }

@@ -16,6 +16,7 @@ import (
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 )
 
 const (
@@ -115,7 +116,10 @@ func (s *Server) handleSpeak(w http.ResponseWriter, r *http.Request, cam *camera
 		return
 	}
 	s.log.Info().Str("cam", name).Float64("seconds", seconds).Str("codec", codec).Msg("voice message playing")
-	time.AfterFunc(keep, done)
+	time.AfterFunc(keep, func() {
+		defer safe.Recover("speak done " + name)
+		done()
+	})
 	writeJSON(w, map[string]any{"status": "ok", "camera": name, "seconds": seconds})
 }
 
@@ -163,7 +167,7 @@ func startLoopbackViewer(ctx context.Context, rtspPort int, streamAuth, cam stri
 	cmd := exec.CommandContext(ctx, "ffmpeg", "-hide_banner", "-loglevel", "quiet",
 		"-rtsp_transport", "tcp", "-i", u.String(), "-map", "0:v", "-f", "null", "-")
 	if err := cmd.Start(); err == nil {
-		go cmd.Wait()
+		safe.Go("speak warmup", func() { _ = cmd.Wait() })
 	}
 }
 
