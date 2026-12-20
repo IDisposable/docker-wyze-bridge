@@ -34,6 +34,12 @@ Edge builds are numbered `5.4.0-edgeYYYYMMDDHHMM`.
 	port that answers, so the camera streams and switches its light
 	over TUTK. The new `port_sweep` model override turns this on or off
 	for a model. Not yet tested with this bridge.
+- **Try WebRTC on a TUTK camera**: the bridge's WebRTC shim now serves
+	any camera, so a temporary go2rtc stream
+	`webrtc:http://127.0.0.1:5080/internal/wyze/webrtc/<cam>#format=wyze`
+	can test WebRTC without a change to the camera's own stream. Shim
+	errors and `/api/` sign-in errors are now JSON, so go2rtc shows
+	the reason and not "invalid character".
 - **Stopped stays stopped**: a camera stopped over MQTT (`state` or
 	`power` off) no longer streams again when go2rtc restarts or at the
 	next discovery refresh. A start or restart command brings it back.

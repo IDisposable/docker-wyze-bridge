@@ -87,12 +87,12 @@ func (s *Server) handleShimCameraList(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleShimDeviceInfo(w http.ResponseWriter, r *http.Request) {
 	id := strings.ToUpper(r.URL.Query().Get("deviceId"))
 	if id == "" {
-		http.Error(w, "deviceId required", http.StatusBadRequest)
+		writeJSONError(w, http.StatusBadRequest, "deviceId required")
 		return
 	}
 	cam := s.findGwellCameraByMAC(id)
 	if cam == nil {
-		http.NotFound(w, r)
+		writeJSONError(w, http.StatusNotFound, "no Gwell camera "+id)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), shimLanResolveTimeout)
@@ -118,22 +118,22 @@ const shimLanResolveTimeout = 8 * time.Second
 //	   -> {"accessId":"123456","accessToken":"<128 hex chars>"}
 func (s *Server) handleShimCameraToken(w http.ResponseWriter, r *http.Request) {
 	if s.mars == nil {
-		http.Error(w, "mars token minter not wired", http.StatusServiceUnavailable)
+		writeJSONError(w, http.StatusServiceUnavailable, "mars token minter not wired")
 		return
 	}
 	id := strings.ToUpper(r.URL.Query().Get("deviceId"))
 	if id == "" {
-		http.Error(w, "deviceId required", http.StatusBadRequest)
+		writeJSONError(w, http.StatusBadRequest, "deviceId required")
 		return
 	}
 	if s.findGwellCameraByMAC(id) == nil {
-		http.NotFound(w, r)
+		writeJSONError(w, http.StatusNotFound, "no Gwell camera "+id)
 		return
 	}
 	accessID, accessToken, err := s.mars.MarsRegisterGWUser(r.Context(), id)
 	if err != nil {
 		s.log.Warn().Err(err).Str("cam", id).Msg("mars token mint failed")
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		writeJSONError(w, http.StatusBadGateway, err.Error())
 		return
 	}
 	writeJSON(w, map[string]string{

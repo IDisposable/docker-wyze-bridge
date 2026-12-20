@@ -37,40 +37,44 @@ func (s *Server) SetKVSProvider(p KVSStreamProvider) {
 //	 "servers":[{"urls":...,"username":...,"credential":...}],
 //	 "signalingUrl":"wss://wyze-mars-webcsrv.wyzecam.com?token=..."}
 //
+// It serves any camera with a MAC and a model, not only one the bridge
+// streams over WebRTC, so a temporary go2rtc stream can try WebRTC on a
+// TUTK camera. Errors are JSON too: go2rtc decodes the body before it
+// looks at the status.
+//
 // ClientId's capital I matters — that's what go2rtc's wyzeKVS struct
 // tag wants. go2rtc handles everything downstream (WSS dial, SDP
 // negotiation, track fanout).
 func (s *Server) handleShimKVSSignaling(w http.ResponseWriter, r *http.Request) {
 	if s.kvs == nil {
-		http.Error(w, "kvs provider not wired", http.StatusServiceUnavailable)
+		shimError(w, http.StatusServiceUnavailable, "kvs provider not wired")
 		return
 	}
 	streamID := strings.TrimPrefix(r.URL.Path, "/internal/wyze/webrtc/")
 	streamID = strings.TrimSpace(streamID)
 	if streamID == "" || strings.Contains(streamID, "/") {
-		http.Error(w, "streamID required", http.StatusBadRequest)
+		shimError(w, http.StatusBadRequest, "streamID required")
 		return
 	}
 
 	cam := s.camMgr.GetCamera(streamID)
 	if cam == nil {
-		http.NotFound(w, r)
+		shimError(w, http.StatusNotFound, "camera not found: "+streamID)
+		return
+	}
+	info := cam.GetInfo()
+	if info.MAC == "" || info.Model == "" {
+		shimError(w, http.StatusNotFound, "camera has no MAC or model: "+streamID)
 		return
 	}
 	if !cam.UsesWebRTC() {
-		http.Error(w, "camera does not use WebRTC streaming", http.StatusNotFound)
-		return
+		s.log.Debug().Str("cam", streamID).Str("model", info.Model).Msg("WebRTC signaling for a camera the bridge does not stream over WebRTC")
 	}
 
-	info := cam.GetInfo()
 	signalingURL, iceServers, _, err := s.kvs.GetCameraStream(r.Context(), info.MAC, info.Model)
 	if err != nil {
 		s.log.Warn().Err(err).Str("cam", streamID).Msg("kvs get_streams failed")
-		// go2rtc parses the body without a status check and reports
-		// "result" when it is not "ok".
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusBadGateway)
-		_ = json.NewEncoder(w).Encode(map[string]string{"result": err.Error()})
+		shimError(w, http.StatusBadGateway, err.Error())
 		return
 	}
 
@@ -90,4 +94,12 @@ func (s *Server) handleShimKVSSignaling(w http.ResponseWriter, r *http.Request) 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(payload)
+}
+
+// shimError answers go2rtc with a JSON body: it decodes the body before
+// it checks the status, and shows "result" when it is not "ok".
+func shimError(w http.ResponseWriter, status int, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]string{"result": msg})
 }

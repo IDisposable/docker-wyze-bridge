@@ -145,6 +145,13 @@ Registry → Model Overrides** → `model=HL_CAM4, is_webrtc=true`). To
 disable the auto-fallback entirely, set `TUTK_FALLBACK_THRESHOLD=0` —
 the chronic-error hint still points at the manual override.
 
+To try WebRTC on one camera and keep its stream as it is, add a
+temporary stream in go2rtc (port 1984, **add**, **Temporary
+stream**) with the source
+`webrtc:http://127.0.0.1:5080/internal/wyze/webrtc/<cam>#format=wyze`.
+Add `#profile=2k` to ask for a profile. Delete the stream when you are
+done.
+
 ### Floodlight V2 (`HL_CFL2`)
 
 The Floodlight V2 does not answer TUTK discovery on UDP 32761, only

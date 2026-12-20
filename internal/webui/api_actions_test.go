@@ -275,31 +275,52 @@ func TestHandleShimKVSSignaling_HappyPath(t *testing.T) {
 	}
 }
 
-func TestHandleShimKVSSignaling_NonWebRTCCameraRejected(t *testing.T) {
-	for _, tt := range []struct {
-		protocol string
-		model    string
-	}{
-		{protocol: "TUTK", model: "HL_CAM4"},
-		{protocol: "Gwell P2P", model: "GW_GC1"},
-	} {
-		t.Run(tt.protocol, func(t *testing.T) {
+func TestHandleShimKVSSignaling_ServesTUTKCamera(t *testing.T) {
+	// A camera the bridge streams over TUTK or Gwell P2P still gets
+	// signaling, so a temporary go2rtc stream can try WebRTC on it.
+	for _, model := range []string{"HL_CAM4", "GW_GC1"} {
+		t.Run(model, func(t *testing.T) {
 			srv, _ := testServer(t)
 			cam := camera.NewCamera(wyzeapi.CameraInfo{
-				Name: "front_door", Model: tt.model, MAC: "AABB",
+				Name: "front_door", Model: model, MAC: "AABB",
 			}, "hd", true, false)
 			srv.camMgr.InjectCamera("front_door", cam)
-			srv.kvs = &fakeKVSProvider{signalingURL: "irrelevant"}
+			srv.kvs = &fakeKVSProvider{signalingURL: "wss://wyze-mars-webcsrv.wyzecam.com?token=tutk"}
 
-			req := httptest.NewRequest("GET", "/internal/wyze/webrtc/front_door", nil)
-			req.RemoteAddr = "127.0.0.1:54321"
 			w := httptest.NewRecorder()
-			srv.handleShimKVSSignaling(w, req)
+			srv.handleShimKVSSignaling(w, newShimReq("GET", "/internal/wyze/webrtc/front_door"))
 
-			if w.Code != http.StatusNotFound {
-				t.Errorf("status = %d, want 404 for non-WebRTC camera", w.Code)
+			if w.Code != http.StatusOK {
+				t.Fatalf("status = %d body=%s", w.Code, w.Body.String())
 			}
 		})
+	}
+}
+
+func TestHandleShimKVSSignaling_ErrorsAreJSON(t *testing.T) {
+	// go2rtc decodes the body before the status, so a plain-text error
+	// shows up as "invalid character" and hides the reason.
+	srv, _ := testServer(t)
+	srv.camMgr.InjectCamera("no_mac", camera.NewCamera(wyzeapi.CameraInfo{Name: "no_mac", Model: "HL_CAM4"}, "hd", true, false))
+	srv.kvs = &fakeKVSProvider{}
+
+	for _, tc := range []struct {
+		path   string
+		status int
+	}{
+		{"/internal/wyze/webrtc/missing", http.StatusNotFound},
+		{"/internal/wyze/webrtc/no_mac", http.StatusNotFound},
+		{"/internal/wyze/webrtc/", http.StatusBadRequest},
+	} {
+		w := httptest.NewRecorder()
+		srv.handleShimKVSSignaling(w, newShimReq("GET", tc.path))
+		if w.Code != tc.status {
+			t.Errorf("%s: status = %d, want %d", tc.path, w.Code, tc.status)
+		}
+		var got map[string]string
+		if err := json.NewDecoder(w.Body).Decode(&got); err != nil || got["result"] == "" || got["result"] == "ok" {
+			t.Errorf("%s: body not a JSON error: %v %v", tc.path, got, err)
+		}
 	}
 }
 
