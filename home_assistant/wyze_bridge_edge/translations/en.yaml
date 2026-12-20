@@ -396,8 +396,10 @@ configuration:
           gwell-proxy on the LAN. `is_webrtc` streams over Wyze WebRTC.
           `is_pan` and `is_doorbell` change only the UI. `port_sweep` finds
           the port of a camera that does not answer TUTK discovery on UDP
-          32761; not set keeps the built-in value. See DEVELOPER.md, "Adding
-          a camera model".
+          32761. `no_webrtc` keeps the camera on TUTK when TUTK fails.
+          `gwell_lenses` sets night vision over a Gwell control session.
+          Not set, `port_sweep`, `no_webrtc` and `gwell_lenses` keep the
+          built-in value. See DEVELOPER.md, "Adding a camera model".
         fields:
           model:
             name: Model Code
@@ -425,6 +427,16 @@ configuration:
             description: >-
               Sweep the UDP ports for a camera that does not answer TUTK
               discovery on 32761. On for the Floodlight V2 (HL_CFL2)
+          no_webrtc:
+            name: No Wyze WebRTC
+            description: >-
+              Wyze has no WebRTC route for the model, so TUTK failures do
+              not move the camera to WebRTC. On for the V3 (WYZE_CAKP2JFUS)
+          gwell_lenses:
+            name: Gwell Night Vision Lenses
+            description: >-
+              Lens count of the camera's Gwell night vision setting, 0 to
+              2. 2 for the Cam Pan Duo (GW_DUO), 1 for the OG (GW_GC1)
 
   go2rtc:
     name: go2rtc

@@ -184,7 +184,9 @@ export_jq MODEL_OVERRIDES ';' '
         (if .name then "name=\(.name)" else empty end),
         (("is_gwell", "is_gwell_p2p", "is_webrtc", "is_pan", "is_doorbell") as $f
          | "\($f)=\(.[$f] // false)"),
-        (if .port_sweep != null then "port_sweep=\(.port_sweep)" else empty end)
+        (if .port_sweep != null then "port_sweep=\(.port_sweep)" else empty end),
+        (if .no_webrtc != null then "no_webrtc=\(.no_webrtc)" else empty end),
+        (if .gwell_lenses != null then "gwell_lenses=\(.gwell_lenses)" else empty end)
       ] | join(","))'
 if [ -n "${MODEL_OVERRIDES:-}" ]; then
     bashio::log.info "Model registry overrides: ${MODEL_OVERRIDES}"

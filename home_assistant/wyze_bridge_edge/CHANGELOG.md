@@ -21,9 +21,28 @@ Edge builds are numbered `5.5.0-edgeYYYYMMDDHHMM`.
 	`GWELL_FFMPEG_LOGLEVEL` (`gwell.ffmpeg_log_level`). A viewer now
 	stays connected while gwell-proxy connects a camera again.
 	Remove the two options from the add-on configuration.
+- **Night vision on the Cam Pan Duo and the OG**: MQTT
+	`set/night_vision` and the detail page set it through gwell-proxy,
+	over a short Gwell control session. The state is published when the
+	camera shows the new value, some seconds after the write. Needs
+	`GWELL_ENABLED`. The Duo protocol is from PR #195; not yet tested
+	on a camera here, and the OG setting layout is not verified.
+	`MODEL_OVERRIDES` `gwell_lenses` (models list field `gwell_lenses`)
+	turns it on for another Gwell model.
 - **External go2rtc** (`GO2RTC_URL`): gwell-proxy listens on loopback
 	only, so an external go2rtc must share the bridge's network
 	namespace (for example host networking) to pull OG cameras.
+
+**Fixes**
+
+- **V3 stays on TUTK**: Wyze has no WebRTC route for the V3, so TUTK
+	failures no longer move it to WebRTC. The new `no_webrtc` model
+	override does the same for another model, for example the V3 Pro
+	(`HL_CAM3P`), which is not tested.
+- **go2rtc config write errors**: when go2rtc adds or removes a
+	stream but cannot write its config file (a 400 that starts with
+	`yaml:`), the bridge logs a warning and keeps the stream. Before, it
+	took the stream as failed.
 
 ## 5.4.0-edge
 
