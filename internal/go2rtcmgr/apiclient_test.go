@@ -146,6 +146,33 @@ func TestAPIClient_DeleteStream(t *testing.T) {
 	}
 }
 
+func TestAPIClient_ConfigWriteError(t *testing.T) {
+	body := "yaml: line 12: did not find expected key"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("src") == "bad" || r.URL.Query().Get("name") == "bad" {
+			http.Error(w, "source not supported", http.StatusBadRequest)
+			return
+		}
+		http.Error(w, body, http.StatusBadRequest)
+	}))
+	defer server.Close()
+
+	c := NewAPIClient(server.URL, zerolog.Nop())
+	ctx := context.Background()
+	if err := c.AddStream(ctx, "cam", "wyze://x"); err != nil {
+		t.Errorf("AddStream with yaml error: %v, want nil", err)
+	}
+	if err := c.DeleteStream(ctx, "cam"); err != nil {
+		t.Errorf("DeleteStream with yaml error: %v, want nil", err)
+	}
+	if err := c.AddStream(ctx, "bad", "wyze://x"); err == nil {
+		t.Error("AddStream with other 400: nil, want error")
+	}
+	if err := c.DeleteStream(ctx, "bad"); err == nil {
+		t.Error("DeleteStream with other 400: nil, want error")
+	}
+}
+
 func TestAPIClient_StreamTableCallsOneAtATime(t *testing.T) {
 	// go2rtc lists and deletes from its stream table without a lock, so
 	// the bridge must never have two of these calls in flight at once.
