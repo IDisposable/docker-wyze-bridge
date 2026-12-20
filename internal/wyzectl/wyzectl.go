@@ -383,15 +383,39 @@ func (c *Client) ResetRotation(ctx context.Context, cam string) error {
 	return c.postJSON(ctx, cam, "reset_rotation", nil)
 }
 
-// SetPanCruise turns the pan camera cruise loop on or off.
-// K11016. The current fork build returns 404 until that endpoint
-// is published.
+// SetPanCruise turns the pan camera cruise loop on or off (K11016).
 func (c *Client) SetPanCruise(ctx context.Context, cam string, on bool) error {
 	return c.postJSON(ctx, cam, "pan_cruise", map[string]bool{"on": on})
 }
 
-// SetMotionTracking turns pan-cam motion tracking on or off.
-// K11022. Same publish gap as SetPanCruise.
+// CruisePoint is one stop of a pan camera's cruise loop. Time is the
+// wait at the point in seconds; 0 sends the camera's default, 10.
+type CruisePoint struct {
+	Vertical   uint8  `json:"vertical"`
+	Horizontal uint16 `json:"horizontal"`
+	Time       uint8  `json:"time"`
+}
+
+// GetCruisePoints reads the stored cruise points (K11010).
+func (c *Client) GetCruisePoints(ctx context.Context, cam string) ([]CruisePoint, error) {
+	var body struct {
+		Points []CruisePoint `json:"points"`
+	}
+	if err := c.getJSON(ctx, cam, "cruise_points", &body); err != nil {
+		return nil, err
+	}
+	return body.Points, nil
+}
+
+// SetCruisePoints stores the cruise points (K11012).
+func (c *Client) SetCruisePoints(ctx context.Context, cam string, points []CruisePoint) error {
+	if points == nil {
+		points = []CruisePoint{}
+	}
+	return c.postJSON(ctx, cam, "cruise_points", map[string]any{"points": points})
+}
+
+// SetMotionTracking turns pan-cam motion tracking on or off (K11022).
 func (c *Client) SetMotionTracking(ctx context.Context, cam string, on bool) error {
 	return c.postJSON(ctx, cam, "motion_tracking", map[string]bool{"on": on})
 }

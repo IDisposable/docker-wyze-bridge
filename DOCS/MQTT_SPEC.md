@@ -118,7 +118,8 @@ property is set from the WebUI's camera controls
 |---|---|---|---|
 | `{topic}/{cam}/pan_cruise` | `1` / `2` | switch | `1`=on, `2`=off |
 | `{topic}/{cam}/motion_tracking` | `1` / `2` | switch | `1`=on, `2`=off |
-| `{topic}/{cam}/cruise_point` | `1`–`4` or `-` | select | Current cruise point |
+| `{topic}/{cam}/cruise_point` | `1`–`4` | select | The last cruise point moved to |
+| `{topic}/{cam}/cruise_points` | JSON list | — | `[{"vertical":v,"horizontal":h,"time":s}]`, the stored cruise points |
 
 ---
 
@@ -175,6 +176,7 @@ publishes each one on its state topic. TUTK cameras only.
 | `state`, `power` | none | Re-publish the bridge's state and power |
 | `camera_info` | none | Re-publish camera_info JSON |
 | `update_snapshot` | none | Take a snapshot |
+| `cruise_points` | K11010 GetCruisePoints | Pan cameras. Live session only, no wake |
 | `status_light`, `night_vision`, `bitrate`, `res`, `fps`, `hor_flip`, `ver_flip`, `motion_detection`, `motion_tagging`, `irled`, `param_info` | K10020 CheckCameraParams, then K10050 GetVideoParam when K10020 has no bitrate or resolution | Publishes all of them |
 
 Other properties have no readback and are ignored.
@@ -188,7 +190,8 @@ Other properties have no readback and are ignored.
 | `{topic}/{cam}/set/rotary_degree` | `up`/`down`/`left`/`right` or `(x,y)` | K11000SetRotaryByDegree |
 | `{topic}/{cam}/set/rotary_action` | action string | K11002SetRotaryByAction |
 | `{topic}/{cam}/set/reset_rotation` | any | K11004ResetRotatePosition |
-| `{topic}/{cam}/set/cruise_point` | `1`–`4` | K11012SetCruisePoints or K11018SetPTZPosition |
+| `{topic}/{cam}/set/cruise_point` | `1`–`4` | K11010GetCruisePoints, then K11018SetPTZPosition to that point |
+| `{topic}/{cam}/set/cruise_points` | JSON list of `{vertical, horizontal, time}` | K11012SetCruisePoints. `time` is the wait in seconds; `0` or no `time` is 10 |
 | `{topic}/{cam}/set/ptz_position` | position | K11018SetPTZPosition |
 
 ---
@@ -364,6 +367,8 @@ Confidence rating per command family:
 | CMD `rotate_degree` (h/v deg + speed) | K11000 | Spec-only | vDeg clamped to int8 range (#862) |
 | CMD `ptz_position` (v 0-40, h 0-350) | K11018 | Spec-only | |
 | CMD `reset_rotation` | K11004 | Spec-only | |
+| GET / SET `cruise_points` | K11010 / K11012 | Spec-only (mrlt8 wire format) | Pan-cam only |
+| CMD `cruise_point` (1-4) | K11010 then K11018 | Spec-only | Pan-cam only |
 
 ### Safety notes
 

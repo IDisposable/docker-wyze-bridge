@@ -18,6 +18,12 @@ Edge builds are numbered `5.4.0-edgeYYYYMMDDHHMM`.
 
 **Changes**
 
+- **Pan cruise points** ([#105](https://github.com/IDisposable/docker-wyze-bridge/issues/105)):
+	MQTT `set/cruise_point` (`1`-`4`, also a Home Assistant select)
+	moves a pan camera to a stored cruise point. `set/cruise_points`
+	stores a JSON list of `{vertical, horizontal, time}`, and
+	`cruise_points/get` publishes the stored list. Needs the go2rtc
+	build in this release.
 - **Quiet dashboard tiles** ([#136](https://github.com/IDisposable/docker-wyze-bridge/issues/136)):
 	a tile that is streaming with live video hides its badges until
 	hover. A tile with a problem still shows them.

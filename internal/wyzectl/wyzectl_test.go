@@ -373,3 +373,25 @@ func TestClient_GetPTZPosition_Offline(t *testing.T) {
 		t.Errorf("err = %v, want ErrCameraOffline", err)
 	}
 }
+
+func TestClient_CruisePoints(t *testing.T) {
+	srv, got := newRecorder(t, http.StatusOK, `{"points":[{"vertical":10,"horizontal":90,"time":10}]}`)
+	c := newClient(srv.URL)
+	points, err := c.GetCruisePoints(context.Background(), "cam")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(points) != 1 || points[0] != (CruisePoint{Vertical: 10, Horizontal: 90, Time: 10}) {
+		t.Errorf("points = %+v", points)
+	}
+	if err := c.SetCruisePoints(context.Background(), "cam", nil); err != nil {
+		t.Fatal(err)
+	}
+	get, set := (*got)[0], (*got)[1]
+	if get.method != "GET" || get.path != "/api/wyze/cruise_points" || get.src != "cam" {
+		t.Errorf("get = %+v", get)
+	}
+	if set.method != "POST" || set.path != "/api/wyze/cruise_points" || set.body != `{"points":[]}` {
+		t.Errorf("set = %+v", set)
+	}
+}

@@ -387,6 +387,16 @@ func (c *Client) publishPanControls(name, mac, nickname string, device map[strin
 		maps.Copy(cfg, avail)
 		c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_%s/config", c.dtopic, mac, sw.suffix), cfg)
 	}
+	// The Wyze app stores up to 4 cruise points.
+	point := map[string]any{
+		"name":          nickname + " Cruise Point",
+		"unique_id":     "wyze_" + mac + "_cruise_point",
+		"state_topic":   fmt.Sprintf("%s/%s/cruise_point", c.topic, name),
+		"command_topic": fmt.Sprintf("%s/%s/set/cruise_point", c.topic, name),
+		"options":       []string{"1", "2", "3", "4"},
+	}
+	maps.Copy(point, avail)
+	c.publishDiscoveryConfig(fmt.Sprintf("%s/select/%s_cruise_point/config", c.dtopic, mac), point)
 	reset := map[string]any{
 		"name":          nickname + " Reset Rotation",
 		"unique_id":     "wyze_" + mac + "_reset_rotation",
@@ -445,6 +455,7 @@ func (c *Client) RemoveDiscovery(mac string) {
 		{"button", "_take_photo"},
 		{"switch", "_pan_cruise"},
 		{"switch", "_motion_tracking"},
+		{"select", "_cruise_point"},
 		{"button", "_reset_rotation"},
 		{"binary_sensor", "_stream_ok"},
 		{"sensor", "_video"},
