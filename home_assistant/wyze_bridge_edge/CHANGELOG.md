@@ -32,9 +32,28 @@ Edge builds are numbered `5.5.0-edgeYYYYMMDDHHMM`.
 - **External go2rtc** (`GO2RTC_URL`): gwell-proxy listens on loopback
 	only, so an external go2rtc must share the bridge's network
 	namespace (for example host networking) to pull OG cameras.
+- **Crash report kept**: when the bridge crashes, the report also goes
+	to `crash.log` in `/config`. The next start logs it at error, adds
+	it to the Web UI event log and keeps it as `crash.prev.log`.
 
 **Fixes**
 
+- **A panic no longer stops the bridge**: a panic in a background task
+	(a camera connect, a snapshot, an MQTT command, a Gwell session) is
+	logged at error with its stack, and only that task stops. A Gwell
+	session that panics closes and connects again. Loops such as
+	discovery and the pollers start again after a short wait. Before,
+	any panic stopped the bridge or gwell-proxy.
+	The count of recovered panics, by goroutine name, is on MQTT
+	(`sensor.wyze_bridge_panics`, `sensor.wyze_bridge_gwell_proxy_panics`),
+	on Prometheus (`wyze_bridge_panics_recovered_total`) and on the
+	`/metrics` page, so a part that keeps failing shows.
+- **OG timestamps** ([#207](https://github.com/IDisposable/docker-wyze-bridge/issues/207)):
+	the OG stream keeps one clock when the Gwell P2P session connects
+	again, so Home Assistant's `stream` no longer stops with
+	"Timestamp discontinuity detected". Before, each reconnect started
+	a new ffmpeg push with new timestamps. Not yet confirmed by the
+	reporter.
 - **V3 stays on TUTK**: Wyze has no WebRTC route for the V3, so TUTK
 	failures no longer move it to WebRTC. The new `no_webrtc` model
 	override does the same for another model, for example the V3 Pro
