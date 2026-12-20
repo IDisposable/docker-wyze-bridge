@@ -243,7 +243,7 @@ func (m *Manager) Discover(ctx context.Context) error {
 			existing.UpdateInfo(info)
 			if info.Power != "" && info.Power != oldPower && m.onPowerChange != nil {
 				power := info.Power
-				safe.Go("power change "+name, func() { m.onPowerChange(existing, power) })
+				safe.Go(safe.Name{"power change", name}, func() { m.onPowerChange(existing, power) })
 			}
 			m.log.Debug().Str("cam", name).Str("ip", info.LanIP).Msg("camera info updated")
 		} else {
@@ -328,7 +328,7 @@ func (m *Manager) ConnectAll(ctx context.Context) {
 		}
 		wg.Add(1)
 		c := cam
-		safe.Go("connect "+c.Name(), func() {
+		safe.Go(safe.Name{"connect", c.Name()}, func() {
 			defer wg.Done()
 			m.connectCamera(ctx, c)
 		})
@@ -389,7 +389,7 @@ func (m *Manager) Reregister(ctx context.Context) {
 	for _, cam := range cams {
 		wg.Add(1)
 		c := cam
-		safe.Go("register "+c.Name(), func() {
+		safe.Go(safe.Name{"register", c.Name()}, func() {
 			defer wg.Done()
 			m.registerStream(ctx, go2rtc, c)
 		})
@@ -635,7 +635,7 @@ func (m *Manager) reconnectErrored(ctx context.Context) {
 		}
 		wg.Add(1)
 		c := cam
-		safe.Go("connect "+c.Name(), func() {
+		safe.Go(safe.Name{"connect", c.Name()}, func() {
 			defer wg.Done()
 			m.connectCamera(ctx, c)
 		})

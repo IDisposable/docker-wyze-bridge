@@ -117,7 +117,7 @@ func (s *Server) handleSpeak(w http.ResponseWriter, r *http.Request, cam *camera
 	}
 	s.log.Info().Str("cam", name).Float64("seconds", seconds).Str("codec", codec).Msg("voice message playing")
 	time.AfterFunc(keep, func() {
-		defer safe.Recover("speak done " + name)
+		defer safe.Recover(safe.Name{"speak done", name})
 		done()
 	})
 	writeJSON(w, map[string]any{"status": "ok", "camera": name, "seconds": seconds})

@@ -98,7 +98,7 @@ func (m *Manager) captureAll(ctx context.Context) {
 
 		wg.Add(1)
 		n := name
-		safe.Go("snapshot "+n, func() {
+		safe.Go(safe.Name{"snapshot", n}, func() {
 			defer wg.Done()
 			m.captureOne(ctx, n)
 		})

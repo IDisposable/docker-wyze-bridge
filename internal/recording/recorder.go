@@ -70,7 +70,7 @@ func (m *Manager) Start(ctx context.Context, camName string) error {
 		cb(camName, true)
 	}
 
-	safe.Go("recorder "+camName, func() {
+	safe.Go(safe.Name{"recorder", camName}, func() {
 		defer close(r.done)
 		m.runRecorder(recCtx, camName)
 	})
@@ -279,15 +279,15 @@ func (m *Manager) runFFmpegOnce(ctx context.Context, camName string) error {
 		Str("target", target).
 		Msg("recording started")
 
-	safe.Go("recorder log "+camName, func() { m.relayLines(stdout, camName) })
-	safe.Go("recorder log "+camName, func() { m.relayLines(stderr, camName) })
+	safe.Go(safe.Name{"recorder log", camName}, func() { m.relayLines(stdout, camName) })
+	safe.Go(safe.Name{"recorder log", camName}, func() { m.relayLines(stderr, camName) })
 
 	// Pump Wait() into a channel so we can select on it alongside the
 	// dir-maintenance ticker. Ticking hourly is plenty — MkdirAll is
 	// microseconds and idempotent, and any tick within the hour before
 	// midnight covers the rollover.
 	done := make(chan error, 1)
-	safe.Go("recorder wait "+camName, func() {
+	safe.Go(safe.Name{"recorder wait", camName}, func() {
 		done <- cmd.Wait()
 	}, func() { done <- errRecorderPanic })
 

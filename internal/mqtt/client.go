@@ -277,7 +277,7 @@ func (c *Client) publishGuarded(topic string, payload any, retained bool) {
 		return
 	}
 	token := c.paho.Publish(topic, 1, retained, payload)
-	safe.Go("mqtt publish "+topic, func() {
+	safe.Go(safe.Name{"mqtt publish", topic}, func() {
 		defer func() { <-c.publishSem }()
 		token.Wait()
 		if err := token.Error(); err != nil {
@@ -288,10 +288,10 @@ func (c *Client) publishGuarded(topic string, payload any, retained bool) {
 
 func (c *Client) subscribe(topic string, handler paho.MessageHandler) {
 	token := c.paho.Subscribe(topic, 1, func(cl paho.Client, msg paho.Message) {
-		defer safe.Recover("mqtt handler " + msg.Topic())
+		defer safe.Recover(safe.Name{"mqtt handler", msg.Topic()})
 		handler(cl, msg)
 	})
-	safe.Go("mqtt subscribe "+topic, func() {
+	safe.Go(safe.Name{"mqtt subscribe", topic}, func() {
 		token.Wait()
 		if err := token.Error(); err != nil {
 			c.log.Warn().Err(err).Str("topic", topic).Msg("MQTT subscribe failed")

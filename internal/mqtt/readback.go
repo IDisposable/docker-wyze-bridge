@@ -182,7 +182,7 @@ func (c *Client) handleGetCommand(camName, property string) {
 	case "update_snapshot":
 		if c.onSnapshot != nil {
 			ctx := c.ctx()
-			safe.Go("snapshot "+camName, func() { c.onSnapshot(ctx, camName) })
+			safe.Go(safe.Name{"snapshot", camName}, func() { c.onSnapshot(ctx, camName) })
 		}
 		return
 	}

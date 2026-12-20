@@ -11,10 +11,31 @@ import (
 	"net/http"
 	"os"
 	"runtime/debug"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 )
+
+// Name is a goroutine name in parts, such as a code site and the camera
+// it serves. The parts are joined with spaces only when a panic is
+// reported.
+type Name []string
+
+func (n Name) String() string { return strings.Join(n, " ") }
+
+// Label is the type of a goroutine name: a string or a Name.
+type Label interface{ string | Name }
+
+func nameOf[L Label](l L) string {
+	switch v := any(l).(type) {
+	case string:
+		return v
+	case Name:
+		return v.String()
+	}
+	return ""
+}
 
 // Reporter receives a recovered panic: the goroutine name, the panic
 // value and the stack of the goroutine that panicked.
@@ -97,12 +118,12 @@ func reportAs(key, name string, v any) {
 // Recover stops a panic in the calling goroutine and reports it. Call
 // it with defer, as the deferred function itself. After a panic it
 // calls each of then, for example to close what the goroutine owned.
-func Recover(name string, then ...func()) {
+func Recover[L Label](name L, then ...func()) {
 	v := recover()
 	if v == nil {
 		return
 	}
-	report(name, v)
+	report(nameOf(name), v)
 	for _, fn := range then {
 		fn()
 	}
@@ -125,7 +146,7 @@ func OnPanic(fns ...func()) {
 // Go runs fn in a new goroutine. A panic in fn is reported and ends
 // only that goroutine. After a panic, each of then runs, after the
 // deferred calls of fn.
-func Go(name string, fn func(), then ...func()) {
+func Go[L Label](name L, fn func(), then ...func()) {
 	go func() {
 		defer Recover(name, then...)
 		fn()
@@ -143,11 +164,11 @@ const (
 // again: first after 1 s, then doubling to 1 min, and back to 1 s once
 // a run lasts 5 min. Use it for a long-lived loop that can start again
 // from its beginning. Loop blocks; start it with go.
-func Loop(ctx context.Context, name string, fn func(context.Context)) {
+func Loop[L Label](ctx context.Context, name L, fn func(context.Context)) {
 	loop(ctx, name, fn, loopMinDelay)
 }
 
-func loop(ctx context.Context, name string, fn func(context.Context), minDelay time.Duration) {
+func loop[L Label](ctx context.Context, name L, fn func(context.Context), minDelay time.Duration) {
 	delay := minDelay
 	for {
 		start := time.Now()
@@ -170,7 +191,7 @@ func loop(ctx context.Context, name string, fn func(context.Context), minDelay t
 
 // Call runs fn on the calling goroutine and reports a panic in it. It
 // tells if fn panicked.
-func Call(name string, fn func()) (p bool) {
+func Call[L Label](name L, fn func()) (p bool) {
 	p = true
 	defer Recover(name)
 	fn()

@@ -101,7 +101,7 @@ func (c *Client) Send(ctx context.Context, event, camera string, data map[string
 	}
 
 	for _, url := range c.urls {
-		safe.Go("webhook "+string(event), func() { c.post(ctx, url, body, event, camera) })
+		safe.Go(safe.Name{"webhook", string(event)}, func() { c.post(ctx, url, body, event, camera) })
 	}
 }
 

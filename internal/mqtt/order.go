@@ -22,7 +22,7 @@ func (c *Client) runOrdered(camName string, fn func()) {
 		}
 		q = make(chan func(), camQueueDepth)
 		c.camQueues[camName] = q
-		safe.Go("mqtt queue "+camName, func() { c.drainQueue(q) })
+		safe.Go(safe.Name{"mqtt queue", camName}, func() { c.drainQueue(q) })
 	}
 	c.queueMu.Unlock()
 

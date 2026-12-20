@@ -190,3 +190,30 @@ func TestLastNameSurvivesNameBound(t *testing.T) {
 		t.Fatalf("the newest name %q lost its place", last)
 	}
 }
+
+func TestNameJoinedOnPanic(t *testing.T) {
+	c := capture(t)
+	func() {
+		defer Recover(Name{"recorder log", "front"})
+		panic("boom")
+	}()
+	if !Call(Name{"connect", "back"}, func() { panic("boom") }) {
+		t.Fatal("Call did not report the panic")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	runs := 0
+	loop(ctx, Name{"loop", "side"}, func(context.Context) {
+		runs++
+		if runs == 1 {
+			panic("boom")
+		}
+		cancel()
+	}, time.Millisecond)
+	want := []string{"recorder log front", "connect back", "loop side"}
+	if strings.Join(c.names, "|") != strings.Join(want, "|") {
+		t.Fatalf("names %q, want %q", c.names, want)
+	}
+	if got := ByName()["connect back"]; got == 0 {
+		t.Fatalf("ByName has no count for the joined name: %v", ByName())
+	}
+}

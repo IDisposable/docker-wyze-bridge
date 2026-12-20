@@ -88,7 +88,7 @@ func (h *hub) detach(r *reader) {
 	h.gen++
 	gen := h.gen
 	h.timer = time.AfterFunc(h.linger, func() {
-		defer safe.Recover(h.id + " linger")
+		defer safe.Recover(safe.Name{h.id, "linger"})
 		h.expire(gen)
 	})
 }
@@ -131,7 +131,7 @@ func (h *hub) startLocked() {
 	newSink := func() io.Writer {
 		return newNALEscaper(newAUBuilder(clock, h.now, h.publish))
 	}
-	safe.Go(h.id+" hub", func() {
+	safe.Go(safe.Name{h.id, "hub"}, func() {
 		defer close(done)
 		if prev != nil {
 			<-prev // never two sessions for one camera
@@ -142,7 +142,7 @@ func (h *hub) startLocked() {
 				return
 			default:
 			}
-			if !safe.Call(h.id+" session loop", func() { h.loop(h.id, newSink, stop) }) {
+			if !safe.Call(safe.Name{h.id, "session loop"}, func() { h.loop(h.id, newSink, stop) }) {
 				return
 			}
 			select {

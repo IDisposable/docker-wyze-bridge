@@ -273,7 +273,7 @@ func main() {
 	if go2rtcMgr != nil {
 		go2rtcMgr.OnWarning(func(_, msg string) {
 			if name, errText, ok := go2rtcmgr.ParseStreamError(msg); ok {
-				safe.Go("stream error "+name, func() { camMgr.RecordStreamError(ctx, name, errText) })
+				safe.Go(safe.Name{"stream error", name}, func() { camMgr.RecordStreamError(ctx, name, errText) })
 			}
 		})
 		// go2rtc restarted after a crash: its runtime streams are gone.
@@ -601,11 +601,11 @@ func wireCameraStateChanges(ctx context.Context, cfg *config.Config, camMgr *cam
 
 		autoToggleRecording(ctx, recMgr, webServer, name, newState)
 		recordStateEvent(webServer, name, oldState, newState)
-		safe.Go("state sse "+name, func() { pushStateSSE(webServer, name, snap.Quality, newState) })
-		safe.Go("state mqtt "+name, func() { publishStateMQTT(mqttClient, cam) })
-		safe.Go("state webhook "+name, func() { sendStateWebhook(ctx, webhookClient, name, snap, newState) })
+		safe.Go(safe.Name{"state sse", name}, func() { pushStateSSE(webServer, name, snap.Quality, newState) })
+		safe.Go(safe.Name{"state mqtt", name}, func() { publishStateMQTT(mqttClient, cam) })
+		safe.Go(safe.Name{"state webhook", name}, func() { sendStateWebhook(ctx, webhookClient, name, snap, newState) })
 		safe.Go("state save", func() { persistState(state, apiClient, cfg.StateDir) })
-		safe.Go("ha stream camera "+name, func() { ensureHAStreamCamera(ctx, streamCams, cam, newState) })
+		safe.Go(safe.Name{"ha stream camera", name}, func() { ensureHAStreamCamera(ctx, streamCams, cam, newState) })
 	})
 
 	// Ignore-list edits persist immediately; a crash between the click
@@ -1090,5 +1090,5 @@ func findGo2RTCBinary() string {
 
 // sendSSE sends one SSE event on its own goroutine.
 func sendSSE(webServer *webui.Server, event string, payload any) {
-	safe.Go("sse "+event, func() { webServer.SSE().SendJSON(event, payload) })
+	safe.Go(safe.Name{"sse", event}, func() { webServer.SSE().SendJSON(event, payload) })
 }

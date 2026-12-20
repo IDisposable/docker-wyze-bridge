@@ -158,7 +158,7 @@ func (s *Server) handleAPICameraAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// Fire-and-forget: capture outlives the HTTP response.
-		safe.Go("snapshot "+name, func() { s.onSnapReq(s.rootCtx, name) })
+		safe.Go(safe.Name{"snapshot", name}, func() { s.onSnapReq(s.rootCtx, name) })
 		writeJSON(w, map[string]string{"status": "ok", "camera": name})
 
 	case action == "record" && r.Method == "POST":
@@ -232,7 +232,7 @@ func (s *Server) handleAPICameraAction(w http.ResponseWriter, r *http.Request) {
 		}
 		if s.onPropertySet != nil {
 			property := body.Property
-			safe.Go("property set "+name, func() { s.onPropertySet(name, property, published) })
+			safe.Go(safe.Name{"property set", name}, func() { s.onPropertySet(name, property, published) })
 		}
 		writeJSON(w, map[string]any{"status": "ok", "property": body.Property, "value": published})
 
@@ -253,7 +253,7 @@ func (s *Server) handleAPICameraAction(w http.ResponseWriter, r *http.Request) {
 			evLog.Record(Event{Kind: "command", Camera: name, Message: "reboot requested"})
 		}
 		// rootCtx: the reconnect outlives this request.
-		safe.Go("restart "+name, func() { s.camMgr.RestartStream(s.rootCtx, name) })
+		safe.Go(safe.Name{"restart", name}, func() { s.camMgr.RestartStream(s.rootCtx, name) })
 		writeJSON(w, map[string]string{"status": "ok"})
 
 	case action == "pin" && r.Method == "POST":
@@ -549,7 +549,7 @@ func (s *Server) snapshot(go2rtc *go2rtcmgr.APIClient, name string) *snapshotCal
 	}
 	c := &snapshotCall{done: make(chan struct{})}
 	s.snapshots.calls[name] = c
-	safe.Go("snapshot "+name, func() {
+	safe.Go(safe.Name{"snapshot", name}, func() {
 		// The cleanup runs after a panic too, so later calls do not wait
 		// on this one.
 		defer func() {

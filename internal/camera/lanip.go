@@ -203,7 +203,7 @@ func (m *Manager) RecheckLanIPs(ctx context.Context) {
 		}
 		wg.Add(1)
 		c := cam
-		safe.Go("lan ip recheck "+c.Name(), func() {
+		safe.Go(safe.Name{"lan ip recheck", c.Name()}, func() {
 			defer wg.Done()
 			m.recheckLanIP(ctx, r, go2rtc, c)
 		})

@@ -38,7 +38,7 @@ func (s *Server) setCameraProperty(cam *camera.Camera, property, raw string) (st
 	}
 	applied := make(chan string, 1)
 	failed := make(chan error, 1)
-	safe.Go("setting "+property, func() {
+	safe.Go(safe.Name{"setting", property}, func() {
 		err := sender.Set(ctx, target, property, raw, func(publish string) { applied <- publish })
 		if err != nil {
 			failed <- err

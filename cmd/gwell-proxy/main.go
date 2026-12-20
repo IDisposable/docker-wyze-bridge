@@ -449,10 +449,10 @@ func streamCamera(client *wyzeShimClient, cameraID string, sink io.Writer, stop 
 	defer func() { streamed = streamedFlag.Load() }()
 
 	errCh := make(chan error, 1)
-	safe.Go(cameraID+" session", func() {
+	safe.Go(safe.Name{cameraID, "session"}, func() {
 		errCh <- sess.Run(cameraID)
 	}, func() { errCh <- errSessionPanic })
-	safe.Go(cameraID+" stagger", func() {
+	safe.Go(safe.Name{cameraID, "stagger"}, func() {
 		time.Sleep(cameraStagger)
 		unlock()
 	})

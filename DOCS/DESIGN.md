@@ -119,7 +119,9 @@ statement outside that package is `go safe.Loop(...)`;
 `TestNoBareGoStatements` fails on any other. A recovered panic goes
 to the log at error with the goroutine name and its stack.
 gwell-proxy writes it to stderr as a `panic:` line, so the bridge
-relays it at error.
+relays it at error. A `name` is a string or a `safe.Name`, such as
+`safe.Name{"recorder log", camName}`; its parts are joined with
+spaces only when a panic is reported.
 
 | Helper | Use | After a panic |
 | ------ | --- | ------------- |
