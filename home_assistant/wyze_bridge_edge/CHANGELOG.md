@@ -18,13 +18,20 @@ Edge builds are numbered `5.4.0-edgeYYYYMMDDHHMM`.
 
 **Changes**
 
+- **Pan cruise points** ([#105](https://github.com/IDisposable/docker-wyze-bridge/issues/105)):
+	MQTT `set/cruise_point` (`1`-`4`, also a Home Assistant select)
+	moves a pan camera to a stored cruise point. `set/cruise_points`
+	stores a JSON list of `{vertical, horizontal, time}`, and
+	`cruise_points/get` publishes the stored list. Needs the go2rtc
+	build in this release. Not yet tested with this bridge.
 - **Quiet dashboard tiles** ([#136](https://github.com/IDisposable/docker-wyze-bridge/issues/136)):
 	a tile that is streaming with live video hides its badges until
 	hover. A tile with a problem still shows them.
 - **Camera settings shown**: the detail page reads a TUTK camera's
 	flip and night vision values over the live stream's session and
 	marks the matching buttons. REST: `GET
-	/api/cameras/{name}/settings`.
+	/api/cameras/{name}/settings`. Flip and night vision are TUTK
+	commands, so the page shows them only for a TUTK camera.
 - **Audio off** (`camera.audio`, per camera `audio: false`): a TUTK
 	camera's stream now has no audio track and no intercom. The audio
 	switch in the Web UI and over MQTT restarts a streaming TUTK
