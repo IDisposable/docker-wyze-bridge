@@ -380,6 +380,24 @@ first-parent line):
 Tag each stable release on the `main` commit that first carries its
 version.
 
+**CI never goes back on semver.** A stable tag moves `latest`, `X` and
+`X.Y` only when it is the newest release in that range. A tag on an
+older release publishes its own `X.Y.Z` only, and `addon-stable` and
+`version-bump` skip it. `version-bump` never writes a version below the
+one in `config.yaml`, and `addon-stable` on a `main` push fails when
+`config.yaml` is below the newest release tag.
+
+A tag push runs the workflow file of the tagged commit. A commit older
+than this guard has the old workflow, which moves `latest` and
+rewrites `config.yaml` on `main`. To add a missing tag to such a
+commit, turn the workflow off first:
+
+```bash
+gh workflow disable Docker
+git push origin vX.Y.Z
+gh workflow enable Docker
+```
+
 ```bash
 # 1. Open the release PR
 gh pr create --base main --head dev \

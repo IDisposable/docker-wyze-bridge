@@ -37,8 +37,24 @@ jobs:
       ghcr_image: ${{ steps.envs.outputs.ghcr_image }}
       addon_image_stable: ${{ steps.envs.outputs.addon_image_stable }}
       addon_image_edge: ${{ steps.envs.outputs.addon_image_edge }}
+      newest: ${{ steps.rank.outputs.newest }}
     steps:
       - uses: actions/checkout@v4
+
+      # A stable tag moves latest, X and X.Y only when it is the newest
+      # release in that range. A tag on an older release publishes its
+      # own X.Y.Z only, and addon-stable and version-bump skip it.
+      - name: Release rank
+        id: rank
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* && "$GITHUB_REF_NAME" != *-* ]]; then
+            v=${GITHUB_REF_NAME#v}
+            tags=$(git ls-remote --tags --refs origin 'v*' | sed -n 's#.*refs/tags/v\([0-9]*\.[0-9]*\.[0-9]*\)$#\1#p')
+            top() { printf '%s\n' "$tags" | awk -v p="$1" 'index($0, p) == 1' | sort -V | tail -1; }
+            [[ $(top "") == "$v" ]] && echo "newest=true"
+            [[ $(top "${v%%.*}.") == "$v" ]] && echo "major=true"
+            [[ $(top "${v%.*}.") == "$v" ]] && echo "minor=true"
+          fi >> "$GITHUB_OUTPUT"
 
       - name: Normalize image references
         id: envs
@@ -83,10 +99,12 @@ jobs:
           images: |
             ${{ env.DOCKERHUB_IMAGE }}
             ${{ env.GHCR_IMAGE }}
+          flavor: |
+            latest=${{ steps.rank.outputs.newest == 'true' }}
           tags: |
             type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=semver,pattern={{major}}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ steps.rank.outputs.minor == 'true' }}
+            type=semver,pattern={{major}},enable=${{ steps.rank.outputs.major == 'true' }}
             type=edge,branch=dev
             type=ref,event=branch,enable=${{ contains(github.ref, 'main') }}
             type=ref,event=pr
@@ -150,7 +168,8 @@ jobs:
     if: >-
       github.event_name != 'pull_request' &&
       (github.ref == 'refs/heads/main' ||
-       (startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')))
+       (startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-') &&
+        needs.build.outputs.newest == 'true'))
     runs-on: ubuntu-latest
     permissions:
       packages: write
@@ -179,6 +198,12 @@ jobs:
           version=$(awk -F': ' '$1=="version"{print $2; exit}' home_assistant/wyze_bridge/config.yaml)
           if [[ -z "$version" ]]; then
             echo "Unable to read home_assistant/wyze_bridge/config.yaml version"
+            exit 1
+          fi
+          # Never publish a stable add-on below the newest release tag.
+          newest=$(git ls-remote --tags --refs origin 'v*' | sed -n 's#.*refs/tags/v\([0-9]*\.[0-9]*\.[0-9]*\)$#\1#p' | sort -V | tail -1)
+          if [[ -n "$newest" && $(printf '%s\n%s\n' "$version" "$newest" | sort -V | head -1) != "$newest" ]]; then
+            echo "config.yaml version $version is below the newest release $newest"
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -394,14 +419,16 @@ jobs:
   # intentionally left alone — its version tracks the dev trunk and is
   # rolled manually when preparing a release candidate.
   version-bump:
-    needs: [addon-stable]
+    needs: [build, addon-stable]
     runs-on: ubuntu-latest
     # Only bump for real stable tags (vX.Y.Z). Pre-release tags
     # (vX.Y.Z-beta.N, -rc.N, -alpha.N) still fire addon-stable so
     # the beta image publishes, but must NOT rewrite main's stable
     # config.yaml — HA stable users would then see a beta version
     # on their next add-on refresh.
-    if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-') &&
+      needs.build.outputs.newest == 'true'
     permissions:
       contents: read
     steps:
@@ -418,6 +445,11 @@ jobs:
           TAG=${GITHUB_REF##*/v}
           if [[ ! $TAG =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "Invalid tag: $TAG"
+            exit 1
+          fi
+          current=$(awk -F': ' '$1=="version"{print $2; exit}' home_assistant/wyze_bridge/config.yaml)
+          if [[ $(printf '%s\n%s\n' "$current" "$TAG" | sort -V | tail -1) != "$TAG" ]]; then
+            echo "config.yaml has $current; $TAG is older, no bump"
             exit 1
           fi
           sed -i "s/^version: .*/version: ${TAG}/" home_assistant/wyze_bridge/config.yaml
