@@ -190,7 +190,7 @@ and fixes races in the TUTK command and DTLS session code.
 - **MQTT entity IDs**: discovery sends `default_entity_id`, for
 	example `camera.wyze_<mac>`. Home Assistant uses it only for new
 	entities; the entities you have keep their IDs.
-- **New entities**:
+- **New Home Assistant entities**:
 	- Per camera: `Reconnect` button (drops and opens the stream; the
 		camera keeps running), `Notifications` switch, and `Wi-Fi
 		Signal` and `RSSI` sensors when the Wyze device list has them.
@@ -201,7 +201,9 @@ and fixes races in the TUTK command and DTLS session code.
 		stream.
 	- Bridge device: version sensor; for go2rtc and gwell-proxy a
 		`Problem` binary sensor, a `Restarts` sensor and a `Restart`
-		button.
+		button (topics `wyzebridge/bridge/go2rtc/restart` and
+		`wyzebridge/bridge/gwell_proxy/restart`). go2rtc comes back in
+		2 seconds and the bridge adds its streams again.
 - **Camera settings read back**: Home Assistant shows changes made in
 	the Wyze app.
 	- TUTK cameras: status light, night vision, IR LED, flip, motion
@@ -305,7 +307,8 @@ and fixes races in the TUTK command and DTLS session code.
 	the exit message has its last output line. When the bridge stops
 	gwell-proxy or go2rtc, their ffmpeg children stop too. When
 	gwell-proxy stops reporting for 1 min, or no camera has sent video
-	for 5 min, the bridge restarts it.
+	for 5 min, the bridge restarts it. One camera that still streams
+	keeps it running.
 - **Docker `HEALTHCHECK`**: the standalone image checks `/api/health`
 	every 30s. The add-on uses its Supervisor watchdog as before.
 
@@ -648,9 +651,7 @@ mars-webcsrv.
 - MIGRATION.md → Known Issues updated to reflect auto-recovery
 	is now the default fix path.
 
-## 4.4.2
-
-Reliability + doc pass driven by open issue triage.
+**Fixes**
 
 - **Stream auto-recovery** ([#100](https://github.com/IDisposable/docker-wyze-bridge/issues/100)):
 	HealthCheck now routes dropped streams through the error/backoff
@@ -667,15 +668,13 @@ Reliability + doc pass driven by open issue triage.
 - **Camera-name doc** ([#99](https://github.com/IDisposable/docker-wyze-bridge/issues/99)):
 	Expanded MIGRATION.md → "Changed: Camera names" with the specific
 	Frigate / HA `camera:` / Lovelace / Node-RED surfaces to update.
-- **HL_CAM4 (V4) auto-hint** ([#117](https://github.com/IDisposable/docker-wyze-bridge/issues/117),
+- **HL_CAM4 (V4) hint** ([#117](https://github.com/IDisposable/docker-wyze-bridge/issues/117),
 	[#92](https://github.com/IDisposable/docker-wyze-bridge/issues/92),
 	[#87](https://github.com/IDisposable/docker-wyze-bridge/issues/87)):
-	Wyze's early-2025 firmware disabled TUTK on newer V4 units. The
-	issues registry now emits a targeted hint when it sees chronic
-	TUTK timeouts on an `HL_CAM4` — the fix is a one-line override
-	(`MODEL_OVERRIDES=HL_CAM4:is_webrtc=true`) documented in README +
-	MIGRATION.md → "Known Issues". Runtime auto-fallback is designed
-	for 4.5.
+	when the auto-fallback is off or does not help, the issues registry
+	shows a hint for chronic TUTK timeouts on an `HL_CAM4`: the
+	override `MODEL_OVERRIDES=HL_CAM4:is_webrtc=true`, documented in
+	README and in MIGRATION.md "Known Issues".
 
 ## 4.4.1
 
@@ -852,8 +851,6 @@ while documenting go2rtc-era control boundaries.
 	go2rtc owns the active TUTK session and does not expose a Wyze property-control API.
 - Pan/tilt K110xx command parity and full `{prop}/get` MQTT readback are out of scope
 	for this phase.
-
-
 
 ## 4.2.2
 
