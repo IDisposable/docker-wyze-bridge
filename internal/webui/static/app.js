@@ -204,8 +204,8 @@
     }
 
     // Reads the camera's TUTK settings over its live session. The page's
-    // player opens that session, so a 409 (no session yet) is tried again
-    // a few times.
+    // player opens that session, so a 409 (no session yet) or a 502 (the
+    // session failed) is tried again a few times.
     function loadSettings() {
         const box = document.querySelector('.camera-controls');
         const note = document.getElementById('settings-state');
@@ -223,7 +223,7 @@
                         note.textContent = 'Highlighted: the current value on the camera.';
                         return;
                     }
-                    if (r.status === 409 && ++tries < 6) {
+                    if ((r.status === 409 || r.status === 502) && ++tries < 6) {
                         note.textContent = 'Waiting for the live stream to read the current values...';
                         setTimeout(read, 5000);
                         return;

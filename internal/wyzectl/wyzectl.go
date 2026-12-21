@@ -584,6 +584,13 @@ func mapStatus(status int, body []byte, command, cam string) error {
 		return ErrControlNotSupported
 	case http.StatusNotImplemented:
 		return fmt.Errorf("%w: %s %s: %s", ErrModelNotSupported, command, cam, strings.TrimSpace(string(body)))
+	case http.StatusBadGateway:
+		// The producer that go2rtc found is closing, as when a viewer
+		// leaves the dashboard for a detail page.
+		if bytes.Contains(body, []byte("use of closed network connection")) {
+			return ErrCameraOffline
+		}
+		return fmt.Errorf("wyzectl: %s %s: %d %s", command, cam, status, strings.TrimSpace(string(body)))
 	default:
 		return fmt.Errorf("wyzectl: %s %s: %d %s", command, cam, status, strings.TrimSpace(string(body)))
 	}

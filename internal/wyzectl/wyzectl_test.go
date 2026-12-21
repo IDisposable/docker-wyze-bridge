@@ -250,6 +250,19 @@ func TestClient_404_CameraOffline(t *testing.T) {
 	}
 }
 
+func TestClient_502_ClosedSession_CameraOffline(t *testing.T) {
+	srv, _ := newRecorder(t, http.StatusBadGateway, "write udp 0.0.0.0:1->192.168.1.2:3: use of closed network connection\n")
+	c := newClient(srv.URL)
+	if _, err := c.GetParams(context.Background(), "cam"); err != ErrCameraOffline {
+		t.Errorf("err = %v, want ErrCameraOffline", err)
+	}
+	srv, _ = newRecorder(t, http.StatusBadGateway, "timeout")
+	c = newClient(srv.URL)
+	if _, err := c.GetParams(context.Background(), "cam"); err == nil || errors.Is(err, ErrCameraOffline) {
+		t.Errorf("err = %v, want a plain 502 error", err)
+	}
+}
+
 func TestClient_404_ControlNotSupported(t *testing.T) {
 	// Bare net/http mux 404 (unknown endpoint) — body is "404 page not
 	// found" without our sentinel words.

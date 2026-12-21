@@ -16,7 +16,8 @@ Edge builds are numbered `5.6.0-edgeYYYYMMDDHHMM`.
 	and power off ask first. The page reads the current status light,
 	IR LED, motion, bitrate and FPS values over the live TUTK session
 	and marks them. A change goes to the MQTT state topic. A failed
-	button shows the error in its tooltip. Not yet tested on a camera.
+	button shows the error in its tooltip. Each button sends its
+	command on V3 and V4 cameras.
 - **Sidecar restart in the Web UI**: the metrics page has a Restart
 	button for go2rtc and gwell-proxy, the same as MQTT
 	`bridge/<sidecar>/restart`.
@@ -31,6 +32,11 @@ Edge builds are numbered `5.6.0-edgeYYYYMMDDHHMM`.
 	`siren` now needs `SIREN_ENABLED`, the same as MQTT `set/alarm`.
 	It also takes the MQTT name `alarm` and sends the state to the
 	MQTT `alarm` topic.
+- **Settings readback on a closing session**: when a detail page
+	opened from the dashboard, the read of the current values hit the
+	dashboard's closing go2rtc session and stopped, so no value was
+	marked. The bridge now treats that error as "no live session", and
+	the page and the MQTT readback try again.
 
 ## 5.5.0-edge
 
