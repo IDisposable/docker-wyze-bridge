@@ -159,6 +159,12 @@ go2rtc also has an ONVIF server, at `http://<HA host>:1984/onvif/device_service`
 | 8600 | TCP | ONVIF, all cameras (when enabled) |
 | 3702 | UDP | ONVIF WS-Discovery (when enabled) |
 
+The add-on uses host networking, so it opens these ports on the Home Assistant host itself, and the port mappings on the add-on's Network tab have no effect. TUTK cameras need host networking: a camera can answer the bridge from a port other than the one the bridge sent to, and Docker's NAT drops that answer. OG cameras and the LAN IP check also need it. **go2rtc.api_port**, **go2rtc.rtsp_port** and **go2rtc.webrtc_port** move go2rtc off ports that another add-on, such as Frigate, already uses.
+
+### Edge and stable at the same time
+
+Do not run the edge and stable add-ons at the same time. Both use port 5080 for the WebUI, which is the ingress port and is not an option, so the second add-on cannot open it. Moving the go2rtc ports does not change that. A doorbell that streams over WebRTC (tested on the Doorbell Pro) also takes only one viewer session, so two bridges take it from each other. Stop one add-on before you start the other.
+
 ## Support
 
 For stream problems, turn on **debug.force_iotc_detail** and attach the go2rtc lines to the issue. **debug.log_level** changes only the bridge's own log; go2rtc stays at `warn` until **force_iotc_detail** is on.
