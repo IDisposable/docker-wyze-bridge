@@ -32,6 +32,10 @@ Edge builds are numbered `5.5.0-edgeYYYYMMDDHHMM`.
 - **External go2rtc** (`GO2RTC_URL`): gwell-proxy listens on loopback
 	only, so an external go2rtc must share the bridge's network
 	namespace (for example host networking) to pull OG cameras.
+- **Spotlight buttons** ([#205](https://github.com/IDisposable/docker-wyze-bridge/issues/205)):
+	the detail page has Spotlight On and Off for a camera with its own
+	light (Floodlight V2, Bulb Cam) or a light accessory. They send the
+	same command as MQTT `set/spotlight`.
 - **Crash report kept**: when the bridge crashes, the report also goes
 	to `crash.log` in `/config`. The next start logs it at error, adds
 	it to the Web UI event log and keeps it as `crash.prev.log`.
