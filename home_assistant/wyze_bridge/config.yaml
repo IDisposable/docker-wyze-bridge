@@ -155,8 +155,7 @@ schema:
     deadman_timeout: 'match(^\d+[smh]?$)?'
     stall_timeout: 'match(^\d+[smh]?$)?'
     reconnect_delay: 'match(^\d+[smh]?$)?'
-    keep_publisher: bool?
-    ffmpeg_log_level: list(quiet|panic|fatal|error|warning|info|verbose|debug|trace)?
+    port: port?
     manual_ips:
       - mac: str?
         lan_ip: str?
@@ -170,6 +169,8 @@ schema:
         is_pan: bool?
         is_doorbell: bool?
         port_sweep: bool?
+        no_webrtc: bool?
+        gwell_lenses: int(0,2)?
   go2rtc:
     api_port: port?
     api_username: str?
