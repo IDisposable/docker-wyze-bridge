@@ -50,7 +50,7 @@ configuration:
           auth above.
       stream_auth:
         name: Stream Auth
-        description: "Global RTSP/WebRTC consumer credentials (format: user:pass). Also protects the go2rtc API when go2rtc.api_username is empty."
+        description: "Global RTSP/WebRTC consumer credentials (format: user:pass). Also protects the go2rtc API when go2rtc.api_username is empty. With neither set, the go2rtc API on port 1984 is open to the LAN with no auth."
       go2rtc_url:
         name: External go2rtc URL
         description: >-
@@ -452,7 +452,8 @@ configuration:
         description: >-
           Basic auth user for go2rtc's /api. Set both user and password.
           Empty uses the first Stream Auth user. Clients on the host do
-          not need it.
+          not need it. With no API user and no Stream Auth, the go2rtc
+          API and web UI are open to the LAN with no auth.
       api_password:
         name: API Password
         description: Password for the go2rtc API user
