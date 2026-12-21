@@ -25,6 +25,11 @@ Edge builds are numbered `5.6.0-edgeYYYYMMDDHHMM`.
 	`/photo`; `/ptz` takes `cruise`, `tracking` and `point`;
 	`POST /api/sidecars/{name}/restart`. See the README, "Camera
 	controls".
+- **Add-on docs**: DOCS.md says why the add-on needs host networking,
+	and why the edge and stable add-ons cannot run at the same time.
+	DOCS.md and the README say that the go2rtc API on port 1984 has
+	no auth on the LAN unless `stream_auth` or the go2rtc API user is
+	set.
 
 **Fixes**
 
@@ -42,9 +47,17 @@ Edge builds are numbered `5.6.0-edgeYYYYMMDDHHMM`.
 	20 s and closes its sockets, so a client that gives up on the
 	camera no longer leaves an open socket and goroutine behind.
 	Also in stable 5.5.1.
+- **Other go2rtc WebRTC sources with no answer**: a
+	`GO2RTC_EXTRA_STREAMS` source that pulls WebRTC from another
+	go2rtc (`webrtc:ws://...`) or from OpenIPC (`#format=openipc`) also
+	stops its dial after 20 s when the peer does not answer.
 - **go2rtc panic on a failed reconnect**: go2rtc no longer panics when
 	the last viewer leaves while a reconnect dial fails. Also in stable
 	5.5.1.
+- **Ports**: WebRTC media uses 8889 on TCP and UDP. The image, the
+	compose file and the README now map 8889/udp, and no longer list
+	8888 and 8189/udp, which nothing listens on. HLS is on 5080 at
+	`/hls/<camera_name>.m3u8`. The image also exposes 8600 (ONVIF).
 
 ## 5.5.0-edge
 
