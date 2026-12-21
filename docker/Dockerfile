@@ -9,7 +9,7 @@ FROM golang:1.27.5-alpine AS go2rtc-build
 # (Portainer, NAS apps) don't, so fall back to the build host's arch.
 ARG TARGETARCH
 ARG GO2RTC_REPO=https://github.com/IDisposable/go2rtc.git
-ARG GO2RTC_REF=fb3517067941dae3e74fd3c2976862138f8524c5
+ARG GO2RTC_REF=0bb59f932f72fc6f527d3e6d8f5df409c07105d1
 WORKDIR /src
 ADD ${GO2RTC_REPO}#${GO2RTC_REF} /src
 RUN set -eu; \

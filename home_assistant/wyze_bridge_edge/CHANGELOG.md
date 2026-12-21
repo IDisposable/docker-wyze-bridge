@@ -37,6 +37,14 @@ Edge builds are numbered `5.6.0-edgeYYYYMMDDHHMM`.
 	dashboard's closing go2rtc session and stopped, so no value was
 	marked. The bridge now treats that error as "no live session", and
 	the page and the MQTT readback try again.
+- **WebRTC camera offline** ([#209](https://github.com/IDisposable/docker-wyze-bridge/issues/209)):
+	go2rtc stops the dial to an offline WebRTC (KVS) camera after
+	20 s and closes its sockets, so a client that gives up on the
+	camera no longer leaves an open socket and goroutine behind.
+	Also in stable 5.5.1.
+- **go2rtc panic on a failed reconnect**: go2rtc no longer panics when
+	the last viewer leaves while a reconnect dial fails. Also in stable
+	5.5.1.
 
 ## 5.5.0-edge
 
