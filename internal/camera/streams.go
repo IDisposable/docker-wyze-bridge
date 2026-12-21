@@ -5,6 +5,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/IDisposable/docker-wyze-bridge/internal/config"
 	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
 )
 
@@ -162,9 +163,10 @@ func (m *Manager) substreamWanted(name string) bool {
 
 // substreamSource is the go2rtc source of cam's substream, or "" for
 // none: the SUBSTREAM_WIDTH transcode, else with SUBSTREAM the SD
-// channel of a TUTK camera, or a second WebRTC session that asks for
-// no profile, which gives the camera's default (lowest) profile. A
-// TUTK camera with one resolution has no SD channel.
+// channel of a TUTK camera. A TUTK camera with one resolution has no SD
+// channel. A WebRTC camera gets a copy of its main stream, or a
+// WebRTCSubstreamWidth transcode when the main stream asks for a
+// profile: a second KVS session can break the first.
 func (m *Manager) substreamSource(cam *Camera) string {
 	name := cam.Name()
 	if width := m.cfg.CamSubstreamWidth(name); width > 0 {
@@ -180,7 +182,10 @@ func (m *Manager) substreamSource(cam *Camera) string {
 		}
 		return cam.SubstreamURL()
 	case "webrtc":
-		return m.webrtcSource(cam.Name(), "")
+		if p := m.webrtcProfile(cam); p == "" || p == "none" || !m.cfg.SubstreamPresets() {
+			return go2rtcmgr.CopySubstreamSource(name)
+		}
+		return go2rtcmgr.SubstreamSource(name, config.WebRTCSubstreamWidth)
 	}
 	return ""
 }

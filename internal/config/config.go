@@ -159,8 +159,12 @@ type Config struct {
 	// transcodes to this width on demand. 0 is off.
 	SubstreamWidth int
 	// Substream adds a <cam>_sub stream to each TUTK or WebRTC camera
-	// with no SubstreamWidth: the SD channel, or a no-profile session.
+	// with no SubstreamWidth: the SD channel, or a copy of the WebRTC
+	// stream.
 	Substream bool
+	// noSubstreamPresets is set by DisableSubstreams: go2rtc has no
+	// substream presets, so a WebRTC substream is always a copy.
+	noSubstreamPresets bool
 
 	// ONVIF server: one device per camera, all on ONVIFPort under
 	// /onvif/<cam_name>/. ONVIFUsername empty means the stream or
@@ -462,8 +466,38 @@ func (c *Config) SubstreamWidths() []int {
 	return out
 }
 
-// DisableSubstreams turns off the substreams of all cameras.
+// WebRTCSubstreamWidth is the width of the SUBSTREAM substream of a
+// WebRTC camera whose main stream asks for a profile.
+const WebRTCSubstreamWidth = 640
+
+// PresetWidths returns each width go2rtc needs a substream preset for:
+// SubstreamWidths, plus WebRTCSubstreamWidth when SUBSTREAM is on for a
+// camera.
+func (c *Config) PresetWidths() []int {
+	widths := c.SubstreamWidths()
+	if c.noSubstreamPresets || slices.Contains(widths, WebRTCSubstreamWidth) {
+		return widths
+	}
+	sub := c.Substream
+	for _, ov := range c.CamOverrides {
+		sub = sub || (ov.Substream != nil && *ov.Substream)
+	}
+	if sub {
+		widths = append(widths, WebRTCSubstreamWidth)
+		slices.Sort(widths)
+	}
+	return widths
+}
+
+// SubstreamPresets says whether go2rtc has the PresetWidths presets.
+func (c *Config) SubstreamPresets() bool {
+	return !c.noSubstreamPresets
+}
+
+// DisableSubstreams turns off the substreams that need a go2rtc
+// preset, for a go2rtc the bridge does not configure.
 func (c *Config) DisableSubstreams() {
+	c.noSubstreamPresets = true
 	c.SubstreamWidth = 0
 	for k, ov := range c.CamOverrides {
 		ov.SubstreamWidth = nil

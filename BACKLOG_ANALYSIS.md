@@ -45,7 +45,7 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 | Camera settings | Local first through the go2rtc fork, then the right cloud command (`internal/camcmd`). Status light, motion tagging, bitrate, fps and local motion detection use IDisposable/go2rtc#2 (fork edc720b). A setting with no cloud command sends `wake=1`. |
 | Readback | TUTK settings from K10020 and K10050 every 60s for a live session, and on `{cam}/{property}/get`. Cloud `get_property_list` every 5 min: notifications, siren, light, and motion detection for a camera with no TUTK session. |
 | MQTT buttons | Per camera Reconnect; bridge restart for go2rtc and gwell-proxy. |
-| #103 WebRTC | `SUBSTREAM` for WebRTC cameras: a second KVS session with no `#profile`. Not tested on a doorbell yet. |
+| #103 WebRTC | `SUBSTREAM` for WebRTC cameras: a copy of the main stream, or a 640 transcode when it has a `#profile`. A second KVS session broke the first on `GW_BE1`. |
 
 ## Open PRs
 

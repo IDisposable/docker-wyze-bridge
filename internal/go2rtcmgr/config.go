@@ -253,6 +253,12 @@ func SubstreamSource(cam string, width int) string {
 	return "ffmpeg:" + cam + "#video=" + substreamPreset(width) + "#audio=copy"
 }
 
+// CopySubstreamSource is a substream that re-serves cam's own stream
+// with no transcode, so the camera has one connection.
+func CopySubstreamSource(cam string) string {
+	return "ffmpeg:" + cam + "#video=copy#audio=copy"
+}
+
 // substreamArgs is a light H.264 encode for many small tiles at once:
 // baseline, 15 fps, 1.2 Mbps cap. scale=W:-2 keeps the aspect with an
 // even height. width must be even (config.EvenWidth).

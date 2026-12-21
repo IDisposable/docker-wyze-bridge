@@ -756,7 +756,7 @@ streams: `rtsp://HOST:8554/<cam>_sub`. There are two kinds:
 
 | Setting | Source | Cost | Cameras |
 |---|---|---|---|
-| `SUBSTREAM=true` | TUTK: the camera's own SD channel (360p). WebRTC: a second Wyze session that asks for no profile, so the camera sends its lowest | A second session to the camera; no CPU | TUTK, WebRTC |
+| `SUBSTREAM=true` | TUTK: the camera's own SD channel (360p). WebRTC: a copy of the main stream, or a 640 transcode when the main stream asks for a profile | TUTK: a second session to the camera, no CPU. WebRTC: no second session; CPU only for the transcode | TUTK, WebRTC |
 | `SUBSTREAM_WIDTH=640` | go2rtc transcodes the camera's stream with ffmpeg (H.264 baseline, 15 fps, at most 1.2 Mbps) while it has a viewer | One ffmpeg encode per camera while watched | All |
 
 `SUBSTREAM_WIDTH` wins when both are set. `SUBSTREAM_<CAM>` and
