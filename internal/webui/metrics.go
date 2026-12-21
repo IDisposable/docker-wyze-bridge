@@ -69,6 +69,7 @@ func (s *Server) handleMetricsPage(w http.ResponseWriter, r *http.Request) {
 	data := metricsPageData{
 		BasePath:        ingressBasePath(r),
 		MetricsSnapshot: s.buildMetricsSnapshot(),
+		Sidecars:        s.sidecarList(),
 	}
 	tmpl := metricsTemplate()
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -86,6 +87,7 @@ func (s *Server) handleMetricsPage(w http.ResponseWriter, r *http.Request) {
 type metricsPageData struct {
 	BasePath string
 	MetricsSnapshot
+	Sidecars []Sidecar
 }
 
 // buildMetricsSnapshot gathers a read-only view across every injected
@@ -298,6 +300,23 @@ const metricsHTML = `<!DOCTYPE html>
 {{with .Bridge.GwellPanics}}  <div title="Panics gwell-proxy recovered from since the bridge started{{with .Last}}; the last in {{.}}{{end}}"><b>{{.Count}}</b><span class="muted">gwell-proxy panics</span></div>
 {{end}}  <div title="Bridge binary version"><b>{{.Bridge.Version}}</b><span class="muted">version</span></div>
 </div>
+{{- if .Sidecars}}
+<p class="sidecars">Restart:{{range .Sidecars}} <button type="button" data-sidecar="{{.Name}}" title="Restart the {{.Label}} child process; go2rtc drops every stream for a few seconds">{{.Label}}</button>{{end}} <span class="muted" id="sidecar-status" aria-live="polite"></span></p>
+<script>
+document.querySelectorAll('[data-sidecar]').forEach(function (b) {
+  b.addEventListener('click', function () {
+    var label = b.textContent, out = document.getElementById('sidecar-status');
+    if (!confirm('Restart ' + label + '?')) return;
+    b.disabled = true;
+    fetch('{{$.BasePath}}/api/sidecars/' + b.getAttribute('data-sidecar') + '/restart', { method: 'POST' })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || r.status); }); })
+      .then(function () { out.textContent = label + ' restart sent'; })
+      .catch(function (e) { out.textContent = label + ' restart failed: ' + e.message; })
+      .finally(function () { b.disabled = false; });
+  });
+});
+</script>
+{{- end}}
 
 <h2>Cameras</h2>
 <p class="legend">One row per camera. Click the nickname to open its detail page.</p>

@@ -212,6 +212,14 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 		"NightVision": protocolFor(snap.Info, snap.ForceWebRTC) == "tutk" ||
 			(s.gwell != nil && snap.Info.GwellLenses() > 0),
 		"Spotlight": snap.Info.HasLight(),
+		// The same rules as the MQTT discovery entities. Motion detection
+		// has a local and a cloud command; notifications and power are
+		// cloud only (no notifications on devicemgmt models).
+		"MotionDetection": protocolFor(snap.Info, snap.ForceWebRTC) == "tutk" || s.cloud != nil,
+		"Notifications":   s.cloud != nil && !snap.Info.UsesDeviceMgmt(),
+		"Power":           s.cloud != nil,
+		"PowerState":      snap.Info.Power,
+		"Siren":           protocolFor(snap.Info, snap.ForceWebRTC) == "tutk" && s.cfg.SirenEnabled,
 	}
 
 	tmpl, err := template.New("camera").Funcs(templateFuncs).Parse(cameraHTML)
@@ -512,6 +520,19 @@ const cameraHTML = `<!DOCTYPE html>
                 </div>
                 <label class="ptz-speed">Speed <input type="range" min="1" max="9" value="5"></label>
                 <p class="ptz-hint">Tap to step 15&deg;; hold to move continuously. Arrow keys work too.</p>
+                <div class="actions pan-controls">
+                    <span class="control-label">Pan cruise</span>
+                    <button type="button" class="act-btn" data-cam="{{.Name}}" data-action="ptz" data-body='{"action":"cruise","on":true}' data-property="pan_cruise" data-value="on">On</button>
+                    <button type="button" class="act-btn" data-cam="{{.Name}}" data-action="ptz" data-body='{"action":"cruise","on":false}' data-property="pan_cruise" data-value="off">Off</button>
+                    <span class="control-label">Motion tracking</span>
+                    <button type="button" class="act-btn" data-cam="{{.Name}}" data-action="ptz" data-body='{"action":"tracking","on":true}' data-property="motion_tracking" data-value="on">On</button>
+                    <button type="button" class="act-btn" data-cam="{{.Name}}" data-action="ptz" data-body='{"action":"tracking","on":false}' data-property="motion_tracking" data-value="off">Off</button>
+                    <span class="control-label">Cruise point</span>
+                    <button type="button" class="act-btn" data-cam="{{.Name}}" data-action="ptz" data-body='{"action":"point","point":1}' title="Go to the cruise point stored in the Wyze app">1</button>
+                    <button type="button" class="act-btn" data-cam="{{.Name}}" data-action="ptz" data-body='{"action":"point","point":2}'>2</button>
+                    <button type="button" class="act-btn" data-cam="{{.Name}}" data-action="ptz" data-body='{"action":"point","point":3}'>3</button>
+                    <button type="button" class="act-btn" data-cam="{{.Name}}" data-action="ptz" data-body='{"action":"point","point":4}'>4</button>
+                </div>
             </div>
             {{end}}
             {{if .Speak}}
@@ -562,8 +583,12 @@ const cameraHTML = `<!DOCTYPE html>
             </div>
             <div class="actions">
                 <button onclick="restartStream('{{.Name}}')" title="Delete and re-add the go2rtc stream">Restart Stream</button>
+                <button type="button" class="act-btn" data-cam="{{.Name}}" data-action="stream" data-body='{"action":"stop"}' title="Remove the go2rtc stream; the bridge stops connecting until Start">Stop</button>
+                <button type="button" class="act-btn" data-cam="{{.Name}}" data-action="stream" data-body='{"action":"start"}' title="Add the go2rtc stream again">Start</button>
                 <button onclick="setQuality('{{.Name}}', 'hd')">HD</button>
                 <button onclick="setQuality('{{.Name}}', 'sd')">SD</button>
+                <button type="button" class="act-btn{{if .Audio}} active{{end}}" data-cam="{{.Name}}" data-action="audio" data-body='{"enabled":true}' data-property="audio" data-value="on">Audio on</button>
+                <button type="button" class="act-btn{{if not .Audio}} active{{end}}" data-cam="{{.Name}}" data-action="audio" data-body='{"enabled":false}' data-property="audio" data-value="off">Audio off</button>
                 <button type="button" class="snap-btn" data-cam="{{.Name}}" title="Take snapshot (saves to SNAPSHOT_PATH)">📷 Snapshot</button>
                 <button type="button" class="record-btn {{if .Recording}}on{{end}}" data-cam="{{.Name}}" data-recording="{{.Recording}}">{{if .Recording}}⏹ Stop Recording{{else}}⏺ Start Recording{{end}}</button>
             </div>
@@ -576,6 +601,21 @@ const cameraHTML = `<!DOCTYPE html>
                 <span class="control-label">Flip vertical</span>
                 <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="ver_flip" data-value="on">On</button>
                 <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="ver_flip" data-value="off">Off</button>
+                <span class="control-label">Status light</span>
+                <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="status_light" data-value="on">On</button>
+                <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="status_light" data-value="off">Off</button>
+                <span class="control-label">IR LED</span>
+                <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="irled" data-value="on">On</button>
+                <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="irled" data-value="off">Off</button>
+                <span class="control-label">Motion tagging</span>
+                <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="motion_tagging" data-value="on">On</button>
+                <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="motion_tagging" data-value="off">Off</button>
+                <span class="control-label">Bitrate</span>
+                <form class="prop-num" data-cam="{{.Name}}" data-property="bitrate" autocomplete="off"><input type="number" min="1" max="1000" required aria-label="Bitrate in kbps"> <small>kbps</small> <button type="submit">Set</button></form>
+                <span class="control-label">FPS</span>
+                <form class="prop-num" data-cam="{{.Name}}" data-property="fps" autocomplete="off"><input type="number" min="1" max="30" required aria-label="Frames per second"> <button type="submit">Set</button></form>
+                <span class="control-label">Photo</span>
+                <button type="button" class="act-btn" data-cam="{{.Name}}" data-action="photo" title="Save a photo to the camera's microSD card">Take photo</button>
                 {{end}}
                 {{if .NightVision}}
                 <span class="control-label">Night vision</span>
@@ -587,6 +627,26 @@ const cameraHTML = `<!DOCTYPE html>
                 <span class="control-label">Spotlight</span>
                 <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="spotlight" data-value="on">On</button>
                 <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="spotlight" data-value="off">Off</button>
+                {{end}}
+                {{if .MotionDetection}}
+                <span class="control-label">Motion detection</span>
+                <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="motion_detection" data-value="on">On</button>
+                <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="motion_detection" data-value="off">Off</button>
+                {{end}}
+                {{if .Notifications}}
+                <span class="control-label">Notifications</span>
+                <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="notifications" data-value="on">On</button>
+                <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="notifications" data-value="off">Off</button>
+                {{end}}
+                {{if .Siren}}
+                <span class="control-label">Siren</span>
+                <button type="button" class="prop-btn danger" data-cam="{{.Name}}" data-property="siren" data-value="on" data-confirm="Sound the siren on {{.Nickname}}?">On</button>
+                <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="siren" data-value="off">Off</button>
+                {{end}}
+                {{if .Power}}
+                <span class="control-label">Power</span>
+                <button type="button" class="act-btn{{if eq .PowerState "on"}} active{{end}}" data-cam="{{.Name}}" data-action="power" data-body='{"state":"on"}' data-property="power" data-value="on">On</button>
+                <button type="button" class="act-btn{{if eq .PowerState "off"}} active{{end}}" data-cam="{{.Name}}" data-action="power" data-body='{"state":"off"}' data-property="power" data-value="off" data-confirm="Turn {{.Nickname}} off? It stops streaming until you turn it on.">Off</button>
                 {{end}}
                 <span class="control-label"></span>
                 <button type="button" class="reboot-btn danger" data-cam="{{.Name}}" data-nickname="{{.Nickname}}" title="Reboot the camera itself (takes a minute to come back)">⟲ Reboot camera</button>

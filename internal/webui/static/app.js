@@ -186,20 +186,26 @@
             .catch(function(err) { console.error('Quality change failed:', err); });
     };
 
-    // Marks the button of each property whose value matches the camera's.
+    // Marks the button of each property whose value matches the camera's,
+    // and fills the number fields (bitrate, fps).
     function markSettings(settings) {
-        document.querySelectorAll('.prop-btn').forEach(function(btn) {
+        document.querySelectorAll('.prop-btn, .act-btn[data-property]').forEach(function(btn) {
             const prop = btn.getAttribute('data-property');
             if (!(prop in settings)) return;
             const on = settings[prop] === btn.getAttribute('data-value');
             btn.classList.toggle('active', on);
             btn.setAttribute('aria-pressed', on ? 'true' : 'false');
         });
+        document.querySelectorAll('.prop-num').forEach(function(form) {
+            const prop = form.getAttribute('data-property');
+            const input = form.querySelector('input');
+            if (prop in settings && input && document.activeElement !== input) input.value = settings[prop];
+        });
     }
 
-    // Reads the camera's flip and night vision values over its live
-    // session. The page's player opens that session, so a 409 (no
-    // session yet) is tried again a few times.
+    // Reads the camera's TUTK settings over its live session. The page's
+    // player opens that session, so a 409 (no session yet) is tried again
+    // a few times.
     function loadSettings() {
         const box = document.querySelector('.camera-controls');
         const note = document.getElementById('settings-state');
@@ -231,38 +237,75 @@
         read();
     }
 
-    // Camera-side controls on the detail page. Each button POSTs one
-    // property and flashes green (sent) or red (failed); a sent value
-    // becomes the property's marked button.
+    // POSTs body to /api/cameras/<cam>/<action> for a control button and
+    // flashes it green (sent) or red (failed, the error in its tooltip).
+    // A sent data-property/data-value becomes the property's marked button.
+    function sendControl(btn, action, body) {
+        if (btn.disabled) return;
+        const msg = btn.getAttribute('data-confirm');
+        if (msg && !confirm(msg)) return;
+        const cam = btn.getAttribute('data-cam');
+        const title = btn.getAttribute('title');
+        btn.disabled = true;
+        fetch(B + '/api/cameras/' + cam + '/' + action, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+        })
+            .then(function(resp) {
+                return resp.json().catch(function() { return {}; }).then(function(j) {
+                    if (!resp.ok) throw new Error(j.error || (resp.status + ' ' + resp.statusText));
+                });
+            })
+            .then(function() {
+                btn.classList.add('sent');
+                const prop = btn.getAttribute('data-property');
+                if (prop && btn.hasAttribute('data-value')) {
+                    const s = {};
+                    s[prop] = btn.getAttribute('data-value');
+                    markSettings(s);
+                }
+            })
+            .catch(function(err) {
+                console.error(action + ' failed:', err);
+                btn.classList.add('failed');
+                btn.setAttribute('title', err.message);
+            })
+            .finally(function() {
+                setTimeout(function() {
+                    btn.classList.remove('sent', 'failed');
+                    if (title === null) btn.removeAttribute('title'); else btn.setAttribute('title', title);
+                    btn.disabled = false;
+                }, 1500);
+            });
+    }
+
+    // Camera-side settings on the detail page: each button POSTs one
+    // property (the MQTT set names).
     function wirePropertyButtons() {
         document.querySelectorAll('.prop-btn').forEach(function(btn) {
             btn.addEventListener('click', function(e) {
                 e.preventDefault();
-                if (btn.disabled) return;
-                const cam = btn.getAttribute('data-cam');
-                btn.disabled = true;
-                fetch(B + '/api/cameras/' + cam + '/property', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ property: btn.getAttribute('data-property'), value: btn.getAttribute('data-value') })
-                })
-                    .then(function(resp) {
-                        if (!resp.ok) throw new Error(resp.status + ' ' + resp.statusText);
-                        btn.classList.add('sent');
-                        const s = {};
-                        s[btn.getAttribute('data-property')] = btn.getAttribute('data-value');
-                        markSettings(s);
-                    })
-                    .catch(function(err) {
-                        console.error('Property change failed:', err);
-                        btn.classList.add('failed');
-                    })
-                    .finally(function() {
-                        setTimeout(function() {
-                            btn.classList.remove('sent', 'failed');
-                            btn.disabled = false;
-                        }, 1500);
-                    });
+                sendControl(btn, 'property', { property: btn.getAttribute('data-property'), value: btn.getAttribute('data-value') });
+            });
+        });
+        // Number settings (bitrate, fps): the form's Set button sends it.
+        document.querySelectorAll('.prop-num').forEach(function(form) {
+            const btn = form.querySelector('button');
+            btn.setAttribute('data-cam', form.getAttribute('data-cam'));
+            form.addEventListener('submit', function(e) {
+                e.preventDefault();
+                sendControl(btn, 'property', { property: form.getAttribute('data-property'), value: form.querySelector('input').value });
+            });
+        });
+        // Other camera actions (stream, power, audio, photo, pan): the
+        // button carries its REST action and JSON body.
+        document.querySelectorAll('.act-btn').forEach(function(btn) {
+            btn.addEventListener('click', function(e) {
+                e.preventDefault();
+                let body = {};
+                try { body = JSON.parse(btn.getAttribute('data-body') || '{}'); } catch (err) { /* empty body */ }
+                sendControl(btn, btn.getAttribute('data-action'), body);
             });
         });
     }

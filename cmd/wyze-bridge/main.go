@@ -278,6 +278,7 @@ func main() {
 		})
 		// go2rtc restarted after a crash: its runtime streams are gone.
 		go2rtcMgr.OnRestart(func() { camMgr.Reregister(ctx) })
+		webServer.AddSidecar(webui.Sidecar{Name: "go2rtc", Label: "go2rtc", Restart: go2rtcMgr.Restart})
 	}
 
 	// Spawn gwell-proxy now that the shim it reads is listening.
@@ -286,6 +287,7 @@ func main() {
 		webServer.SetGwellPanics(func() webui.PanicSummary {
 			return webui.PanicSummary{Stats: gwellProxy.health.Status().Panics, ByName: gwellProxy.health.PanicsByName()}
 		})
+		webServer.AddSidecar(webui.Sidecar{Name: "gwell_proxy", Label: "gwell-proxy", Restart: gwellProxy.Restart})
 	}
 
 	mqttClient := setupMQTT(ctx, cfg, camMgr, apiClient, go2rtcAPI, go2rtcMgr, gwellProxy)

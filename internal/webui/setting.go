@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/camcmd"
@@ -54,6 +55,22 @@ func (s *Server) setCameraProperty(cam *camera.Camera, property, raw string) (st
 	}
 }
 
+// recordCommand adds a camera command to the event log.
+func (s *Server) recordCommand(cam, msg string) {
+	if evLog := s.Events(); evLog != nil {
+		evLog.Record(Event{Kind: "command", Camera: cam, Message: msg})
+	}
+}
+
+// mirrorProperty sends a value set from the WebUI to the MQTT state
+// topic, so Home Assistant shows it.
+func (s *Server) mirrorProperty(cam, topic, value string) {
+	if s.onPropertySet == nil {
+		return
+	}
+	safe.Go(safe.Name{"property set", cam}, func() { s.onPropertySet(cam, topic, value) })
+}
+
 // settingParams maps the K10020 param ids to the detail page's
 // properties and turns each value into the button value it matches.
 var settingParams = map[string]struct {
@@ -66,8 +83,32 @@ var settingParams = map[string]struct {
 		}
 		return wyzectl.NightVisionMode(n).String(), true
 	}},
-	"6": {"hor_flip", flipSetting},
-	"7": {"ver_flip", flipSetting},
+	"1":  {"status_light", switchSetting},
+	"3":  {"bitrate", numberSetting},
+	"5":  {"fps", numberSetting},
+	"6":  {"hor_flip", flipSetting},
+	"7":  {"ver_flip", flipSetting},
+	"13": {"motion_detection", switchSetting},
+	"21": {"motion_tagging", switchSetting},
+	"50": {"irled", switchSetting},
+}
+
+// switchSetting reads a K10020 switch: 1 is on and 2 is off.
+func switchSetting(n int) (string, bool) {
+	switch n {
+	case 1:
+		return "on", true
+	case 2:
+		return "off", true
+	}
+	return "", false
+}
+
+func numberSetting(n int) (string, bool) {
+	if n < 1 {
+		return "", false
+	}
+	return strconv.Itoa(n), true
 }
 
 func flipSetting(n int) (string, bool) {
@@ -81,8 +122,8 @@ func flipSetting(n int) (string, bool) {
 }
 
 // handleSettings serves GET /api/cameras/{name}/settings: the camera's
-// flip and night vision values, read over the live TUTK session with
-// no wake.
+// TUTK settings (flip, night vision, status light, IR LED, motion,
+// bitrate, fps), read over the live TUTK session with no wake.
 func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, cam *camera.Camera) {
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", "GET")

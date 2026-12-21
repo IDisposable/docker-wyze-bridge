@@ -18,11 +18,12 @@ func getSettings(srv *Server) *httptest.ResponseRecorder {
 }
 
 func TestHandleSettings_MapsParams(t *testing.T) {
-	// 1 is the normal image and 2 flipped; night vision 3 is auto.
+	// 1 is the normal image and 2 flipped; night vision 3 is auto. A
+	// switch is 1 on and 2 off; 0 is not a value.
 	var query string
 	g2r := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		query = r.URL.Path + "?" + r.URL.RawQuery
-		w.Write([]byte(`{"2":3,"6":1,"7":2,"13":1}`))
+		w.Write([]byte(`{"1":2,"2":3,"3":120,"5":20,"6":1,"7":2,"13":1,"21":0,"50":1}`))
 	}))
 	t.Cleanup(g2r.Close)
 	srv, _ := testServer(t)
@@ -42,7 +43,11 @@ func TestHandleSettings_MapsParams(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"hor_flip": "off", "ver_flip": "on", "night_vision": "auto"}
+	want := map[string]string{
+		"hor_flip": "off", "ver_flip": "on", "night_vision": "auto",
+		"status_light": "off", "motion_detection": "on", "irled": "on",
+		"bitrate": "120", "fps": "20",
+	}
 	if len(body.Settings) != len(want) {
 		t.Errorf("settings = %v, want %v", body.Settings, want)
 	}

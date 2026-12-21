@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -83,6 +84,9 @@ type Server struct {
 	onPropertySet PropertySetObserver
 	lanResolver   LanResolverInfo
 	gwellPanics   atomic.Pointer[func() PanicSummary]
+	// sidecars are the restart buttons on the metrics page; see sidecars.go.
+	sidecarMu sync.Mutex
+	sidecars  []Sidecar
 	// layouts holds the dashboard tile order + lock; see layout.go.
 	layouts layoutStore
 	// addon holds the add-on slug for /dashboard.yaml links; see dashboard.go.
@@ -377,6 +381,7 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/cameras", s.auth.Wrap(s.handleAPICameras))
 	mux.HandleFunc("/api/cameras/", s.auth.Wrap(s.handleAPICameraAction))
 	mux.HandleFunc("/api/discover", s.auth.Wrap(s.handleAPIDiscover))
+	mux.HandleFunc("/api/sidecars/", s.auth.Wrap(s.handleAPISidecar))
 	mux.HandleFunc("/api/ignored", s.auth.Wrap(s.handleAPIIgnored))
 	mux.HandleFunc("/api/ignored/", s.auth.Wrap(s.handleAPIIgnoredAction))
 	mux.HandleFunc("/api/layout", s.auth.Wrap(s.handleAPILayout))
