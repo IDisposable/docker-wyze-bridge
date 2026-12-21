@@ -342,6 +342,44 @@ becomes a no-op.
 When `dev` is ready to become the new stable (both config.yaml files
 already bumped per the note above):
 
+**Sync the stable add-on first.** Between releases the stable folder
+lags the edge folder. At the release cut, copy every file of
+`home_assistant/wyze_bridge_edge/` to `home_assistant/wyze_bridge/`.
+After the copy, only these three files differ:
+
+| File | Stable keeps |
+|---|---|
+| `config.yaml` | The header keys only: `name`, `description`, `slug`, `url`, `image`, `version`, `stage`. The schema, options and the rest are the same as edge. |
+| `Dockerfile` | The image tag only: `:latest`, not `:edge`. |
+| `CHANGELOG.md` | One section per stable release (see below). |
+
+`diff -rq home_assistant/wyze_bridge home_assistant/wyze_bridge_edge`
+must list only those three files.
+
+The stable `CHANGELOG.md` has a section only for a version that `main`
+published as stable (the stable `config.yaml` version on `main`'s
+first-parent line):
+
+- Use the edge section text as written. Drop `-edge` from the heading
+	and the "Edge builds are numbered" line. Add the go2rtc fork pin
+	line, and move each breaking entry into a **Breaking** group.
+- Fold an edge cycle that had no stable release into the stable
+	release that shipped its code, as one block. Merge by meaning: one
+	entry per change in its final state. Leave out a fix to a feature
+	that is new in the same release, and a change that was added and
+	removed again.
+- Show only the end state, compared with the last stable release.
+	When an edge build adds something and a later edge build in the
+	same release undoes, revises or replaces it, the stable entry
+	describes only the result. This applies inside one edge section
+	and across folded ones. A "Before," line names the last stable
+	behavior, never an edge-only one.
+- A stable-only hotfix (for example `5.1.1`) has a section in the
+	stable file only.
+
+Tag each stable release on the `main` commit that first carries its
+version.
+
 ```bash
 # 1. Open the release PR
 gh pr create --base main --head dev \

@@ -6,15 +6,13 @@ The go2rtc fork pin stays at `fb35170`, the same as 5.4.0.
 
 **Breaking**
 
-- **Two Gwell options removed**: `gwell.keep_publisher` (`GWELL_KEEP_PUBLISHER`)
-	and `gwell.ffmpeg_log_level` (`GWELL_FFMPEG_LOGLEVEL`). gwell-proxy no
-	longer runs ffmpeg, and a viewer stays connected while gwell-proxy
-	connects a camera again. Remove the two options from the add-on
-	configuration.
-- **External go2rtc and OG cameras** (`GO2RTC_URL`): gwell-proxy listens
-	on loopback only, so an external go2rtc must share the bridge's
-	network namespace (for example host networking) to pull OG
-	cameras.
+- **Removed**: `GWELL_KEEP_PUBLISHER` (`gwell.keep_publisher`) and
+	`GWELL_FFMPEG_LOGLEVEL` (`gwell.ffmpeg_log_level`). A viewer now
+	stays connected while gwell-proxy connects a camera again.
+	Remove the two options from the add-on configuration.
+- **External go2rtc** (`GO2RTC_URL`): gwell-proxy listens on loopback
+	only, so an external go2rtc must share the bridge's network
+	namespace (for example host networking) to pull OG cameras.
 
 **Changes**
 
@@ -23,26 +21,27 @@ The go2rtc fork pin stays at `fb35170`, the same as 5.4.0.
 	camera's P2P session starts with the first viewer, snapshot or
 	recording, and stops 45 s after the last one leaves, so the first
 	picture takes some seconds. gwell-proxy stamps the frames itself
-	at the measured frame rate. gwell-proxy starts with the bridge when
-	`GWELL_ENABLED` is on, so an OG found after start-up streams with no
-	restart, and go2rtc.yaml has no Gwell entries.
-- **`GWELL_PORT`** (`gwell.port`, default 5081): the port on 127.0.0.1
-	where gwell-proxy serves the cameras.
+	at the measured frame rate, and it no longer runs ffmpeg.
+	gwell-proxy starts with the bridge when `GWELL_ENABLED` is on, so
+	an OG found after start-up streams with no restart, and go2rtc.yaml
+	has no Gwell entries. Not yet tested on a camera.
+- **`GWELL_PORT`** (`gwell.port`, default 5081): the port on
+	127.0.0.1 where gwell-proxy serves the cameras.
 - **Night vision on the Cam Pan Duo and the OG**: MQTT
 	`set/night_vision` and the detail page set it through gwell-proxy,
 	over a short Gwell control session. The state is published when the
 	camera shows the new value, some seconds after the write. Needs
-	`GWELL_ENABLED`. The Duo protocol is from PR #195; not yet tested on
-	a camera with this bridge, and the OG setting layout is not
-	verified. `MODEL_OVERRIDES` `gwell_lenses` (models list field
-	`gwell_lenses`) turns it on for another Gwell model.
+	`GWELL_ENABLED`. The Duo protocol is from PR #195; not yet tested
+	on a camera here, and the OG setting layout is not verified.
+	`MODEL_OVERRIDES` `gwell_lenses` (models list field `gwell_lenses`)
+	turns it on for another Gwell model.
 - **Spotlight buttons** ([#205](https://github.com/IDisposable/docker-wyze-bridge/issues/205)):
 	the detail page has Spotlight On and Off for a camera with its own
 	light (Floodlight V2, Bulb Cam) or a light accessory. They send the
 	same command as MQTT `set/spotlight`.
 - **Crash report kept**: when the bridge crashes, the report also goes
-	to `crash.log` in `/config`. The next start logs it at error, adds it
-	to the Web UI event log and keeps it as `crash.prev.log`.
+	to `crash.log` in `/config`. The next start logs it at error, adds
+	it to the Web UI event log and keeps it as `crash.prev.log`.
 
 **Fixes**
 
@@ -50,28 +49,32 @@ The go2rtc fork pin stays at `fb35170`, the same as 5.4.0.
 	(a camera connect, a snapshot, an MQTT command, a Gwell session) is
 	logged at error with its stack, and only that task stops. A Gwell
 	session that panics closes and connects again. Loops such as
-	discovery and the pollers start again after a short wait. The
-	count of recovered panics, by goroutine name, is on MQTT
+	discovery and the pollers start again after a short wait. Before,
+	any panic stopped the bridge or gwell-proxy.
+	The count of recovered panics, by goroutine name, is on MQTT
 	(`sensor.wyze_bridge_panics`, `sensor.wyze_bridge_gwell_proxy_panics`),
 	on Prometheus (`wyze_bridge_panics_recovered_total`) and on the
 	`/metrics` page, so a part that keeps failing shows.
 - **OG timestamps** ([#207](https://github.com/IDisposable/docker-wyze-bridge/issues/207)):
 	the OG stream keeps one clock when the Gwell P2P session connects
 	again, so Home Assistant's `stream` no longer stops with
-	"Timestamp discontinuity detected".
+	"Timestamp discontinuity detected". Before, each reconnect started
+	a new ffmpeg push with new timestamps. Not yet confirmed by the
+	reporter.
 - **WebRTC substream**: `go2rtc.substream` on a WebRTC camera (the
 	Doorbell Pro, the Doorbell Duo) no longer opens a second Wyze
-	session. The two sessions broke each other, so the doorbell stream
-	dropped when an NVR such as UniFi Protect pulled both streams.
-	`<cam>_sub` is now a copy of the main stream, or a 640 transcode when
-	the main stream asks for a profile.
+	session. The two sessions broke each other, so the doorbell
+	stream dropped when an NVR such as UniFi Protect pulled both
+	streams. `<cam>_sub` is now a copy of the main stream, or a 640
+	transcode when the main stream asks for a profile.
 - **V3 stays on TUTK**: Wyze has no WebRTC route for the V3, so TUTK
 	failures no longer move it to WebRTC. The new `no_webrtc` model
 	override does the same for another model, for example the V3 Pro
 	(`HL_CAM3P`), which is not tested.
-- **go2rtc config write failure**: when go2rtc adds or deletes a
-	stream but fails to write go2rtc.yaml, the bridge logs a warning
-	and does not count it as a failure.
+- **go2rtc config write errors**: when go2rtc adds or removes a
+	stream but cannot write its config file (a 400 that starts with
+	`yaml:`), the bridge logs a warning and keeps the stream. Before, it
+	took the stream as failed.
 
 ## 5.4.0
 
