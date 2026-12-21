@@ -30,11 +30,17 @@ func TestSnapshotStatus(t *testing.T) {
 	}
 
 	data, _ := json.Marshal(st)
-	var back map[string]map[string]map[string]any
+	var back struct {
+		Cameras map[string]map[string]any `json:"cameras"`
+		Panics  map[string]any            `json:"panics"`
+	}
 	if err := json.Unmarshal(data, &back); err != nil {
 		t.Fatal(err)
 	}
-	if _, has := back["cameras"]["garage"]["last_data_at"]; has {
+	if _, has := back.Panics["count"]; !has {
+		t.Errorf("no panic count: %s", data)
+	}
+	if _, has := back.Cameras["garage"]["last_data_at"]; has {
 		t.Errorf("garage has last_data_at: %s", data)
 	}
 }

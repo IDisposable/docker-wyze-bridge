@@ -7,10 +7,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Docker Wyze Bridge is a Go application that bridges Wyze cameras to standard streaming protocols (WebRTC/RTSP/HLS). Three streaming paths, picked per-camera:
 
 - **TUTK** (most of the fleet): go2rtc connects directly via its `wyze://` source.
-- **Gwell P2P** (OG: `GW_GC1`, `GW_GC2`): optional `gwell-proxy` sidecar handles the LAN-direct UDP P2P and republishes to go2rtc as loopback RTSP.
+- **Gwell P2P** (OG: `GW_GC1`, `GW_GC2`): the `gwell-proxy` sidecar handles the LAN-direct UDP P2P and serves each camera as MPEG-TS on loopback HTTP, which go2rtc pulls. The P2P session runs only while there is a viewer.
 - **WebRTC (KVS)** (doorbell lineage: `GW_BE1` Doorbell Pro, `GW_DBD` Doorbell Duo): go2rtc's native `#format=wyze` source pulls the Wyze KVS signaling URL + ICE servers from our loopback shim at `/internal/wyze/webrtc/<cam>` and dials Wyze's `wyze-mars-webcsrv.wyzecam.com` itself. **No sidecar.**
 
-No Python, no binary SDK. FFmpeg is bundled solely for go2rtc's JPEG snapshot endpoint; the bridge itself never invokes it.
+No Python, no binary SDK. FFmpeg is bundled for go2rtc (JPEG snapshots, substreams) and for bridge recording, alerts and speak.
 
 Canonical design doc: `DOCS/DESIGN.md`. User-facing upgrade notes: `MIGRATION.md`. `DOCS/GWELL_RELAY_HANDOFF.md` is historical context for the GW_BE1 streaming investigation — kept for archaeological value only.
 
@@ -46,11 +46,11 @@ docker buildx build -f docker/Dockerfile -t wyze-bridge .
 Docker Container
 ├── wyze-bridge (Go binary — our code, port 5080)
 ├── go2rtc      (managed sidecar — ports 1984, 8554, 8888, 8889, 8189/udp)
-└── gwell-proxy (optional sidecar — only spawned when an OG-family
-                 Gwell camera is discovered; loopback RTSP + control API)
+└── gwell-proxy (sidecar when GWELL_ENABLED; MPEG-TS on loopback
+                 port 5081, P2P session only while go2rtc pulls)
 ```
 
-go2rtc handles all TUTK cameras and all WebRTC (doorbell-lineage) cameras. For OG-family Gwell cameras (LAN-direct UDP P2P), the `gwell-proxy` sidecar (vendored from `github.com/wlatic/hacky-wyze-gwell`) handles the handshake and republishes as a loopback RTSP stream feeding go2rtc like any other source. Our Go binary orchestrates: Wyze API auth, camera discovery, go2rtc config generation, the `/internal/wyze/webrtc/<cam>` shim that feeds go2rtc's `#format=wyze` source, MQTT, WebUI, snapshots, recording config, and state persistence.
+go2rtc handles all TUTK cameras and all WebRTC (doorbell-lineage) cameras. For OG-family Gwell cameras (LAN-direct UDP P2P), the `gwell-proxy` sidecar (vendored from `github.com/wlatic/hacky-wyze-gwell`) handles the handshake and serves the video as MPEG-TS over loopback HTTP, a source go2rtc pulls like any other. Our Go binary orchestrates: Wyze API auth, camera discovery, go2rtc config generation, the `/internal/wyze/webrtc/<cam>` shim that feeds go2rtc's `#format=wyze` source, MQTT, WebUI, snapshots, recording config, and state persistence.
 
 ### Entry Point
 
@@ -63,7 +63,8 @@ go2rtc handles all TUTK cameras and all WebRTC (doorbell-lineage) cameras. For O
 | `internal/config/` | Env vars, Docker secrets, YAML config, per-camera overrides |
 | `internal/wyzeapi/` | Wyze API client: auth (HMAC-MD5, triple-MD5), camera discovery, commands, TOTP |
 | `internal/go2rtcmgr/` | go2rtc subprocess management, YAML config generation, HTTP API client |
-| `internal/gwell/` | gwell-proxy subprocess management + vendored Gwell P2P protocol for OG-family cameras (GW_GC1/GC2) |
+| `internal/gwell/` | gwell-proxy subprocess management + vendored Gwell P2P protocol for OG-family cameras (GW_GC1/GC2), plus our settings control session (`upstream/gwell/control*.go`) |
+| `internal/gwellctl/` | Bridge client for gwell-proxy's `/control/<MAC>/` API: night vision on `GW_DUO` and `GW_GC1` (`ModelSpec.GwellLenses`), the camcmd Gwell route |
 | `internal/webui/shim_kvs.go` | `/internal/wyze/webrtc/<cam>` shim — feeds go2rtc's native `#format=wyze` source with signaling URL + ICE servers minted from `/v4/camera/get_streams`. Used for `GW_BE1` / `GW_DBD` doorbells. |
 | `internal/camera/` | Per-camera state machine (offline→discovering→connecting→streaming), filter, manager |
 | `internal/mqtt/` | Paho MQTT client, pub/sub, Home Assistant discovery messages |
@@ -72,6 +73,7 @@ go2rtc handles all TUTK cameras and all WebRTC (doorbell-lineage) cameras. For O
 | `internal/recording/` | Recording config generation for go2rtc, mp4 file pruning |
 | `internal/webhooks/` | HTTP POST notifications on camera state changes |
 | `internal/proc/` | Sidecar child setup: Pdeathsig, own process group, group kill (go2rtc, gwell-proxy) |
+| `internal/safe/` | Panic guards (`Go`, `Loop`, `Call`, `Recover`, `OnPanic`, `Handler`). Start every goroutine with `safe.Go` (or `go safe.Loop`); `TestNoBareGoStatements` enforces it (DESIGN.md 4.2.1) |
 | `internal/hacore/` | HA Core client via the Supervisor proxy (add-on only): websocket (entity registry, config entries) and REST config flows; `StreamCameras` makes a Generic Camera per camera when `HA_STREAM_CAMERAS` is on |
 | `internal/onvif/` | Optional ONVIF server: one device per camera at `/onvif/<cam>/` on one port (Device, Media, Media2, PTZ), WS-Discovery |
 
@@ -102,7 +104,7 @@ All env vars documented in `DOCS/DESIGN.md` section 5.8. Key ones:
 - `FORCE_IOTC_DETAIL` — verbose go2rtc + bridge logging
 - `WEBHOOK_URLS` — comma-separated URLs for state change notifications
 - `GWELL_ENABLED` — master switch for Gwell protocol proxy (default `true`)
-- `GWELL_BINARY` / `GWELL_FFMPEG_LOGLEVEL` / `GWELL_DUMP_DIR` — gwell-proxy sidecar knobs (only relevant for OG-family cameras)
+- `GWELL_BINARY` / `GWELL_PORT` / `GWELL_DUMP_DIR`: gwell-proxy sidecar knobs (only relevant for OG-family cameras)
 
 ## Dependencies
 

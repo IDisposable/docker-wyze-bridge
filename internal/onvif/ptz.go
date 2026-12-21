@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
 )
 
@@ -187,6 +188,7 @@ func (d *device) scheduleStop(ctl PTZ, cam string, timeout time.Duration) {
 		d.moveTimer.Stop()
 	}
 	d.moveTimer = time.AfterFunc(timeout, func() {
+		defer safe.Recover(safe.Name{"onvif move stop", cam})
 		ctx, cancel := context.WithTimeout(context.Background(), ptzCallTimeout)
 		defer cancel()
 		if err := ctl.RotateByAction(ctx, cam, wyzectl.RotationStop, 1); err != nil {

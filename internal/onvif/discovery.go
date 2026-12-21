@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 
 	"github.com/rs/zerolog"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 )
 
 var wsdGroup = &net.UDPAddr{IP: net.IPv4(239, 255, 255, 250), Port: 3702}
@@ -36,10 +38,10 @@ func newDiscovery(s *Server, log zerolog.Logger) (*discovery, error) {
 }
 
 func (w *discovery) run(ctx context.Context) {
-	go func() {
+	safe.Go("ws-discovery close", func() {
 		<-ctx.Done()
 		_ = w.conn.Close()
-	}()
+	})
 	buf := make([]byte, 65536)
 	for {
 		n, src, err := w.conn.ReadFromUDP(buf)

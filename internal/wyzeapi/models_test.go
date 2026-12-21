@@ -328,3 +328,46 @@ func TestCameraInfo_StreamURL_PortSweep(t *testing.T) {
 		t.Error("port_sweep override cleared LocalLight")
 	}
 }
+
+func TestHasWebRTCRoute(t *testing.T) {
+	saved := make(map[string]ModelSpec, len(modelRegistry))
+	maps.Copy(saved, modelRegistry)
+	t.Cleanup(func() { modelRegistry = saved })
+
+	v3 := CameraInfo{Model: "WYZE_CAKP2JFUS"}
+	v3p := CameraInfo{Model: "HL_CAM3P"}
+	if v3.HasWebRTCRoute() || !v3p.HasWebRTCRoute() {
+		t.Fatalf("built-in: V3=%v V3 Pro=%v, want false true", v3.HasWebRTCRoute(), v3p.HasWebRTCRoute())
+	}
+	if errs := ApplyModelOverrides("WYZE_CAKP2JFUS:no_webrtc=false;HL_CAM3P:no_webrtc=true"); len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	if !v3.HasWebRTCRoute() || v3p.HasWebRTCRoute() {
+		t.Errorf("override: V3=%v V3 Pro=%v, want true false", v3.HasWebRTCRoute(), v3p.HasWebRTCRoute())
+	}
+	if v3p.ModelName() != "V3 Pro" {
+		t.Errorf("no_webrtc override changed the name to %q", v3p.ModelName())
+	}
+}
+
+func TestGwellLenses(t *testing.T) {
+	saved := make(map[string]ModelSpec, len(modelRegistry))
+	maps.Copy(saved, modelRegistry)
+	t.Cleanup(func() { modelRegistry = saved })
+
+	for model, want := range map[string]int{"GW_DUO": 2, "GW_GC1": 1, "GW_BE1": 0, "HL_CAM4": 0} {
+		if got := (CameraInfo{Model: model}).GwellLenses(); got != want {
+			t.Errorf("%s: %d, want %d", model, got, want)
+		}
+	}
+	if errs := ApplyModelOverrides("GW_BE1:gwell_lenses=1"); len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	be1 := CameraInfo{Model: "GW_BE1"}
+	if be1.GwellLenses() != 1 || !be1.IsWebRTCStreamer() {
+		t.Errorf("override: lenses %d webrtc %v", be1.GwellLenses(), be1.IsWebRTCStreamer())
+	}
+	if errs := ApplyModelOverrides("GW_BE1:gwell_lenses=3"); len(errs) != 1 {
+		t.Errorf("gwell_lenses=3: %v", errs)
+	}
+}

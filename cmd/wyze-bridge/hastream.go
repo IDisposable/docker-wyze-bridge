@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/config"
@@ -44,7 +46,7 @@ func newHAStreamCameras(cfg *config.Config, state *wyzeapi.StateFile, apiClient 
 // RTSP user when go2rtc asks for one. HA Core and the add-on share the
 // host network, so 127.0.0.1 works for the bundled go2rtc.
 func haRTSPBase(cfg *config.Config) (*url.URL, error) {
-	host, port, err := gwellRTSPTarget(cfg)
+	host, port, err := go2rtcRTSPTarget(cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -68,4 +70,25 @@ func ensureHAStreamCamera(ctx context.Context, m *hacore.StreamCameras, cam *cam
 		EntityID: mqtt.EntityID("camera", "wyze_"+info.MAC+"_live"),
 		Source:   "wyze_" + info.MAC,
 	})
+}
+
+// go2rtcRTSPTarget is go2rtc's RTSP server: loopback for the embedded
+// go2rtc, or the GO2RTC_URL host for an external one, at
+// GO2RTC_RTSP_PORT either way.
+func go2rtcRTSPTarget(cfg *config.Config) (string, int, error) {
+	port := cfg.Go2RTCRTSPPort
+	if port == 0 {
+		port = 8554
+	}
+	if cfg.Go2RTCURL == "" {
+		return "127.0.0.1", port, nil
+	}
+	u, err := url.Parse(strings.TrimSpace(cfg.Go2RTCURL))
+	if err != nil {
+		return "", 0, fmt.Errorf("parse GO2RTC_URL: %w", err)
+	}
+	if u.Hostname() == "" {
+		return "", 0, fmt.Errorf("GO2RTC_URL %q has no host", cfg.Go2RTCURL)
+	}
+	return u.Hostname(), port, nil
 }

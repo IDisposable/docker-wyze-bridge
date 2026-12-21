@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
@@ -274,5 +275,25 @@ func TestShim_ErrorsAreJSON(t *testing.T) {
 		if err := json.NewDecoder(w.Body).Decode(&got); err != nil || got["error"] == "" {
 			t.Errorf("%s: body not a JSON error: %v %v", tc.path, got, err)
 		}
+	}
+}
+
+func TestShim_CameraToken_GwellSettingsCamera(t *testing.T) {
+	// A Cam Pan Duo is not a Gwell streamer but takes Gwell settings,
+	// so gwell-proxy can mint its token. It stays off the stream list.
+	srv, _ := testServer(t)
+	cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "duo", Model: "GW_DUO", MAC: "AABBCCDDEE02"}, "hd", true, false)
+	srv.camMgr.InjectCamera("duo", cam)
+	srv.SetMarsMinter(&fakeMarsMinter{id: "1", token: "t"})
+
+	w := httptest.NewRecorder()
+	srv.handleShimCameraToken(w, newShimReq("GET", "/internal/wyze/Camera/CameraToken?deviceId=AABBCCDDEE02"))
+	if w.Code != http.StatusOK {
+		t.Fatalf("token status %d: %s", w.Code, w.Body.String())
+	}
+	w = httptest.NewRecorder()
+	srv.handleShimCameraList(w, newShimReq("GET", "/internal/wyze/Camera/CameraList"))
+	if strings.Contains(w.Body.String(), "AABBCCDDEE02") {
+		t.Errorf("Duo in the stream list: %s", w.Body.String())
 	}
 }

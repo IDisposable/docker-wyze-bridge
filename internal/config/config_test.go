@@ -1,6 +1,7 @@
 package config
 
 import (
+	"slices"
 	"testing"
 	"time"
 )
@@ -278,5 +279,27 @@ func TestEvenWidth(t *testing.T) {
 		if got := EvenWidth(in); got != want {
 			t.Errorf("EvenWidth(%d) = %d, want %d", in, got, want)
 		}
+	}
+}
+
+func TestPresetWidths(t *testing.T) {
+	on, width := true, 1280
+	cfg := &Config{CamOverrides: map[string]CamOverride{
+		"DOORBELL": {Substream: &on},
+		"GARAGE":   {SubstreamWidth: &width},
+	}}
+	if got := cfg.PresetWidths(); !slices.Equal(got, []int{WebRTCSubstreamWidth, 1280}) {
+		t.Errorf("PresetWidths = %v, want [%d 1280]", got, WebRTCSubstreamWidth)
+	}
+	cfg.SubstreamWidth = WebRTCSubstreamWidth
+	if got := cfg.PresetWidths(); !slices.Equal(got, []int{WebRTCSubstreamWidth, 1280}) {
+		t.Errorf("PresetWidths with SUBSTREAM_WIDTH=%d = %v", WebRTCSubstreamWidth, got)
+	}
+	cfg.DisableSubstreams()
+	if got := cfg.PresetWidths(); len(got) != 0 || cfg.SubstreamPresets() {
+		t.Errorf("after DisableSubstreams: PresetWidths = %v, SubstreamPresets = %v", got, cfg.SubstreamPresets())
+	}
+	if !cfg.CamSubstream("doorbell") {
+		t.Error("DisableSubstreams turned off SUBSTREAM")
 	}
 }

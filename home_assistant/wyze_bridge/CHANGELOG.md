@@ -1,5 +1,81 @@
 # Changelog
 
+## 5.5.0
+
+The go2rtc fork pin stays at `fb35170`, the same as 5.4.0.
+
+**Breaking**
+
+- **Removed**: `GWELL_KEEP_PUBLISHER` (`gwell.keep_publisher`) and
+	`GWELL_FFMPEG_LOGLEVEL` (`gwell.ffmpeg_log_level`). A viewer now
+	stays connected while gwell-proxy connects a camera again.
+	Remove the two options from the add-on configuration.
+- **External go2rtc** (`GO2RTC_URL`): gwell-proxy listens on loopback
+	only, so an external go2rtc must share the bridge's network
+	namespace (for example host networking) to pull OG cameras.
+
+**Changes**
+
+- **OG cameras on demand**: go2rtc pulls a Gwell P2P camera (OG,
+	Window Cam) from gwell-proxy as MPEG-TS over loopback HTTP. The
+	camera's P2P session starts with the first viewer, snapshot or
+	recording, and stops 45 s after the last one leaves, so the first
+	picture takes some seconds. gwell-proxy stamps the frames itself
+	at the measured frame rate, and it no longer runs ffmpeg.
+	gwell-proxy starts with the bridge when `GWELL_ENABLED` is on, so
+	an OG found after start-up streams with no restart, and go2rtc.yaml
+	has no Gwell entries. Not yet tested on a camera.
+- **`GWELL_PORT`** (`gwell.port`, default 5081): the port on
+	127.0.0.1 where gwell-proxy serves the cameras.
+- **Night vision on the Cam Pan Duo and the OG**: MQTT
+	`set/night_vision` and the detail page set it through gwell-proxy,
+	over a short Gwell control session. The state is published when the
+	camera shows the new value, some seconds after the write. Needs
+	`GWELL_ENABLED`. The Duo protocol is from PR #195; not yet tested
+	on a camera here, and the OG setting layout is not verified.
+	`MODEL_OVERRIDES` `gwell_lenses` (models list field `gwell_lenses`)
+	turns it on for another Gwell model.
+- **Spotlight buttons** ([#205](https://github.com/IDisposable/docker-wyze-bridge/issues/205)):
+	the detail page has Spotlight On and Off for a camera with its own
+	light (Floodlight V2, Bulb Cam) or a light accessory. They send the
+	same command as MQTT `set/spotlight`.
+- **Crash report kept**: when the bridge crashes, the report also goes
+	to `crash.log` in `/config`. The next start logs it at error, adds
+	it to the Web UI event log and keeps it as `crash.prev.log`.
+
+**Fixes**
+
+- **A panic no longer stops the bridge**: a panic in a background task
+	(a camera connect, a snapshot, an MQTT command, a Gwell session) is
+	logged at error with its stack, and only that task stops. A Gwell
+	session that panics closes and connects again. Loops such as
+	discovery and the pollers start again after a short wait. Before,
+	any panic stopped the bridge or gwell-proxy.
+	The count of recovered panics, by goroutine name, is on MQTT
+	(`sensor.wyze_bridge_panics`, `sensor.wyze_bridge_gwell_proxy_panics`),
+	on Prometheus (`wyze_bridge_panics_recovered_total`) and on the
+	`/metrics` page, so a part that keeps failing shows.
+- **OG timestamps** ([#207](https://github.com/IDisposable/docker-wyze-bridge/issues/207)):
+	the OG stream keeps one clock when the Gwell P2P session connects
+	again, so Home Assistant's `stream` no longer stops with
+	"Timestamp discontinuity detected". Before, each reconnect started
+	a new ffmpeg push with new timestamps. Not yet confirmed by the
+	reporter.
+- **WebRTC substream**: `go2rtc.substream` on a WebRTC camera (the
+	Doorbell Pro, the Doorbell Duo) no longer opens a second Wyze
+	session. The two sessions broke each other, so the doorbell
+	stream dropped when an NVR such as UniFi Protect pulled both
+	streams. `<cam>_sub` is now a copy of the main stream, or a 640
+	transcode when the main stream asks for a profile.
+- **V3 stays on TUTK**: Wyze has no WebRTC route for the V3, so TUTK
+	failures no longer move it to WebRTC. The new `no_webrtc` model
+	override does the same for another model, for example the V3 Pro
+	(`HL_CAM3P`), which is not tested.
+- **go2rtc config write errors**: when go2rtc adds or removes a
+	stream but cannot write its config file (a 400 that starts with
+	`yaml:`), the bridge logs a warning and keeps the stream. Before, it
+	took the stream as failed.
+
 ## 5.4.0
 
 The go2rtc fork pin is now `fb35170`. It adds the Floodlight V2
@@ -114,7 +190,7 @@ and fixes races in the TUTK command and DTLS session code.
 - **MQTT entity IDs**: discovery sends `default_entity_id`, for
 	example `camera.wyze_<mac>`. Home Assistant uses it only for new
 	entities; the entities you have keep their IDs.
-- **New entities**:
+- **New Home Assistant entities**:
 	- Per camera: `Reconnect` button (drops and opens the stream; the
 		camera keeps running), `Notifications` switch, and `Wi-Fi
 		Signal` and `RSSI` sensors when the Wyze device list has them.
@@ -125,7 +201,9 @@ and fixes races in the TUTK command and DTLS session code.
 		stream.
 	- Bridge device: version sensor; for go2rtc and gwell-proxy a
 		`Problem` binary sensor, a `Restarts` sensor and a `Restart`
-		button.
+		button (topics `wyzebridge/bridge/go2rtc/restart` and
+		`wyzebridge/bridge/gwell_proxy/restart`). go2rtc comes back in
+		2 seconds and the bridge adds its streams again.
 - **Camera settings read back**: Home Assistant shows changes made in
 	the Wyze app.
 	- TUTK cameras: status light, night vision, IR LED, flip, motion
@@ -229,7 +307,8 @@ and fixes races in the TUTK command and DTLS session code.
 	the exit message has its last output line. When the bridge stops
 	gwell-proxy or go2rtc, their ffmpeg children stop too. When
 	gwell-proxy stops reporting for 1 min, or no camera has sent video
-	for 5 min, the bridge restarts it.
+	for 5 min, the bridge restarts it. One camera that still streams
+	keeps it running.
 - **Docker `HEALTHCHECK`**: the standalone image checks `/api/health`
 	every 30s. The add-on uses its Supervisor watchdog as before.
 
@@ -572,9 +651,7 @@ mars-webcsrv.
 - MIGRATION.md → Known Issues updated to reflect auto-recovery
 	is now the default fix path.
 
-## 4.4.2
-
-Reliability + doc pass driven by open issue triage.
+**Fixes**
 
 - **Stream auto-recovery** ([#100](https://github.com/IDisposable/docker-wyze-bridge/issues/100)):
 	HealthCheck now routes dropped streams through the error/backoff
@@ -591,15 +668,13 @@ Reliability + doc pass driven by open issue triage.
 - **Camera-name doc** ([#99](https://github.com/IDisposable/docker-wyze-bridge/issues/99)):
 	Expanded MIGRATION.md → "Changed: Camera names" with the specific
 	Frigate / HA `camera:` / Lovelace / Node-RED surfaces to update.
-- **HL_CAM4 (V4) auto-hint** ([#117](https://github.com/IDisposable/docker-wyze-bridge/issues/117),
+- **HL_CAM4 (V4) hint** ([#117](https://github.com/IDisposable/docker-wyze-bridge/issues/117),
 	[#92](https://github.com/IDisposable/docker-wyze-bridge/issues/92),
 	[#87](https://github.com/IDisposable/docker-wyze-bridge/issues/87)):
-	Wyze's early-2025 firmware disabled TUTK on newer V4 units. The
-	issues registry now emits a targeted hint when it sees chronic
-	TUTK timeouts on an `HL_CAM4` — the fix is a one-line override
-	(`MODEL_OVERRIDES=HL_CAM4:is_webrtc=true`) documented in README +
-	MIGRATION.md → "Known Issues". Runtime auto-fallback is designed
-	for 4.5.
+	when the auto-fallback is off or does not help, the issues registry
+	shows a hint for chronic TUTK timeouts on an `HL_CAM4`: the
+	override `MODEL_OVERRIDES=HL_CAM4:is_webrtc=true`, documented in
+	README and in MIGRATION.md "Known Issues".
 
 ## 4.4.1
 
@@ -776,8 +851,6 @@ while documenting go2rtc-era control boundaries.
 	go2rtc owns the active TUTK session and does not expose a Wyze property-control API.
 - Pan/tilt K110xx command parity and full `{prop}/get` MQTT readback are out of scope
 	for this phase.
-
-
 
 ## 4.2.2
 

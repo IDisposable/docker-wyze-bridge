@@ -85,36 +85,18 @@ func TestConfigBuilder_APIAuth_EmptyIsNoOp(t *testing.T) {
 	}
 }
 
-func TestConfigBuilder_ExtraStreams_MergedWithCameras(t *testing.T) {
+func TestConfigBuilder_ExtraStreams(t *testing.T) {
 	b := NewConfigBuilder("info", "", "")
 	b.AddExtraStream(StreamEntry{Name: "frigate_front", URL: "rtsp://frigate:8554/front"})
 	b.AddExtraStream(StreamEntry{Name: "onvif", URL: "onvif://user:pass@192.168.1.30"})
-	b.AddStream(StreamEntry{Name: "wyze_v3", URL: "wyze://10.0.0.5?uid=X&enr=Y"})
 	cfg := b.Build()
-	if len(cfg.Streams) != 3 {
-		t.Fatalf("streams = %d, want 3 (2 extra + 1 camera)", len(cfg.Streams))
+	if len(cfg.Streams) != 2 {
+		t.Fatalf("streams = %d, want 2", len(cfg.Streams))
 	}
-	for _, name := range []string{"frigate_front", "onvif", "wyze_v3"} {
+	for _, name := range []string{"frigate_front", "onvif"} {
 		if _, ok := cfg.Streams[name]; !ok {
 			t.Errorf("missing stream %q", name)
 		}
-	}
-}
-
-func TestConfigBuilder_ExtraStream_YieldsToCameraNameCollision(t *testing.T) {
-	// Cameras are the primary product; if an operator misconfigures
-	// an extra stream to overlap with a camera name, the camera wins
-	// because extras are rendered first and cameras iterate second.
-	b := NewConfigBuilder("info", "", "")
-	b.AddExtraStream(StreamEntry{Name: "front_door", URL: "rtsp://elsewhere/front"})
-	b.AddStream(StreamEntry{Name: "front_door", URL: "wyze://10.0.0.5"})
-	cfg := b.Build()
-	got, ok := cfg.Streams["front_door"].([]string)
-	if !ok {
-		t.Fatalf("front_door value type = %T, want []string", cfg.Streams["front_door"])
-	}
-	if len(got) != 1 || got[0] != "wyze://10.0.0.5" {
-		t.Errorf("collision winner = %v, want [wyze://10.0.0.5]", got)
 	}
 }
 

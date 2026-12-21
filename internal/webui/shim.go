@@ -143,11 +143,12 @@ func (s *Server) handleShimCameraToken(w http.ResponseWriter, r *http.Request) {
 }
 
 // findGwellCameraByMAC returns the camera matching the given
-// uppercase MAC, or nil if no Gwell camera has that MAC.
+// uppercase MAC, or nil if no Gwell camera has that MAC. A camera that
+// takes Gwell settings counts.
 func (s *Server) findGwellCameraByMAC(mac string) *camera.Camera {
 	for _, cam := range s.camMgr.Cameras() {
 		info := cam.GetInfo()
-		if info.IsGwell() && strings.EqualFold(info.MAC, mac) {
+		if (info.IsGwell() || info.GwellLenses() > 0) && strings.EqualFold(info.MAC, mac) {
 			return cam
 		}
 	}

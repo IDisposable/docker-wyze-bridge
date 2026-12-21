@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/issues"
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 )
 
 // defaultRTSPPort is go2rtc's RTSP port when GO2RTC_RTSP_PORT is unset.
@@ -69,10 +70,10 @@ func (m *Manager) Start(ctx context.Context, camName string) error {
 		cb(camName, true)
 	}
 
-	go func() {
+	safe.Go(safe.Name{"recorder", camName}, func() {
 		defer close(r.done)
 		m.runRecorder(recCtx, camName)
-	}()
+	})
 	return nil
 }
 
@@ -278,15 +279,17 @@ func (m *Manager) runFFmpegOnce(ctx context.Context, camName string) error {
 		Str("target", target).
 		Msg("recording started")
 
-	go m.relayLines(stdout, camName)
-	go m.relayLines(stderr, camName)
+	safe.Go(safe.Name{"recorder log", camName}, func() { m.relayLines(stdout, camName) })
+	safe.Go(safe.Name{"recorder log", camName}, func() { m.relayLines(stderr, camName) })
 
 	// Pump Wait() into a channel so we can select on it alongside the
 	// dir-maintenance ticker. Ticking hourly is plenty — MkdirAll is
 	// microseconds and idempotent, and any tick within the hour before
 	// midnight covers the rollover.
 	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
+	safe.Go(safe.Name{"recorder wait", camName}, func() {
+		done <- cmd.Wait()
+	}, func() { done <- errRecorderPanic })
 
 	tick := time.NewTicker(1 * time.Hour)
 	defer tick.Stop()

@@ -161,8 +161,7 @@ export_opt 'gwell.enabled'          GWELL_ENABLED
 export_opt 'gwell.deadman_timeout'  GWELL_DEADMAN_TIMEOUT
 export_opt 'gwell.stall_timeout'    GWELL_STALL_TIMEOUT
 export_opt 'gwell.reconnect_delay'  GWELL_RECONNECT_DELAY
-export_opt 'gwell.keep_publisher'   GWELL_KEEP_PUBLISHER
-export_opt 'gwell.ffmpeg_log_level' GWELL_FFMPEG_LOGLEVEL
+export_opt 'gwell.port'             GWELL_PORT
 
 # Manual LAN IPs, "MAC=IP,MAC=IP", for cameras whose LAN IP the Wyze
 # cloud does not give. An entry needs both keys.
@@ -185,7 +184,9 @@ export_jq MODEL_OVERRIDES ';' '
         (if .name then "name=\(.name)" else empty end),
         (("is_gwell", "is_gwell_p2p", "is_webrtc", "is_pan", "is_doorbell") as $f
          | "\($f)=\(.[$f] // false)"),
-        (if .port_sweep != null then "port_sweep=\(.port_sweep)" else empty end)
+        (if .port_sweep != null then "port_sweep=\(.port_sweep)" else empty end),
+        (if .no_webrtc != null then "no_webrtc=\(.no_webrtc)" else empty end),
+        (if .gwell_lenses != null then "gwell_lenses=\(.gwell_lenses)" else empty end)
       ] | join(","))'
 if [ -n "${MODEL_OVERRIDES:-}" ]; then
     bashio::log.info "Model registry overrides: ${MODEL_OVERRIDES}"

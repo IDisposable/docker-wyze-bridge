@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"net/url"
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -20,17 +20,19 @@ import (
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/config"
 	"github.com/IDisposable/docker-wyze-bridge/internal/proc"
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 )
 
 // spawnGwellProxy runs the gwell-proxy subprocess for the lifetime of
-// ctx, restarting it on unexpected exit. The proxy discovers Gwell
-// cameras via our /internal/wyze shim and RTSP-PUSHes their H.264 to
-// go2rtc. If ctx is cancelled (shutdown), the subprocess dies with us.
+// ctx, restarting it on unexpected exit. The proxy serves each Gwell
+// P2P camera as MPEG-TS on loopback, and go2rtc pulls it from there; it
+// reads the cameras from our /internal/wyze shim. If ctx is cancelled
+// (shutdown), the subprocess dies with us.
 //
-// No-op design: if cfg.GwellBinary is set, use it; otherwise look in
-// PATH for "gwell-proxy". If nothing found, log once and return —
-// there's no value in spamming reconnect attempts when the binary is
-// simply not shipped (e.g. during local dev before a container rebuild).
+// If cfg.GwellBinary is set, use it; otherwise look in PATH for
+// "gwell-proxy". If nothing is found, log once and return: there is no
+// value in restarts when the binary is not shipped (e.g. local dev
+// before a container rebuild).
 //
 // A receive on restart kills the running proxy and starts a new one
 // after gwellRestartMin.
@@ -40,9 +42,8 @@ func spawnGwellProxy(ctx context.Context, cfg *config.Config, restart <-chan str
 		if resolved, err := exec.LookPath("gwell-proxy"); err == nil {
 			bin = resolved
 		} else {
-			// Fallback: the Docker image installs at a fixed path; try it
-			// before giving up so users running without the PATH entry
-			// (e.g. minimal systemd envs) still work.
+			// The Docker image installs at a fixed path; try it before
+			// giving up so runs without the PATH entry still work.
 			for _, candidate := range []string{"/usr/local/bin/gwell-proxy", "./gwell-proxy", "./gwell-proxy.exe"} {
 				if _, err := os.Stat(candidate); err == nil {
 					bin = candidate
@@ -55,42 +56,17 @@ func spawnGwellProxy(ctx context.Context, cfg *config.Config, restart <-chan str
 		log.Warn().Msg("gwell-proxy binary not found; GW_ cameras will not stream. Set GWELL_BINARY or put gwell-proxy on PATH.")
 		return
 	}
-
-	shimURL := fmt.Sprintf("http://127.0.0.1:%d/internal/wyze", cfg.BridgePort)
-	rtspHost, rtspPort, err := gwellRTSPTarget(cfg)
-	if err != nil {
-		log.Error().Err(err).Str("url", cfg.Go2RTCURL).Msg("gwell-proxy not started; GW_ cameras will not stream")
-		return
-	}
 	if cfg.Go2RTCURL != "" {
-		log.Info().
-			Str("rtsp", net.JoinHostPort(rtspHost, strconv.Itoa(rtspPort))).
-			Msg("GO2RTC_URL is set; gwell-proxy publishes to the external go2rtc (its RTSP listener must accept unauthenticated publish on GO2RTC_RTSP_PORT)")
+		log.Warn().
+			Int("port", cfg.GwellProxyPort()).
+			Msg("GO2RTC_URL is set; gwell-proxy listens on loopback, so the external go2rtc must share this network namespace to pull OG cameras")
 	}
 
-	// Diagnostic knobs (GWELL_DUMP_DIR + GWELL_FFMPEG_LOGLEVEL). Both
-	// live on Config so the values are visible in a single place rather
-	// than scattered env lookups. Defaults: no dump, ffmpeg at warning
-	// — debug produces thousands of lines/sec that drown out everything
-	// else in the bridge log.
-	dumpDir := cfg.GwellDumpDir
-	ffmpegLogLevel := cfg.GwellFFmpegLogLevel
-	deadmanTimeout := cfg.GwellDeadmanTimeout
-	var extraArgs []string
-	if cfg.GwellStallTimeout > 0 {
-		extraArgs = append(extraArgs, "--stall-timeout", cfg.GwellStallTimeout.String())
-	}
-	if cfg.GwellReconnectDelay > 0 {
-		extraArgs = append(extraArgs, "--reconnect-delay", cfg.GwellReconnectDelay.String())
-	}
-	if cfg.GwellKeepPublisher {
-		extraArgs = append(extraArgs, "--keep-publisher")
-	}
-
+	args := gwellProxyArgs(cfg)
 	var backoff time.Duration
 	for ctx.Err() == nil {
 		started := time.Now()
-		err := runGwellProxyOnce(ctx, bin, shimURL, rtspHost, rtspPort, dumpDir, ffmpegLogLevel, deadmanTimeout, extraArgs, restart, health, log)
+		err := runGwellProxyOnce(ctx, bin, args, restart, health, log)
 		if ctx.Err() != nil {
 			return
 		}
@@ -118,26 +94,25 @@ func spawnGwellProxy(ctx context.Context, cfg *config.Config, restart <-chan str
 	}
 }
 
-// gwellRTSPTarget is the RTSP server gwell-proxy publishes to: the go2rtc
-// the bridge registered the camera's publish slot on. That's loopback for
-// the embedded go2rtc, or the GO2RTC_URL host for an external one, at
-// GO2RTC_RTSP_PORT either way.
-func gwellRTSPTarget(cfg *config.Config) (string, int, error) {
-	port := cfg.Go2RTCRTSPPort
-	if port == 0 {
-		port = 8554
+// gwellProxyArgs is gwell-proxy's command line, without --status-fd.
+func gwellProxyArgs(cfg *config.Config) []string {
+	args := []string{
+		"--shim-url", fmt.Sprintf("http://127.0.0.1:%d/internal/wyze", cfg.BridgePort),
+		"--listen", net.JoinHostPort("127.0.0.1", strconv.Itoa(cfg.GwellProxyPort())),
 	}
-	if cfg.Go2RTCURL == "" {
-		return "127.0.0.1", port, nil
+	if cfg.GwellDumpDir != "" {
+		args = append(args, "--dump-h264", cfg.GwellDumpDir)
 	}
-	u, err := url.Parse(strings.TrimSpace(cfg.Go2RTCURL))
-	if err != nil {
-		return "", 0, fmt.Errorf("parse GO2RTC_URL: %w", err)
+	if cfg.GwellDeadmanTimeout > 0 {
+		args = append(args, "--deadman-timeout", cfg.GwellDeadmanTimeout.String())
 	}
-	if u.Hostname() == "" {
-		return "", 0, fmt.Errorf("GO2RTC_URL %q has no host", cfg.Go2RTCURL)
+	if cfg.GwellStallTimeout > 0 {
+		args = append(args, "--stall-timeout", cfg.GwellStallTimeout.String())
 	}
-	return u.Hostname(), port, nil
+	if cfg.GwellReconnectDelay > 0 {
+		args = append(args, "--reconnect-delay", cfg.GwellReconnectDelay.String())
+	}
+	return args
 }
 
 // gwellRestartRequested is the kill reason for a restart from MQTT.
@@ -162,22 +137,8 @@ func nextGwellBackoff(prev, ran time.Duration) time.Duration {
 // the parent context cancels. Its output goes to the bridge log at
 // debug, except a crash dump, which goes at error. A non-nil error
 // carries the last line the proxy printed.
-func runGwellProxyOnce(ctx context.Context, bin, shimURL, rtspHost string, rtspPort int, dumpDir, ffmpegLogLevel string, deadmanTimeout time.Duration, extraArgs []string, restart <-chan struct{}, health *proc.Tracker, log zerolog.Logger) error {
-	args := []string{
-		"--shim-url", shimURL,
-		"--rtsp-host", rtspHost,
-		"--rtsp-port", strconv.Itoa(rtspPort),
-	}
-	if dumpDir != "" {
-		args = append(args, "--dump-h264", dumpDir)
-	}
-	if ffmpegLogLevel != "" {
-		args = append(args, "--ffmpeg-loglevel", ffmpegLogLevel)
-	}
-	if deadmanTimeout > 0 {
-		args = append(args, "--deadman-timeout", deadmanTimeout.String())
-	}
-	args = append(args, extraArgs...)
+func runGwellProxyOnce(ctx context.Context, bin string, baseArgs []string, restart <-chan struct{}, health *proc.Tracker, log zerolog.Logger) error {
+	args := slices.Clone(baseArgs)
 
 	// Our own pipes rather than StdoutPipe/StderrPipe: Wait closes
 	// those as soon as the process exits, which can cut off the end of
@@ -218,32 +179,35 @@ func runGwellProxyOnce(ctx context.Context, bin, shimURL, rtspHost string, rtspP
 	log.Info().
 		Int("pid", cmd.Process.Pid).
 		Str("bin", bin).
-		Str("shim", shimURL).
-		Str("rtsp", net.JoinHostPort(rtspHost, strconv.Itoa(rtspPort))).
+		Strs("args", args).
 		Msg("gwell-proxy started")
 	health.Up()
 
 	out := &gwellOutput{log: log}
 	relayed := make(chan struct{}, 2)
+	// A relay that stops reading blocks gwell-proxy on its next write,
+	// so a panic starts reading again.
 	relay := func(r *os.File) {
 		defer r.Close()
-		out.relay(r)
+		for safe.Call("gwell-proxy log relay", func() { out.relay(r) }) {
+		}
 		relayed <- struct{}{}
 	}
-	go relay(stdout)
-	go relay(stderr)
+	safe.Go("gwell-proxy stdout relay", func() { relay(stdout) })
+	safe.Go("gwell-proxy stderr relay", func() { relay(stderr) })
 
 	exited := make(chan struct{})
 	killed := make(chan string, 1)
 	if status != nil {
-		watch := newGwellWatch(time.Now())
-		go func() {
+		watch := newGwellWatch(time.Now(), health)
+		safe.Go("gwell-proxy status", func() {
 			defer status.Close()
-			watch.read(status, log)
-		}()
-		go watchGwell(cmd, watch, gwellWatchEvery, exited, killed, health, log)
+			for safe.Call("gwell-proxy status read", func() { watch.read(status, log) }) {
+			}
+		})
+		safe.Go("gwell-proxy watch", func() { watchGwell(cmd, watch, gwellWatchEvery, exited, killed, health, log) })
 	}
-	go func() {
+	safe.Go("gwell-proxy restart", func() {
 		select {
 		case <-exited:
 		case <-restart:
@@ -253,11 +217,13 @@ func runGwellProxyOnce(ctx context.Context, bin, shimURL, rtspHost string, rtspP
 			}
 			_ = proc.Kill(cmd)
 		}
-	}()
+	})
+	// A panic below must not leave the child running.
+	defer safe.OnPanic(func() { _ = proc.Kill(cmd) })
 
 	err = cmd.Wait()
 	close(exited)
-	// Let the relays finish the crash dump, but don't hang on an ffmpeg
+	// Let the relays finish the crash dump, but don't hang on a
 	// child that still holds a pipe.
 	drain := time.After(2 * time.Second)
 	for range 2 {

@@ -18,7 +18,7 @@ Three streaming paths, chosen per-camera from the model ID:
 | Path | Used for | How |
 | ---- | -------- | --- |
 | **TUTK** | Most models (V1, V2, V3, V3 Pro, V4, Doorbell v2, Pan V1/V2/V3/Pro, Floodlight v1/v2, Outdoor v1/v2) | go2rtc's built-in `wyze://` source speaks Wyze's pure-Go TUTK P2P. LAN-direct UDP; no binary SDK. |
-| **Gwell P2P** | OG family (`GW_GC1`, `GW_GC2`) | `gwell-proxy` sidecar handles the Gwell/IoTVideo handshake and RTSP-PUBLISH-es H.264 into go2rtc. |
+| **Gwell P2P** | OG family (`GW_GC1`, `GW_GC2`) | `gwell-proxy` sidecar handles the Gwell/IoTVideo handshake and serves H.264 as MPEG-TS that go2rtc pulls (4.3). |
 | **WebRTC (KVS)** | Doorbell lineage (`GW_BE1` Doorbell Pro, `GW_DBD` Doorbell Duo) | go2rtc's native `#format=wyze` source fetches the signaling URL + ICE servers from our loopback shim (`/internal/wyze/webrtc/<cam>`, which calls Wyze's `/v4/camera/get_streams`) and dials `wyze-mars-webcsrv.wyzecam.com` itself. No sidecar. The shim serves any camera with a MAC and a model, so a temporary go2rtc stream can try WebRTC on a TUTK camera; its errors are JSON `{"result": ...}`, because go2rtc decodes the body before the status. |
 
 The bridge orchestrates: Wyze API auth, camera discovery, go2rtc
@@ -39,6 +39,8 @@ segment writing.
 | Port 1984 | Exposed, not user-facing | Power users get go2rtc's native UI; the bridge's own UI stays on 5080 |
 | Recording | `ffmpeg -c copy -f segment` per camera pulling from our own RTSP endpoint | go2rtc v1.9.x doesn't expose per-stream recording via YAML or API |
 | P2P mode | LAN-only | go2rtc's TUTK requires same-subnet; remote P2P is a VPN job |
+| gwell-proxy output | MPEG-TS over HTTP, own muxer, go2rtc pulls | Gwell frames have no timestamps; see 4.3 |
+| Gwell settings | A short control session of their own, in gwell-proxy | The server answers settings only on the account's newest session; see 4.4 |
 | Repo strategy | Replaced the Python bridge in-place on branch `go-rewrite` | Preserves stars, issue history, CI setup |
 
 ## 3. Background
@@ -85,29 +87,174 @@ Docker Container
 │   └── Config               — env vars, config.yml, Docker secrets
 ├── go2rtc (managed subprocess)
 │   ├── wyze://    source    — pure-Go TUTK P2P
-│   ├── rtsp:      source    — receives publishes from gwell-proxy (for OG cameras)
+│   ├── http:      source    — MPEG-TS pulled from gwell-proxy (for OG cameras)
 │   ├── webrtc:    source    — native Wyze KVS handler (for doorbell lineage)
 │   ├── RTSP       :8554     — consumer endpoint; also where recording ffmpegs pull from
 │   ├── WebRTC     :8889 / :8189 UDP
 │   ├── HLS        :8888
 │   └── API / UI   :1984     — control plane; also the only interface the bridge talks to go2rtc through
-└── gwell-proxy (subprocess — spawned only when an OG camera is discovered)
-    └── Gwell P2P → ffmpeg → RTSP PUBLISH into go2rtc
+└── gwell-proxy (subprocess when GWELL_ENABLED; loopback port 5081)
+    └── Gwell P2P session per viewed camera, served as MPEG-TS
 ```
 
 ### 4.2 Subprocess strategy
 
 go2rtc is a separate process because its `internal/` packages aren't
 importable and its HTTP API is stable. `gwell-proxy` is a separate
-process because we vendor `github.com/wlatic/hacky-wyze-gwell` as
-its own Go module (its `go.mod` path doesn't match its repo URL, so
-it can't be `go get`'d) and because it owns ffmpeg per OG camera.
+process to isolate crashes. The vendored Gwell code
+(`internal/gwell/upstream/gwell`, from
+`github.com/wlatic/hacky-wyze-gwell`) parses camera UDP packets.
+Panic guards (4.2.1) recover a panic, but a Go runtime fatal error,
+such as a concurrent map write or no more memory, ends the process
+and no `recover` catches it. In a separate process, such a crash
+restarts only gwell-proxy (4.7, sidecar processes). The bridge, MQTT,
+the WebUI and go2rtc supervision continue. gwell-proxy owns the P2P
+sessions and serves their video to go2rtc (4.3).
+
+#### 4.2.1 Panic guards
+
+Every goroutine in the bridge and in gwell-proxy starts through
+`internal/safe`, so a panic does not end the process. The only `go`
+statement outside that package is `go safe.Loop(...)`;
+`TestNoBareGoStatements` fails on any other. A recovered panic goes
+to the log at error with the goroutine name and its stack.
+gwell-proxy writes it to stderr as a `panic:` line, so the bridge
+relays it at error. A `name` is a string or a `safe.Name`, such as
+`safe.Name{"recorder log", camName}`; its parts are joined with
+spaces only when a panic is reported.
+
+| Helper | Use | After a panic |
+| ------ | --- | ------------- |
+| `safe.Go(name, fn, then...)` | Every other goroutine | `then` runs after the deferred calls of `fn`, for example to close a Gwell session or to send a failed result to a waiter. The goroutine ends. |
+| `safe.Loop(ctx, name, fn)` | A long-lived loop that can start from its beginning (pollers, pruners, the discovery loop, the gwell-proxy supervisor) | `fn` runs again after 1 s, doubling to 1 min, and back to 1 s once a run lasts 5 min. |
+| `safe.Call(name, fn)` | One pass of a loop that must not start again from its beginning (a snapshot tick, an ONVIF sync, a queued MQTT command, a log relay) | The call returns `true` and the loop continues. |
+| `defer safe.Recover(name, then...)` | The first line of a callback that a library runs on its own goroutine (paho handlers, `time.AfterFunc`) | `then` runs and the callback returns. |
+| `defer safe.OnPanic(fns...)` | Code that holds a resource a recover further up would leave held (the gwell-proxy connect lock, a running child) | `fns` run, then the panic goes on. |
+| `safe.Handler(name, h)` | The WebUI, ONVIF and gwell-proxy HTTP servers | The response is aborted with `http.ErrAbortHandler`. |
+
+A log relay that stops reading blocks its child on the next write,
+so the go2rtc and gwell-proxy relays read again after a panic. When
+the go2rtc exit watcher panics, it still schedules the restart.
+
+Each recovered panic is counted by goroutine name (`safe.Snapshot`,
+`safe.ByName`: the first 16 names keep their place, the other 48
+places go to the names that panicked most recently, and a name that
+loses its place adds its count to `other`). gwell-proxy sends its
+counts on its status line, and the bridge adds them up over
+gwell-proxy restarts (`proc.Tracker`). The counts are on MQTT
+(`bridge/panics`, the `panics` field of `bridge/gwell_proxy`), on
+Prometheus (`wyze_bridge_panics_recovered_total`) and on the
+`/metrics` page. A rising count means a part that fails again and
+again.
+
+A crash that no guard catches ends the bridge. Docker
+(`restart: unless-stopped`) or the HA add-on watchdog starts it
+again, and the next start reports the crash from
+`$STATE_DIR/crash.log` (5.1.3).
 
 Every interaction with go2rtc is through `http://127.0.0.1:1984/api/`.
 The bridge writes a skeletal YAML at startup (listener ports, auth,
 STUN/ICE config, no streams) and then uses `PUT /api/streams` to
 register each camera once discovered. Mid-run discovery additions are
 an API call, not a restart.
+
+### 4.3 gwell-proxy streaming
+
+go2rtc pulls each OG camera from gwell-proxy as MPEG-TS over HTTP:
+`http://127.0.0.1:<GWELL_PORT>/stream/<MAC>`. The first reader starts
+the camera's P2P session, later readers share it, and the session stops
+45 s after the last reader leaves.
+
+**Why MPEG-TS, not raw H.264.** Gwell frames carry no timestamps.
+go2rtc stamps a raw Annex B source with its arrival time, and the OG
+sends in bursts (a backlog of about 27 frames at session start, then
+0 to 130 ms of jitter). On arrival-time stamps MSE plays about 2 s,
+stalls, and restarts in a loop. With steady timestamps in MPEG-TS, MSE
+and WebRTC are stable. gwell-proxy therefore stamps the frames itself (`pacer` in `cmd/gwell-proxy/frames.go`): it steps by
+the measured frame interval, it does not count the start-up backlog,
+and it keeps a fixed lead over real time, so a small rate error does
+not add latency.
+
+**Why our own muxer.** `cmd/gwell-proxy/tsmux.go` writes one H.264
+program: PAT, PMT, and one PES for each access unit, with PTS, a PCR,
+and the random access flag on key frames, in about 230 lines with
+tests. The modules that could replace it:
+
+| Module | What it gives | Why not |
+| ------ | ------------- | ------- |
+| `github.com/asticode/go-astits` | Packets, continuity counters, stuffing, PSI with CRC, PES length | Its README says it is not production ready. We still write the H.264 layer: AUD, random access, PCR, PES header. |
+| `github.com/bluenviron/mediacommon` (`pkg/formats/mpegts`) | go-astits plus that H.264 layer (about 60 lines) | It depends on go-astits. It adds two modules for code that is shorter than our muxer. |
+| go2rtc `pkg/mpegts` | A muxer | It is in the go2rtc module: importing it brings go2rtc and pion. |
+
+None of them does the hard parts: grouping the NAL bytes into access
+units, copying the last SPS and PPS into an IDR without them, the
+timestamps, and keeping go2rtc connected until the first IDR.
+
+**go2rtc limits the proxy must meet.** go2rtc waits 5 s for the
+response headers and 5 s for each read, and its TS probe ends at the
+first H.264 PES, which must hold SPS and PPS
+(`h264.AVCCToCodec`). The P2P handshake takes longer than 5 s.
+gwell-proxy sends the headers and PAT/PMT at once, sends PAT/PMT again
+every 500 ms until the reader's first IDR, and starts each reader at an
+IDR. PAT and PMT packets do not end the probe's read, so the probe
+waits for the IDR. A PES that fits in 16 bits carries its length, so
+go2rtc gives the frame out without waiting for the next one.
+
+**AUD.** go2rtc drops access unit delimiters (`annexb.EncodeToAVCC`).
+The muxer still puts one first in each access unit: H.222.0 requires
+it for AVC in a transport stream, other TS readers (ffmpeg, VLC, iOS)
+expect it, and it costs 6 bytes per frame.
+
+### 4.4 Gwell settings control
+
+gwell-proxy sets night vision on a camera with Gwell settings
+(`ModelSpec.GwellLenses`: `GW_DUO` 2 lenses, `GW_GC1` 1 lens). The
+bridge sends `night_vision` for such a camera (MQTT `set`, the detail
+page) to `PUT /control/<MAC>/nightvision` on gwell-proxy's loopback
+port, and publishes the value only when gwell-proxy replies 200.
+The frame layouts and the timing come from PR #195, which proved them
+on a GW_DUO. The OG layout is not verified on a camera.
+
+**Own session.** The P2P server answers settings traffic only on the
+account's newest session. A video session stops getting ACKs as soon
+as a newer one opens, so settings never use one. gwell-proxy opens a
+control session (connect, certify, initInfo, no calling), uses it for
+every camera on the account, and closes it 20 s after the last
+request. A session takes no new request after 60 s or once a video
+handshake starts. A request that gets no ACK runs once more on a new
+session.
+
+**Handshake spacing.** A session that opens within about 15 s of the
+account's previous handshake gets no device list. A control handshake
+waits until 18 s after the latest handshake of any kind and 12 s
+after the latest control session closed, and runs under `connectMu`.
+
+**Frames.** A 0xB7 reads the `ProWritable` data object; the 0xB8
+reply is JSON, often zipped with QuickLZ 1.5.0 level 2 and split into
+0x70 fragments. A 0xAE writes
+`ProWritable.videoSetting.setVal.nightViewMode`; the 0xAF reply holds
+an error code. Each reply carries the sqnum of its request, so
+requests for different cameras run at once on one session. The value
+has one byte per lens (byte 0 the pan lens on the Duo): 0 auto, 1 off,
+2 on.
+
+**Set.** gwell-proxy reads the value, writes it when it differs, then
+reads every 3 s for 15 s until the camera shows it: a read returns
+the old value for about 10 s after a write. A set that no read
+confirms replies 504 and the bridge publishes nothing. A second try
+after a superseded session writes the same absolute value, so it is
+safe. One request runs at a time for each camera.
+
+API (loopback only):
+
+| Request | Reply |
+| ------- | ----- |
+| `GET /control/<MAC>/nightvision?lenses=N` | `{"value":514,"modes":["on","on"]}` |
+| `PUT /control/<MAC>/nightvision` `{"mode":"on","lenses":2}` | `{"before":0,"target":514,"value":514}`; 504 when not confirmed |
+| `GET /control/<MAC>/prowritable` | The camera's ProWritable JSON, to find more settings |
+
+`MODEL_OVERRIDES=<MODEL>:gwell_lenses=N` turns the control on for
+another Gwell model.
 
 ---
 
@@ -188,6 +335,12 @@ type StateFile struct {
 
 Path: `$STATE_DIR/wyze-bridge.state.json`
 
+`$STATE_DIR/crash.log` gets the Go runtime's report of a crash that
+no guard can recover (4.2.1), through `debug.SetCrashOutput`. The
+report also goes to stderr. On the next start the bridge moves a
+non-empty `crash.log` to `crash.prev.log`, logs its first 60 lines
+at error, and adds an `error` entry to the WebUI event log.
+
 Refreshed on startup and every `REFRESH_INTERVAL` (default 30 min). Fresh P2P params mean go2rtc can be reconfigured on restart without a cloud round-trip if cache is recent.
 
 #### 5.1.4 Camera Commands
@@ -237,9 +390,9 @@ go2rtc stdout/stderr is captured and re-emitted through zerolog:
 
 **Supervision (4.7+):** go2rtc is the whole streaming plane, so an unexpected exit (a Go panic exits with status 2) no longer leaves the bridge serving "connection refused" until someone restarts the container. The exit watcher starts it again after 2s, doubling to a 1 min ceiling while it keeps dying and starting over once a run lasts 5 min; a restarted go2rtc that doesn't answer its API within 15s is killed and goes round again. A go2rtc that answered once but then fails 3 API checks in a row, 30s apart (`watchAPI`), is killed too, and the exit watcher restarts it the same way: the process can stay up while its API is dead. Once it answers, `OnRestart` fires and `camera.Manager.Reregister` adds every runtime stream back at once (Gwell slots return from `go2rtc.yaml`). A crash dump has no level prefix, so the `panic:` / `fatal error:` line and the next 60 lines are logged at error instead of trace, and go2rtc's output goes through plain `os.Pipe`s read to EOF so `Wait` can't cut the dump short. While go2rtc is down, `AddStream` fails with a dial error (`go2rtcmgr.Unreachable`); those don't count toward the chronic-error report or the TUTK → WebRTC fallback.
 
-**Sidecar processes (`internal/proc`):** go2rtc and gwell-proxy both start through `proc.Configure`. On Linux the child gets SIGTERM when the bridge dies (`Pdeathsig`) and runs in its own process group, and a kill (context cancel, `proc.Kill`) sends SIGKILL to the whole group, so a sidecar's own children (gwell-proxy's ffmpeg publishers, go2rtc's snapshot ffmpeg) do not outlive it. gwell-proxy is supervised like go2rtc: after an exit it starts again after 2s, doubling to 1 min and starting over once a run lasts 5 min; its output is read to EOF, logged at debug except a crash dump at error, and the exit error carries the last line it printed.
+**Sidecar processes (`internal/proc`):** go2rtc and gwell-proxy both start through `proc.Configure`. On Linux the child gets SIGTERM when the bridge dies (`Pdeathsig`) and runs in its own process group, and a kill (context cancel, `proc.Kill`) sends SIGKILL to the whole group, so a sidecar's own children (go2rtc's snapshot ffmpeg) do not outlive it. gwell-proxy is supervised like go2rtc: after an exit it starts again after 2s, doubling to 1 min and starting over once a run lasts 5 min; its output is read to EOF, logged at debug except a crash dump at error, and the exit error carries the last line it printed.
 
-**gwell-proxy status (`gwell_watch.go`):** the bridge gives gwell-proxy a pipe as fd 3 (`--status-fd 3`, not on Windows), and gwell-proxy writes one JSON line to it every 10s: `{"cameras":{"<id>":{"bytes":N,"last_data_at":"<RFC 3339>"}}}`, counted over all sessions of the run. The fd is close-on-exec in gwell-proxy, so its ffmpeg children do not hold it. No port and no socket file are used. The bridge kills the proxy, and the normal restart follows, when no line comes for 1 min, or when every camera's last data is older than 5 min and at least one camera sent data in this run. One live camera keeps the proxy running: gwell-proxy reconnects each camera on its own (deadman and stall timeouts). When no camera sent data since the start, the cameras are offline and a new proxy cannot help, so the bridge does not kill it.
+**gwell-proxy status (`gwell_watch.go`):** the bridge gives gwell-proxy a pipe as fd 3 (`--status-fd 3`, not on Windows), and gwell-proxy writes one JSON line to it every 10s: `{"cameras":{"<id>":{"bytes":N,"last_data_at":"<RFC 3339>","active_since":"<RFC 3339>"}}}`, counted over all sessions of the run. `active_since` is the start of the camera's session loop and is absent while no reader wants the camera. The bridge kills the proxy, and the normal restart follows, when no line comes for 1 min, or when every active camera that sent data in this run has had none for 5 min (timed from its session start when that is later). Idle cameras do not count, and one live camera keeps the proxy running: gwell-proxy reconnects each camera on its own (deadman and stall timeouts). When no active camera sent data since the start, the cameras are offline and a new proxy cannot help, so the bridge does not kill it.
 
 #### 5.2.2 Config Generation
 
@@ -357,7 +510,7 @@ type Camera struct {
 
 **LAN IP recheck:** Every `LAN_IP_RECHECK` (default 2m) `Manager.RecheckLanIPs` probes each streaming TUTK camera at its current address (one ARP round trip). A camera that no longer answers gets the full resolver; only a *verified, different* address triggers a go2rtc re-register (`DeleteStream` + `AddStream`), so an unreachable or sleeping camera never flaps. go2rtc only dials when a consumer pulls and never reports a failed dial back, which is why this runs on a timer rather than on an error.
 
-**Health polling:** Every 30s, `GET /api/streams` from go2rtc API. Any camera expected to be streaming but showing no active producer transitions to reconnecting. Cameras gwell-proxy feeds (`streamSourceFor` → `gwell`) are skipped, since their go2rtc slot is legitimately empty while the proxy's P2P handshake runs; the doorbells are Gwell models too but stream over WebRTC through go2rtc, and are polled like every other camera.
+**Health polling:** Every 30s, `GET /api/streams` from go2rtc API. Any camera expected to be streaming but showing no active producer transitions to reconnecting. Gwell P2P cameras are polled like the others: their go2rtc source is gwell-proxy's URL. `restartIfFrozen` skips them, because gwell-proxy reconnects a silent P2P session itself and ends a reader that gets no video for 1 min.
 
 **Video status (4.7+, `video.go`):** `StateStreaming` only means go2rtc accepted the stream; go2rtc dials lazily when a consumer pulls and never reports a failed dial through its API. The same 30s poll therefore also reads each producer's `remote_addr` and its receivers' byte counters (the video receiver's alone where go2rtc tags receivers with a `codec_type`, so audio still flowing can't pass for video; the producer total when it doesn't) and folds them into `Camera.video`: `live` (bytes arrived since the previous poll), `idle` (no consumer, not dialed — normal), `no_video` (pulled or connected but nothing new for two polls). A browser holding a `/ws` proxy socket for the stream counts as a consumer too (`Camera.AddPuller`, from `handleWSProxy`), because go2rtc only lists a consumer it could feed, so a dashboard waiting on a dead camera would otherwise read as idle; and the proxy reads go2rtc's error frames to the player (`{"type":"error","value":"mse: streams: wyze: connect failed: discovery timeout"}`, `wssniff.go`, a TeeReader on the go2rtc → browser direction that walks the WebSocket frames) and feeds them to `RecordStreamError`, since those dial failures never reach the log with a stream name. `RecordStreamError` also answers to a stream that only re-serves a camera's (a dashboard panel's ffmpeg leg, `panel_driveway_bedb`): go2rtc reports a failed dial against whichever stream it was serving, so the health poll notes which streams' producers pull a camera's stream (`noteCopyStreams`, a whole-word match of camera names against the producer's url/source) and a `_<camera>` suffix covers a copy made since that poll. A snapshot go2rtc couldn't serve is reported against the camera too, from the WebUI tile path and the snapshot timer alike (`RecordSnapshotError`; go2rtc logs those as `[api.mjpeg]` lines with no stream name), with go2rtc's 500 body as the reason; our own client giving up first says nothing about a camera that may just be slow to answer, and isn't recorded. go2rtc takes a camera dial to serve a frame and can take most of a minute to give up on one that doesn't answer, so `GetSnapshot` has no timeout of its own: the snapshot timer waits up to 90s, and the tile path (`handleSnapshot`) answers the browser with a 503 after `snapshotWait` (10s) but lets the one request in flight per camera (`snapshotCalls`) run to go2rtc's answer, so the verdict still lands. A connect-class error (`ConnectError`: connect failed, discovery timeout, no answer) also counts in `error_count`, which used to count only the bridge's own failed `AddStream` calls and so read 0 for a camera whose every dial timed out; it's a separate `dialFailures` added to the state machine's `ErrorCount` for the outside, so failed dials don't stretch the reconnect backoff or trip the chronic report, and video arriving resets it. A pulled stream that isn't connected yet is left alone for the first few polls (go2rtc is still dialing, and retrying a failed pull is the player's job, below). `retryIfStalled` then puts the stream back for two shapes of dead camera: a connect-class error newer than the last video and less than `errorFreshFor` (10 min) old, which is a camera that never answered at the address go2rtc dialed, and consumers attached with no video track in the producer for `stuckPollsForRetry` (5) polls running. A camera with no consumers is never restarted (go2rtc dials on demand; idle is normal), one the LAN sweeps can't hear (`lanAbsent`) is skipped, and each restart that doesn't bring video back doubles the gap before the next, `retryBackoffBase` (30s) up to `retryBackoffMax` (10 min); video arriving clears the streak. `restartIfFrozen` and `retryIfStalled` share `restartStream`, so they also share the one-restart-per-gap stamp. A TUTK stream that is connected but whose byte counters haven't moved for two polls while someone pulls it is different: go2rtc keeps such a session open indefinitely (a V3 that drops off Wi-Fi mid-stream), and every new viewer joins the dead producer. `restartIfFrozen` puts the stream back (a PUT, which gives the name a fresh stream) at most once per `frozenRestartGap` (2 min), then `OnStreamRestart` → `Server.DropStreamSockets` closes that camera's `/ws` proxy sockets so the players reconnect to the new stream; an MSE player does that by itself, and `video-stream.js` restarts a WebRTC player (whose `onconnect` refuses while a peer connection is attached) without counting it against its backoff. On the page side, `static/video-stream.js` starts players 400ms apart (a grid opening every player at once dialed every camera twice in the same instant, and some lost the race), grid tiles carry `mode="mse"` so each opens one go2rtc consumer instead of WebRTC and MSE racing, and `buffer="2.5"`, which retargets video-rtc's MSE rate control (it sets `playbackRate` to the seconds buffered, so it sits about 1s behind live and plays up to 5x after a burst) to 2.5s ahead with the rate held between 0.8 and 1.25, because H.264 from these cameras arrives as a large keyframe every couple of seconds and a 1s buffer ran dry between them; go2rtc drops a frame it didn't get every packet of (`[DROP] ... INCOMPLETE` in its log), often a whole HD keyframe on Wi-Fi, which leaves the frames after it undecodable, so a buffered player that hasn't moved for 750ms with at least 1s buffered skips to 0.5s short of the newest data (`holeSkip`); the same players also move every seek into the newest buffered range (video-rtc's catch-up seek to `end - 5` lands just before the data its own keyframe-aligned trim left, so it waited, seeked again on the next append and sat on the spinner indefinitely), and runs a watchdog that restarts a visible player whose `currentTime` hasn't moved for 20s, one restart per 1.5s page-wide, doubling the wait for a player that keeps failing up to 5 min: go2rtc's video-rtc.js logs a failed dial and then waits on the socket forever. Consumer-side errors such as `codecs not matched` (a snapshot asking an H264 stream for JPEG) are logged but not recorded against the camera. go2rtc's `WRN [rtsp] error="..." stream=<name>` log lines are the other signal: `go2rtcmgr.Manager.OnWarning` → `ParseStreamError` → `Manager.RecordStreamError`, which stores the text on the camera (`last_error`, `last_error_at`), flips the status to `no_video` at once, and — for a TUTK camera reporting `discovery timeout` — runs the LAN IP recheck immediately (at most once a minute per camera) instead of waiting for the next scheduled one. Exposed as `video`, `last_video`, `last_error`, `last_error_at` and `stream_ok` in `/api/cameras`, as a second badge on the card (and the `streaming` badge turning amber, `stateClass` in `templates.go`, while `stream_ok` is false: a camera at `StateStreaming` with `no_video` or a fresh connect error, `Camera.streamOk`), and as `camera_video` SSE events; transitions into or out of `no_video` land in the event log with go2rtc's reason.
 
@@ -388,7 +541,7 @@ The tile order and lock flag are server-side (`StateFile.Layout`), not a browser
 
 **Saved quality (`quality.go`):** `Manager.SetQuality` (Settings page table, detail page buttons, MQTT `set/quality`, `POST /api/cameras/{name}/quality`) stores the operator's `hd` / `sd` by MAC, persisted as `qualities` in the state file through `OnQualityChange` and installed with `SetSavedQualities` before the first discovery; `""` deletes the entry and the camera falls back to `CamQuality` (`QUALITY_<CAM>`, then `QUALITY`). Only TUTK cameras take it (`ErrQualityNotTUTK` otherwise; the `subtype` in the `wyze://` URL is the only knob, and go2rtc maps `hd` to the model's best frame size and `sd` to 360p at a low bitrate). A change that alters the effective quality of a streaming camera re-registers it (`registerStream`, no delete) and fires `OnStreamRestart` with the reason, so its players reconnect to the new stream.
 
-**Substreams (`SUBSTREAM_WIDTH`, `SUBSTREAM`):** `Manager.substreamSource` picks the `<cam>_sub` source. A camera with a width (`CamSubstreamWidth`: `SUBSTREAM_WIDTH_<CAM>`, then `SUBSTREAM_WIDTH`, rounded down to even, at most 1280) gets `ffmpeg:<cam>#video=h264/sub<W>#audio=copy`. Else a TUTK camera with `CamSubstream` (`SUBSTREAM_<CAM>`, then `SUBSTREAM`) gets its own `wyze://` URL with `subtype=sd`: a second camera session on the SD channel, with no transcode. A WebRTC camera with `CamSubstream` gets `webrtcSource` with no profile: a second KVS session from the same shim path, so the camera sends its default (lowest) profile. A camera with `HasLocalLight` (`HL_CFL2`, `HL_BC`) that streams over WebRTC also gets `<cam>_tutk` (`applyLightStreamLocked`), its TUTK URL: the spotlight command goes there with `wake=control`, and the fork dials a commands-only session from it. go2rtc never dials it for video unless a client opens it. A Gwell P2P camera, and a TUTK camera with `HasFixedResolution` (`WYZEC1`: go2rtc sends it no K10052, so its SD channel is 1080p), gets no `SUBSTREAM` substream; `applySubstreamLocked` deletes one left from another protocol. `HasSubstream` feeds the WebUI and MQTT `rtsp_sub_url`. `registerStream` adds the substream after the camera's own stream; `Reregister` also adds it for Gwell cameras, whose own slots come from the YAML. `removeStreams` deletes all three on ignore, exclusion and rename, and marks the camera removed so a `registerStream` still in flight puts nothing back; `stopStreams` (StopStream) deletes them, keeps the camera, and marks it stopped: `registerStream` and `connectCamera` leave it offline (Reregister, LAN recheck, refresh `ConnectAll`) until `StartStream` or `RestartStream` calls `startStreams`.
+**Substreams (`SUBSTREAM_WIDTH`, `SUBSTREAM`):** `Manager.substreamSource` picks the `<cam>_sub` source. A camera with a width (`CamSubstreamWidth`: `SUBSTREAM_WIDTH_<CAM>`, then `SUBSTREAM_WIDTH`, rounded down to even, at most 1280) gets `ffmpeg:<cam>#video=h264/sub<W>#audio=copy`. Else a TUTK camera with `CamSubstream` (`SUBSTREAM_<CAM>`, then `SUBSTREAM`) gets its own `wyze://` URL with `subtype=sd`: a second camera session on the SD channel, with no transcode. A WebRTC camera with `CamSubstream` never gets a second KVS session: two sessions from the same shim path break each other (seen on `GW_BE1`). It gets `ffmpeg:<cam>#video=copy#audio=copy`, a copy of its main stream, when the main stream asks for no profile. When it asks for one, it gets the `WebRTCSubstreamWidth` (640) transcode; `PresetWidths` adds that preset when `SUBSTREAM` is on for a camera. In external go2rtc mode, `DisableSubstreams` clears the widths and `SubstreamPresets` is false, so a WebRTC substream is always the copy. A camera with `HasLocalLight` (`HL_CFL2`, `HL_BC`) that streams over WebRTC also gets `<cam>_tutk` (`applyLightStreamLocked`), its TUTK URL: the spotlight command goes there with `wake=control`, and the fork dials a commands-only session from it. go2rtc never dials it for video unless a client opens it. A Gwell P2P camera, and a TUTK camera with `HasFixedResolution` (`WYZEC1`: go2rtc sends it no K10052, so its SD channel is 1080p), gets no `SUBSTREAM` substream; `applySubstreamLocked` deletes one left from another protocol. `HasSubstream` feeds the WebUI and MQTT `rtsp_sub_url`. `registerStream` adds the substream after the camera's own stream. `removeStreams` deletes all three on ignore, exclusion and rename, and marks the camera removed so a `registerStream` still in flight puts nothing back; `stopStreams` (StopStream) deletes them, keeps the camera, and marks it stopped: `registerStream` and `connectCamera` leave it offline (Reregister, LAN recheck, refresh `ConnectAll`) until `StartStream` or `RestartStream` calls `startStreams`.
 
 **Stream ordering (`streams.go`):** each `Camera` has a `streamSet` whose mutex orders every go2rtc PUT and DELETE for that camera (`<cam>`, `<cam>_sub`, `<cam>_tutk`). `registerStream` builds the sources inside the lock, so when quality, audio, the LAN recheck and the health poll overlap, the last PUT carries the camera's final state. The set records which of `_sub` and `_tutk` the bridge put in go2rtc. `Manager.mu` guards only the registry maps and is never held across a go2rtc call: `Discover` collects renamed and excluded cameras under the lock and calls `removeStreams` after it releases it. For the transcode, go2rtc runs ffmpeg only while the substream has a viewer, and feeds it the camera's stream through a pipe, so it works with RTSP auth and the camera keeps one connection. The `ffmpeg:` presets are in `go2rtc.yaml`, one per width in use: libx264 baseline, 15 fps, 1.2 Mbps cap, `-vf scale=W:-2`. The width is in the preset because go2rtc's `#width=` scales to `W:-1`, which can give an odd height that libx264 refuses. The WebUI proxies accept `<cam>_sub` for a camera with a substream; a substream viewer counts as a puller of the camera, but its errors are not recorded on the camera, because they can be the transcode's. `SUBSTREAM_WIDTH` is off with an external go2rtc, which has no presets; `SUBSTREAM` still works there.
 
@@ -417,6 +570,7 @@ LWT: `{topic}/bridge/state` = `"offline"` on disconnect.
 {topic}/bridge/version                JSON: {version, go2rtc_version, go2rtc_revision}
 {topic}/bridge/go2rtc                 JSON: proc.Status
 {topic}/bridge/gwell_proxy            JSON: proc.Status (only when gwell-proxy runs)
+{topic}/bridge/panics                 JSON: {count, last, last_at, by_name} (4.2.1)
 
 {topic}/{cam}/state                   "connected" | "disconnected"
 {topic}/{cam}/stream_ok               "ON" | "OFF"
@@ -788,6 +942,8 @@ Key metrics:
 - `wyze_bridge_recordings_bytes{camera}`
 - `wyze_bridge_issues_total`
 - `wyze_bridge_sse_clients`
+- `wyze_bridge_panics_recovered_total{process}` (`bridge`, `gwell-proxy`)
+- `wyze_bridge_panics_recovered_by_goroutine_total{process,goroutine}`
 
 #### 5.9.4 Health Endpoint (`/api/health`)
 
@@ -927,7 +1083,7 @@ WEBRTC_PROFILE_{CAM_NAME}  string
 ONVIF_PORT_{CAM_NAME}      int      a port of its own for one camera, at /onvif/device_service
 SUBSTREAM_WIDTH     int      adds <cam>_sub, transcoded by go2rtc's ffmpeg to this width on demand; 0 = off
 SUBSTREAM_WIDTH_{CAM_NAME} int      per camera; 0 = no substream for this camera
-SUBSTREAM           bool     adds <cam>_sub from the SD channel (TUTK) or a no-profile session (WebRTC) when SUBSTREAM_WIDTH is 0; default false
+SUBSTREAM           bool     adds <cam>_sub from the SD channel (TUTK) or the main stream (WebRTC: a copy, or a 640 transcode when it has a profile) when SUBSTREAM_WIDTH is 0; default false
 SUBSTREAM_{CAM_NAME} bool    per camera
 
 # ── ONVIF (see 5.10) ─────────────────────────────────────────────────────────
@@ -1049,6 +1205,7 @@ internal/
 ├── snapshot/                  Periodic + sunrise/sunset capture, pruning
 ├── recording/                 Per-camera ffmpeg supervisor, segment pruning
 ├── webhooks/                  HTTP POST on camera state change
+├── safe/                      Panic guards for goroutines and HTTP handlers (4.2.1)
 ├── config/                    Env / YAML / secrets → Config struct
 └── gwell/
     ├── upstream/              Vendored github.com/wlatic/hacky-wyze-gwell
@@ -1186,7 +1343,7 @@ client and the Docker image doesn't expose the port publicly).
 | Method | Path | Purpose |
 | ------ | ---- | ------- |
 | `GET`    | `/api/streams` | List streams + producer/consumer status |
-| `PUT`    | `/api/streams?name={n}&src={url}` | Create or replace a stream. Empty `src` = publish-only slot (used for gwell-proxy's RTSP PUBLISH target). |
+| `PUT`    | `/api/streams?name={n}&src={url}` | Create or replace a stream. |
 | `PATCH`  | `/api/streams?name={n}&src={url}` | Append an additional source to an existing stream |
 | `DELETE` | `/api/streams?name={n}` | Remove a stream |
 | `GET`    | `/api/streams?src={n}` | Probe / detail for one stream |

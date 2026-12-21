@@ -141,10 +141,10 @@ func TestPinLanIP_OnlyForLANCameras(t *testing.T) {
 	}
 }
 
-func TestPinLanIP_GwellP2PKeepsPublishSlot(t *testing.T) {
+func TestPinLanIP_GwellP2PKeepsStream(t *testing.T) {
 	// gwell-proxy reads the pinned address from the shim on its next
-	// connect, so the pin takes and the publish-only slot is not added
-	// again (that would cut a live publish).
+	// P2P connect, so the pin takes and the go2rtc stream is not added
+	// again (that would only drop the viewers).
 	mgr, _ := newLanIPTestManager(t, nil)
 	og := NewCamera(wyzeapi.CameraInfo{Name: "office_cam", Model: "GW_GC1", MAC: "GW_GC1_80482C8E1563"}, "hd", true, false)
 	og.SetState(StateStreaming)
@@ -159,7 +159,7 @@ func TestPinLanIP_GwellP2PKeepsPublishSlot(t *testing.T) {
 	}
 	streams, _ := mgr.go2rtcClient().ListStreams(context.Background())
 	if _, added := streams["office_cam"]; added {
-		t.Error("Gwell slot was added again")
+		t.Error("Gwell stream was added again")
 	}
 }
 

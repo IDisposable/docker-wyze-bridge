@@ -8,6 +8,7 @@ import (
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/camcmd"
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
 )
 
@@ -24,6 +25,7 @@ func (s *Server) setCameraProperty(cam *camera.Camera, property, raw string) (st
 	if s.cloud != nil {
 		sender.Cloud = s.cloud
 	}
+	sender.Gwell = s.gwell
 	info := cam.GetInfo()
 	target := camcmd.Target{Name: cam.Name(), Info: info, TUTK: cam.UsesTUTK()}
 	if s.camMgr != nil {
@@ -36,12 +38,12 @@ func (s *Server) setCameraProperty(cam *camera.Camera, property, raw string) (st
 	}
 	applied := make(chan string, 1)
 	failed := make(chan error, 1)
-	go func() {
+	safe.Go(safe.Name{"setting", property}, func() {
 		err := sender.Set(ctx, target, property, raw, func(publish string) { applied <- publish })
 		if err != nil {
 			failed <- err
 		}
-	}()
+	}, func() { failed <- errSettingPanic })
 	select {
 	case v := <-applied:
 		return v, nil

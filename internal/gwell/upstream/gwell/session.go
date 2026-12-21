@@ -13,6 +13,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 )
 
 // SessionState tracks protocol phase.
@@ -772,7 +774,7 @@ func (s *Session) startRelayActivation(tcpRelayChan chan net.Conn) {
 		// After initial registration, re-send BuildTCPRelayRegister every 3s
 		// to prevent the relay server's idle timeout (~10s) from closing the
 		// connection before we start streaming.
-		go func() {
+		safe.Go(safe.Name{s.prefix, "tcp fallback"}, func() {
 			dialer := net.Dialer{Timeout: 5 * time.Second}
 			c, err := dialer.Dial("tcp", s.serverAddr)
 			if err != nil {
@@ -800,11 +802,11 @@ func (s *Session) startRelayActivation(tcpRelayChan chan net.Conn) {
 				}
 				c.SetWriteDeadline(time.Time{})
 			}
-		}()
+		}, s.closeNow)
 
 		// SessionSocket activation — tell the P2P server about our session
 		// so it can set up relay forwarding and notify the camera.
-		go func() {
+		safe.Go(safe.Name{s.prefix, "session socket"}, func() {
 			for round := 0; round < 10; round++ {
 				subType := byte(1)
 				if round == 2 {
@@ -815,13 +817,13 @@ func (s *Session) startRelayActivation(tcpRelayChan chan net.Conn) {
 				s.pc.WriteToUDP(ssFrame, s.serverUDPAddr)
 				time.Sleep(400 * time.Millisecond)
 			}
-		}()
+		}, s.closeNow)
 
 		return
 	}
 
 	// Session socket activation
-	go func() {
+	safe.Go(safe.Name{s.prefix, "session socket"}, func() {
 		var sessionSocketAddrs []*net.UDPAddr
 		// Add camera addresses
 		if s.cfg.CameraLanIP != "" {
@@ -855,10 +857,10 @@ func (s *Session) startRelayActivation(tcpRelayChan chan net.Conn) {
 			}
 			time.Sleep(400 * time.Millisecond)
 		}
-	}()
+	}, s.closeNow)
 
 	// UDP pre-registration
-	go func() {
+	safe.Go(safe.Name{s.prefix, "udp register"}, func() {
 		regFrame := BuildTCPRelayRegister(s.linkID, token.AccessID, s.targetDev.TID)
 		seen := make(map[netip.AddrPort]bool)
 		for _, ra := range s.relayAddrs {
@@ -876,10 +878,10 @@ func (s *Session) startRelayActivation(tcpRelayChan chan net.Conn) {
 				s.pc.WriteToUDP(regFrame, raddr)
 			}
 		}
-	}()
+	}, s.closeNow)
 
 	// TCP relay
-	go func() {
+	safe.Go(safe.Name{s.prefix, "tcp relay"}, func() {
 		time.Sleep(200 * time.Millisecond)
 		seen := make(map[netip.AddrPort]bool)
 		var uniqueAddrs []string
@@ -912,7 +914,8 @@ func (s *Session) startRelayActivation(tcpRelayChan chan net.Conn) {
 			}
 			winner := make(chan net.Conn, len(uniqueAddrs))
 			for _, tcpAddr := range uniqueAddrs {
-				go func(addr string) {
+				addr := tcpAddr
+				safe.Go(safe.Name{s.prefix, "tcp relay dial"}, func() {
 					dialer := net.Dialer{Timeout: 5 * time.Second}
 					c, err := dialer.Dial("tcp", addr)
 					if err != nil {
@@ -924,7 +927,10 @@ func (s *Session) startRelayActivation(tcpRelayChan chan net.Conn) {
 					c.Write(regFrame)
 					c.SetWriteDeadline(time.Time{})
 					winner <- c
-				}(tcpAddr)
+				}, func() {
+					winner <- nil
+					s.closeNow()
+				})
 			}
 			for i := 0; i < len(uniqueAddrs); i++ {
 				c := <-winner
@@ -938,7 +944,7 @@ func (s *Session) startRelayActivation(tcpRelayChan chan net.Conn) {
 			}
 		}
 		tcpRelayChan <- firstConn
-	}()
+	}, s.closeNow)
 }
 
 // probeAndWait sends PortStatReq probes and waits for CREATE_KCP from camera.
@@ -1295,7 +1301,7 @@ func (s *Session) streamLoop() error {
 
 	// KCP update goroutine
 	kcpDone := make(chan struct{})
-	go func() {
+	safe.Go(safe.Name{s.prefix, "kcp update"}, func() {
 		ticker := time.NewTicker(10 * time.Millisecond)
 		defer ticker.Stop()
 		for {
@@ -1308,7 +1314,7 @@ func (s *Session) streamLoop() error {
 				s.ctrlKCP.Update(now)
 			}
 		}
-	}()
+	}, s.closeNow)
 	defer close(kcpDone)
 
 	// Start TCP relay reader BEFORE INITREQ — critical for relay-only connections
@@ -1320,7 +1326,7 @@ func (s *Session) streamLoop() error {
 	if s.tcpRelay != nil {
 		ch := make(chan []byte, 128)
 		tcpFrameCh = ch
-		go s.readTCPRelay(ch)
+		safe.Go(safe.Name{s.prefix, "tcp relay read"}, func() { s.readTCPRelay(ch) }, s.closeNow)
 	}
 
 	// INITREQ retry loop
@@ -1539,7 +1545,7 @@ func (s *Session) streamLoop() error {
 	if tcpFrameCh == nil && s.tcpRelay != nil {
 		ch := make(chan []byte, 128)
 		tcpFrameCh = ch
-		go s.readTCPRelay(ch)
+		safe.Go(safe.Name{s.prefix, "tcp relay read"}, func() { s.readTCPRelay(ch) }, s.closeNow)
 	}
 
 	// Main stream loop

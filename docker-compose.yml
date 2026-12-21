@@ -184,12 +184,11 @@ services:
             # - WEBHOOK_URLS=https://n8n.internal/hook,https://push.example/hook
 
             # ── Gwell / OG-family cameras (LAN-direct UDP P2P) ───
-            # Sidecar only spawns when a Gwell-P2P model is
-            # discovered (currently just GW_WC, or GW_GC1/GC2 flipped
-            # via MODEL_OVERRIDES). Zero cost otherwise.
+            # The sidecar starts with the bridge and connects to a
+            # Gwell P2P camera only while go2rtc pulls it.
             # - GWELL_ENABLED=true                # master switch
             # - GWELL_BINARY=                     # path override; default = bundled sidecar
-            # - GWELL_FFMPEG_LOGLEVEL=warning
+            # - GWELL_PORT=5081                   # loopback port go2rtc pulls OG cameras from
             # - GWELL_DUMP_DIR=                   # /debug: capture raw P2P frames
             # - GWELL_DEADMAN_TIMEOUT=30s         # kill a stuck sidecar after N without frames
             # Pin LAN IPs for Gwell cameras the Wyze cloud reports

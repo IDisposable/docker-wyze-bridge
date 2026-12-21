@@ -5,6 +5,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/IDisposable/docker-wyze-bridge/internal/config"
 	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
 )
 
@@ -89,16 +90,6 @@ func (m *Manager) registerStream(ctx context.Context, go2rtc *go2rtcmgr.APIClien
 	m.changeState(cam, StateStreaming)
 }
 
-// addSubstream adds or removes cam's substream alone. Reregister uses it
-// for a Gwell camera, whose own slot comes from go2rtc.yaml.
-func (m *Manager) addSubstream(ctx context.Context, go2rtc *go2rtcmgr.APIClient, cam *Camera) {
-	cam.streams.mu.Lock()
-	defer cam.streams.mu.Unlock()
-	if !cam.streams.removed && !cam.streams.stopped.Load() {
-		m.applySubstreamLocked(ctx, go2rtc, cam)
-	}
-}
-
 // stopStreams removes cam's go2rtc streams and takes it offline until
 // startStreams. The camera stays in the registry. go2rtc may be nil.
 func (m *Manager) stopStreams(ctx context.Context, go2rtc *go2rtcmgr.APIClient, cam *Camera) {
@@ -172,9 +163,10 @@ func (m *Manager) substreamWanted(name string) bool {
 
 // substreamSource is the go2rtc source of cam's substream, or "" for
 // none: the SUBSTREAM_WIDTH transcode, else with SUBSTREAM the SD
-// channel of a TUTK camera, or a second WebRTC session that asks for
-// no profile, which gives the camera's default (lowest) profile. A
-// TUTK camera with one resolution has no SD channel.
+// channel of a TUTK camera. A TUTK camera with one resolution has no SD
+// channel. A WebRTC camera gets a copy of its main stream, or a
+// WebRTCSubstreamWidth transcode when the main stream asks for a
+// profile: a second KVS session can break the first.
 func (m *Manager) substreamSource(cam *Camera) string {
 	name := cam.Name()
 	if width := m.cfg.CamSubstreamWidth(name); width > 0 {
@@ -190,7 +182,10 @@ func (m *Manager) substreamSource(cam *Camera) string {
 		}
 		return cam.SubstreamURL()
 	case "webrtc":
-		return m.webrtcSource(cam.Name(), "")
+		if p := m.webrtcProfile(cam); p == "" || p == "none" || !m.cfg.SubstreamPresets() {
+			return go2rtcmgr.CopySubstreamSource(name)
+		}
+		return go2rtcmgr.SubstreamSource(name, config.WebRTCSubstreamWidth)
 	}
 	return ""
 }

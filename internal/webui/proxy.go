@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 )
 
 // hlsMediaFiles are the go2rtc HLS session files the proxy forwards.
@@ -336,8 +337,14 @@ func (s *Server) handleWSProxy(w http.ResponseWriter, r *http.Request) {
 
 	// Bidirectional copy until either side closes
 	done := make(chan struct{}, 2)
-	go func() { _, _ = io.Copy(upstream, clientBuf.Reader); done <- struct{}{} }()
-	go func() { _, _ = io.Copy(client, io.TeeReader(upBuf, sniff)); done <- struct{}{} }()
+	safe.Go("ws proxy up", func() {
+		defer func() { done <- struct{}{} }()
+		_, _ = io.Copy(upstream, clientBuf.Reader)
+	})
+	safe.Go("ws proxy down", func() {
+		defer func() { done <- struct{}{} }()
+		_, _ = io.Copy(client, io.TeeReader(upBuf, sniff))
+	})
 	<-done
 	upstream.Close()
 	client.Close()

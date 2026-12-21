@@ -76,12 +76,14 @@ configure the path, the bridge routes based on the model.
 - **TUTK** — go2rtc's built-in `wyze://` source. Direct LAN P2P (or
   cloud-relayed P2P if the camera is remote) for most of the fleet.
 - **Gwell P2P** — `gwell-proxy` sidecar handles Wyze's newer
-  Gwell/IoTVideo LAN-direct UDP protocol. Enabled by default (set
-  `GWELL_ENABLED=false` to opt out); the sidecar only actually
-  spawns when a Gwell-P2P model is discovered: the OG (`GW_GC1`)
-  or the Window Cam (`GW_WC`). The Wyze cloud does not report
-  their LAN IP, so the bridge finds it by MAC with the LAN resolver
-  and gives it to gwell-proxy. Without a LAN IP, gwell-proxy falls
+  Gwell/IoTVideo LAN-direct UDP protocol for the OG (`GW_GC1`) and
+  the Window Cam (`GW_WC`). Enabled by default (set
+  `GWELL_ENABLED=false` to opt out). go2rtc pulls each camera from
+  gwell-proxy as MPEG-TS on loopback port 5081 (`GWELL_PORT`). The
+  camera session starts with the first viewer and stops 45 s after
+  the last one leaves, so the first picture takes some seconds. The
+  Wyze cloud does not report their LAN IP, so the bridge finds it by
+  MAC with the LAN resolver and gives it to gwell-proxy. Without a LAN IP, gwell-proxy falls
   back to the cloud relay, which does not keep a stream up. For a
   camera ARP can't reach, pin it in the WebUI or set
   `GWELL_LAN_IPS=ID=IP,ID=IP`. ID is the full device id
@@ -137,7 +139,9 @@ plays them. The stream is still available via Wyze's WebRTC backend
 bridge promotes the camera to the WebRTC path for the rest of the
 process lifetime. No config change needed. Watch `/metrics` for the
 `camera/fallback/<name>` issue and the `webrtc (forced)` label on
-the camera row.
+the camera row. The V3 (`WYZE_CAKP2JFUS`) has no WebRTC route, so it
+stays on TUTK. `MODEL_OVERRIDES=<MODEL>:no_webrtc=true` keeps another
+model on TUTK, `WYZE_CAKP2JFUS:no_webrtc=false` lets the V3 move.
 
 To pin a camera to WebRTC immediately (skipping the streak), set
 `MODEL_OVERRIDES=HL_CAM4:is_webrtc=true` (HA add-on: **Camera Model
@@ -264,7 +268,12 @@ The detail page has a **Camera** row for settings that live on the
 camera itself: flip horizontal, flip vertical, night vision (auto /
 on / off) and **⟲ Reboot camera**. Flip and night vision are TUTK
 commands, so they show only for a camera that streams over TUTK;
-reboot goes through the Wyze cloud and shows for all cameras. These
+night vision also shows for the Cam Pan Duo and the OG, where
+gwell-proxy sets it over a Gwell control session (some seconds, up
+to about a minute; the state is published when the camera shows the
+new value). **Spotlight** (on / off) shows for a camera with its own
+light (Floodlight V2, Bulb Cam) or a light accessory, but not for the
+garage door controller. Reboot goes through the Wyze cloud and shows for all cameras. These
 are the same properties the MQTT `set` topics drive, so a change
 made here is mirrored to the camera's MQTT state topic and Home
 Assistant stays in step. Green means the command was accepted, red
@@ -330,7 +339,8 @@ For scripts, read the health from these fields, not from `state`:
 ## Quick Start
 
 ```bash
-docker run -p 5080:5080 -p 8554:8554 -p 8888:8888 -p 8889:8889 -p 8189:8189/udp \
+docker run --restart unless-stopped \
+  -p 5080:5080 -p 8554:8554 -p 8888:8888 -p 8889:8889 -p 8189:8189/udp \
   -e WYZE_EMAIL=you@example.com \
   -e WYZE_PASSWORD=yourpass \
   -e WYZE_API_ID=your-api-id \
@@ -344,6 +354,13 @@ mount: the state file there holds the Wyze login and everything you
 set in the WebUI (ignore list, Settings rules, pinned addresses,
 video quality, tile layout), and without it all of that is lost each
 time the container is recreated.
+
+Keep `--restart unless-stopped` (`restart: unless-stopped` in
+compose). If the bridge crashes, Docker starts it again; without a
+restart policy the container stays stopped. The bridge writes the
+crash report to `crash.log` in `/config`, and the next start logs it
+and keeps it as `crash.prev.log`. The HA add-on has a watchdog that
+restarts it.
 
 > [!TIP]
 > **TUTK / older doorbell users:** if streams fail with `discovery
@@ -557,6 +574,12 @@ Bridge-wide entities:
 - `binary_sensor.wyze_bridge_gwell_proxy_problem` and
   `sensor.wyze_bridge_gwell_proxy_restarts`: the same for gwell-proxy,
   only when it runs
+- `sensor.wyze_bridge_panics` and `sensor.wyze_bridge_gwell_proxy_panics`
+  (diagnostic): the panics the bridge and gwell-proxy recovered from
+  since the bridge started. A rising count means a part of the bridge
+  fails again and again but no longer stops the bridge. The bridge
+  sensor attributes give the last goroutine name, the time and the count
+  of each name; the log has the stack
 
 **Snapshot on a dashboard.** The `camera` entity shows the last
 snapshot, so it has no image until one is taken. Set
@@ -735,7 +758,7 @@ streams: `rtsp://HOST:8554/<cam>_sub`. There are two kinds:
 
 | Setting | Source | Cost | Cameras |
 |---|---|---|---|
-| `SUBSTREAM=true` | TUTK: the camera's own SD channel (360p). WebRTC: a second Wyze session that asks for no profile, so the camera sends its lowest | A second session to the camera; no CPU | TUTK, WebRTC |
+| `SUBSTREAM=true` | TUTK: the camera's own SD channel (360p). WebRTC: a copy of the main stream, or a 640 transcode when the main stream asks for a profile | TUTK: a second session to the camera, no CPU. WebRTC: no second session; CPU only for the transcode | TUTK, WebRTC |
 | `SUBSTREAM_WIDTH=640` | go2rtc transcodes the camera's stream with ffmpeg (H.264 baseline, 15 fps, at most 1.2 Mbps) while it has a viewer | One ffmpeg encode per camera while watched | All |
 
 `SUBSTREAM_WIDTH` wins when both are set. `SUBSTREAM_<CAM>` and
@@ -972,10 +995,10 @@ Docker Container
 │   └── Recording Manager      — ffmpeg per camera, segment pruning
 ├── go2rtc (managed sidecar, ports 1984 / 8554 / 8888 / 8889 / 8189)
 │   ├── wyze://   source       — TUTK P2P (built in)
-│   ├── rtsp:     source       — receives publish from gwell-proxy
+│   ├── http:     source       — MPEG-TS pulled from gwell-proxy
 │   └── webrtc:   source       — native Wyze KVS (via our shim)
-└── gwell-proxy (only spawned for OG cameras)
-    └── Gwell P2P → ffmpeg → RTSP PUBLISH to loopback go2rtc
+└── gwell-proxy (when GWELL_ENABLED, loopback port 5081)
+    └── Gwell P2P, then MPEG-TS over HTTP that go2rtc pulls
 ```
 
 ## Development

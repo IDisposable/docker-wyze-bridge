@@ -51,6 +51,17 @@ func (c *Client) SetCameraControl(ctl cameraControl, sirenEnabled bool) {
 	if c.wyzeAPI != nil {
 		c.cmd.Cloud = c.wyzeAPI
 	}
+	if c.gwell != nil {
+		c.cmd.Gwell = c.gwell
+	}
+}
+
+// SetGwellControl attaches gwell-proxy's settings control.
+func (c *Client) SetGwellControl(g camcmd.Gwell) {
+	c.gwell = g
+	if c.cmd != nil {
+		c.cmd.Gwell = g
+	}
 }
 
 // applySetting sends a camera setting through camcmd and publishes the

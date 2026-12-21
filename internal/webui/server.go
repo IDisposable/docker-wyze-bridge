@@ -15,11 +15,14 @@ import (
 	"github.com/rs/zerolog"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/alerts"
+	"github.com/IDisposable/docker-wyze-bridge/internal/camcmd"
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/config"
 	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
+	"github.com/IDisposable/docker-wyze-bridge/internal/gwellctl"
 	"github.com/IDisposable/docker-wyze-bridge/internal/hacore"
 	"github.com/IDisposable/docker-wyze-bridge/internal/issues"
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
 )
@@ -76,8 +79,10 @@ type Server struct {
 	onDiscoverReq DiscoverRequester
 	mars          MarsTokenMinter
 	cloud         CloudCommander
+	gwell         camcmd.Gwell // nil when GWELL_ENABLED is off
 	onPropertySet PropertySetObserver
 	lanResolver   LanResolverInfo
+	gwellPanics   atomic.Pointer[func() PanicSummary]
 	// layouts holds the dashboard tile order + lock; see layout.go.
 	layouts layoutStore
 	// addon holds the add-on slug for /dashboard.yaml links; see dashboard.go.
@@ -202,6 +207,9 @@ func NewServer(opts Options) *Server {
 	if s.rootCtx == nil {
 		s.rootCtx = context.Background()
 	}
+	if opts.Config.GwellEnabled {
+		s.gwell = gwellctl.New(opts.Config.GwellProxyPort())
+	}
 	s.auth = NewAuthMiddleware(
 		opts.Config.BridgeAuth,
 		opts.Config.BridgeUsername,
@@ -263,7 +271,7 @@ func (s *Server) StartTime() time.Time {
 func (s *Server) Start() error {
 	s.srv = &http.Server{
 		Addr:         fmt.Sprintf(":%d", s.cfg.BridgePort),
-		Handler:      s.handler(),
+		Handler:      safe.Handler("webui", s.handler()),
 		ReadTimeout:  30 * time.Second,
 		WriteTimeout: 60 * time.Second,
 		IdleTimeout:  120 * time.Second,

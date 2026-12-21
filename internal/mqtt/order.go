@@ -1,6 +1,10 @@
 package mqtt
 
-import "context"
+import (
+	"context"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
+)
 
 // camQueueDepth bounds the commands waiting for one camera. A command
 // that arrives when the queue is full is dropped and logged, so the
@@ -18,7 +22,7 @@ func (c *Client) runOrdered(camName string, fn func()) {
 		}
 		q = make(chan func(), camQueueDepth)
 		c.camQueues[camName] = q
-		go c.drainQueue(q)
+		safe.Go(safe.Name{"mqtt queue", camName}, func() { c.drainQueue(q) })
 	}
 	c.queueMu.Unlock()
 
@@ -39,7 +43,7 @@ func (c *Client) drainQueue(q chan func()) {
 		case <-ctx.Done():
 			return
 		case fn := <-q:
-			fn()
+			safe.Call("mqtt command", fn)
 		}
 	}
 }

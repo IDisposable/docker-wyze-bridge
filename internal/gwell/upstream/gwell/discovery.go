@@ -17,6 +17,8 @@ import (
 	"net"
 	"net/http"
 	"time"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 )
 
 // ErrNoServers is returned when no P2P servers could be discovered or reached.
@@ -279,7 +281,8 @@ func DetectBestServer(servers []P2PServer) (*P2PServer, error) {
 	results := make(chan result, len(servers))
 
 	for i := range servers {
-		go func(srv *P2PServer) {
+		srv := &servers[i]
+		safe.Go("gwell detect", func() {
 			start := time.Now()
 			err := sendDetectReq(srv)
 			results <- result{
@@ -287,7 +290,9 @@ func DetectBestServer(servers []P2PServer) (*P2PServer, error) {
 				latency: time.Since(start),
 				err:     err,
 			}
-		}(&servers[i])
+		}, func() {
+			results <- result{server: srv, err: errDetectPanic}
+		})
 	}
 
 	var best *P2PServer

@@ -11,11 +11,11 @@ import (
 
 func TestConfigBuilder_Build(t *testing.T) {
 	b := NewConfigBuilder("warn", "stun:stun.l.google.com:19302", "192.168.1.50")
-	b.AddStream(StreamEntry{
+	b.AddExtraStream(StreamEntry{
 		Name: "front_door",
 		URL:  "wyze://192.168.1.10?uid=XXX&enr=YYY&mac=AABBCCDDEEFF&model=WYZEDB3&subtype=hd&dtls=true",
 	})
-	b.AddStream(StreamEntry{
+	b.AddExtraStream(StreamEntry{
 		Name: "backyard",
 		URL:  "wyze://192.168.1.11?uid=ZZZ&enr=WWW&mac=001122334455&model=WYZE_CAKP2JFUS&subtype=hd&dtls=true",
 	})
@@ -68,7 +68,7 @@ func TestConfigBuilder_WriteConfig(t *testing.T) {
 	path := filepath.Join(dir, "go2rtc.yaml")
 
 	b := NewConfigBuilder("info", "stun:stun.l.google.com:19302", "")
-	b.AddStream(StreamEntry{
+	b.AddExtraStream(StreamEntry{
 		Name: "test_cam",
 		URL:  "wyze://10.0.0.1?uid=ABC&enr=DEF&mac=AABB&model=HL_CAM4&subtype=hd&dtls=true",
 	})
@@ -94,61 +94,6 @@ func TestConfigBuilder_WriteConfig(t *testing.T) {
 	}
 	if parsed.API.Listen != ":1984" {
 		t.Errorf("parsed API.Listen = %q, want :1984", parsed.API.Listen)
-	}
-}
-
-func TestConfigBuilder_RecordingStream(t *testing.T) {
-	b := NewConfigBuilder("info", "", "")
-	b.AddStream(StreamEntry{
-		Name:           "front_door",
-		URL:            "wyze://10.0.0.1?uid=X",
-		Record:         true,
-		RecordPath:     "/media/recordings/front_door/%Y/%m/%d/%H-%M-%S",
-		RecordDuration: "60s",
-	})
-	b.AddStream(StreamEntry{
-		Name: "backyard",
-		URL:  "wyze://10.0.0.2?uid=Y",
-	})
-
-	cfg := b.Build()
-
-	// front_door should be a map (recording enabled)
-	fd, ok := cfg.Streams["front_door"].(map[string]any)
-	if !ok {
-		t.Fatalf("front_door should be a map, got %T", cfg.Streams["front_door"])
-	}
-	if fd["record"] != true {
-		t.Errorf("record = %v", fd["record"])
-	}
-	if fd["record_path"] != "/media/recordings/front_door/%Y/%m/%d/%H-%M-%S" {
-		t.Errorf("record_path = %v", fd["record_path"])
-	}
-
-	// backyard should be a simple list (no recording)
-	by, ok := cfg.Streams["backyard"].([]string)
-	if !ok {
-		t.Fatalf("backyard should be []string, got %T", cfg.Streams["backyard"])
-	}
-	if len(by) != 1 {
-		t.Errorf("backyard URLs = %d", len(by))
-	}
-}
-
-func TestConfigBuilder_ClearStreams(t *testing.T) {
-	b := NewConfigBuilder("info", "", "")
-	b.AddStream(StreamEntry{Name: "a", URL: "test://a"})
-	b.AddStream(StreamEntry{Name: "b", URL: "test://b"})
-
-	cfg := b.Build()
-	if len(cfg.Streams) != 2 {
-		t.Fatal("expected 2 streams before clear")
-	}
-
-	b.ClearStreams()
-	cfg = b.Build()
-	if len(cfg.Streams) != 0 {
-		t.Errorf("expected 0 streams after clear, got %d", len(cfg.Streams))
 	}
 }
 

@@ -112,8 +112,8 @@ func TestRegisterStreamAddsNativeSubstream(t *testing.T) {
 	if got := rec.put["porch"]; !strings.HasSuffix(got, "#format=wyze#profile=2k") {
 		t.Errorf("porch src = %q, want the 2k profile", got)
 	}
-	if got, want := rec.put["porch_sub"], strings.TrimSuffix(rec.put["porch"], "#profile=2k"); got != want {
-		t.Errorf("porch_sub src = %q, want %q with no profile", got, want)
+	if got, want := rec.put["porch_sub"], "ffmpeg:porch#video=h264/sub640#audio=copy"; got != want {
+		t.Errorf("porch_sub src = %q, want the profile-less transcode %q", got, want)
 	}
 	if _, ok := rec.put["shed_sub"]; ok {
 		t.Error("Gwell P2P camera got a native substream")
@@ -126,5 +126,40 @@ func TestRegisterStreamAddsNativeSubstream(t *testing.T) {
 	}
 	if !mgr.HasSubstream("garage") || !mgr.HasSubstream("porch") || mgr.HasSubstream("shed") || mgr.HasSubstream("kitchen") {
 		t.Error("HasSubstream: want garage and porch true, shed and kitchen false")
+	}
+}
+
+func TestWebRTCSubstreamCopiesMainStream(t *testing.T) {
+	for _, external := range []bool{false, true} {
+		rec, client := newStreamRecorder(t)
+		mgr, _ := newTestManager(t)
+		mgr.cfg.Substream = true
+		mgr.cfg.WebRTCProfile = "2k"
+		none := "none"
+		mgr.cfg.CamOverrides["FRONT_DOOR"] = config.CamOverride{WebRTCProfile: &none}
+		if external {
+			mgr.cfg.DisableSubstreams()
+		}
+
+		door := NewCamera(wyzeapi.CameraInfo{Name: "front_door", Model: "GW_BE1", MAC: "80482CAE6306"}, "hd", true, false)
+		porch := NewCamera(wyzeapi.CameraInfo{Name: "porch", Model: "HL_CFL2", MAC: "80482CAE6303"}, "hd", true, false)
+		porch.SetForceWebRTC(true)
+		for _, cam := range []*Camera{door, porch} {
+			mgr.cameras[cam.Name()] = cam
+			mgr.registerStream(context.Background(), client, cam)
+		}
+
+		rec.mu.Lock()
+		if got, want := rec.put["front_door_sub"], "ffmpeg:front_door#video=copy#audio=copy"; got != want {
+			t.Errorf("external=%v: front_door_sub src = %q, want %q", external, got, want)
+		}
+		want := "ffmpeg:porch#video=h264/sub640#audio=copy"
+		if external {
+			want = "ffmpeg:porch#video=copy#audio=copy"
+		}
+		if got := rec.put["porch_sub"]; got != want {
+			t.Errorf("external=%v: porch_sub src = %q, want %q", external, got, want)
+		}
+		rec.mu.Unlock()
 	}
 }

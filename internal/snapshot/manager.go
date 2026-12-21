@@ -16,6 +16,7 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/config"
 	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 )
 
 // SnapshotFunc is called after a snapshot is captured for a camera.
@@ -65,7 +66,7 @@ func (m *Manager) Run(ctx context.Context) {
 
 	// Schedule sunrise/sunset snapshots
 	if m.cfg.Latitude != 0 || m.cfg.Longitude != 0 {
-		go m.runSunEvents(ctx)
+		go safe.Loop(ctx, "sun snapshots", m.runSunEvents)
 	}
 
 	for {
@@ -73,7 +74,7 @@ func (m *Manager) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			m.captureAll(ctx)
+			safe.Call("snapshots", func() { m.captureAll(ctx) })
 		}
 	}
 }
@@ -96,10 +97,11 @@ func (m *Manager) captureAll(ctx context.Context) {
 		}
 
 		wg.Add(1)
-		go func(n string) {
+		n := name
+		safe.Go(safe.Name{"snapshot", n}, func() {
 			defer wg.Done()
 			m.captureOne(ctx, n)
-		}(name)
+		})
 	}
 	wg.Wait()
 }
@@ -220,7 +222,7 @@ func (m *Manager) runSunEvents(ctx context.Context) {
 			return
 		case <-time.After(time.Until(nextEvent)):
 			m.log.Info().Str("event", eventName).Msg("capturing sun event snapshots")
-			m.captureAll(ctx)
+			safe.Call("snapshots", func() { m.captureAll(ctx) })
 		}
 	}
 }

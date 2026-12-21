@@ -2,11 +2,13 @@ package mqtt
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"time"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 )
 
 // MetricsSource is the subset of the WebUI metrics snapshot that the
@@ -46,6 +48,8 @@ func (c *Client) PublishBridgeMetrics(uptimeSec, cameraCount, streamingCount, er
 	c.publish(prefix+"/error_count", strconv.Itoa(errorCount), true)
 	c.publish(prefix+"/config_errors", strconv.Itoa(issueCount), true)
 	c.publish(prefix+"/recordings_bytes_total", strconv.FormatInt(recordingsBytes, 10), true)
+	panics, _ := json.Marshal(panicsPayload{Stats: safe.Snapshot(), ByName: safe.ByName()})
+	c.publishBytes(prefix+"/panics", panics, true)
 }
 
 // RunMetricsPublisher ticks every 30s, emits the gauge set, the

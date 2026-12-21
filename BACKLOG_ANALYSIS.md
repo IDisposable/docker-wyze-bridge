@@ -45,7 +45,7 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 | Camera settings | Local first through the go2rtc fork, then the right cloud command (`internal/camcmd`). Status light, motion tagging, bitrate, fps and local motion detection use IDisposable/go2rtc#2 (fork edc720b). A setting with no cloud command sends `wake=1`. |
 | Readback | TUTK settings from K10020 and K10050 every 60s for a live session, and on `{cam}/{property}/get`. Cloud `get_property_list` every 5 min: notifications, siren, light, and motion detection for a camera with no TUTK session. |
 | MQTT buttons | Per camera Reconnect; bridge restart for go2rtc and gwell-proxy. |
-| #103 WebRTC | `SUBSTREAM` for WebRTC cameras: a second KVS session with no `#profile`. Not tested on a doorbell yet. |
+| #103 WebRTC | `SUBSTREAM` for WebRTC cameras: a copy of the main stream, or a 640 transcode when it has a `#profile`. A second KVS session broke the first on `GW_BE1`. |
 
 ## Open PRs
 
@@ -107,8 +107,8 @@ From a source review of wyzeapy, ha-wyzeapi, wyze-sdk, jfarmer08/wyze-api, homeb
 
 | Item | Plan |
 |---|---|
-| gwell-proxy pull | Change gwell-proxy from publish to pull, so the P2P session runs only while there is a viewer. This removes the publish-only slots in `go2rtc.yaml`, the ffmpeg publish step and its timestamp flags. Options: an RTSP server in gwell-proxy (gortsplib) that go2rtc pulls, or go2rtc's `exec:` source on raw H.264 from stdout (check that go2rtc detects it). |
-| gwell-proxy repo | Move gwell-proxy and the vendored Gwell code to its own repository. The Dockerfile builds it from a pinned commit, the same as the go2rtc fork. |
+| Gwell night vision | **On branch `gwell-control`, hardware test open.** Own code from the PR #195 research (DOCS/DESIGN.md 4.4). Test on a Duo and an OG: `set/night_vision`, then `GET /control/<MAC>/prowritable` on the OG to check its layout. |
+| gwell-proxy pull | **On dev, hardware test open.** gwell-proxy serves MPEG-TS that go2rtc pulls; the P2P session runs only while there is a viewer (DOCS/DESIGN.md 4.3). Test on an OG: smoothness, first-picture time, the 45 s stop, a snapshot with no viewer. |
 | Lake source | Lake (Agora) cameras: `ME_WCO3`, `HL_PAN4`. A loopback shim for go2rtc's webrtc source plus the Agora gateway session in the bridge, from #161, with no FFmpeg. Plan and protocol: [DOCS/LAKE_RESEARCH.md](DOCS/LAKE_RESEARCH.md). |
 | Not in the go2rtc fork | Keep Gwell out of go2rtc. In go2rtc, a Gwell hang stops all cameras, the fork diverges more from upstream, and the GPL header of the vendored code mixes with go2rtc's MIT license. The separate process costs some duplicate memory. |
 

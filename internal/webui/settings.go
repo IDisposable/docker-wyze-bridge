@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 )
 
@@ -49,7 +50,7 @@ func (s *Server) handleAPISettings(w http.ResponseWriter, r *http.Request) {
 		}
 		// Apply now rather than at the next scheduled discovery.
 		if s.onDiscoverReq != nil {
-			go s.onDiscoverReq(s.rootCtx)
+			safe.Go("discover", func() { s.onDiscoverReq(s.rootCtx) })
 		}
 		writeJSON(w, settingsJSON(s.camMgr.Rules()))
 	default:

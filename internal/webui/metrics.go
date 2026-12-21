@@ -22,13 +22,15 @@ type MetricsSnapshot struct {
 }
 
 type BridgeSummary struct {
-	Version        string    `json:"version"`
-	Uptime         int       `json:"uptime_s"`
-	StartedAt      time.Time `json:"started_at"`
-	CameraCount    int       `json:"camera_count"`
-	StreamingCount int       `json:"streaming_count"`
-	ErrorCount     int       `json:"error_count"`
-	SSEClients     int       `json:"sse_clients"`
+	Version        string        `json:"version"`
+	Uptime         int           `json:"uptime_s"`
+	StartedAt      time.Time     `json:"started_at"`
+	CameraCount    int           `json:"camera_count"`
+	StreamingCount int           `json:"streaming_count"`
+	ErrorCount     int           `json:"error_count"`
+	SSEClients     int           `json:"sse_clients"`
+	Panics         PanicSummary  `json:"panics"`
+	GwellPanics    *PanicSummary `json:"gwell_proxy_panics,omitempty"`
 }
 
 type CameraMetric struct {
@@ -96,6 +98,7 @@ func (s *Server) buildMetricsSnapshot() MetricsSnapshot {
 		StartedAt:  s.startTime,
 		SSEClients: s.sseHub.ClientCount(),
 	}
+	snap.Bridge.Panics, snap.Bridge.GwellPanics = s.panicSummaries()
 
 	cameras := s.camMgr.Cameras()
 	snap.Bridge.CameraCount = len(cameras)
@@ -291,7 +294,9 @@ const metricsHTML = `<!DOCTYPE html>
   <div title="Cameras stuck in 'error' state (waiting on backoff to retry)"><b>{{.Bridge.ErrorCount}}</b><span class="muted">errored</span></div>
   <div title="How long the bridge process has been running since last start"><b>{{uptime .Bridge.Uptime}}</b><span class="muted">uptime</span></div>
   <div title="Browser tabs currently subscribed to live SSE updates"><b>{{.Bridge.SSEClients}}</b><span class="muted">SSE clients</span></div>
-  <div title="Bridge binary version"><b>{{.Bridge.Version}}</b><span class="muted">version</span></div>
+  <div title="Panics the bridge recovered from since it started{{with .Bridge.Panics.Last}}; the last in {{.}}{{end}}"><b>{{.Bridge.Panics.Count}}</b><span class="muted">recovered panics</span></div>
+{{with .Bridge.GwellPanics}}  <div title="Panics gwell-proxy recovered from since the bridge started{{with .Last}}; the last in {{.}}{{end}}"><b>{{.Count}}</b><span class="muted">gwell-proxy panics</span></div>
+{{end}}  <div title="Bridge binary version"><b>{{.Bridge.Version}}</b><span class="muted">version</span></div>
 </div>
 
 <h2>Cameras</h2>

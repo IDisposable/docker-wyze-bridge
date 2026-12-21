@@ -18,6 +18,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/proc"
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 )
 
 // Manager manages the go2rtc subprocess lifecycle.
@@ -96,8 +97,14 @@ func (m *Manager) OnWarning(fn func(level, msg string)) {
 
 func (m *Manager) warningObserver() func(level, msg string) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.onWarning
+	fn := m.onWarning
+	m.mu.Unlock()
+	if fn == nil {
+		return nil
+	}
+	return func(level, msg string) {
+		safe.Call("go2rtc warning observer", func() { fn(level, msg) })
+	}
 }
 
 // SetBasicAuth attaches Basic auth credentials so IsHealthy can
@@ -162,7 +169,7 @@ func (m *Manager) Start(ctx context.Context) error {
 		cancel()
 		return err
 	}
-	go m.watchAPI(ctx)
+	go safe.Loop(ctx, "go2rtc api watch", m.watchAPI)
 	return nil
 }
 
@@ -293,16 +300,20 @@ func (m *Manager) spawnLocked(ctx context.Context) error {
 
 	// Relay stdout/stderr through zerolog.
 	relayed := make(chan struct{}, 2)
+	// A relay that stops reading blocks go2rtc on its next write, so a
+	// panic starts a new scanner on the same pipe.
 	relay := func(r *os.File) {
 		defer r.Close()
-		m.relayOutput(bufio.NewScanner(r))
+		for safe.Call("go2rtc log relay", func() { m.relayOutput(bufio.NewScanner(r)) }) {
+		}
 		relayed <- struct{}{}
 	}
-	go relay(stdout)
-	go relay(stderr)
+	safe.Go("go2rtc stdout relay", func() { relay(stdout) })
+	safe.Go("go2rtc stderr relay", func() { relay(stderr) })
 
 	// Monitor process exit
-	go func() {
+	safe.Go("go2rtc exit watch", func() {
+		// After a panic go2rtc must still come back.
 		err := cmd.Wait()
 		// Let the relays finish the crash dump before saying it died,
 		// but don't hang on a grandchild (ffmpeg) holding a pipe open.
@@ -324,14 +335,14 @@ func (m *Manager) spawnLocked(ctx context.Context) error {
 		m.mu.Unlock()
 		if reason == requestedReason && ctx.Err() == nil {
 			m.health.Restarting(reason)
-			go m.restartAfterCrash(ctx)
+			safe.Go("go2rtc restart", func() { m.restartAfterCrash(ctx) })
 		} else if err != nil && ctx.Err() == nil {
 			m.log.Error().Err(err).Msg("go2rtc exited unexpectedly")
 			if reason == "" {
 				reason = "exited: " + err.Error()
 			}
 			m.health.Restarting(reason)
-			go m.restartAfterCrash(ctx)
+			safe.Go("go2rtc restart", func() { m.restartAfterCrash(ctx) })
 		} else if ctx.Err() == nil {
 			// Exit status 0 without being asked to stop is still go2rtc
 			// gone; bring it back the same way.
@@ -340,11 +351,20 @@ func (m *Manager) spawnLocked(ctx context.Context) error {
 				reason = "exited on its own"
 			}
 			m.health.Restarting(reason)
-			go m.restartAfterCrash(ctx)
+			safe.Go("go2rtc restart", func() { m.restartAfterCrash(ctx) })
 		} else {
 			m.log.Info().Msg("go2rtc stopped")
 		}
-	}()
+	}, func() {
+		m.mu.Lock()
+		if m.cmd == cmd {
+			m.cmd = nil
+		}
+		m.mu.Unlock()
+		if ctx.Err() == nil {
+			safe.Go("go2rtc restart", func() { m.restartAfterCrash(ctx) })
+		}
+	})
 
 	return nil
 }
@@ -386,7 +406,7 @@ func (m *Manager) restartAfterCrash(ctx context.Context) {
 	m.mu.Unlock()
 	if err != nil {
 		m.log.Error().Err(err).Msg("go2rtc restart failed")
-		go m.restartAfterCrash(ctx)
+		safe.Go("go2rtc restart", func() { m.restartAfterCrash(ctx) })
 		return
 	}
 
@@ -404,7 +424,7 @@ func (m *Manager) restartAfterCrash(ctx context.Context) {
 	fn := m.onRestart
 	m.mu.Unlock()
 	if fn != nil {
-		fn()
+		safe.Call("go2rtc on restart", fn)
 	}
 }
 

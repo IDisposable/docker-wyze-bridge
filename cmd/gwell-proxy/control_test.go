@@ -1,0 +1,270 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/gwell/upstream/gwell"
+)
+
+// fakeConn is one control session. The camera shows a written value
+// after lag reads.
+type fakeConn struct {
+	mu       sync.Mutex
+	value    int
+	pending  int
+	lag      int
+	writes   []int
+	noAck    bool
+	done     chan struct{}
+	closed   atomic.Bool
+	readHook func()
+}
+
+func newFakeConn(value, lag int) *fakeConn {
+	return &fakeConn{value: value, pending: -1, lag: lag, done: make(chan struct{})}
+}
+
+func (c *fakeConn) Device(name string) (uint64, error) {
+	if name == "MISSING" {
+		return 0, gwell.ErrNoDevice
+	}
+	return 1, nil
+}
+
+func (c *fakeConn) ReadProWritable(ctx context.Context, tid uint64) ([]byte, error) {
+	if c.readHook != nil {
+		c.readHook()
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed.Load() {
+		return nil, gwell.ErrControlClosed
+	}
+	if c.noAck {
+		return nil, gwell.ErrNoAck
+	}
+	if c.pending >= 0 {
+		if c.lag == 0 {
+			c.value, c.pending = c.pending, -1
+		} else {
+			c.lag--
+		}
+	}
+	return fmt.Appendf(nil, `{"ProWritable":{"videoSetting":{"setVal":{"nightViewMode":%d}}}}`, c.value), nil
+}
+
+func (c *fakeConn) WriteNightView(ctx context.Context, tid uint64, v int) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.noAck {
+		return gwell.ErrNoAck
+	}
+	c.writes = append(c.writes, v)
+	c.pending = v
+	return nil
+}
+
+func (c *fakeConn) Done() <-chan struct{} { return c.done }
+
+func (c *fakeConn) Close() {
+	if c.closed.CompareAndSwap(false, true) {
+		close(c.done)
+	}
+}
+
+// fakeOpener hands out the sessions in conns, one per open.
+type fakeOpener struct {
+	mu    sync.Mutex
+	conns []*fakeConn
+	opens int
+	delay time.Duration
+}
+
+func (o *fakeOpener) open(ctx context.Context, camID string) (controlConn, error) {
+	time.Sleep(o.delay)
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.opens >= len(o.conns) {
+		return nil, errors.New("no more sessions")
+	}
+	c := o.conns[o.opens]
+	o.opens++
+	return c, nil
+}
+
+func fastControl(t *testing.T) {
+	t.Helper()
+	idle, delay, window := ctlIdle, ctlConfirmDelay, ctlConfirmWindow
+	ctlIdle, ctlConfirmDelay, ctlConfirmWindow = 100*time.Millisecond, 10*time.Millisecond, 500*time.Millisecond
+	t.Cleanup(func() { ctlIdle, ctlConfirmDelay, ctlConfirmWindow = idle, delay, window })
+}
+
+func TestBrokerSetConfirms(t *testing.T) {
+	fastControl(t)
+	c := newFakeConn(0x0000, 3)
+	b := newControlBroker((&fakeOpener{conns: []*fakeConn{c}}).open)
+	res, err := b.SetNightView(context.Background(), "CAM", 2, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Before != 0 || res.Target != 0x0202 || res.Value != 0x0202 {
+		t.Fatalf("%+v", res)
+	}
+	if len(c.writes) != 1 {
+		t.Fatalf("writes %v", c.writes)
+	}
+
+	// The same value again sends no write.
+	if _, err := b.SetNightView(context.Background(), "CAM", 2, 2); err != nil || len(c.writes) != 1 {
+		t.Fatalf("second set: %v, writes %v", err, c.writes)
+	}
+}
+
+func TestBrokerSetOneLensKeepsOther(t *testing.T) {
+	fastControl(t)
+	c := newFakeConn(0x0200, 0)
+	b := newControlBroker((&fakeOpener{conns: []*fakeConn{c}}).open)
+	res, err := b.SetNightView(context.Background(), "CAM", 1, 1)
+	if err != nil || res.Target != 0x0201 {
+		t.Fatalf("%+v, %v", res, err)
+	}
+}
+
+func TestBrokerSetUnconfirmed(t *testing.T) {
+	fastControl(t)
+	c := newFakeConn(0, 1000)
+	b := newControlBroker((&fakeOpener{conns: []*fakeConn{c}}).open)
+	res, err := b.SetNightView(context.Background(), "CAM", 1, 2)
+	if !errors.Is(err, errUnconfirmed) || res.Value != 0 || res.Target != 2 {
+		t.Fatalf("%+v, %v", res, err)
+	}
+}
+
+func TestBrokerSupersededRetriesOnNewSession(t *testing.T) {
+	fastControl(t)
+	old := newFakeConn(0, 0)
+	old.noAck = true
+	fresh := newFakeConn(0x0101, 0)
+	o := &fakeOpener{conns: []*fakeConn{old, fresh}}
+	b := newControlBroker(o.open)
+	v, err := b.NightView(context.Background(), "CAM")
+	if err != nil || v != 0x0101 {
+		t.Fatalf("%#x, %v", v, err)
+	}
+	if o.opens != 2 {
+		t.Fatalf("opens %d", o.opens)
+	}
+	waitClosed(t, old)
+}
+
+func TestBrokerSharesSessionAndClosesWhenIdle(t *testing.T) {
+	fastControl(t)
+	c := newFakeConn(0, 0)
+	o := &fakeOpener{conns: []*fakeConn{c}, delay: 20 * time.Millisecond}
+	b := newControlBroker(o.open)
+	var wg sync.WaitGroup
+	for _, cam := range []string{"A", "B", "C"} {
+		wg.Go(func() {
+			if _, err := b.NightView(context.Background(), cam); err != nil {
+				t.Errorf("%s: %v", cam, err)
+			}
+		})
+	}
+	wg.Wait()
+	if o.opens != 1 {
+		t.Fatalf("opens %d", o.opens)
+	}
+	waitClosed(t, c)
+}
+
+func TestBrokerVideoRetiresSession(t *testing.T) {
+	fastControl(t)
+	first := newFakeConn(0, 0)
+	second := newFakeConn(0, 0)
+	o := &fakeOpener{conns: []*fakeConn{first, second}}
+	b := newControlBroker(o.open)
+
+	// A video handshake during a read: the session closes after the
+	// read, and the next request opens a new one.
+	first.readHook = func() {
+		first.readHook = nil
+		b.videoStarting()
+		if first.closed.Load() {
+			t.Error("closed under a running request")
+		}
+	}
+	if _, err := b.NightView(context.Background(), "CAM"); err != nil {
+		t.Fatal(err)
+	}
+	waitClosed(t, first)
+	if _, err := b.NightView(context.Background(), "CAM"); err != nil {
+		t.Fatal(err)
+	}
+	if o.opens != 2 {
+		t.Fatalf("opens %d", o.opens)
+	}
+}
+
+func TestBrokerOpenFails(t *testing.T) {
+	b := newControlBroker((&fakeOpener{}).open)
+	if _, err := b.NightView(context.Background(), "CAM"); err == nil {
+		t.Fatal("no error")
+	}
+}
+
+func waitClosed(t *testing.T, c *fakeConn) {
+	t.Helper()
+	select {
+	case <-c.done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("session not closed")
+	}
+}
+
+func TestControlHTTP(t *testing.T) {
+	fastControl(t)
+	c := newFakeConn(0x0102, 0)
+	p := &proxy{ctl: newControlBroker((&fakeOpener{conns: []*fakeConn{c}}).open), hubs: map[string]*hub{}}
+	srv := httptest.NewServer(p.routes())
+	defer srv.Close()
+
+	do := func(method, path, body string) (int, string) {
+		req, _ := http.NewRequest(method, srv.URL+path, strings.NewReader(body))
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		data, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(data)
+	}
+
+	if code, body := do("GET", "/control/cam1/nightvision?lenses=2", ""); code != 200 || !strings.Contains(body, `"modes":["on","off"]`) {
+		t.Fatalf("get: %d %s", code, body)
+	}
+	if code, _ := do("GET", "/control/cam1/nightvision?lenses=3", ""); code != 400 {
+		t.Fatalf("lenses=3: %d", code)
+	}
+	if code, _ := do("PUT", "/control/cam1/nightvision", `{"mode":"bright"}`); code != 400 {
+		t.Fatalf("bad mode: %d", code)
+	}
+	if code, body := do("PUT", "/control/cam1/nightvision", `{"mode":"auto","lenses":2}`); code != 200 || !strings.Contains(body, `"value":0`) {
+		t.Fatalf("put: %d %s", code, body)
+	}
+	if code, _ := do("GET", "/control/MISSING/nightvision", ""); code != 404 {
+		t.Fatalf("missing: %d", code)
+	}
+	if code, _ := do("GET", "/control/bad-id/prowritable", ""); code != 400 {
+		t.Fatalf("bad id: %d", code)
+	}
+}

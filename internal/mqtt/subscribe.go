@@ -7,6 +7,7 @@ import (
 	paho "github.com/eclipse/paho.mqtt.golang"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 )
 
 // subscribeCommands subscribes to all camera command topics.
@@ -132,9 +133,9 @@ func (c *Client) handleStateCommand(_ paho.Client, msg paho.Message) {
 
 	switch payload {
 	case "start", "on", "1", "true":
-		go c.camMgr.StartStream(c.rootCtx, camName)
+		safe.Go(safe.Name{"start", camName}, func() { c.camMgr.StartStream(c.rootCtx, camName) })
 	case "stop", "off", "0", "false":
-		go c.camMgr.StopStream(c.rootCtx, camName)
+		safe.Go(safe.Name{"stop", camName}, func() { c.camMgr.StopStream(c.rootCtx, camName) })
 	default:
 		c.log.Warn().Str("cam", camName).Str("payload", payload).Msg("invalid MQTT state command payload")
 	}
@@ -167,14 +168,14 @@ func (c *Client) handlePowerCommand(_ paho.Client, msg paho.Message) {
 			c.camMgr.StopStream(c.rootCtx, camName)
 		})
 	case "restart":
-		go c.camMgr.RestartStream(c.rootCtx, camName)
+		safe.Go(safe.Name{"restart", camName}, func() { c.camMgr.RestartStream(c.rootCtx, camName) })
 		if c.wyzeAPI != nil {
 			info := cam.GetInfo()
-			go func() {
+			safe.Go(safe.Name{"power restart", camName}, func() {
 				if err := c.wyzeAPI.RunAction(info, "restart"); err != nil {
 					c.log.Error().Err(err).Str("cam", camName).Msg("power restart command failed")
 				}
-			}()
+			})
 		}
 	default:
 		c.log.Warn().Str("cam", camName).Str("payload", payload).Msg("invalid MQTT power command payload")
@@ -190,7 +191,7 @@ func (c *Client) handleSnapshotCommand(_ paho.Client, msg paho.Message) {
 	camName := parts[len(parts)-3]
 	c.log.Info().Str("cam", camName).Msg("snapshot requested via MQTT")
 	if c.onSnapshot != nil {
-		go c.onSnapshot(c.rootCtx, camName)
+		safe.Go(safe.Name{"snapshot", camName}, func() { c.onSnapshot(c.rootCtx, camName) })
 	}
 }
 
@@ -202,7 +203,7 @@ func (c *Client) handleRestartCommand(_ paho.Client, msg paho.Message) {
 	}
 	camName := parts[len(parts)-3]
 	c.log.Info().Str("cam", camName).Msg("stream restart requested via MQTT")
-	go c.camMgr.RestartStream(c.rootCtx, camName)
+	safe.Go(safe.Name{"restart", camName}, func() { c.camMgr.RestartStream(c.rootCtx, camName) })
 }
 
 // handleRecordCommand handles <topic>/<cam>/record/set commands.
@@ -232,7 +233,7 @@ func (c *Client) handleRecordCommand(_ paho.Client, msg paho.Message) {
 		return
 	}
 	if c.onRecord != nil {
-		go c.onRecord(c.rootCtx, camName, action)
+		safe.Go(safe.Name{"record", camName}, func() { c.onRecord(c.rootCtx, camName, action) })
 	}
 }
 
@@ -242,18 +243,18 @@ func (c *Client) handleRecordCommand(_ paho.Client, msg paho.Message) {
 func (c *Client) handleDiscoverCommand(_ paho.Client, _ paho.Message) {
 	c.log.Info().Msg("bridge rediscovery requested via MQTT")
 	if c.onDiscover != nil {
-		go c.onDiscover(c.rootCtx)
+		safe.Go("discover", func() { c.onDiscover(c.rootCtx) })
 	}
 }
 
 // restartSidecar runs the sidecar's restart on its own goroutine.
 func (c *Client) restartSidecar(sc sidecar) {
 	c.log.Info().Str("sidecar", sc.name).Msg("sidecar restart requested via MQTT")
-	go func() {
+	safe.Go(safe.Name{"restart", sc.name}, func() {
 		if err := sc.restart(); err != nil {
 			c.log.Warn().Err(err).Str("sidecar", sc.name).Msg("sidecar restart failed")
 		}
-	}()
+	})
 }
 
 // cloudPower turns the camera on or off with the Wyze cloud power_on /

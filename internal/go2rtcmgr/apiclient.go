@@ -324,11 +324,27 @@ func (c *APIClient) AddStream(ctx context.Context, name, streamURL string) error
 
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
+		if c.configOnlyError(name, "add", resp.StatusCode, body) {
+			return nil
+		}
 		return fmt.Errorf("add stream %q: %d %s", name, resp.StatusCode, string(body))
 	}
 
 	c.log.Debug().Str("name", name).Msg("stream added to go2rtc")
 	return nil
+}
+
+// configOnlyError reports a 400 whose body starts with "yaml:". go2rtc
+// changes the stream before it patches its config file, so only the
+// config write failed: the stream change is live until go2rtc restarts.
+func (c *APIClient) configOnlyError(name, op string, status int, body []byte) bool {
+	msg := strings.TrimSpace(string(body))
+	if status != http.StatusBadRequest || !strings.HasPrefix(msg, "yaml:") {
+		return false
+	}
+	c.log.Warn().Str("stream", name).Str("op", op).Str("error", msg).
+		Msg("go2rtc changed the stream but could not update its config file")
+	return true
 }
 
 // DeleteStream removes a stream from go2rtc.
@@ -355,6 +371,9 @@ func (c *APIClient) DeleteStream(ctx context.Context, name string) error {
 
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
+		if c.configOnlyError(name, "delete", resp.StatusCode, body) {
+			return nil
+		}
 		return fmt.Errorf("delete stream %q: %d %s", name, resp.StatusCode, string(body))
 	}
 

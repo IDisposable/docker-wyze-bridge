@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	neturl "net/url"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/config"
 	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 )
 
@@ -240,7 +242,8 @@ func (m *Manager) Discover(ctx context.Context) error {
 			oldPower := existing.GetInfo().Power
 			existing.UpdateInfo(info)
 			if info.Power != "" && info.Power != oldPower && m.onPowerChange != nil {
-				go m.onPowerChange(existing, info.Power)
+				power := info.Power
+				safe.Go(safe.Name{"power change", name}, func() { m.onPowerChange(existing, power) })
 			}
 			m.log.Debug().Str("cam", name).Str("ip", info.LanIP).Msg("camera info updated")
 		} else {
@@ -324,10 +327,11 @@ func (m *Manager) ConnectAll(ctx context.Context) {
 			break
 		}
 		wg.Add(1)
-		go func(c *Camera) {
+		c := cam
+		safe.Go(safe.Name{"connect", c.Name()}, func() {
 			defer wg.Done()
 			m.connectCamera(ctx, c)
-		}(cam)
+		})
 	}
 	wg.Wait()
 }
@@ -340,8 +344,8 @@ func (m *Manager) ConnectAll(ctx context.Context) {
 //     webrtc:http://loopback/internal/wyze/webrtc/<cam>#format=wyze —
 //     go2rtc's native handler fetches the Wyze KVS signaling URL from
 //     our shim and dials Wyze's mars-webcsrv itself.
-//   - Gwell P2P (OG, Window Cam): empty URL, a publish-only slot. The
-//     gwell-proxy sidecar's ffmpeg RTSP PUBLISH lands on this slot.
+//   - Gwell P2P (OG, Window Cam): http://loopback/stream/<MAC> on
+//     gwell-proxy, which serves the camera as MPEG-TS.
 func (m *Manager) connectCamera(ctx context.Context, cam *Camera) {
 	if cam.streams.stopped.Load() {
 		return
@@ -369,8 +373,6 @@ func (m *Manager) connectCamera(ctx context.Context, cam *Camera) {
 // after go2rtc restarts they're gone; without this each camera would
 // wait for the health poll to notice and its reconnect backoff to run
 // out. Addresses haven't changed, so the LAN resolver isn't asked.
-// Gwell slots come back from go2rtc.yaml and are left to gwell-proxy;
-// only their substreams are added again.
 func (m *Manager) Reregister(ctx context.Context) {
 	go2rtc := m.go2rtcClient()
 	if go2rtc == nil {
@@ -385,29 +387,34 @@ func (m *Manager) Reregister(ctx context.Context) {
 
 	var wg sync.WaitGroup
 	for _, cam := range cams {
-		if _, protocol := m.streamSourceFor(cam); protocol == "gwell" {
-			m.addSubstream(ctx, go2rtc, cam)
-			continue
-		}
 		wg.Add(1)
-		go func(c *Camera) {
+		c := cam
+		safe.Go(safe.Name{"register", c.Name()}, func() {
 			defer wg.Done()
 			m.registerStream(ctx, go2rtc, c)
-		}(cam)
+		})
 	}
 	wg.Wait()
 	m.log.Info().Int("cameras", len(cams)).Msg("streams re-added after go2rtc restart")
 }
 
 // streamSourceFor returns the go2rtc source URL and a label for the
-// streaming protocol. Empty URL means publish-only slot (Gwell OG
-// cameras receiving an RTSP PUSH from gwell-proxy).
+// streaming protocol.
 func (m *Manager) streamSourceFor(cam *Camera) (url, protocol string) {
 	name, url, protocol := cam.streamRoute()
-	if protocol == "webrtc" {
+	switch protocol {
+	case "webrtc":
 		url = m.webrtcSource(name, m.webrtcProfile(cam))
+	case "gwell":
+		url = m.gwellSource(cam.GetInfo().MAC)
 	}
 	return url, protocol
+}
+
+// gwellSource is the go2rtc source of a Gwell P2P camera: gwell-proxy's
+// MPEG-TS stream.
+func (m *Manager) gwellSource(mac string) string {
+	return fmt.Sprintf("http://127.0.0.1:%d/stream/%s", m.cfg.GwellProxyPort(), neturl.PathEscape(mac))
 }
 
 // webrtcProfile is the profile go2rtc asks cam for: WEBRTC_PROFILE, else
@@ -460,26 +467,6 @@ func (m *Manager) HealthCheck(ctx context.Context) {
 	now := time.Now()
 	for _, cam := range cams {
 		if cam.GetState() != StateStreaming {
-			continue
-		}
-
-		// Gwell P2P cameras are fed by the gwell-proxy subprocess which
-		// already has a deadman timer (no-data timeout) on its own
-		// ffmpeg publisher. The go2rtc-side producer count is legitimately
-		// zero during the 5-6 second window between our pre-registered
-		// empty-src AddStream and the proxy's P2P handshake finishing.
-		// Health-checking on go2rtc's Producers list would flap the
-		// camera to Offline during that window, which triggers a reconnect
-		// that re-PUTs the stream slot and kicks the in-flight publish —
-		// the exact dance that caused gwell-proxy's ffmpeg to die with
-		// av_interleaved_write_frame(): Broken pipe during bring-up.
-		// The doorbells are Gwell too but stream over WebRTC through
-		// go2rtc like everything else, so they are polled like
-		// everything else; streamSourceFor is what decides.
-		// Video status is still tracked, so the dashboard shows live
-		// video and clears an error go2rtc reported before the publish.
-		if _, protocol := m.streamSourceFor(cam); protocol == "gwell" {
-			m.observeVideo(cam, streams[cam.Name()], now, false)
 			continue
 		}
 
@@ -647,10 +634,11 @@ func (m *Manager) reconnectErrored(ctx context.Context) {
 			break
 		}
 		wg.Add(1)
-		go func(c *Camera) {
+		c := cam
+		safe.Go(safe.Name{"connect", c.Name()}, func() {
 			defer wg.Done()
 			m.connectCamera(ctx, c)
-		}(cam)
+		})
 	}
 	wg.Wait()
 }
@@ -746,8 +734,9 @@ const promotedWebRTCDemoteThreshold = 2
 // recordTUTKFailure bumps the camera's TUTK-fail streak and, if the
 // configured threshold is met, flips the camera to the WebRTC path.
 // Returns true if this call promoted the camera. Only counts when we're
-// currently attempting the TUTK protocol — WebRTC / Gwell paths and
-// already-promoted cameras are skipped. Wyze's 2025-02 firmware
+// currently attempting the TUTK protocol — WebRTC / Gwell paths,
+// already-promoted cameras and models with no WebRTC route are skipped.
+// Wyze's 2025-02 firmware
 // disabled TUTK on newer HL_CAM4 units without disabling the
 // mars-webcsrv KVS path, so promotion recovers those cameras without
 // operator intervention.
@@ -766,17 +755,15 @@ func (m *Manager) recordTUTKFailureAt(cam *Camera, protocol string, now time.Tim
 	if cam.ForceWebRTC() {
 		return false // already promoted
 	}
+	if !cam.GetInfo().HasWebRTCRoute() {
+		return false
+	}
 	streak := cam.IncrementTUTKFail()
 	if streak < threshold {
 		return false
 	}
-	// Cross-check: only promote if the model can plausibly stream
-	// via WebRTC. The shim will call /v4/camera/get_streams which
-	// only returns a KVS URL for cameras Wyze configured for WebRTC;
-	// blindly flipping a model that doesn't have WebRTC available
-	// would just swap one failure mode for another. We approximate
-	// this by allowing promotion for any camera Wyze exposes MAC +
-	// Model on — if promoted WebRTC also fails to deliver video,
+	// A model not flagged NoWebRTC may still have no KVS URL from
+	// /v4/camera/get_streams. If promoted WebRTC delivers no video,
 	// recordPromotedWebRTCFailureAt demotes the camera back to TUTK.
 	if !cam.setForceWebRTCAt(true, now) {
 		return false

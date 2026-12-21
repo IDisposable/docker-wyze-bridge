@@ -4,7 +4,7 @@ import (
 	"io"
 )
 
-// nalEscaper sits between the P2P session and the ffmpeg publisher and
+// nalEscaper sits between the P2P session and the auBuilder and
 // makes every H.264 NAL unit legal Annex B before it leaves the proxy.
 //
 // Wyze Gwell cameras (Wyze Cam OG, GW_GC1) send slice NAL units with

@@ -19,6 +19,7 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
 )
 
@@ -128,7 +129,7 @@ func (s *Server) Start() error {
 	s.mu.Lock()
 	s.shared = srv
 	s.mu.Unlock()
-	go s.serve(srv, ln, "shared port")
+	safe.Go("onvif serve", func() { s.serve(srv, ln, "shared port") })
 	return nil
 }
 
@@ -146,10 +147,10 @@ func (s *Server) Run(ctx context.Context, interval time.Duration) {
 			s.mu.Lock()
 			s.wsd = d
 			s.mu.Unlock()
-			go d.run(ctx)
+			go safe.Loop(ctx, "ws-discovery", d.run)
 		}
 	}
-	s.Sync()
+	safe.Call("onvif sync", s.Sync)
 	t := time.NewTicker(interval)
 	defer t.Stop()
 	for {
@@ -158,14 +159,14 @@ func (s *Server) Run(ctx context.Context, interval time.Duration) {
 			s.stopAll()
 			return
 		case <-t.C:
-			s.Sync()
+			safe.Call("onvif sync", s.Sync)
 		}
 	}
 }
 
 func newHTTPServer(h http.Handler) *http.Server {
 	return &http.Server{
-		Handler:           h,
+		Handler:           safe.Handler("onvif", h),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -296,7 +297,8 @@ func (s *Server) openOwnPort(d *device, port int) error {
 	}
 	d.own = newHTTPServer(d)
 	d.setPort(port)
-	go s.serve(d.own, ln, "port of "+d.camera().Name)
+	own, what := d.own, "port of "+d.camera().Name
+	safe.Go("onvif serve", func() { s.serve(own, ln, what) })
 	return nil
 }
 
