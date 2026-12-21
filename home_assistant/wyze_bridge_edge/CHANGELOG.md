@@ -1,5 +1,37 @@
 # Changelog
 
+## 5.6.0-edge
+
+Edge builds are numbered `5.6.0-edgeYYYYMMDDHHMM`.
+
+**Changes**
+
+- **A Web UI control for each MQTT command**: the detail page shows a
+	control only for a camera that can take it, with the same rules as
+	the MQTT discovery entities. New: stream Stop and Start, Audio on
+	and off, status light, IR LED, motion tagging, bitrate, FPS and
+	Take photo (TUTK); motion detection; notifications; siren (TUTK,
+	with `SIREN_ENABLED`); power on and off (cloud); pan cruise,
+	motion tracking and cruise points 1 to 4 (pan cameras). Siren on
+	and power off ask first. The page reads the current status light,
+	IR LED, motion, bitrate and FPS values over the live TUTK session
+	and marks them. A change goes to the MQTT state topic. A failed
+	button shows the error in its tooltip. Not yet tested on a camera.
+- **Sidecar restart in the Web UI**: the metrics page has a Restart
+	button for go2rtc and gwell-proxy, the same as MQTT
+	`bridge/<sidecar>/restart`.
+- **REST**: `POST /api/cameras/{name}/stream`, `/power` and
+	`/photo`; `/ptz` takes `cruise`, `tracking` and `point`;
+	`POST /api/sidecars/{name}/restart`. See the README, "Camera
+	controls".
+
+**Fixes**
+
+- **Siren from REST**: `POST /api/cameras/{name}/property` with
+	`siren` now needs `SIREN_ENABLED`, the same as MQTT `set/alarm`.
+	It also takes the MQTT name `alarm` and sends the state to the
+	MQTT `alarm` topic.
+
 ## 5.5.0-edge
 
 Edge builds are numbered `5.5.0-edgeYYYYMMDDHHMM`.
