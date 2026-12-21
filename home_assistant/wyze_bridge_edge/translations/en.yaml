@@ -473,9 +473,9 @@ configuration:
         name: SD Substream
         description: >-
           Adds a <camera>_sub stream to each TUTK camera from its own SD
-          channel (360p), and to each WebRTC camera from a second session
-          that asks for no profile, with no transcode. Substream Width
-          wins when it is set.
+          channel (360p), with no transcode. A WebRTC camera gets a copy
+          of its main stream, or a 640 transcode when the main stream asks
+          for a profile. Substream Width wins when it is set.
       extra_streams:
         name: Extra Streams
         description: >-

@@ -54,6 +54,12 @@ Edge builds are numbered `5.5.0-edgeYYYYMMDDHHMM`.
 	"Timestamp discontinuity detected". Before, each reconnect started
 	a new ffmpeg push with new timestamps. Not yet confirmed by the
 	reporter.
+- **WebRTC substream**: `go2rtc.substream` on a WebRTC camera (the
+	Doorbell Pro, the Doorbell Duo) no longer opens a second Wyze
+	session. The two sessions broke each other, so the doorbell
+	stream dropped when an NVR such as UniFi Protect pulled both
+	streams. `<cam>_sub` is now a copy of the main stream, or a 640
+	transcode when the main stream asks for a profile.
 - **V3 stays on TUTK**: Wyze has no WebRTC route for the V3, so TUTK
 	failures no longer move it to WebRTC. The new `no_webrtc` model
 	override does the same for another model, for example the V3 Pro
