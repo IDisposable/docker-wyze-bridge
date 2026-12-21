@@ -25,16 +25,14 @@ ports:
   5080/tcp: 5080
   1984/tcp: 1984
   8554/tcp: 8554
-  8888/tcp: 8888
   8889/tcp: 8889
-  8189/udp: 8189
+  8889/udp: 8889
 ports_description:
   5080/tcp: Bridge WebUI
   1984/tcp: go2rtc native UI (optional)
   8554/tcp: RTSP
-  8888/tcp: HLS
-  8889/tcp: WebRTC HTTP
-  8189/udp: WebRTC ICE
+  8889/tcp: WebRTC media (TCP)
+  8889/udp: WebRTC media (UDP)
 map:
   - addon_config:rw
   - media:rw

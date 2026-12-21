@@ -364,7 +364,7 @@ For scripts, read the health from these fields, not from `state`:
 
 ```bash
 docker run --restart unless-stopped \
-  -p 5080:5080 -p 8554:8554 -p 8888:8888 -p 8889:8889 -p 8189:8189/udp \
+  -p 5080:5080 -p 8554:8554 -p 8889:8889 -p 8889:8889/udp \
   -e WYZE_EMAIL=you@example.com \
   -e WYZE_PASSWORD=yourpass \
   -e WYZE_API_ID=your-api-id \
@@ -435,9 +435,8 @@ services:
     ports:
       - 5080:5080            # WebUI + REST API
       - 8554:8554            # RTSP
-      - 8888:8888            # HLS
-      - 8889:8889            # WebRTC HTTP
-      - 8189:8189/udp        # WebRTC ICE
+      - 8889:8889            # WebRTC media (TCP)
+      - 8889:8889/udp        # WebRTC media (UDP)
     volumes:
       - ./config:/config                   # state, go2rtc.yaml
       - ./media:/media                     # snapshots + recordings land here
@@ -486,7 +485,7 @@ Each camera is available at:
 | Protocol | URL |
 | -------- | --- |
 | RTSP | `rtsp://HOST:8554/<camera_name>` |
-| HLS | `http://HOST:8888/<camera_name>` |
+| HLS | `http://HOST:5080/hls/<camera_name>.m3u8` |
 | WebRTC (browser) | `http://HOST:5080/camera/<camera_name>` |
 | Snapshot (JPEG) | `http://HOST:5080/api/snapshot/<camera_name>` |
 
@@ -911,12 +910,11 @@ Supported tokens:
 
 | Port | Purpose |
 | ---- | ------- |
-| 5080 | Bridge WebUI + REST API |
+| 5080 | Bridge WebUI + REST API, HLS |
 | 1984 | go2rtc native UI (optional; useful for probing/debugging) |
 | 8554 | RTSP |
-| 8888 | HLS |
-| 8889 | WebRTC HTTP |
-| 8189/udp | WebRTC ICE |
+| 8889 | WebRTC media (TCP) |
+| 8889/udp | WebRTC media (UDP) |
 | 8600 | ONVIF, all cameras (when `ONVIF_ENABLED=true`) |
 | 3702/udp | ONVIF WS-Discovery (when `ONVIF_ENABLED=true`) |
 
@@ -1017,7 +1015,7 @@ Docker Container
 │   ├── WebUI Server           — REST API, SSE, embedded UI, WebRTC shim
 │   ├── Snapshot Manager       — interval, sunrise/sunset, pruning
 │   └── Recording Manager      — ffmpeg per camera, segment pruning
-├── go2rtc (managed sidecar, ports 1984 / 8554 / 8888 / 8889 / 8189)
+├── go2rtc (managed sidecar, ports 1984 / 8554 / 8889 TCP and UDP)
 │   ├── wyze://   source       — TUTK P2P (built in)
 │   ├── http:     source       — MPEG-TS pulled from gwell-proxy
 │   └── webrtc:   source       — native Wyze KVS (via our shim)

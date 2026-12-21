@@ -118,7 +118,7 @@ go run ./cmd/wyze-bridge
 | **Bridge WebUI** | http://localhost:5080 |
 | **go2rtc native UI** | http://localhost:1984 |
 | **RTSP stream** | `rtsp://localhost:8554/{camera_name}` |
-| **HLS stream** | http://localhost:8888/{camera_name} |
+| **HLS stream** | http://localhost:5080/hls/{camera_name}.m3u8 |
 | **Health check** | http://localhost:5080/api/health |
 | **Camera list** | http://localhost:5080/api/cameras |
 

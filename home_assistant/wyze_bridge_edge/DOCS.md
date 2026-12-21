@@ -152,12 +152,10 @@ go2rtc also has an ONVIF server, at `http://<HA host>:1984/onvif/device_service`
 
 | Port | Protocol | Purpose |
 | ------ | ---------- | --------- |
-| 5080 | TCP | WebUI (ingress) |
+| 5080 | TCP | WebUI (ingress), HLS at `/hls/<camera_name>.m3u8` |
 | 1984 | TCP | go2rtc native UI |
 | 8554 | TCP | RTSP |
-| 8888 | TCP | HLS |
-| 8889 | TCP | WebRTC HTTP |
-| 8189 | UDP | WebRTC ICE |
+| 8889 | TCP and UDP | WebRTC media |
 | 8600 | TCP | ONVIF, all cameras (when enabled) |
 | 3702 | UDP | ONVIF WS-Discovery (when enabled) |
 

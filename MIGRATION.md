@@ -29,7 +29,7 @@ image: idisposablegithub365/wyze-bridge:go
 - **Logging:** `LOG_LEVEL` — unchanged
 - **Docker secrets:** `/run/secrets/{VAR_NAME}` — unchanged
 - **HA add-on YAML:** `config.yml` with `CAM_OPTIONS` — unchanged
-- **Ports:** 5080 (WebUI, changed from 5000 to avoid Frigate conflict), 8554 (RTSP), 8888 (HLS), 8889 (WebRTC HTTP), 8189/udp (WebRTC ICE)
+- **Ports:** 5080 (WebUI, changed from 5000 to avoid Frigate conflict), 8554 (RTSP), 8889 TCP and UDP (WebRTC media). HLS is on 5080 at `/hls/<camera_name>.m3u8`
 
 ## What's New
 

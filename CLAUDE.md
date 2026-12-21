@@ -45,7 +45,7 @@ docker buildx build -f docker/Dockerfile -t wyze-bridge .
 ```
 Docker Container
 ├── wyze-bridge (Go binary — our code, port 5080)
-├── go2rtc      (managed sidecar — ports 1984, 8554, 8888, 8889, 8189/udp)
+├── go2rtc      (managed sidecar: ports 1984, 8554, 8889 TCP and UDP)
 └── gwell-proxy (sidecar when GWELL_ENABLED; MPEG-TS on loopback
                  port 5081, P2P session only while go2rtc pulls)
 ```

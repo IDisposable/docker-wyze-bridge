@@ -90,9 +90,8 @@ Docker Container
 │   ├── http:      source    — MPEG-TS pulled from gwell-proxy (for OG cameras)
 │   ├── webrtc:    source    — native Wyze KVS handler (for doorbell lineage)
 │   ├── RTSP       :8554     — consumer endpoint; also where recording ffmpegs pull from
-│   ├── WebRTC     :8889 / :8189 UDP
-│   ├── HLS        :8888
-│   └── API / UI   :1984     — control plane; also the only interface the bridge talks to go2rtc through
+│   ├── WebRTC     :8889     media, TCP and UDP
+│   └── API / UI   :1984     control plane, WebRTC signaling and HLS; the only interface the bridge talks to go2rtc through
 └── gwell-proxy (subprocess when GWELL_ENABLED; loopback port 5081)
     └── Gwell P2P session per viewed camera, served as MPEG-TS
 ```
@@ -1274,12 +1273,13 @@ dependency graph; nothing outside `cmd/gwell-proxy` links it.
 
 | Port | Protocol | Purpose | Configurable | Exposed to users? |
 | ------ | ---------- | --------- | ------------ | ------------------- |
-| 5080 | TCP | Bridge WebUI + REST API | `BRIDGE_PORT` | Yes (primary) |
-| 1984 | TCP | go2rtc API + native WebUI | — | Optional (power users) |
-| 8554 | TCP | RTSP streaming | — | Yes |
-| 8888 | TCP | HLS streaming | — | Yes |
-| 8889 | TCP | WebRTC HTTP | — | Yes (needed for in-browser player) |
-| 8189 | UDP | WebRTC ICE | — | Yes |
+| 5080 | TCP | Bridge WebUI, REST API, HLS (`/hls/<cam>.m3u8`) | `BRIDGE_PORT` | Yes (primary) |
+| 1984 | TCP | go2rtc API, native WebUI, WebRTC signaling | `GO2RTC_API_PORT` | Optional (power users) |
+| 8554 | TCP | RTSP streaming | `GO2RTC_RTSP_PORT` | Yes |
+| 8889 | TCP and UDP | WebRTC media | `GO2RTC_WEBRTC_PORT` | Yes (needed for in-browser player) |
+| 8600 | TCP | ONVIF (`ONVIF_ENABLED`) | `ONVIF_PORT` | When enabled |
+| 3702 | UDP | ONVIF WS-Discovery (`ONVIF_ENABLED`) | No | When enabled; host networking only |
+| 5081 | TCP | gwell-proxy, loopback only | `GWELL_PORT` | No |
 
 ---
 
