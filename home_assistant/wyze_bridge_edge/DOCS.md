@@ -140,6 +140,8 @@ Under the **bridge** section:
 - **api_token** — bearer token for REST API requests specifically. Independent of `auth` and the username/password pair.
 - **stream_auth** — `user:pass` applied to RTSP/WebRTC stream consumers via go2rtc. When **go2rtc.api_username** and **go2rtc.api_password** are empty, the go2rtc API on port 1984 also requires this user. Clients on the Home Assistant host (loopback) do not need it.
 
+The add-on uses host networking, so port 1984 is open on the LAN. When **stream_auth**, **go2rtc.api_username** and **go2rtc.api_password** are all empty, anyone on the LAN can use the go2rtc API and native UI with no credentials. Set **stream_auth**, or both **go2rtc.api_username** and **go2rtc.api_password**.
+
 ## ONVIF
 
 Turn on **onvif.enabled** to serve each camera as its own ONVIF device, at `http://<HA host>:8600/onvif/<cam_name>/device_service` (**onvif.port** sets the port). The add-on log lists each URL (`ONVIF device up`). For a client that takes only a host and a port, **camera.options[].onvif_port** gives one camera a port of its own. With **onvif.discovery** on (the default), NVRs find the cameras through WS-Discovery on UDP 3702.

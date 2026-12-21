@@ -906,6 +906,12 @@ Supported tokens:
   When `GO2RTC_API_USERNAME` / `GO2RTC_API_PASSWORD` are not set, the
   go2rtc API on port 1984 also requires the first user.
 
+go2rtc listens on port 1984 on all interfaces. When `STREAM_AUTH`,
+`GO2RTC_API_USERNAME` and `GO2RTC_API_PASSWORD` are all empty, any
+client that can reach port 1984 can use the go2rtc API and native UI
+with no credentials. Set `STREAM_AUTH`, or both go2rtc API variables,
+or do not publish port 1984.
+
 ## Ports
 
 | Port | Purpose |
