@@ -1,5 +1,24 @@
 # Changelog
 
+## 5.5.1
+
+The go2rtc fork pin moves from `fb35170` to `0bb59f9`.
+
+**Fixes**
+
+- **WebRTC camera offline** ([#209](https://github.com/IDisposable/docker-wyze-bridge/issues/209)):
+	an offline WebRTC (KVS) camera keeps its signaling channel open
+	and never answers. go2rtc waited for it with no limit, and each
+	request for the camera that a client gave up on (for example an
+	NVR that tries again) left an open socket and goroutine behind,
+	until go2rtc reached its open-file limit and all cameras stopped.
+	go2rtc now stops the dial after 20 s and closes its sockets, and
+	the requests that waited for that dial get its error at once.
+- **go2rtc panic on a failed reconnect**: when the last viewer left
+	while go2rtc connected a camera again and that dial failed, go2rtc
+	stopped with a nil pointer panic. The fix covers all source types,
+	not only Wyze.
+
 ## 5.5.0
 
 The go2rtc fork pin stays at `fb35170`, the same as 5.4.0.
