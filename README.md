@@ -271,7 +271,9 @@ commands, so they show only for a camera that streams over TUTK;
 night vision also shows for the Cam Pan Duo and the OG, where
 gwell-proxy sets it over a Gwell control session (some seconds, up
 to about a minute; the state is published when the camera shows the
-new value). Reboot goes through the Wyze cloud and shows for all cameras. These
+new value). **Spotlight** (on / off) shows for a camera with its own
+light (Floodlight V2, Bulb Cam) or a light accessory, but not for the
+garage door controller. Reboot goes through the Wyze cloud and shows for all cameras. These
 are the same properties the MQTT `set` topics drive, so a change
 made here is mirrored to the camera's MQTT state topic and Home
 Assistant stays in step. Green means the command was accepted, red

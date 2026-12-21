@@ -211,6 +211,7 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 		"TUTKSettings": protocolFor(snap.Info, snap.ForceWebRTC) == "tutk",
 		"NightVision": protocolFor(snap.Info, snap.ForceWebRTC) == "tutk" ||
 			(s.gwell != nil && snap.Info.GwellLenses() > 0),
+		"Spotlight": snap.Info.HasLight(),
 	}
 
 	tmpl, err := template.New("camera").Funcs(templateFuncs).Parse(cameraHTML)
@@ -581,6 +582,11 @@ const cameraHTML = `<!DOCTYPE html>
                 <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="night_vision" data-value="auto">Auto</button>
                 <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="night_vision" data-value="on">On</button>
                 <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="night_vision" data-value="off">Off</button>
+                {{end}}
+                {{if .Spotlight}}
+                <span class="control-label">Spotlight</span>
+                <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="spotlight" data-value="on">On</button>
+                <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="spotlight" data-value="off">Off</button>
                 {{end}}
                 <span class="control-label"></span>
                 <button type="button" class="reboot-btn danger" data-cam="{{.Name}}" data-nickname="{{.Nickname}}" title="Reboot the camera itself (takes a minute to come back)">⟲ Reboot camera</button>

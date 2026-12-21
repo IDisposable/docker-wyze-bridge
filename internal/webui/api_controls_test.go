@@ -230,6 +230,33 @@ func TestRenderCamera_NoTUTKSettings(t *testing.T) {
 	}
 }
 
+func TestRenderCamera_Spotlight(t *testing.T) {
+	// The spotlight buttons render for a camera with its own light or a
+	// light accessory, also over WebRTC, and not for the garage
+	// controller or a camera with no light.
+	srv, _ := testServer(t)
+	for _, tc := range []struct {
+		info wyzeapi.CameraInfo
+		want bool
+	}{
+		{wyzeapi.CameraInfo{Name: "flood", Model: "HL_CFL2", MAC: "AABBCCDDEE10"}, true},
+		{wyzeapi.CameraInfo{Name: "bulb", Model: "HL_BC", MAC: "AABBCCDDEE11"}, true},
+		{wyzeapi.CameraInfo{Name: "yard", Model: "HL_CAM3P", MAC: "AABBCCDDEE12", Dongle: "HL_CFL"}, true},
+		{wyzeapi.CameraInfo{Name: "garage", Model: "HL_CAM3P", MAC: "AABBCCDDEE13", Dongle: "HL_CGDC"}, false},
+		{wyzeapi.CameraInfo{Name: "hall", Model: "HL_CAM4", MAC: "AABBCCDDEE14"}, false},
+	} {
+		cam := camera.NewCamera(tc.info, "hd", true, false)
+		cam.SetState(camera.StateStreaming)
+		srv.camMgr.InjectCamera(tc.info.Name, cam)
+		w := httptest.NewRecorder()
+		srv.handleCameraPage(w, httptest.NewRequest("GET", "/camera/"+tc.info.Name, nil))
+		got := strings.Contains(w.Body.String(), `data-property="spotlight" data-value="on"`)
+		if got != tc.want {
+			t.Errorf("%s (%s, dongle %q): spotlight buttons = %v, want %v", tc.info.Name, tc.info.Model, tc.info.Dongle, got, tc.want)
+		}
+	}
+}
+
 type nopGwell struct{}
 
 func (nopGwell) SetNightVision(context.Context, string, int, wyzectl.NightVisionMode) error {

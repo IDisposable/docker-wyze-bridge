@@ -234,6 +234,12 @@ func (c CameraInfo) HasGarageDongle() bool {
 	return c.Dongle == "HL_CGDC"
 }
 
+// HasLight says whether the camera has a light the spotlight command
+// switches: its own TUTK light, or a light accessory.
+func (c CameraInfo) HasLight() bool {
+	return c.HasLocalLight() || (c.Dongle != "" && !c.HasGarageDongle())
+}
+
 // devicemgmtModels take their cloud commands from Wyze's devicemgmt
 // service, not set_property and run_action (wyzeapy
 // DEVICEMGMT_API_MODELS, wyze-api adds GW_GC2). The bridge has no
