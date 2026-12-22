@@ -4,11 +4,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Docker Wyze Bridge is a Go application that bridges Wyze cameras to standard streaming protocols (WebRTC/RTSP/HLS). Three streaming paths, picked per-camera:
+Docker Wyze Bridge is a Go application that bridges Wyze cameras to standard streaming protocols (WebRTC/RTSP/HLS). Four streaming paths, picked per-camera:
 
 - **TUTK** (most of the fleet): go2rtc connects directly via its `wyze://` source.
 - **Gwell P2P** (OG: `GW_GC1`, `GW_GC2`): the `gwell-proxy` sidecar handles the LAN-direct UDP P2P and serves each camera as MPEG-TS on loopback HTTP, which go2rtc pulls. The P2P session runs only while there is a viewer.
 - **WebRTC (KVS)** (doorbell lineage: `GW_BE1` Doorbell Pro, `GW_DBD` Doorbell Duo): go2rtc's native `#format=wyze` source pulls the Wyze KVS signaling URL + ICE servers from our loopback shim at `/internal/wyze/webrtc/<cam>` and dials Wyze's `wyze-mars-webcsrv.wyzecam.com` itself. **No sidecar.**
+- **Lake (Agora)** (`HL_PAN4` Pan v4, `HL_BCP` Bulb Cam Pan, `ME_WCO3` Solar Cam Pan): the bridge holds the Agora gateway session, and go2rtc's `#format=lake` source (fork only) receives the video. The websocket `/internal/wyze/lake/<cam>` between them stays open as long as the stream (DESIGN.md 4.5). **No sidecar, no FFmpeg.**
 
 No Python, no binary SDK. FFmpeg is bundled for go2rtc (JPEG snapshots, substreams) and for bridge recording, alerts and speak.
 
@@ -66,6 +67,7 @@ go2rtc handles all TUTK cameras and all WebRTC (doorbell-lineage) cameras. For O
 | `internal/gwell/` | gwell-proxy subprocess management + vendored Gwell P2P protocol for OG-family cameras (GW_GC1/GC2), plus our settings control session (`upstream/gwell/control*.go`) |
 | `internal/gwellctl/` | Bridge client for gwell-proxy's `/control/<MAC>/` API: night vision on `GW_DUO` and `GW_GC1` (`ModelSpec.GwellLenses`), the camcmd Gwell route |
 | `internal/webui/shim_kvs.go` | `/internal/wyze/webrtc/<cam>` shim — feeds go2rtc's native `#format=wyze` source with signaling URL + ICE servers minted from `/v4/camera/get_streams`. Used for `GW_BE1` / `GW_DBD` doorbells. |
+| `internal/lake/` + `internal/webui/shim_lake.go` | Agora gateway session of a Lake camera, and the websocket that go2rtc's `#format=lake` source signals through |
 | `internal/camera/` | Per-camera state machine (offline→discovering→connecting→streaming), filter, manager |
 | `internal/mqtt/` | Paho MQTT client, pub/sub, Home Assistant discovery messages |
 | `internal/webui/` | net/http server, REST API, SSE for real-time updates, embedded static assets |

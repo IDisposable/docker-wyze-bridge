@@ -70,7 +70,7 @@ complete page. Metrics are also exposed as JSON at `/api/metrics`.
 
 ## Camera Support
 
-Three streaming paths, picked automatically per camera — you don't
+Four streaming paths, picked automatically per camera — you don't
 configure the path, the bridge routes based on the model.
 
 - **TUTK** — go2rtc's built-in `wyze://` source. Direct LAN P2P (or
@@ -90,8 +90,12 @@ configure the path, the bridge routes based on the model.
   (`GW_GC1_80482C8E1563`) or the bare 12-hex MAC (`80482C8E1563`).
 - **WebRTC (KVS)** — go2rtc's native `#format=wyze` handler dials
   Wyze's `wyze-mars-webcsrv.wyzecam.com` signaling server itself and
-  speaks AWS-KVS WebRTC. Used by doorbells, OG 3X, Pan v4,
-  Pan Duo, and Floodlight Pro.
+  speaks AWS-KVS WebRTC. Used by doorbells, OG 3X, Pan Duo, and
+  Floodlight Pro.
+- **Lake (Agora)**: the bridge does the Agora signaling, and go2rtc's
+  `#format=lake` handler receives the video from the Agora gateway. Used
+  by the Pan v4, the Bulb Cam Pan and the Solar Cam Pan (see
+  [Lake cameras](#lake-cameras-hl_pan4-hl_bcp-me_wco3)).
 
 | Camera | Wyze ID | Path | Status |
 | ------ | ------- | ---- | ------ |
@@ -107,7 +111,9 @@ configure the path, the bridge routes based on the model.
 | Wyze Cam Pan V2 | `HL_PAN2` | TUTK | Should work |
 | Wyze Cam Pan V3 | `HL_PAN3` | TUTK | Mostly working |
 | Wyze Cam Pan Pro (2K) | `HL_PANP` | TUTK | Should work |
-| Wyze Cam Pan v4 | `HL_PAN4` | Lake (Agora) | Not yet: needs a Lake source ([#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161), [DOCS/LAKE_RESEARCH.md](DOCS/LAKE_RESEARCH.md)) |
+| Wyze Cam Pan v4 | `HL_PAN4` | Lake (Agora) | Not tested yet, 4K HEVC (see [Lake cameras](#lake-cameras-hl_pan4-hl_bcp-me_wco3)) |
+| Wyze Bulb Cam Pan | `HL_BCP` | Lake (Agora) | Not tested yet, 2K HEVC |
+| Wyze Solar Cam Pan | `ME_WCO3` | Lake (Agora) | Not tested yet ([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)) |
 | Wyze Cam Pan Duo | `GW_DUO` | WebRTC | Confirmed on FW 1.0.0.154 |
 | Wyze Cam Outdoor | `WVOD1` | TUTK via base station | Should work |
 | Wyze Cam Outdoor V2 | `HL_WCO2` | TUTK | Should work |
@@ -180,6 +186,32 @@ only 640x360 until a viewer asks for a higher profile. At quality
 `WEBRTC_PROFILE_<CAM>` for one camera (HA add-on:
 `camera.webrtc_profile`, or `webrtc_profile` in `camera.options`),
 sets the profile for any quality; `none` asks for nothing.
+
+### Lake cameras (`HL_PAN4`, `HL_BCP`, `ME_WCO3`)
+
+The video comes through Wyze's Agora service on the internet, not over
+the LAN. The bridge holds a session with the camera only while the
+stream has a viewer. A battery camera must wake up first, so its first
+picture can take 20 s or more.
+
+- **HEVC.** The cameras send H.265: up to 3840x2160 on the Pan v4 and
+  2560x1440 on the Bulb Cam Pan. Not all browsers play it. For an H.264
+  stream, set `SUBSTREAM=true` or `SUBSTREAM_WIDTH` and use
+  `<cam>_sub`.
+- **Bundled go2rtc only.** An external go2rtc (`GO2RTC_URL`) must be the
+  [IDisposable/go2rtc](https://github.com/IDisposable/go2rtc) fork on the
+  same host.
+- **Video only.** There is no audio, talk-back, or pan and tilt control
+  on this path.
+- **4K packet loss.** If a 4K stream breaks up, make the UDP receive
+  buffer of the Docker host larger:
+  `sysctl -w net.core.rmem_default=2097152 net.core.rmem_max=2097152`.
+
+`MODEL_OVERRIDES=<MODEL>:is_lake=true` streams another model over Lake.
+Three more flags tune it: `lake_resolution` (the top resolution value of
+the camera, `2k` when not set), `lake_wakeup=true` for a battery camera,
+and `lake_sealed=true` for a camera that ignores plain commands and gives
+no video.
 
 ### Cameras whose LAN IP changed (`discovery timeout`)
 
@@ -786,7 +818,7 @@ streams: `rtsp://HOST:8554/<cam>_sub`. There are two kinds:
 
 | Setting | Source | Cost | Cameras |
 |---|---|---|---|
-| `SUBSTREAM=true` | TUTK: the camera's own SD channel (360p). WebRTC: a copy of the main stream, or a 640 transcode when the main stream asks for a profile | TUTK: a second session to the camera, no CPU. WebRTC: no second session; CPU only for the transcode | TUTK, WebRTC |
+| `SUBSTREAM=true` | TUTK: the camera's own SD channel (360p). WebRTC: a copy of the main stream, or a 640 transcode when the main stream asks for a profile. Lake: a 640 H.264 transcode | TUTK: a second session to the camera, no CPU. WebRTC and Lake: no second session; CPU only for the transcode | TUTK, WebRTC, Lake |
 | `SUBSTREAM_WIDTH=640` | go2rtc transcodes the camera's stream with ffmpeg (H.264 baseline, 15 fps, at most 1.2 Mbps) while it has a viewer | One ffmpeg encode per camera while watched | All |
 
 `SUBSTREAM_WIDTH` wins when both are set. `SUBSTREAM_<CAM>` and

@@ -1,8 +1,9 @@
-# Lake (Agora) streaming: research
+# Lake (Agora) streaming: protocol
 
 Lake is Wyze's name for live view over Agora RTC. A Lake camera does not
-answer TUTK, Gwell P2P or Kinesis (KVS) WebRTC. The bridge has no Lake
-source yet. This file records what is known, so the work can start from it.
+answer TUTK, Gwell P2P or Kinesis (KVS) WebRTC. This file records the
+protocol and the evidence for it. [DESIGN.md](DESIGN.md) 4.5 has the bridge's
+design. The bridge's Lake source has no hardware test yet.
 
 ## Cameras
 
@@ -10,12 +11,12 @@ source yet. This file records what is known, so the work can start from it.
 |---|---|---|---|
 | `ME_WCO3` | Solar Cam Pan | wyzeapy#336 played it live (encrypted, `aes-128-gcm2`). ha-wyzeapi#917 rendered 640x360 in a browser. | [#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141) |
 | `HL_PAN4` | Cam Pan v4 | PR #161 streamed native HEVC 3840x2160 over Lake (firmware 4.70.6.4312). | [#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161), [#147](https://github.com/IDisposable/docker-wyze-bridge/issues/147) |
+| `HL_BCP` | Bulb Cam Pan | seitzbg streamed native HEVC 2560x1440 at 20 fps on a changed #161 build (firmware 21.2.2.1677). One camera. | [#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161), [t0nyz0#2](https://github.com/t0nyz0/docker-wyze-bridge/pull/2) |
 | `GW_GC1` | Cam OG | my.wyze.com uses the full Lake flow (needs a subscription). The bridge streams it over Gwell LAN-direct, so Lake is not needed. | [#181](https://github.com/IDisposable/docker-wyze-bridge/issues/181) |
 | `ME_DB1` | Doorbell | Not known. Possibly Lake if KVS does not answer. | [#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162) |
 
-Discovery skips `ME_WCO3` today ("missing P2P params"): the cloud sends
-no IP and no TUTK uid. A Lake model must get past discovery with MAC and
-model only, as a WebRTC model does.
+The cloud sends no LAN IP for `ME_WCO3` and `HL_BCP`, so a Lake model gets
+past discovery with MAC and model only.
 
 ## Provisioning flow
 
@@ -59,53 +60,62 @@ does that signaling in Go, so go2rtc receives plain WebRTC/SRTP:
 - Pick an edge: query `webrtc2-ap-web-{1,2,3}.agora.io`, then connect to
   `wss://<ip-with-dashes>.edge.agora.io:<port>` (the gateway).
 - Send go2rtc's SDP offer through the gateway; return the answer to
-  go2rtc. The gateway socket stays open after go2rtc closes its own
-  signaling socket.
+  go2rtc. The gateway socket stays open as long as the stream.
 - On the open socket: pings every 3 s, camera ownership and quality
   controls every 12 s (quality only for the first 100 s), token renewal.
-  `camera::resolution=2k` gave 3840x2160 on the Pan v4.
-- The pattern is the same as the KVS shim (`/internal/wyze/webrtc/<cam>`):
-  a loopback endpoint in the bridge that go2rtc's webrtc source calls.
+- The `sight-safe::check-user` action starts the video. It goes in a
+  `data_stream` message with the `camera::resolution` property.
+- The top `camera::resolution` value is different for each model. `2k` gives
+  3840x2160 on `HL_PAN4`. `HL_BCP` accepts `2k` but stays at 640x360; `2.5k`
+  gives 2560x1440.
 
-## Known problems from PR #161
+### Sealed data stream
 
-- The bridge ran FFmpeg for an H.264 preview of the HEVC stream. We do not
-  accept this: the bridge does not run FFmpeg. The preview frames were also
-  corrupt on a later firmware (4.70.8.4471) while the native HEVC was
-  clean.
-- go2rtc dropped late SRTP packets. PR #161 patched go2rtc 1.9.15 for a
-  4096-packet receive window on Lake sessions, and for teardown of
-  bridge-owned streams. These changes go to the go2rtc fork as their own PR.
-- RTP arrived out of order. PR #161 used an FFmpeg reorder step.
+`HL_BCP` ignores `data_stream` payloads that are not sealed as the Agora Web
+SDK does with `encryptDataStream=true`. `HL_PAN4` accepts plain payloads; no
+test shows if it accepts sealed ones. The scheme (seitzbg, t0nyz0#2):
+
+- Key and IV: PBKDF2-SHA256 of `appId + channel + key` (the decrypted media
+  key), the decoded 32-byte salt, 1000 iterations. The first 16 bytes are the
+  AES-128-GCM key, the next 12 the IV.
+- Header, 10 bytes, big-endian: `u32` 0, `u16` sequence from 0, `u16` plain
+  length, `u16` checksum (sum of the plain bytes).
+- AAD: the checksum as 2 bytes, little-endian.
+- Plaintext: zero padding of `16 - len % 16` bytes.
+- Payload: base64 of the header and the GCM output.
+
+## Behavior seen in PR #161
+
+- Repairs come late, up to hundreds of packets, and out of order. Pion's
+  default SRTP replay window drops them.
 - Host UDP receive buffers overflowed at 4K. Raising
   `net.core.rmem_default` and `rmem_max` to 2 MiB stopped the drops.
 - A second session (another receiver or the Wyze app) competes for quality.
 
-## Plan
+## Model settings
 
-1. Model registry: a Lake flag (`is_lake`) and a `MODEL_OVERRIDES` key.
-   Add `ME_WCO3` (pan, spotlight, devicemgmt) and `HL_PAN4`. A Lake model
-   needs only MAC and model in discovery.
-2. `internal/wyzeapi`: get-streams (lake), wakeup, create-connection, XXTEA
-   decryption, token renewal. Take this from PR #161 with the wakeup step
-   added, and with no model gate.
-3. Bridge: a loopback Lake shim for go2rtc's webrtc source, plus the
-   gateway session (from PR #161 `internal/lake`). No FFmpeg.
-4. go2rtc fork: receive window and teardown, and an RTP reorder if
-   go2rtc needs it. Give go2rtc the camera's own codec.
+| `ModelSpec` | `MODEL_OVERRIDES` | Effect |
+|---|---|---|
+| `IsLake` | `is_lake` | Streams over Lake, before all other paths |
+| `LakeResolution` | `lake_resolution` | `camera::resolution` value; empty is `2k` |
+| `LakeSealed` | `lake_sealed` | Seals the data stream payloads |
+| `LakeWakeup` | `lake_wakeup` | Sends `device/wakeup` before the join |
 
 ## Open questions
 
 - Which codec does `ME_WCO3` send? The browser played it through Agora's
-  Web SDK, so probably H.264 or VP8. Not verified.
+  Web SDK, so probably H.264 or VP8. Not verified. The bridge offers only
+  H.265 to the gateway.
 - Does a mains-powered `ME_WCO3` need the wakeup call?
-- Does go2rtc's WebRTC receiver in the fork take HEVC, and which clients
-  can play it?
 - Does `ME_DB1` use Lake?
+- Does `ME_WCO3` need the sealed data stream?
+- Does Lake permit one viewer only? The Wyze app dropped twice in 3 minutes
+  while the bridge held an `HL_BCP` session (one test).
 
 ## Sources
 
 - [SecKatie/wyzeapy#336](https://github.com/SecKatie/wyzeapy/pull/336): `ME_WCO3` devicemgmt and the Lake flow, with XXTEA (Python).
 - [SecKatie/ha-wyzeapi#917](https://github.com/SecKatie/ha-wyzeapi/pull/917): Agora Web SDK player card for HA (browser only).
 - [#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161): Go Lake receiver for `HL_PAN4` (`internal/wyzeapi/lake.go`, `internal/lake/`, `DOCS/LAKE_RECEIVER.md`).
+- [t0nyz0#2](https://github.com/t0nyz0/docker-wyze-bridge/pull/2): `HL_BCP` on top of #161 (sealed data stream, resolution per model).
 - Protocol research named in #161: alphabin/ClaudeWyze4Sln, mitchross/homelab-images#8, Jezza34000/homeassistant_petkit.

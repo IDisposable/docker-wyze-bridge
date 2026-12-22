@@ -174,8 +174,16 @@ func (c *Client) MarsRegisterGWUser(ctx context.Context, deviceID string) (acces
 //  2. The body signed is the EXACT bytes placed on the wire (nonce
 //     already injected, compact JSON, no trailing newline).
 func marsSignBody(accessToken string, body []byte) string {
-	keyHex := md5HexOf(accessToken + marsSigningSecret)
-	m := hmac.New(md5.New, []byte(keyHex))
+	return signBody(accessToken, marsSigningSecret, body)
+}
+
+// signLakeBody is the same signature with the web client's secret.
+func signLakeBody(accessToken string, body []byte) string {
+	return signBody(accessToken, lakeSigningSecret, body)
+}
+
+func signBody(accessToken, secret string, body []byte) string {
+	m := hmac.New(md5.New, []byte(md5HexOf(accessToken+secret)))
 	m.Write(body)
 	return hex.EncodeToString(m.Sum(nil))
 }

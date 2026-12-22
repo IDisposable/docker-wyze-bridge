@@ -221,6 +221,8 @@ func (c *Camera) streamRoute() (name, url, protocol string) {
 	defer c.mu.RUnlock()
 	name = c.Info.Name
 	switch {
+	case c.Info.IsLakeStreamer():
+		return name, "", "lake"
 	case c.usesWebRTCLocked():
 		return name, "", "webrtc"
 	case c.Info.IsGwell():

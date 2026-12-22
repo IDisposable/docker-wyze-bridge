@@ -270,7 +270,7 @@ func (c *Camera) freshConnectError(now time.Time) bool {
 	return now.Sub(c.lastErrorAt) < errorFreshFor
 }
 
-// restartIfFrozen replaces a TUTK or WebRTC stream whose connection to
+// restartIfFrozen replaces a TUTK, WebRTC or Lake stream whose connection to
 // the camera is up but has carried nothing for two polls while someone
 // waits on it. go2rtc keeps such a session open indefinitely: a V3 that
 // drops off Wi-Fi mid-stream, or a WebRTC/KVS camera whose SDP negotiated
@@ -288,7 +288,7 @@ func (m *Manager) restartIfFrozen(cam *Camera, cur Video, connected bool, consum
 	if cur != VideoNoVideo || !connected || consumers == 0 {
 		return
 	}
-	if _, protocol := m.streamSourceFor(cam); protocol != "tutk" && protocol != "webrtc" {
+	if _, protocol := m.streamSourceFor(cam); protocol != "tutk" && protocol != "webrtc" && protocol != "lake" {
 		return
 	}
 	m.restartStream(cam, "connected but silent", now, frozenRestartGap)

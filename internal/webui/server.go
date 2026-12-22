@@ -99,6 +99,8 @@ type Server struct {
 	// camera; see handleSnapshot.
 	snapshots snapshotCalls
 	kvs       KVSStreamProvider
+	lake      LakeProvider
+	openLake  lakeOpener
 	issues    *issues.Registry // optional
 	// Metrics data sources — all optional so tests and partial-setup
 	// paths (bring-up before every subsystem wires in) stay legal.
@@ -165,6 +167,7 @@ type Options struct {
 	Issues      *issues.Registry  // optional; nil-safe
 	Mars        MarsTokenMinter   // optional; nil → CameraToken endpoint returns 503
 	KVS         KVSStreamProvider // optional; nil → KVS shim returns 503
+	Lake        LakeProvider      // optional; when nil, the Lake shim returns 503
 	AuthPhoneID func() string     // optional; nil → empty ClientId in KVS payload
 	Cloud       CloudCommander    // optional; nil → camera property/reboot endpoints return 503
 }
@@ -206,6 +209,8 @@ func NewServer(opts Options) *Server {
 		mars:        opts.Mars,
 		cloud:       opts.Cloud,
 		kvs:         opts.KVS,
+		lake:        opts.Lake,
+		openLake:    openLake,
 		authPhoneID: opts.AuthPhoneID,
 	}
 	if s.rootCtx == nil {
@@ -425,4 +430,7 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	// dial Wyze's KVS signaling server. Loopback-only — the response
 	// carries short-lived Wyze-scoped TURN credentials.
 	mux.HandleFunc("/internal/wyze/webrtc/", requireLoopback(s.handleShimKVSSignaling))
+	// /internal/wyze/lake/<cam> is the signaling websocket of go2rtc's
+	// `#format=lake` source.
+	mux.HandleFunc("/internal/wyze/lake/", requireLoopback(s.handleShimLakeSignaling))
 }

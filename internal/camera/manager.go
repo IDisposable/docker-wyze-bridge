@@ -344,6 +344,9 @@ func (m *Manager) ConnectAll(ctx context.Context) {
 //     webrtc:http://loopback/internal/wyze/webrtc/<cam>#format=wyze —
 //     go2rtc's native handler fetches the Wyze KVS signaling URL from
 //     our shim and dials Wyze's mars-webcsrv itself.
+//   - Lake (Pan v4, Bulb Cam Pan, Solar Cam Pan):
+//     webrtc:ws://loopback/internal/wyze/lake/<cam>#format=lake, where
+//     our shim does the Agora signaling.
 //   - Gwell P2P (OG, Window Cam): http://loopback/stream/<MAC> on
 //     gwell-proxy, which serves the camera as MPEG-TS.
 func (m *Manager) connectCamera(ctx context.Context, cam *Camera) {
@@ -403,12 +406,20 @@ func (m *Manager) Reregister(ctx context.Context) {
 func (m *Manager) streamSourceFor(cam *Camera) (url, protocol string) {
 	name, url, protocol := cam.streamRoute()
 	switch protocol {
+	case "lake":
+		url = m.lakeSource(name)
 	case "webrtc":
 		url = m.webrtcSource(name, m.webrtcProfile(cam))
 	case "gwell":
 		url = m.gwellSource(cam.GetInfo().MAC)
 	}
 	return url, protocol
+}
+
+// lakeSource is the go2rtc source of a Lake camera: the signaling shim,
+// whose websocket stays open as long as the stream.
+func (m *Manager) lakeSource(name string) string {
+	return fmt.Sprintf("webrtc:ws://127.0.0.1:%d/internal/wyze/lake/%s#format=lake", m.cfg.BridgePort, name)
 }
 
 // gwellSource is the go2rtc source of a Gwell P2P camera: gwell-proxy's

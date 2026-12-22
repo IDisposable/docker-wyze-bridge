@@ -171,6 +171,10 @@ schema:
         port_sweep: bool?
         no_webrtc: bool?
         gwell_lenses: int(0,2)?
+        is_lake: bool?
+        lake_resolution: str?
+        lake_sealed: bool?
+        lake_wakeup: bool?
   go2rtc:
     api_port: port?
     api_username: str?

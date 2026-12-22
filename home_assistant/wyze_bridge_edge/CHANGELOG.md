@@ -6,6 +6,18 @@ Edge builds are numbered `5.7.0-edgeYYYYMMDDHHMM`.
 
 **Changes**
 
+- **Pan v4, Bulb Cam Pan and Solar Cam Pan** (`HL_PAN4`, `HL_BCP`,
+	`ME_WCO3`) stream over Lake, Wyze's Agora service
+	([#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161),
+	[#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141),
+	[#147](https://github.com/IDisposable/docker-wyze-bridge/issues/147)).
+	We have none of these cameras, so please report how yours works.
+	The video is HEVC with no audio. For H.264, turn on
+	**go2rtc.substream** and use `<cam>_sub`. The session with the
+	camera runs only while the stream has a viewer. Thanks to t0nyz0
+	and seitzbg for the protocol work.
+- **Model overrides**: `is_lake`, `lake_resolution`, `lake_sealed` and
+	`lake_wakeup`.
 - **Old variable names**: at startup the bridge logs a warning for
 	each variable name from before 4.0 that is set, such as `WB_AUTH`,
 	`WB_IP`, `SNAPSHOT_INT` and `IMG_DIR`, with its new name. The

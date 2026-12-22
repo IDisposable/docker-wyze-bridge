@@ -149,7 +149,7 @@ func TestCameraInfo_IsWebRTCStreamer(t *testing.T) {
 		{"OG 3X with empty IP is webrtc", "GW_GC2", "", true},
 		{"TUTK camera is not webrtc", "HL_CAM4", "10.0.0.5", false},
 		{"bulb cam is webrtc", "HL_BC", "10.0.0.8", true},
-		{"pan v4 is webrtc", "HL_PAN4", "", true},
+		{"pan v4 is lake", "HL_PAN4", "", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -268,8 +268,8 @@ func TestCameraInfo_IsPanCam(t *testing.T) {
 	}
 
 	pan4 := CameraInfo{Model: "HL_PAN4"}
-	if !pan4.IsPanCam() || !pan4.IsWebRTCStreamer() {
-		t.Errorf("HL_PAN4 pan=%v webrtc=%v", pan4.IsPanCam(), pan4.IsWebRTCStreamer())
+	if !pan4.IsPanCam() || !pan4.IsLakeStreamer() {
+		t.Errorf("HL_PAN4 pan=%v lake=%v", pan4.IsPanCam(), pan4.IsLakeStreamer())
 	}
 	bulb := CameraInfo{Model: "HL_BC"}
 	if bulb.IsPanCam() || !bulb.IsWebRTCStreamer() {
@@ -369,5 +369,36 @@ func TestGwellLenses(t *testing.T) {
 	}
 	if errs := ApplyModelOverrides("GW_BE1:gwell_lenses=3"); len(errs) != 1 {
 		t.Errorf("gwell_lenses=3: %v", errs)
+	}
+}
+
+func TestLakeRouting(t *testing.T) {
+	for _, model := range []string{"HL_PAN4", "HL_BCP", "ME_WCO3"} {
+		c := CameraInfo{Model: model}
+		if !c.IsLakeStreamer() || c.IsWebRTCStreamer() || c.IsTutkStreamer() || c.IsGwell() {
+			t.Errorf("%s: lake=%t webrtc=%t tutk=%t gwell=%t", model, c.IsLakeStreamer(), c.IsWebRTCStreamer(), c.IsTutkStreamer(), c.IsGwell())
+		}
+	}
+}
+
+// is_lake wins over the flags a model already has, and is_lake=false gives
+// them back.
+func TestLakeOverride(t *testing.T) {
+	saved := modelRegistry["GW_GC1"]
+	t.Cleanup(func() { modelRegistry["GW_GC1"] = saved })
+
+	if errs := ApplyModelOverrides("GW_GC1:is_lake=true,lake_resolution=1080p,lake_sealed=true,lake_wakeup=true"); len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	c := CameraInfo{Model: "GW_GC1"}
+	if !c.IsLakeStreamer() || c.IsGwell() || c.IsGwellP2P() || c.IsWebRTCStreamer() {
+		t.Error("GW_GC1 is not on Lake alone")
+	}
+	if s := ModelSpecFor("GW_GC1"); s.LakeResolution != "1080p" || !s.LakeSealed || !s.LakeWakeup {
+		t.Errorf("spec %+v", s)
+	}
+	ApplyModelOverrides("GW_GC1:is_lake=false")
+	if c.IsLakeStreamer() || !c.IsGwellP2P() {
+		t.Error("GW_GC1 did not go back to Gwell P2P")
 	}
 }
