@@ -29,9 +29,15 @@ Edge builds are numbered `5.8.0-edgeYYYYMMDDHHMM`.
 - **A camera that is off**: the error for a Lake camera now says so.
 - **OG spotlight**
 	([#213](https://github.com/IDisposable/docker-wyze-bridge/issues/213)):
-	the OG has a Spotlight switch in Home Assistant and on its page. The
-	bridge reads the state every 5 minutes, so it can miss a light that
-	motion turns on for a short time. Not tested yet, so please report.
+	the OG has a Spotlight switch in Home Assistant and on its page. This
+	is not finished: in our first test Wyze accepted the command, but the
+	state stayed off.
+- **Pan v1 and other cameras with TUTK SDK 3.1**
+	([#203](https://github.com/IDisposable/docker-wyze-bridge/issues/203)):
+	the login worked, but the camera ignored each command and gave no
+	video. go2rtc now uses the newer command format when the camera's
+	login reply asks for it. Not tested on hardware yet, so please report,
+	also if a camera that worked before gives no video now.
 - **No Spotlight switch on a camera with no light**: it is gone from
 	Cam v1, Cam v2, Pan v1, Pan v2 and Pan v3, unless the camera has a
 	light accessory.
