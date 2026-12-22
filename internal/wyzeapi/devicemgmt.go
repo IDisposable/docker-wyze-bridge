@@ -30,8 +30,7 @@ type capability struct {
 
 // deviceMgmtSpec is what one model has on the devicemgmt service.
 type deviceMgmtSpec struct {
-	light   capability // written
-	lightAt capability // read, when it is not light
+	light capability
 	// lightBool: the light takes a JSON boolean. A string gets a success
 	// reply and does nothing.
 	lightBool bool
@@ -51,8 +50,9 @@ var deviceMgmtModels = map[string]deviceMgmtSpec{
 	"ME_WCO3": {light: spotlight5, siren: 4, battery: 7},
 	"HL_PAN4": {light: spotlight5, siren: 4},
 	"HL_BCP":  {light: floodlight4, lightBool: true},
-	// OG: the sources write "floodlight" and read "spotlight".
-	"GW_GC1": {light: floodlight4, lightAt: spotlight5, siren: 4},
+	// OG (tested): a "floodlight" write gets a success reply and does
+	// nothing.
+	"GW_GC1": {light: spotlight5, siren: 4},
 	"GW_GC2": {siren: 4},
 }
 
@@ -102,9 +102,6 @@ func (c *Client) GetDeviceState(cam CameraInfo) (*DeviceState, error) {
 		group(capability{"camera", 2}, "motion-detect-recording"),
 	}
 	light := spec.light
-	if spec.lightAt.name != "" {
-		light = spec.lightAt
-	}
 	if light.name != "" {
 		groups = append(groups, group(light, "on"))
 	}

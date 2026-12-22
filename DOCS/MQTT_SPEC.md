@@ -178,7 +178,7 @@ jfarmer08/wyze-api):
 |---|---|
 | `power` | `iot-device` function `wakeup` / `sleep` |
 | `alarm` | `siren` function `siren-on` / `siren-off`. Not on `HL_BCP` |
-| `spotlight` | `spotlight` property `on` (`AN_RSCW`, `HL_PAN4`, `ME_WCO3`) or `floodlight` property `on` (`LD_CFP`, `GW_GC1`, `HL_BCP`): `1` / `0`, a JSON boolean on `HL_BCP` |
+| `spotlight` | `spotlight` property `on` (`AN_RSCW`, `HL_PAN4`, `ME_WCO3`, `GW_GC1`) or `floodlight` property `on` (`LD_CFP`, `HL_BCP`): `1` / `0`, a JSON boolean on `HL_BCP`. Tested on `GW_GC1` only |
 | `notifications` | `toggle-management` `ge.push_switch` |
 | `motion_detection` | `toggle-management` `ge.motion_detect_recording` |
 

@@ -66,6 +66,7 @@ func TestDeviceMgmtCommands(t *testing.T) {
 		{"off", "GW_GC1", action("power_off"), `{"functions":[{"in":{"wakeup-live-view":"1"},"name":"sleep"}],"iid":1,"name":"iot-device"}`},
 		{"siren", "LD_CFP", action("siren_on"), `{"functions":[{"in":{},"name":"siren-on"}],"name":"siren"}`},
 		{"spotlight", "HL_PAN4", light("1"), `{"iid":5,"name":"spotlight","properties":[{"prop":"on","value":"1"}]}`},
+		{"OG spotlight", "GW_GC1", light("1"), `{"iid":5,"name":"spotlight","properties":[{"prop":"on","value":"1"}]}`},
 		{"floodlight", "LD_CFP", light("2"), `{"iid":4,"name":"floodlight","properties":[{"prop":"on","value":"0"}]}`},
 		{"boolean light", "HL_BCP", light("1"), `{"iid":4,"name":"floodlight","properties":[{"prop":"on","value":true}]}`},
 	} {
