@@ -70,6 +70,7 @@
     "LOG_LEVEL": "debug"
   },
   "mounts": [
+    "source=${localWorkspaceFolder}/../../AlexxIT/go2rtc,target=/workspaces/go2rtc,type=bind",
     "source=${localWorkspaceFolder}/.env.dev,target=/workspaces/docker-wyze-bridge/.env.dev,type=bind,consistency=cached",
     "source=${localEnv:HOME}/.gitconfig,target=/home/vscode/.gitconfig,type=bind,consistency=cached",
     "source=${localEnv:HOME}/.gnupg,target=/home/vscode/.gnupg,type=bind,consistency=cached",

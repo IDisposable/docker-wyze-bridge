@@ -13,6 +13,10 @@ The easiest way to develop is with the included devcontainer. It provides Go, go
 3. Open the repo in VS Code, then **Reopen in Container** when prompted (or Ctrl+Shift+P → "Dev Containers: Reopen in Container")
 4. The container builds with Go 1.27.5, go2rtc, gopls, and golangci-lint pre-installed
 
+The devcontainer builds go2rtc from the `edge` branch of
+[IDisposable/go2rtc](https://github.com/IDisposable/go2rtc). Rebuild the
+container to pick up changes to that branch.
+
 ### Network requirements
 
 The devcontainer uses `--network=host` because TUTK P2P (the protocol go2rtc uses to reach cameras) can't traverse Docker's default bridge network — UDP discovery times out. On WSL2 + Docker Desktop this works transparently; the container shares the WSL2 VM's network namespace. If you're on Docker Desktop Mac/Windows without WSL, host networking isn't supported the same way — you'll need to run the bridge natively instead.

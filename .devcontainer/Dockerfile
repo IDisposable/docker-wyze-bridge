@@ -1,6 +1,16 @@
-FROM mcr.microsoft.com/devcontainers/base:bookworm
+FROM golang:1.27.5-alpine AS go2rtc-build
+ARG TARGETARCH
+ARG GO2RTC_REPO=https://github.com/IDisposable/go2rtc.git
+ARG GO2RTC_REF=edge
+WORKDIR /src
+ADD ${GO2RTC_REPO}#${GO2RTC_REF} /src
+RUN set -eu; \
+    ARCH="${TARGETARCH:-$(go env GOARCH)}"; \
+    if [ "$ARCH" = "arm" ]; then export GOARM=7; fi; \
+    CGO_ENABLED=0 GOOS=linux GOARCH="$ARCH" \
+      go build -trimpath -ldflags="-s -w" -o /out/go2rtc .
 
-ARG GO2RTC_VERSION=1.11.0
+FROM mcr.microsoft.com/devcontainers/base:bookworm
 
 # ffmpeg is required by go2rtc's JPEG snapshot endpoint (/api/frame.jpeg).
 # The bridge itself never calls ffmpeg — go2rtc uses it only to decode
@@ -11,18 +21,12 @@ RUN apt-get update && \
       gnupg2 \
       gpg-agent \
       dirmngr \
-      pinentry-curses && \
+      pinentry-curses \
+      ripgrep && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 
-# go2rtc binary — fetch for the container's architecture
-RUN ARCH=$(dpkg --print-architecture) && \
-    if [ "$ARCH" = "arm64" ]; then GO2RTC_ARCH="arm64"; \
-    else GO2RTC_ARCH="amd64"; fi && \
-    curl -fsSL \
-      "https://github.com/AlexxIT/go2rtc/releases/download/v${GO2RTC_VERSION}/go2rtc_linux_${GO2RTC_ARCH}" \
-      -o /usr/local/bin/go2rtc && \
-    chmod +x /usr/local/bin/go2rtc
+COPY --from=go2rtc-build /out/go2rtc /usr/local/bin/go2rtc
 
 # Create local dev directories
 RUN mkdir -p /workspaces/docker-wyze-bridge/local/config \
