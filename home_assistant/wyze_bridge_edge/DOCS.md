@@ -1,6 +1,6 @@
 # Wyze Bridge for Home Assistant
 
-Stream your Wyze cameras via WebRTC, RTSP and HLS. Video normally goes from the camera to the bridge on your LAN. The Wyze cloud is necessary for the login and the camera list, which need a Wyze API key, and for the WebRTC setup of doorbells and other WebRTC cameras.
+Stream your Wyze cameras via WebRTC, RTSP and HLS. Video normally goes from the camera to the bridge on your LAN. The Wyze cloud is necessary for the login and the camera list, which need a Wyze API key, and for the WebRTC setup of doorbells and other WebRTC cameras. The video of the Pan v4, Bulb Cam Pan and Solar Cam Pan comes through Wyze's Agora service on the internet.
 
 ## Setup
 
@@ -107,7 +107,7 @@ camera:
 
 **go2rtc.substream_width** (for example 640, at most 1280) adds a `<cam_name>_sub` stream to each camera at that width, for grid views and NVR substreams: `rtsp://<HA host>:8554/<cam_name>_sub`. go2rtc transcodes it with ffmpeg only while it has a viewer, and each viewer costs one encode, so check the CPU of a small host. **camera.options[].substream_width** sets one camera's width; `0` turns it off for that camera.
 
-**go2rtc.substream** adds the `<cam_name>_sub` stream from each TUTK camera's own SD channel (360p) instead, with no transcode and no CPU cost. A WebRTC camera gets a copy of its main stream, with no second session. When the main stream asks for a profile (**camera.webrtc_profile**, or `2k` on the Bulb Cam at quality `hd`), go2rtc transcodes it to 640 wide instead. Use it for Frigate detect. On a TUTK camera it opens a second session to the camera; if the main stream drops to SD, turn it off for that camera with **camera.options[].substream: false**. Substream Width wins when both are set, and is the only kind for Gwell P2P cameras and the V1 (`WYZEC1`), which streams only 1080p.
+**go2rtc.substream** adds the `<cam_name>_sub` stream from each TUTK camera's own SD channel (360p) instead, with no transcode and no CPU cost. A WebRTC camera gets a copy of its main stream, with no second session. When the main stream asks for a profile (**camera.webrtc_profile**, or `2k` on the Bulb Cam at quality `hd`), go2rtc transcodes it to 640 wide instead. A Lake camera (Pan v4, Bulb Cam Pan, Solar Cam Pan) gets a 640 wide H.264 transcode, for players that cannot show its HEVC stream. Use it for Frigate detect. On a TUTK camera it opens a second session to the camera; if the main stream drops to SD, turn it off for that camera with **camera.options[].substream: false**. Substream Width wins when both are set, and is the only kind for Gwell P2P cameras and the V1 (`WYZEC1`), which streams only 1080p.
 
 With **audio: false**, a TUTK camera's stream has no audio track and no intercom.
 

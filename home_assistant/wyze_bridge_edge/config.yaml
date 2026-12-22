@@ -7,7 +7,7 @@ description: >-
 slug: wyze_bridge_edge
 url: https://github.com/IDisposable/docker-wyze-bridge/tree/dev
 image: ghcr.io/idisposable/docker-wyze-bridge-homeassistant-edge
-version: 5.6.1-edge202612220032
+version: 5.7.0-edge202612220528
 stage: experimental
 arch:
   - amd64
@@ -88,6 +88,8 @@ schema:
     audio: bool?
     siren_enabled: bool?
     webrtc_profile: str?
+    stream_linger: 'match(^\d+[smh]?$)?'
+    lake_linger: 'match(^\d+[smh]?$)?'
     lan_ip_resolve: bool?
     lan_ip_sweep: bool?
     lan_ip_recheck: 'match(^\d+[smhd]?$)?'
@@ -155,6 +157,7 @@ schema:
     deadman_timeout: 'match(^\d+[smh]?$)?'
     stall_timeout: 'match(^\d+[smh]?$)?'
     reconnect_delay: 'match(^\d+[smh]?$)?'
+    linger: 'match(^\d+[smh]?$)?'
     port: port?
     manual_ips:
       - mac: str?
@@ -171,6 +174,10 @@ schema:
         port_sweep: bool?
         no_webrtc: bool?
         gwell_lenses: int(0,2)?
+        is_lake: bool?
+        lake_resolution: str?
+        lake_sealed: bool?
+        lake_wakeup: bool?
   go2rtc:
     api_port: port?
     api_username: str?
