@@ -197,7 +197,7 @@ services:
             # - GWELL_LAN_IPS=AABBCCDDEEFF=10.0.0.50,112233445566=10.0.0.51
 
             # ── Sessions after the last viewer ───────────────────
-            # - STREAM_LINGER=5s                  # TUTK and WebRTC cameras; 0 = stop at once
+            # - STREAM_LINGER=30s                 # TUTK and WebRTC cameras; 0 = stop at once
 
             # ── Lake cameras (Pan v4, Bulb Cam Pan, Solar Cam Pan) ─
             # - LAKE_LINGER=15s                   # keep a session this long after the last viewer; 0 = stop at once

@@ -692,7 +692,7 @@ Everything is controlled by environment variables. See
 | `WYZE_API_KEY` | yes | API Key from Wyze Developer Console |
 | `WYZE_TOTP_KEY` | optional | TOTP secret for accounts with 2FA enabled |
 | `BRIDGE_IP` | for WebRTC | Host IP that browsers reach the bridge at; injected as a WebRTC ICE candidate |
-| `STREAM_LINGER` | no | Time that the session of a TUTK or WebRTC camera stays open after the last viewer leaves (default `5s`), so a move from the dashboard to the camera's page does not connect again. `0` ends it at once |
+| `STREAM_LINGER` | no | Time that the session of a TUTK or WebRTC camera stays open after the last viewer leaves (default `30s`), so a move from the dashboard to the camera's page does not connect again. `0` ends it at once |
 | `LAKE_LINGER` | no | Time that a Lake camera's session stays open after the last viewer leaves (default `15s`). A new viewer in that time gets the picture at once. `0` ends it at once |
 | `GWELL_LINGER` | no | The same for an OG or a Window Cam (default `45s`) |
 | `WEBRTC_PROFILE` | no | Profile go2rtc asks a WebRTC camera for, for example `2k`; `none` asks for nothing. Not set: the Bulb Cam asks for `2k` at quality `hd` (see [Bulb Cam](#bulb-cam-hl_bc)). Per camera: `WEBRTC_PROFILE_<CAM>` |

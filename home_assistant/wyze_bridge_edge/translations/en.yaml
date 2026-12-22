@@ -106,9 +106,9 @@ configuration:
         name: Stream Linger
         description: >-
           Time that the session of a TUTK or WebRTC camera stays open after
-          its last viewer leaves, for example 5s. A move from the dashboard
+          its last viewer leaves, for example 30s. A move from the dashboard
           to the camera's page then does not connect again. 0 ends the
-          session at once. Default 5s.
+          session at once. Default 30s.
       lake_linger:
         name: Lake Linger
         description: >-

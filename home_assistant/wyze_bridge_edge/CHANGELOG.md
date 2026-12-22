@@ -20,7 +20,7 @@ Edge builds are numbered `5.7.0-edgeYYYYMMDDHHMM`.
 	and seitzbg for the protocol work.
 - **Model overrides**: `is_lake`, `lake_resolution`, `lake_sealed` and
 	`lake_wakeup`.
-- **Faster camera pages**: a camera's session stays open for 5 s after
+- **Faster camera pages**: a camera's session stays open for 30 s after
 	its last viewer leaves, so a move from the dashboard to the
 	camera's page does not connect again. **camera.stream_linger**
 	(`STREAM_LINGER`) sets the time, `0` turns it off. A frozen camera

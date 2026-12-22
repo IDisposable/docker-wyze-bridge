@@ -325,7 +325,7 @@ func Load() (*Config, error) {
 		GwellStallTimeout:   envDuration("GWELL_STALL_TIMEOUT", 0),
 		GwellReconnectDelay: envDuration("GWELL_RECONNECT_DELAY", 0),
 		GwellLinger:         envDuration("GWELL_LINGER", 45*time.Second),
-		StreamLinger:        envDuration("STREAM_LINGER", 5*time.Second),
+		StreamLinger:        envDuration("STREAM_LINGER", 30*time.Second),
 		LakeLinger:          envDuration("LAKE_LINGER", 15*time.Second),
 		ModelOverrides:      env("MODEL_OVERRIDES", ""),
 		WebRTCProfile:       env("WEBRTC_PROFILE", ""),
