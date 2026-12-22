@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.6.1
+
+Not released yet. The changes so far are in the edge add-on's
+CHANGELOG under 5.6.1-edge.
+
 ## 5.6.0
 
 The go2rtc fork pin moves from `0bb59f9` to `4119660`.
