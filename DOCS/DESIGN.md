@@ -1287,8 +1287,10 @@ Three-stage Alpine build: compile the `IDisposable/go2rtc` fork
 (`GO2RTC_REF`) plus `video-rtc.js`, build our two Go binaries
 (`wyze-bridge`, `gwell-proxy`), then assemble a runtime image with
 ffmpeg bundled. Multi-arch via `TARGETARCH` (`amd64`, `arm64`).
-`cycle.sh` reads `GO2RTC_REF` and builds the same commit for local
-dev. See `docker/Dockerfile` for the current recipe.
+`GO2RTC_REF` in `docker/Dockerfile` is the commit for release builds.
+Edge and beta builds, `cycle.sh` and the devcontainer use the head of
+the fork's `edge` branch. See `docker/Dockerfile` for the current
+recipe.
 
 Volumes: `/config` (state file, generated go2rtc.yaml, gwell token
 cache), `/media` (snapshots + recordings). HA add-on re-roots `/media`
@@ -1329,9 +1331,10 @@ dependency graph; nothing outside `cmd/gwell-proxy` links it.
 
 ### 11.1 go2rtc API stability
 
-`GO2RTC_REF` is pinned in the Dockerfile and surfaced in `cycle.sh`
-so dev and container stay in lockstep. Bump the commit and test
-streaming plus one TUTK control command together.
+Release builds use the commit in `docker/Dockerfile` (`GO2RTC_REF`).
+Edge and local builds use the head of the fork's `edge` branch, so they
+get a change first. When you bump the commit, test streaming plus one
+TUTK control command.
 
 ### 11.2 Wyze cloud API changes
 
