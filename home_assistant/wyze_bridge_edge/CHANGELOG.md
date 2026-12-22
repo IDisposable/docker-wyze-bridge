@@ -36,6 +36,9 @@ Edge builds are numbered `5.7.0-edgeYYYYMMDDHHMM`.
 
 **Fixes**
 
+- **A slow camera could lose its new connection**: after a failed
+	connection, the health check could restart the stream while a player
+	was already connecting again. It now lets that connection finish.
 - **Migration guide**: the Quick Start uses the `latest` image tag
 	(there is no `go` tag) and points to Breaking Changes first. "What
 	Works the Same" now gives the new names of the renamed variables.

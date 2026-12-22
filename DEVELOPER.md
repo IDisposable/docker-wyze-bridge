@@ -316,35 +316,32 @@ stable still lands on `dev` first and ships in a release PR.
 4. HA users on the edge channel see an "update available" within
    minutes.
 
-When you start a new minor cycle, bump **both** on `dev` in the same
-commit:
+When you start a new cycle, change only the edge add-on on `dev`:
 
-- `home_assistant/wyze_bridge_edge/config.yaml` → new edge base
-	(e.g. `4.5.0-edge` — CI strips any prior stamp and
-	appends the current timestamp).
-- `home_assistant/wyze_bridge/config.yaml` → the eventual stable
-	version (e.g. `4.5.0`).
+- `home_assistant/wyze_bridge_edge/config.yaml`: the new edge base (for
+	example `4.5.0-edge`). CI removes an old stamp and adds the current
+	one.
+- `home_assistant/wyze_bridge_edge/CHANGELOG.md`: a new top section for
+	that version.
 
-Both `CHANGELOG.md` files should get the matching top entry at the
-same time so edge users see accurate notes on the first edge build
-and stable users see them the moment the merge lands.
-
-**Why bump stable on `dev`?** The `addon-stable` job builds the moment
-`main` is pushed and reads `home_assistant/wyze_bridge/config.yaml`
-at that commit to derive the image tag. If the merge lands with the
-old version still in the file, `addon-stable` publishes the new
-code under the *old* tag — HA users on the previous release get
-silent code updates without a version bump, and the eventual `v4.5.0`
-tag's `version-bump` job commits with `[skip ci]` so no build fires
-for the new tag. Keeping the config in lockstep on `dev` makes the
-merge idempotent: `addon-stable` publishes `4.5.0` on merge, the tag
-build publishes `4.5.0` again (harmless, same tag), and `version-bump`
-becomes a no-op.
+**Do not change the stable version or its CHANGELOG before the release
+cut.** HA reads the stable add-on's `config.yaml` off `dev`, the default
+branch. A version there that is not published shows as an update to each
+stable user, and the update fails because the image does not exist.
 
 ### Promoting an edge release to stable
 
-When `dev` is ready to become the new stable (both config.yaml files
-already bumped per the note above):
+When `dev` is ready to become the new stable, make one
+`Release X.Y.Z` commit on `dev`. It syncs the stable add-on, and sets
+its version and its CHANGELOG section. Push it only when you are ready
+to merge the release PR and push the tag: from that push until
+`addon-stable` publishes the image, HA offers an update that it cannot
+install.
+
+`addon-stable` tags the image with the stable `config.yaml` version, so
+the release commit must have the new version. A push to `main` with a
+version that is already tagged on another commit fails, because it would
+publish new code under an old version.
 
 **Sync the stable add-on first.** Between releases the stable folder
 lags the edge folder. At the release cut, copy every file of

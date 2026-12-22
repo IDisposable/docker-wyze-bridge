@@ -305,3 +305,37 @@ func TestStreamOk_IdleAndStaleErrorReadOk(t *testing.T) {
 		t.Error("a stale error should not keep a camera marked unhealthy")
 	}
 }
+
+func TestRetryIfStalled_NewDialIsNotCut(t *testing.T) {
+	// A player that connects after a failed dial starts a new one, which the
+	// next health poll must not cut.
+	mgr, cam, puts := newRetryMgr(t)
+	now := time.Now()
+	cam.recordError("wyze: connect failed: discovery timeout", now.Add(-20*time.Second))
+	cam.AddPuller(1)
+
+	mgr.retryIfStalled(cam, false, 1, now.Add(3*time.Second))
+	if n := puts(); n != 0 {
+		t.Fatalf("go2rtc PUTs = %d during a new dial, want 0", n)
+	}
+
+	// The new dial fails too, so the next due poll restarts the stream.
+	cam.recordError("wyze: connect failed: discovery timeout", now.Add(10*time.Second))
+	mgr.retryIfStalled(cam, false, 1, now.Add(2*time.Minute))
+	if n := puts(); n != 1 {
+		t.Errorf("go2rtc PUTs = %d after the new dial failed, want 1", n)
+	}
+}
+
+func TestRetryIfStalled_DialGraceEnds(t *testing.T) {
+	// A dial that gives no video and no error does not block the restart.
+	mgr, cam, puts := newRetryMgr(t)
+	now := time.Now()
+	cam.recordError("wyze: connect failed: discovery timeout", now.Add(-20*time.Second))
+	cam.AddPuller(1)
+
+	mgr.retryIfStalled(cam, false, 1, now.Add(dialGrace+time.Second))
+	if n := puts(); n != 1 {
+		t.Errorf("go2rtc PUTs = %d, want 1", n)
+	}
+}

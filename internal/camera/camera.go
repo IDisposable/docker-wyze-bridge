@@ -89,6 +89,8 @@ type Camera struct {
 	// so without this a dashboard waiting on a dead camera would read
 	// as "idle" instead of "no video". See video.go.
 	pullers int
+	// pulledAt is when the last of them connected.
+	pulledAt time.Time
 	// Video flow bookkeeping; see video.go. video/lastBytes/stalledPolls
 	// are poll-to-poll state reset whenever the camera leaves
 	// StateStreaming. lastVideo, lastError and lastErrorAt are history.
