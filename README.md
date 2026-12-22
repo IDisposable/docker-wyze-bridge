@@ -1010,7 +1010,7 @@ warning to the log. The registry feeds three surfaces:
 
 Current categories that report:
 
-- **`auth`** — Wyze API login or token refresh failed (bad credentials, MFA without a configured `WYZE_TOTP_KEY`, Wyze cloud down). Cleared automatically when the next attempt succeeds.
+- **`auth`** — Wyze API login or token refresh failed (bad credentials, MFA without a configured `WYZE_TOTP_KEY`, Wyze cloud down). The bridge waits between failed logins (30 s, doubled to 15 min; the time Wyze gives for a rate limit). Cleared automatically when the next attempt succeeds. A restart of the bridge ends the wait.
 - **`config`** — invalid `RECORD_PATH` / `RECORD_FILE_NAME` template (missing strftime tokens), malformed `RECORD_CMD` override, etc.
 - **`record_cmd/<cam>`** — a per-camera `RECORD_CMD` template failed to parse; bridge fell back to the built-in argv.
 - **`camera/chronic/<cam>`** — a camera has failed to connect ≥10 consecutive times (stuck in error state behind a 5-minute backoff). Cleared when that camera next reaches `streaming`.

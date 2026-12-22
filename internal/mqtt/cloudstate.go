@@ -73,6 +73,9 @@ func (c *Client) RunCloudPoller(ctx context.Context, interval time.Duration) {
 			props, err := reader.GetPropertyList(info)
 			if err != nil {
 				c.log.Debug().Err(err).Str("cam", cam.Name()).Msg("cloud property read failed")
+				if wyzeapi.IsBackoff(err) {
+					break
+				}
 				continue
 			}
 			c.publishCloudProps(cam, props)

@@ -526,8 +526,10 @@ func (m *Manager) HealthCheck(ctx context.Context) {
 // RunDiscoveryLoop runs the discovery + connect + health check loop.
 func (m *Manager) RunDiscoveryLoop(ctx context.Context) {
 	// Initial discovery
+	var retryC <-chan time.Time
 	if err := m.Discover(ctx); err != nil {
 		m.log.Error().Err(err).Msg("initial discovery failed")
+		retryC = time.After(discoveryRetryWait(err))
 	}
 	m.ConnectAll(ctx)
 
@@ -562,8 +564,18 @@ func (m *Manager) RunDiscoveryLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-refreshTicker.C:
+			retryC = nil
 			if err := m.Discover(ctx); err != nil {
 				m.log.Error().Err(err).Msg("discovery refresh failed")
+				retryC = time.After(discoveryRetryWait(err))
+			}
+			m.ConnectAll(ctx)
+		case <-retryC:
+			retryC = nil
+			if err := m.Discover(ctx); err != nil {
+				m.log.Warn().Err(err).Msg("discovery retry failed")
+				retryC = time.After(discoveryRetryWait(err))
+				continue
 			}
 			m.ConnectAll(ctx)
 		case <-healthTicker.C:
@@ -577,6 +589,16 @@ func (m *Manager) RunDiscoveryLoop(ctx context.Context) {
 			m.RecheckLanIPs(ctx)
 		}
 	}
+}
+
+// discoveryRetry is the wait after a failed discovery, so a short Wyze
+// failure does not cost a full REFRESH_INTERVAL.
+const discoveryRetry = time.Minute
+
+// discoveryRetryWait is the wait before discovery runs again after err:
+// discoveryRetry, or longer when Wyze or a paused login asks for it.
+func discoveryRetryWait(err error) time.Duration {
+	return max(discoveryRetry, wyzeapi.BackoffWait(err))
 }
 
 // firstLanRecheck is how soon after startup the first LAN IP recheck

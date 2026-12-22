@@ -53,8 +53,18 @@ func wyzeErrorHint(code string) string {
 
 // classifyNetworkError wraps a net/http transport error with a hint
 // that distinguishes DNS failures, timeouts, connection refused,
-// etc. so the operator can act on what they see in the log.
+// etc. so the operator can act on what they see in the log. The result
+// is a *networkError.
 func classifyNetworkError(err error) error {
+	return &networkError{describeNetworkError(err)}
+}
+
+// networkError is a request that got no reply from Wyze.
+type networkError struct{ error }
+
+func (e *networkError) Unwrap() error { return e.error }
+
+func describeNetworkError(err error) error {
 	if _, ok := errors.AsType[*net.DNSError](err); ok {
 		return fmt.Errorf("Wyze cloud DNS lookup failed (%v) — check network / DNS resolver", err)
 	}
@@ -107,9 +117,14 @@ func (c *Client) withFreshAuth(call func(auth *AuthState) (map[string]any, error
 type RateLimitError struct {
 	Remaining int
 	ResetBy   string
+	// RetryAfter is the wait Wyze asked for, or 0.
+	RetryAfter time.Duration
 }
 
 func (e *RateLimitError) Error() string {
+	if e.ResetBy == "" {
+		return fmt.Sprintf("Wyze cloud rate limit; wait %s", e.wait().Round(time.Second))
+	}
 	return fmt.Sprintf("rate limited: %d remaining, reset by %s", e.Remaining, e.ResetBy)
 }
 
@@ -184,11 +199,17 @@ func (c *Client) validateResponse(resp *http.Response) (map[string]any, error) {
 	if remaining := resp.Header.Get("X-RateLimit-Limit"); remaining != "" {
 		n, _ := strconv.Atoi(remaining)
 		if n > 0 && n <= 10 {
+			resetBy := resp.Header.Get("X-RateLimit-Reset-By")
 			return nil, &RateLimitError{
-				Remaining: n,
-				ResetBy:   resp.Header.Get("X-RateLimit-Reset-By"),
+				Remaining:  n,
+				ResetBy:    resetBy,
+				RetryAfter: untilTime(time.UnixDate, resetBy),
 			}
 		}
+	}
+	// The body of a 429 is not always JSON.
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return nil, &RateLimitError{RetryAfter: retryAfter(resp.Header.Get("Retry-After"))}
 	}
 
 	bodyBytes, err := io.ReadAll(resp.Body)
@@ -241,9 +262,6 @@ func (c *Client) validateResponse(resp *http.Response) (map[string]any, error) {
 
 	if resp.StatusCode >= 500 {
 		return nil, fmt.Errorf("Wyze cloud HTTP %d (%s) — cloud is degraded, will retry", resp.StatusCode, http.StatusText(resp.StatusCode))
-	}
-	if resp.StatusCode == http.StatusTooManyRequests {
-		return nil, fmt.Errorf("Wyze cloud HTTP 429 (rate limited) — back off and retry")
 	}
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
 		return nil, fmt.Errorf("Wyze cloud HTTP %d (%s) — check WYZE_API_ID / WYZE_API_KEY, account may be locked", resp.StatusCode, http.StatusText(resp.StatusCode))

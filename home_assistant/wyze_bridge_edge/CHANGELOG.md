@@ -1,5 +1,18 @@
 # Changelog
 
+## 5.8.0-edge
+
+Edge builds are numbered `5.8.0-edgeYYYYMMDDHHMM`.
+
+**Changes**
+
+- **Login back-off**: after a failed Wyze login the bridge waits before
+	it tries again, 30 s at first and 15 minutes at most. When Wyze
+	limits the bridge, it waits for the time that Wyze gives. Wyze can
+	block your address when a login fails again and again.
+- **Camera list retry**: when the camera list fails to load, the bridge
+	tries again after one minute, not after **REFRESH_INTERVAL**.
+
 ## 5.7.0-edge
 
 Edge builds are numbered `5.7.0-edgeYYYYMMDDHHMM`.
