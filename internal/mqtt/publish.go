@@ -84,6 +84,7 @@ func (c *Client) PublishBridgeState(online bool) {
 // another route (the WebUI's flip buttons, say) on the same retained
 // state topic the MQTT set handler uses, so HA's switches follow.
 func (c *Client) PublishProperty(camName, property, value string) {
+	c.noteCloudSet(camName)
 	if !c.IsConnected() {
 		return
 	}

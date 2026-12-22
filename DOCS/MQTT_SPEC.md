@@ -27,6 +27,10 @@ current Go rewrite implementation plan.
 	the same poll uses `get_iot_prop` and also publishes power and, for a battery
 	camera, the battery level. The commands go to that service too. It has no
 	reboot command.
+- A devicemgmt model with a light and no battery (`LD_CFP`, `GW_GC1`,
+	`HL_PAN4`, `HL_BCP`) is read every 25s, to see a light that motion turns
+	on. The cloud shows a change after about 3s, so the bridge does not read a
+	camera for 10s after a command.
 
 Legend used in this document:
 
@@ -119,7 +123,7 @@ property is set from the WebUI's camera controls
 | `{topic}/{cam}/hor_flip` | `1` / `2` | switch | `param_info` 6; `1`=normal, `2`=flipped |
 | `{topic}/{cam}/ver_flip` | `1` / `2` | switch | `param_info` 7; `1`=normal, `2`=flipped. The Wyze app's Rotate 180 sets both to `2` |
 | `{topic}/{cam}/alarm` | `on` / `off` | siren | Cloud `P1049` (`1` on, `2` off), read every 5 min. Devicemgmt models: siren `state` |
-| `{topic}/{cam}/spotlight` | `on` / `off` | switch | Cloud `P1056` (`1` on, `2` off), read every 5 min. Not on a camera with the garage door controller (`HL_CGDC`). Devicemgmt models: `on` of the spotlight or the floodlight |
+| `{topic}/{cam}/spotlight` | `on` / `off` | switch | Cloud `P1056` (`1` on, `2` off), read every 5 min. Not on a camera with the garage door controller (`HL_CGDC`). Devicemgmt models: `on` of the spotlight or the floodlight, every 25s without a battery |
 | `{topic}/{cam}/recording` | `ON` / `OFF` | switch | Bridge-managed recording |
 | `{topic}/{cam}/camera_info` | JSON object | — | `{ip, model, fw_version, mac}` |
 | `{topic}/{cam}/stream_info` | JSON object | — | `{rtsp_url, webrtc_url, hls_url}`, and `rtsp_sub_url` when the camera has a substream |

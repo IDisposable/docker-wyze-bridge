@@ -18,12 +18,26 @@ type cloudReader interface {
 }
 
 // cloudPollInterval is how often the cloud properties of each camera
-// are read. cloudPollDelay is the wait before the first read, so
-// discovery and the first connects go first.
+// are read. lightPollInterval is for a camera with a cloud light, to see
+// a light that motion turns on: the OG keeps it on for 30 s.
+// cloudPollDelay is the wait before the first read, so discovery and the
+// first connects go first. The cloud shows a command after about 3 s; for
+// cloudSettle after one, a read can give the old value.
 const (
 	cloudPollInterval = 5 * time.Minute
+	lightPollInterval = 25 * time.Second
 	cloudPollDelay    = 30 * time.Second
+	cloudSettle       = 10 * time.Second
 )
+
+// pollInterval is the time between the cloud reads of a camera. A battery
+// camera has the normal interval: it is not known if a read wakes it.
+func pollInterval(info wyzeapi.CameraInfo) time.Duration {
+	if info.HasCloudLight() && !info.HasBattery() {
+		return lightPollInterval
+	}
+	return cloudPollInterval
+}
 
 // PublishCloudInfo publishes what the last device list said about cam:
 // the Wi-Fi signal on wifi (signal_strength) and rssi (dBm), and the
@@ -44,16 +58,14 @@ func (c *Client) PublishCloudInfo(cam *camera.Camera) {
 	}
 }
 
-// RunCloudPoller reads the cloud state of each camera every interval and
-// publishes it. Blocks until ctx ends.
-func (c *Client) RunCloudPoller(ctx context.Context, interval time.Duration) {
+// RunCloudPoller reads the cloud state of each camera every pollInterval
+// and publishes it. Blocks until ctx ends.
+func (c *Client) RunCloudPoller(ctx context.Context) {
 	reader, ok := c.wyzeAPI.(cloudReader)
 	if !ok {
 		return
 	}
-	if interval <= 0 {
-		interval = cloudPollInterval
-	}
+	due := map[string]time.Time{}
 	wait := cloudPollDelay
 	for {
 		select {
@@ -61,39 +73,70 @@ func (c *Client) RunCloudPoller(ctx context.Context, interval time.Duration) {
 			return
 		case <-time.After(wait):
 		}
-		wait = interval
-		if !c.IsConnected() {
-			continue
-		}
-		for _, cam := range c.camMgr.Cameras() {
-			if ctx.Err() != nil {
-				return
-			}
-			if err := c.pollCloud(reader, cam); err != nil {
-				c.log.Debug().Err(err).Str("cam", cam.Name()).Msg("cloud state read failed")
-				if wyzeapi.IsBackoff(err) {
-					break
-				}
-			}
+		wait = lightPollInterval
+		if c.IsConnected() {
+			c.pollDue(ctx, reader, c.camMgr.Cameras(), due, time.Now())
 		}
 	}
 }
 
+// pollDue reads the cameras whose time in due has come. A camera whose read
+// failed waits cloudPollInterval.
+func (c *Client) pollDue(ctx context.Context, reader cloudReader, cams []*camera.Camera, due map[string]time.Time, now time.Time) {
+	for _, cam := range cams {
+		if ctx.Err() != nil {
+			return
+		}
+		name := cam.Name()
+		if now.Before(due[name]) || c.cloudSetSince(name, now.Add(-cloudSettle)) {
+			continue
+		}
+		interval := pollInterval(cam.GetInfo())
+		err := c.pollCloud(reader, cam)
+		if err != nil {
+			interval = cloudPollInterval
+			c.log.Debug().Err(err).Str("cam", name).Msg("cloud state read failed")
+		}
+		// The loop wakes each lightPollInterval; the second keeps a camera
+		// from missing its turn by some milliseconds.
+		due[name] = now.Add(interval - time.Second)
+		if wyzeapi.IsBackoff(err) {
+			return
+		}
+	}
+}
+
+// noteCloudSet records that the bridge just set something on a camera.
+func (c *Client) noteCloudSet(camName string) {
+	c.cloudSets.Store(camName, time.Now())
+}
+
+func (c *Client) cloudSetSince(camName string, t time.Time) bool {
+	at, ok := c.cloudSets.Load(camName)
+	return ok && at.(time.Time).After(t)
+}
+
+// pollCloud reads and publishes the cloud state of cam. It drops the state
+// when the bridge set something during the read.
 func (c *Client) pollCloud(reader cloudReader, cam *camera.Camera) error {
-	info := cam.GetInfo()
+	info, start := cam.GetInfo(), time.Now()
 	if info.UsesDeviceMgmt() {
 		state, err := reader.GetDeviceState(info)
 		if err != nil {
 			return err
 		}
-		c.publishDeviceState(cam, state)
+		if !c.cloudSetSince(cam.Name(), start) {
+			c.publishDeviceState(cam, state)
+		}
 		return nil
 	}
 	props, err := reader.GetPropertyList(info)
 	if err != nil {
 		return err
 	}
-	c.publishCloudProps(cam, props)
+	if !c.cloudSetSince(cam.Name(), start) {
+		c.publishCloudProps(cam, props)
+	}
 	return nil
 }
 

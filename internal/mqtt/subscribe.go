@@ -275,5 +275,6 @@ func (c *Client) cloudPower(cam *camera.Camera, power string) {
 		return
 	}
 	cam.SetPower(power)
+	c.noteCloudSet(cam.Name())
 	c.PublishPower(cam.Name(), power)
 }

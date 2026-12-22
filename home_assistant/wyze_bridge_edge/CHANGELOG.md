@@ -14,7 +14,8 @@ Edge builds are numbered `5.8.0-edgeYYYYMMDDHHMM`.
 	notifications and motion detection now work on Pan v4, Bulb Cam Pan,
 	Solar Cam Pan, Battery Cam Pro, Floodlight Pro, OG and OG 3X. Before,
 	Wyze accepted these commands and the camera did nothing. Their state
-	is read every 5 minutes. These cameras have no reboot command, so
+	is read every 25 seconds, or every 5 minutes for a battery camera and
+	the OG 3X. These cameras have no reboot command, so
 	their Reboot button is gone. We could not test most of these models,
 	so please report how yours works.
 - **Pan and tilt for Pan v4, Bulb Cam Pan and Solar Cam Pan**: the
@@ -30,8 +31,8 @@ Edge builds are numbered `5.8.0-edgeYYYYMMDDHHMM`.
 - **OG spotlight**
 	([#213](https://github.com/IDisposable/docker-wyze-bridge/issues/213)):
 	the OG has a Spotlight switch in Home Assistant and on its page. The
-	bridge reads the state every 5 minutes, so it can miss a light that
-	motion turns on for a short time.
+	switch also shows a light that motion or a Wyze rule turns on, up to
+	25 seconds late. It can miss a light that is on for less time.
 - **Pan v1 and other cameras with TUTK SDK 3.1**
 	([#203](https://github.com/IDisposable/docker-wyze-bridge/issues/203)):
 	the login worked, but the camera ignored each command and gave no

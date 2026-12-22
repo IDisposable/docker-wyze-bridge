@@ -393,7 +393,7 @@ func main() {
 	if mqttClient != nil {
 		startedAt := time.Now()
 		go safe.Loop(ctx, "mqtt param poller", func(ctx context.Context) { mqttClient.RunParamPoller(ctx, 0) })
-		go safe.Loop(ctx, "mqtt cloud poller", func(ctx context.Context) { mqttClient.RunCloudPoller(ctx, 0) })
+		go safe.Loop(ctx, "mqtt cloud poller", mqttClient.RunCloudPoller)
 		go safe.Loop(ctx, "mqtt metrics", func(ctx context.Context) {
 			mqttClient.RunMetricsPublisher(ctx, 30*time.Second,
 				func() int { return int(time.Since(startedAt).Seconds()) },
