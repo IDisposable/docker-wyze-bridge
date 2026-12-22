@@ -1,12 +1,13 @@
 name: Wyze Bridge (Edge)
 description: >-
   WebRTC/RTSP/HLS bridge for Wyze cameras.
-  Stream your Wyze cameras locally without cloud dependencies.
+  Stream your Wyze cameras locally. Login, camera list and WebRTC
+  setup use the Wyze cloud.
   Edge channel — tracks the dev branch. May be unstable.
 slug: wyze_bridge_edge
 url: https://github.com/IDisposable/docker-wyze-bridge/tree/dev
 image: ghcr.io/idisposable/docker-wyze-bridge-homeassistant-edge
-version: 5.6.0-edge202612220004
+version: 5.6.1-edge202612220032
 stage: experimental
 arch:
   - amd64

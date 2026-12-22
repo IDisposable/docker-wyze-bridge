@@ -1,6 +1,6 @@
 # Wyze Bridge for Home Assistant
 
-Stream your Wyze cameras locally via WebRTC, RTSP, and HLS — no cloud required.
+Stream your Wyze cameras via WebRTC, RTSP and HLS. Video normally goes from the camera to the bridge on your LAN. The Wyze cloud is necessary for the login and the camera list, which need a Wyze API key, and for the WebRTC setup of doorbells and other WebRTC cameras.
 
 ## Setup
 

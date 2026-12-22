@@ -1,5 +1,30 @@
 # Changelog
 
+## 5.6.1-edge
+
+Edge builds are numbered `5.6.1-edgeYYYYMMDDHHMM`.
+
+**Changes**
+
+- **Old variable names**: at startup the bridge logs a warning for
+	each variable name from before 4.0 that is set, such as `WB_AUTH`,
+	`WB_IP`, `SNAPSHOT_INT` and `IMG_DIR`, with its new name. The
+	bridge still ignores the old names. The full list is in
+	MIGRATION.md, "Env Variable Renames".
+
+**Fixes**
+
+- **Migration guide**: the Quick Start uses the `latest` image tag
+	(there is no `go` tag) and points to Breaking Changes first. "What
+	Works the Same" now gives the new names of the renamed variables.
+	The image size claim is gone.
+- **ONVIF ports**: the README compose example has commented lines for
+	8600 (ONVIF) and 1984 (the ONVIF snapshot URI), and
+	`ONVIF_ENABLED=true`.
+- **Wyze cloud use**: the add-on docs say what needs the Wyze cloud:
+	the login and camera list (with a Wyze API key), and the WebRTC
+	setup of doorbells and other WebRTC cameras.
+
 ## 5.6.0-edge
 
 Edge builds are numbered `5.6.0-edgeYYYYMMDDHHMM`.
