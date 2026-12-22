@@ -132,7 +132,7 @@ func RegisterModel(model string, spec ModelSpec) {
 //
 // Flag names (case-insensitive): name, is_gwell, is_gwell_p2p,
 // is_webrtc, is_pan, is_doorbell, port_sweep, no_webrtc, gwell_lenses,
-// is_lake, lake_resolution, lake_sealed, lake_wakeup.
+// is_lake, lake_resolution, lake_sealed, lake_wakeup, is_battery.
 // Returns a slice of (model, err)
 // for entries that failed to parse so the caller can log them; the
 // successful entries are applied regardless.
@@ -189,6 +189,8 @@ func ApplyModelOverrides(raw string) []ModelOverrideError {
 				spec.LakeSealed = parseBoolFlag(v)
 			case "lake_wakeup":
 				spec.LakeWakeup = parseBoolFlag(v)
+			case "is_battery":
+				spec.Battery = parseBoolFlag(v)
 			case "gwell_lenses":
 				n, err := strconv.Atoi(v)
 				if err != nil || n < 0 || n > 2 {

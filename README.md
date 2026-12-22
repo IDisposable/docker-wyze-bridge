@@ -218,6 +218,9 @@ the camera, `2k` when not set), `lake_wakeup=true` for a battery camera,
 and `lake_sealed=true` for a camera that ignores plain commands and gives
 no video.
 
+`MODEL_OVERRIDES=<MODEL>:is_battery=true` adds the battery level sensor to a
+model that the bridge does not know as a battery camera.
+
 ### Cameras whose LAN IP changed (`discovery timeout`)
 
 The Wyze cloud reports each camera's LAN IP, but only as of the last

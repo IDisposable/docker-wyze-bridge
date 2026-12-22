@@ -419,8 +419,9 @@ configuration:
           32761. `no_webrtc` keeps the camera on TUTK when TUTK fails.
           `gwell_lenses` sets night vision over a Gwell control session.
           `is_lake` streams over Wyze's Agora service and has priority over
-          the other paths. Not set, `port_sweep`, `no_webrtc`,
-          `gwell_lenses`, `is_lake` and the `lake_` options keep the
+          the other paths. `is_battery` adds a battery level sensor. Not set,
+          `port_sweep`, `no_webrtc`,
+          `gwell_lenses`, `is_lake`, the `lake_` options and `is_battery` keep the
           built-in value. See DEVELOPER.md, "Adding a camera model".
         fields:
           model:
@@ -479,6 +480,12 @@ configuration:
             description: >-
               Wake a battery camera before the stream starts. On for the
               Solar Cam Pan
+          is_battery:
+            name: Battery Camera
+            description: >-
+              Show the battery level in Home Assistant. On for the Outdoor,
+              Outdoor V2, Battery Cam Pro, Solar Cam Pan, Doorbell Pro and
+              Doorbell Duo
 
   go2rtc:
     name: go2rtc

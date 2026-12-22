@@ -31,6 +31,7 @@ Edge builds are numbered `5.8.0-edgeYYYYMMDDHHMM`.
 	how yours works, and how far one step turns it.
 - **Battery level**: a Home Assistant sensor for Outdoor, Outdoor V2,
 	Battery Cam Pro, Solar Cam Pan, Doorbell Pro and Doorbell Duo.
+	For another battery model, set `is_battery` in **Model Overrides**.
 - **Camera list retry**: when the camera list fails to load, the bridge
 	tries again after one minute, not after **REFRESH_INTERVAL**.
 - **A camera that is off**: the error for a Lake camera now says so.

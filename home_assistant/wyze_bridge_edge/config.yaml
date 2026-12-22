@@ -178,6 +178,7 @@ schema:
         lake_resolution: str?
         lake_sealed: bool?
         lake_wakeup: bool?
+        is_battery: bool?
   go2rtc:
     api_port: port?
     api_username: str?

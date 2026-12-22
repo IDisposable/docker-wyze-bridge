@@ -191,7 +191,7 @@ export_jq MODEL_OVERRIDES ';' '
         (if .no_webrtc != null then "no_webrtc=\(.no_webrtc)" else empty end),
         (if .gwell_lenses != null then "gwell_lenses=\(.gwell_lenses)" else empty end),
         (if .lake_resolution then "lake_resolution=\(.lake_resolution)" else empty end),
-        (("is_lake", "lake_sealed", "lake_wakeup") as $f
+        (("is_lake", "lake_sealed", "lake_wakeup", "is_battery") as $f
          | if .[$f] != null then "\($f)=\(.[$f])" else empty end)
       ] | join(","))'
 if [ -n "${MODEL_OVERRIDES:-}" ]; then

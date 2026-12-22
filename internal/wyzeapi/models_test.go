@@ -402,3 +402,22 @@ func TestLakeOverride(t *testing.T) {
 		t.Error("GW_GC1 did not go back to Gwell P2P")
 	}
 }
+
+func TestBatteryOverride(t *testing.T) {
+	saved := modelRegistry["GW_BE1"]
+	t.Cleanup(func() {
+		modelRegistry["GW_BE1"] = saved
+		delete(modelRegistry, "ME_TEST")
+	})
+
+	if errs := ApplyModelOverrides("ME_TEST:is_webrtc=true,is_battery=true;GW_BE1:is_battery=false"); len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	if !(CameraInfo{Model: "ME_TEST"}).HasBattery() {
+		t.Error("is_battery=true gave no battery")
+	}
+	be1 := CameraInfo{Model: "GW_BE1"}
+	if be1.HasBattery() || !be1.IsWebRTCStreamer() {
+		t.Error("is_battery=false did not clear the battery alone")
+	}
+}
