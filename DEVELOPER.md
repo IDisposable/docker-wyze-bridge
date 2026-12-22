@@ -399,19 +399,105 @@ git push origin vX.Y.Z
 gh workflow enable Docker
 ```
 
+#### Release sequence
+
+Push in two steps. The first push updates `main`'s copy of the edge
+folder, so the release PR merges with no conflict. The second push has
+only the release commit, so the time in which HA offers a version with no
+image is as short as possible. Replace `X.Y.Z`, `<pr>` and
+`<last-dev-sha>`.
+
+**1. Commit everything that is not the release.** This includes each
+change to `home_assistant/wyze_bridge_edge/`, the go2rtc fork pin in
+`docker/Dockerfile`, `ROADMAP.md` and `BACKLOG_ANALYSIS.md`.
+
+**2. Make the release commit.** It touches only the stable add-on, and
+the "latest release" line of `BACKLOG_ANALYSIS.md`.
+
 ```bash
-# 1. Open the release PR
-gh pr create --base main --head dev \
-  --title "Release v4.5.0" \
-  --body "## Changes since 4.4.x\n\n- ..."
+cd home_assistant
+for f in run.sh DOCS.md README.md translations/en.yaml; do
+  cp wyze_bridge_edge/$f wyze_bridge/$f
+done
+cd ..
+# By hand: config.yaml (version X.Y.Z, and options and schema from edge)
+# and CHANGELOG.md (new top section with the go2rtc fork pin line).
+diff -rq home_assistant/wyze_bridge home_assistant/wyze_bridge_edge
+diff home_assistant/wyze_bridge/config.yaml home_assistant/wyze_bridge_edge/config.yaml
+go vet ./... && go test ./...
+git add home_assistant/wyze_bridge BACKLOG_ANALYSIS.md
+git commit
+```
 
-# 2. Review + merge the PR in the GitHub UI or via
-gh pr merge --merge   # or --squash if you prefer linear history on main
+```text
+Release X.Y.Z
 
-# 3. Tag the release on main (must match stable config.yaml's version)
-git checkout main && git pull
-git tag v4.5.0
-git push origin v4.5.0
+The go2rtc fork pin moves from <old> to <new>: <what it brings>. The
+stable add-on's <files> now match edge. The stable CHANGELOG has the
+X.Y.Z notes.
+```
+
+**3. Push all but the release commit, and wait for the edge build.** It
+ends with an `edge: publish` commit on `dev` and on `main`.
+
+```bash
+git log --oneline origin/dev..HEAD   # the release commit is on top
+git push origin <last-dev-sha>:dev   # the commit below the release commit
+gh run list --workflow Docker --branch dev --limit 1
+gh run watch <run-id> --exit-status
+```
+
+**4. Push the release commit and open the PR.** Write the PR text to a
+file first.
+
+```bash
+git pull --rebase
+git push
+gh pr create --base main --head dev --title "Release X.Y.Z" --body-file <file>
+```
+
+```markdown
+## Summary
+
+Merges dev into main for the X.Y.Z stable release. The stable add-on goes
+from <old> to X.Y.Z, and its <files> now match edge. Full notes are in
+`home_assistant/wyze_bridge/CHANGELOG.md` under X.Y.Z.
+
+The go2rtc fork pin moves from `<old>` to `<new>`.
+
+## Breaking
+
+## Cameras
+
+## Fixes
+
+## Docs
+
+## Other
+
+- Not yet tested on hardware: <list>.
+```
+
+Leave out a group that has no entries.
+
+**5. Merge when the PR base check passes, then tag the merge commit.**
+Use a merge commit, not a squash: `dev` and `main` keep a common history,
+and the next release merges with no conflict.
+
+```bash
+gh pr merge <pr> --merge
+git fetch origin
+git tag vX.Y.Z "$(gh pr view <pr> --json mergeCommit --jq .mergeCommit.oid)"
+git show --no-patch --oneline vX.Y.Z
+git push origin vX.Y.Z
+```
+
+**6. Check the images.** Both runs must pass, and HA can then install
+the update.
+
+```bash
+gh run list --workflow Docker --limit 3
+docker manifest inspect ghcr.io/idisposable/docker-wyze-bridge-homeassistant:X.Y.Z
 ```
 
 The tag push re-triggers `addon-stable` (same version, same image —
@@ -422,5 +508,5 @@ into `config.yaml` and commits it back to `main` with `[skip ci]`.
 
 **Conflict note:** `main`'s edge folder is a copy of the last built
 `dev` commit, so the release merge is clean when the last `dev` push
-built. If `home_assistant/wyze_bridge_edge/` conflicts, take `dev`'s
-files.
+built. If `home_assistant/wyze_bridge_edge/` conflicts, the edge build
+of step 3 did not finish. Wait for it, or take `dev`'s files.
