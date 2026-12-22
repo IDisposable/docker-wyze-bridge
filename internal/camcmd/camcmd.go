@@ -290,6 +290,7 @@ func (s *Sender) Set(ctx context.Context, t Target, property, raw string, applie
 			if !tried {
 				return err
 			}
+		case errors.Is(err, wyzeapi.ErrNotSupported):
 		case err != nil:
 			tried = true
 			errs = append(errs, fmt.Errorf("cloud: %w", err))

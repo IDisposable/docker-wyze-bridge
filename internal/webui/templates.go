@@ -214,12 +214,14 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 		"Spotlight": snap.Info.HasLight(),
 		// The same rules as the MQTT discovery entities. Motion detection
 		// has a local and a cloud command; notifications and power are
-		// cloud only (no notifications on devicemgmt models).
+		// cloud only. The devicemgmt service has no reboot.
 		"MotionDetection": protocolFor(snap.Info, snap.ForceWebRTC) == "tutk" || s.cloud != nil,
-		"Notifications":   s.cloud != nil && !snap.Info.UsesDeviceMgmt(),
+		"Notifications":   s.cloud != nil,
 		"Power":           s.cloud != nil,
 		"PowerState":      snap.Info.Power,
-		"Siren":           protocolFor(snap.Info, snap.ForceWebRTC) == "tutk" && s.cfg.SirenEnabled,
+		"Reboot":          !snap.Info.UsesDeviceMgmt(),
+		"Siren": s.cfg.SirenEnabled && (protocolFor(snap.Info, snap.ForceWebRTC) == "tutk" ||
+			(s.cloud != nil && snap.Info.HasCloudSiren())),
 	}
 
 	tmpl, err := template.New("camera").Funcs(templateFuncs).Parse(cameraHTML)
@@ -648,8 +650,10 @@ const cameraHTML = `<!DOCTYPE html>
                 <button type="button" class="act-btn{{if eq .PowerState "on"}} active{{end}}" data-cam="{{.Name}}" data-action="power" data-body='{"state":"on"}' data-property="power" data-value="on">On</button>
                 <button type="button" class="act-btn{{if eq .PowerState "off"}} active{{end}}" data-cam="{{.Name}}" data-action="power" data-body='{"state":"off"}' data-property="power" data-value="off" data-confirm="Turn {{.Nickname}} off? It stops streaming until you turn it on.">Off</button>
                 {{end}}
+                {{if .Reboot}}
                 <span class="control-label"></span>
                 <button type="button" class="reboot-btn danger" data-cam="{{.Name}}" data-nickname="{{.Nickname}}" title="Reboot the camera itself (takes a minute to come back)">⟲ Reboot camera</button>
+                {{end}}
             </div>
             {{if .TUTKSettings}}<p class="settings-state" id="settings-state"></p>{{end}}
         </div>

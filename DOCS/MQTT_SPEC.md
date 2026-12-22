@@ -21,9 +21,12 @@ current Go rewrite implementation plan.
 	camera).
 - The bridge reads each camera's cloud properties with `get_property_list`
 	every 5 min (first read 30s after start) and publishes notifications, siren,
-	light and, for a camera with no TUTK session, motion detection. Devicemgmt
-	models (`LD_CFP`, `AN_RSCW`, `GW_GC1`, `GW_GC2`, `HL_PAN4`, `ME_WCO3`) are
-	skipped: their settings are on a Wyze service the bridge has no client for.
+	light and, for a camera with no TUTK session, motion detection.
+- Devicemgmt models (`LD_CFP`, `AN_RSCW`, `GW_GC1`, `GW_GC2`, `HL_PAN4`,
+	`HL_BCP`, `ME_WCO3`) have their settings on another Wyze service. For them
+	the same poll uses `get_iot_prop` and also publishes power and, for a battery
+	camera, the battery level. The commands go to that service too. It has no
+	reboot command.
 
 Legend used in this document:
 
@@ -96,7 +99,7 @@ property is set from the WebUI's camera controls
 | Topic | Payload | HA entity type | Notes |
 |---|---|---|---|
 | `{topic}/{cam}/state` | `connected` / `disconnected` | availability | Core streaming state |
-| `{topic}/{cam}/power` | `on` / `off` | switch | The Wyze cloud `power_switch` from the device list (1 on, 0 off), published at each refresh that changes it (`REFRESH_INTERVAL`, or Rediscover). Without it, `on` while streaming |
+| `{topic}/{cam}/power` | `on` / `off` | switch | The Wyze cloud `power_switch` from the device list (1 on, 0 off), published at each refresh that changes it (`REFRESH_INTERVAL`, or Rediscover). Without it, `on` while streaming. Devicemgmt models: also `iot-power`, every 5 min |
 | `{topic}/{cam}/quality` | `hd` / `sd` | select | Configurable via `set` |
 | `{topic}/{cam}/audio` | `true` / `false` | switch | |
 | `{topic}/{cam}/night_vision` | `auto` / `on` / `off` | select | `param_info` 2: `3`/`1`/`2` |
@@ -104,18 +107,19 @@ property is set from the WebUI's camera controls
 | `{topic}/{cam}/irled` | `1` / `2` | switch | `param_info` 50; `1`=on, `2`=off |
 | `{topic}/{cam}/status_light` | `1` / `2` | switch | `param_info` 1; `1`=on, `2`=off |
 | `{topic}/{cam}/motion` | `1` / `2` | binary_sensor | `1`=motion, `2`=clear |
-| `{topic}/{cam}/motion_detection` | `1` / `2` | switch | `param_info` 13; `1`=on, `2`=off. A camera with no TUTK session: cloud `P1047` (`P1029` on `WVOD1`, `HL_WCO2`) every 5 min |
-| `{topic}/{cam}/notifications` | `1` / `2` | switch | Cloud `P1` (`1` on, `0` off), read every 5 min. No entity on devicemgmt models (`LD_CFP`, `AN_RSCW`, `GW_GC1`, `GW_GC2`, `HL_PAN4`, `ME_WCO3`) |
+| `{topic}/{cam}/motion_detection` | `1` / `2` | switch | `param_info` 13; `1`=on, `2`=off. A camera with no TUTK session: cloud `P1047` (`P1029` on `WVOD1`, `HL_WCO2`) every 5 min. Devicemgmt models: `motion-detect-recording` |
+| `{topic}/{cam}/notifications` | `1` / `2` | switch | Cloud `P1` (`1` on, `0` off), read every 5 min. Devicemgmt models: `push-switch` |
 | `{topic}/{cam}/motion_tagging` | `1` / `2` | switch | `param_info` 21; `1`=on, `2`=off |
 | `{topic}/{cam}/bitrate` | integer (kbps) | number | `param_info` 3; range 1 to 1000 |
 | `{topic}/{cam}/fps` | integer | number | `param_info` 5; range 1 to 30 |
 | `{topic}/{cam}/res` | integer (camera resolution code) | none | `param_info` 4, or K10050 `res` |
 | `{topic}/{cam}/wifi` | integer, unit not known | sensor | Device list `signal_strength`, each 30s from the last refresh. Only when the device list has it |
 | `{topic}/{cam}/rssi` | integer (dBm) | sensor | Device list `rssi`, each 30s from the last refresh. Only when the device list has it |
+| `{topic}/{cam}/battery` | integer (percent) | sensor | Battery cameras only (`WVOD1`, `HL_WCO2`, `AN_RSCW`, `ME_WCO3`, `GW_BE1`, `GW_DBD`). Device list `electricity`, and `battery-level` every 5 min on `AN_RSCW` and `ME_WCO3` |
 | `{topic}/{cam}/hor_flip` | `1` / `2` | switch | `param_info` 6; `1`=normal, `2`=flipped |
 | `{topic}/{cam}/ver_flip` | `1` / `2` | switch | `param_info` 7; `1`=normal, `2`=flipped. The Wyze app's Rotate 180 sets both to `2` |
-| `{topic}/{cam}/alarm` | `on` / `off` | siren | Cloud `P1049` (`1` on, `2` off), read every 5 min |
-| `{topic}/{cam}/spotlight` | `on` / `off` | switch | Cloud `P1056` (`1` on, `2` off), read every 5 min. Not on a camera with the garage door controller (`HL_CGDC`) |
+| `{topic}/{cam}/alarm` | `on` / `off` | siren | Cloud `P1049` (`1` on, `2` off), read every 5 min. Devicemgmt models: siren `state` |
+| `{topic}/{cam}/spotlight` | `on` / `off` | switch | Cloud `P1056` (`1` on, `2` off), read every 5 min. Not on a camera with the garage door controller (`HL_CGDC`). Devicemgmt models: `on` of the spotlight or the floodlight |
 | `{topic}/{cam}/recording` | `ON` / `OFF` | switch | Bridge-managed recording |
 | `{topic}/{cam}/camera_info` | JSON object | — | `{ip, model, fw_version, mac}` |
 | `{topic}/{cam}/stream_info` | JSON object | — | `{rtsp_url, webrtc_url, hls_url}`, and `rtsp_sub_url` when the camera has a substream |
@@ -164,12 +168,24 @@ command (up to 45s). The state topic updates when a command path
 succeeds. Cloud IDs come from wyze-sdk and wyzeapy: `P1` notifications,
 `P3` power, `P5` online.
 
+A devicemgmt model gets these cloud commands in place of the P-ids
+(`internal/wyzeapi/devicemgmt.go`, from wyzeapy and
+jfarmer08/wyze-api):
+
+| Setting | Command |
+|---|---|
+| `power` | `iot-device` function `wakeup` / `sleep` |
+| `alarm` | `siren` function `siren-on` / `siren-off`. Not on `HL_BCP` |
+| `spotlight` | `spotlight` property `on` (`AN_RSCW`, `HL_PAN4`, `ME_WCO3`) or `floodlight` property `on` (`LD_CFP`, `GW_GC1`, `HL_BCP`): `1` / `0`, a JSON boolean on `HL_BCP` |
+| `notifications` | `toggle-management` `ge.push_switch` |
+| `motion_detection` | `toggle-management` `ge.motion_detect_recording` |
+
 ### Dedicated command topics
 
 | Topic | Payload | Action |
 |---|---|---|
 | `{topic}/{cam}/state/set` | `start` / `stop` | Start or disable camera stream |
-| `{topic}/{cam}/power/set` | `on` / `off` / `restart` | `on`: cloud `power_on`, then start the stream. `off`: stop the stream, then cloud `power_off`. `restart`: cloud `restart` and reconnect |
+| `{topic}/{cam}/power/set` | `on` / `off` / `restart` | `on`: cloud `power_on`, then start the stream. `off`: stop the stream, then cloud `power_off`. `restart`: cloud `restart` and reconnect; refused on devicemgmt models |
 | `{topic}/{cam}/snapshot/take` | any | Trigger snapshot |
 | `{topic}/{cam}/stream/restart` | any | `camera.Manager.RestartStream`: drop and open the stream. The camera keeps running |
 | `{topic}/{cam}/record/set` | `start`/`ON`/`1`/`true` → start, else stop | Toggle bridge recording |
@@ -235,6 +251,7 @@ All entities use availability from `{topic}/{cam}/state` (connected/disconnected
 | `flip_vertical` | `switch` | `{base}ver_flip` | `{base}set/ver_flip` | `payload_on=2`, `payload_off=1` |
 | `res` | `sensor` | `{base}res` | — | diagnostic |
 | `signal` | `sensor` | `{base}wifi` | — | diagnostic |
+| `battery` | `sensor` | `{base}battery` | — | diagnostic, device_class=battery; battery cameras only |
 | `recording` | `switch` | `{base}recording` | `{base}record/set` | Bridge-managed; `payload_on=start`, `state_on=ON` |
 
 ### Pan-cam only (`IsPanCam`)
@@ -338,7 +355,7 @@ Fork PR to correct all 7 tracked in `DOCS/fork-control-plane-patch.md`.
 | SET: irled, status_light, motion_detection, motion_tagging, bitrate, fps, hor_flip, ver_flip | Implemented |
 | Property publish mirror for the above SET commands | Implemented. The readback poll corrects it from the camera |
 | HA discovery: stream, power, reboot, update_snapshot, ir, status_light, motion_detection, motion_tagging, bitrate, fps, flip_h/v, recording | Phase 1 |
-| Notifications (`set/notifications`, discovery entity) | Deferred |
+| Notifications (`set/notifications`, discovery entity) | Implemented |
 
 ## Phase 2: TUTK control-plane (in progress, targets 4.7)
 

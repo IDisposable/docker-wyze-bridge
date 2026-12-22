@@ -57,6 +57,8 @@ type ModelSpec struct {
 	// LakeWakeup: the cloud must wake the camera before it joins the
 	// channel.
 	LakeWakeup bool
+	// Battery: the camera can run on a battery and reports its level.
+	Battery bool
 }
 
 // modelRegistry is the single source of truth for per-model routing.
@@ -74,7 +76,7 @@ var modelRegistry = map[string]ModelSpec{
 	// 640x360 with 2k; 2.5k gives 2560x1440.
 	"HL_PAN4": {Name: "Pan v4", IsLake: true, IsPan: true},
 	"HL_BCP":  {Name: "Bulb Cam Pan", IsLake: true, IsPan: true, LakeResolution: "2.5k", LakeSealed: true},
-	"ME_WCO3": {Name: "Solar Cam Pan", IsLake: true, IsPan: true, LakeWakeup: true},
+	"ME_WCO3": {Name: "Solar Cam Pan", IsLake: true, IsPan: true, LakeWakeup: true, Battery: true},
 	"HL_CFL2": {Name: "Floodlight V2", LocalLight: true, PortSweep: true},
 	// Bulb Cam: TUTK discovery times out (IOTC_ER_TIMEOUT) and
 	// get_streams returns a mars-webcsrv URL. It sends 640x360 until a
@@ -82,9 +84,9 @@ var modelRegistry = map[string]ModelSpec{
 	"HL_BC":   {Name: "Bulb Cam", IsWebRTCStreamer: true, LocalLight: true, HDProfile: "2k"},
 	"WYZEDB3": {Name: "Doorbell", IsDoorbell: true},
 	"HL_DB2":  {Name: "Doorbell V2", IsDoorbell: true},
-	"GW_BE1":  {Name: "Doorbell Pro", IsGwell: true, IsWebRTCStreamer: true, IsDoorbell: true},
+	"GW_BE1":  {Name: "Doorbell Pro", IsGwell: true, IsWebRTCStreamer: true, IsDoorbell: true, Battery: true},
 	"AN_RDB1": {Name: "Doorbell Pro 2", IsGwell: true, IsWebRTCStreamer: true, IsDoorbell: true},
-	"GW_DBD":  {Name: "Doorbell Duo", IsGwell: true, IsWebRTCStreamer: true, IsDoorbell: true},
+	"GW_DBD":  {Name: "Doorbell Duo", IsGwell: true, IsWebRTCStreamer: true, IsDoorbell: true, Battery: true},
 	// OG (FW 1.1.0.123) streams over gwell-proxy LAN-direct. It does
 	// not answer a mars-webcsrv WebRTC offer, and the cloud relay
 	// drops the session. OG 3X is not tested on either path.
@@ -95,9 +97,9 @@ var modelRegistry = map[string]ModelSpec{
 	// GW_BE1 Doorbell Pro). PR #116 had it as Gwell P2P; PR #118 wins
 	// because get_streams returns a wyze-mars-webcsrv signaling URL.
 	"GW_DUO":  {Name: "Cam Pan Duo", IsWebRTCStreamer: true, IsPan: true, GwellLenses: 2},
-	"WVOD1":   {Name: "Outdoor"},
-	"HL_WCO2": {Name: "Outdoor V2"},
-	"AN_RSCW": {Name: "Battery Cam Pro"},
+	"WVOD1":   {Name: "Outdoor", Battery: true},
+	"HL_WCO2": {Name: "Outdoor V2", Battery: true},
+	"AN_RSCW": {Name: "Battery Cam Pro", Battery: true},
 	"LD_CFP":  {Name: "Floodlight Pro", IsWebRTCStreamer: true},
 }
 
@@ -250,6 +252,9 @@ type CameraInfo struct {
 	// known.
 	SignalStrength *int `json:"signal_strength,omitempty"`
 	RSSI           *int `json:"rssi,omitempty"`
+	// Battery is device_params.electricity, the battery level in
+	// percent, for a camera with HasBattery.
+	Battery *int `json:"battery,omitempty"`
 }
 
 // HasGarageDongle says whether the camera has the garage door
@@ -259,24 +264,15 @@ func (c CameraInfo) HasGarageDongle() bool {
 }
 
 // HasLight says whether the camera has a light the spotlight command
-// switches: its own TUTK light, or a light accessory.
+// switches: its own light, or a light accessory.
 func (c CameraInfo) HasLight() bool {
-	return c.HasLocalLight() || (c.Dongle != "" && !c.HasGarageDongle())
+	return c.HasLocalLight() || c.HasCloudLight() || (c.Dongle != "" && !c.HasGarageDongle())
 }
 
-// devicemgmtModels take their cloud commands from Wyze's devicemgmt
-// service, not set_property and run_action (wyzeapy
-// DEVICEMGMT_API_MODELS, wyze-api adds GW_GC2). The bridge has no
-// devicemgmt client yet.
-var devicemgmtModels = map[string]bool{
-	"LD_CFP": true, "AN_RSCW": true, "GW_GC1": true, "GW_GC2": true, "HL_PAN4": true,
-	"ME_WCO3": true,
-}
-
-// UsesDeviceMgmt says whether the camera's cloud settings are on the
-// devicemgmt service, so P-id reads and writes do not reach it.
-func (c CameraInfo) UsesDeviceMgmt() bool {
-	return devicemgmtModels[c.Model]
+// HasBattery says whether the camera can run on a battery, so its battery
+// level means something.
+func (c CameraInfo) HasBattery() bool {
+	return modelRegistry[c.Model].Battery
 }
 
 // ModelName returns the human-friendly model name, falling back to

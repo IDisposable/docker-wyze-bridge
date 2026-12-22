@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -184,6 +185,12 @@ func TestHandleAPICameraAction_Reboot(t *testing.T) {
 	if w.Code != http.StatusBadGateway {
 		t.Errorf("cloud failure: %d, want 502", w.Code)
 	}
+	cloud.fail = fmt.Errorf("devicemgmt restart: %w", wyzeapi.ErrNotSupported)
+	w = httptest.NewRecorder()
+	srv.handleAPICameraAction(w, httptest.NewRequest("POST", "/api/cameras/kitchen/reboot", nil))
+	if w.Code != http.StatusNotImplemented {
+		t.Errorf("no reboot command: %d, want 501", w.Code)
+	}
 	srv.cloud = nil
 	w = httptest.NewRecorder()
 	srv.handleAPICameraAction(w, httptest.NewRequest("POST", "/api/cameras/kitchen/reboot", nil))
@@ -227,6 +234,31 @@ func TestRenderCamera_NoTUTKSettings(t *testing.T) {
 	}
 	if !strings.Contains(body, `class="reboot-btn danger" data-cam="door"`) {
 		t.Error("WebRTC camera page has no reboot button")
+	}
+}
+
+func TestRenderCamera_DeviceMgmt(t *testing.T) {
+	// A devicemgmt camera has cloud controls and no reboot. The siren
+	// needs SIREN_ENABLED.
+	srv, _ := testServer(t)
+	srv.cloud = &fakeCloud{}
+	cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "pan", Model: "HL_PAN4", MAC: "AABBCCDDEEFF"}, "hd", true, false)
+	srv.camMgr.InjectCamera("pan", cam)
+	for _, siren := range []bool{false, true} {
+		srv.cfg.SirenEnabled = siren
+		w := httptest.NewRecorder()
+		srv.handleCameraPage(w, httptest.NewRequest("GET", "/camera/pan", nil))
+		body := w.Body.String()
+		for want, on := range map[string]bool{
+			`data-property="notifications"`: true,
+			`data-property="spotlight"`:     true,
+			`data-property="siren"`:         siren,
+			`class="reboot-btn`:             false,
+		} {
+			if strings.Contains(body, want) != on {
+				t.Errorf("siren enabled %v: page has %s = %v, want %v", siren, want, !on, on)
+			}
+		}
 	}
 }
 

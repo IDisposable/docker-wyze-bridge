@@ -327,7 +327,12 @@ func (s *Server) handleAPICameraAction(w http.ResponseWriter, r *http.Request) {
 			writeJSONError(w, http.StatusServiceUnavailable, "Wyze API not wired")
 			return
 		}
-		if err := s.cloud.RunAction(cam.GetInfo(), "restart"); err != nil {
+		err := s.cloud.RunAction(cam.GetInfo(), "restart")
+		if errors.Is(err, wyzeapi.ErrNotSupported) {
+			writeJSONError(w, http.StatusNotImplemented, "the Wyze cloud has no reboot for this camera")
+			return
+		}
+		if err != nil {
 			writeJSONError(w, http.StatusBadGateway, err.Error())
 			return
 		}

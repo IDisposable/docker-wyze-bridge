@@ -186,6 +186,12 @@ func lakeStreamParams(resp map[string]any) (map[string]any, error) {
 	if p := getString(stream, "provider"); p != lakeProvider {
 		return nil, fmt.Errorf("get-streams: provider %q, not lake", p)
 	}
+	// A sleeping battery camera reports iot-state 0, so only iot-power
+	// says that the camera is off.
+	property, _ := stream["property"].(map[string]any)
+	if on := optBool(property["iot-device::iot-power"]); on != nil && !*on {
+		return nil, errors.New("the camera is off; turn it on first")
+	}
 	params, _ := stream["params"].(map[string]any)
 	if mode := getInt(params, "encryption_mode"); mode != lakeEncryptionMode {
 		return nil, fmt.Errorf("get-streams: encryption mode %d is not supported", mode)

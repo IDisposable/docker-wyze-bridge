@@ -309,11 +309,16 @@ discovery entities:
 | Flip horizontal, flip vertical, status light, IR LED, motion tagging, bitrate, FPS, Take photo | TUTK cameras | the camera's TUTK session |
 | Night vision (auto / on / off) | TUTK cameras, the Cam Pan Duo and the OG | TUTK, or a Gwell control session (some seconds, up to about a minute) |
 | Motion detection | TUTK cameras, and all cameras through the cloud | TUTK first, then the Wyze cloud |
-| Notifications | Cameras that are not devicemgmt models | Wyze cloud |
-| Spotlight | A camera with its own light (Floodlight V2, Bulb Cam) or a light accessory, not the garage door controller | TUTK first, then the Wyze cloud |
-| Siren | TUTK cameras, with `SIREN_ENABLED=true` | TUTK first, then the Wyze cloud |
-| Power on / off, **⟲ Reboot camera** | All cameras | Wyze cloud |
+| Notifications | All cameras | Wyze cloud |
+| Spotlight | A camera with its own light or a light accessory, not the garage door controller | TUTK first, then the Wyze cloud |
+| Siren | TUTK cameras, and the devicemgmt models with a siren, with `SIREN_ENABLED=true` | TUTK first, then the Wyze cloud |
+| Power on / off | All cameras | Wyze cloud |
+| **⟲ Reboot camera** | All cameras but the devicemgmt models | Wyze cloud |
 | Pan cruise, motion tracking, cruise point 1 to 4 | Pan cameras over TUTK | the camera's TUTK session |
+
+The devicemgmt models are the newer cameras that take their cloud
+commands from another Wyze service: Pan v4, Bulb Cam Pan, Solar Cam Pan,
+Battery Cam Pro, Floodlight Pro, OG and OG 3X.
 
 A change made here goes to the camera's MQTT state topic, so Home
 Assistant stays in step. Green means the camera took the command, red

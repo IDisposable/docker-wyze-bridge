@@ -73,10 +73,53 @@ func TestCloudDiscovery(t *testing.T) {
 
 	c, got = recordingClient()
 	c.publishCloudDiscovery("pan", "CCDD", wyzeapi.CameraInfo{Nickname: "Pan", Model: "HL_PAN4"}, device)
-	if p, ok := got["homeassistant/switch/CCDD_notifications/config"]; !ok || p != "" {
-		t.Errorf("devicemgmt model: notifications config = %q, want removed", p)
+	if got["homeassistant/switch/CCDD_notifications/config"] == "" {
+		t.Error("devicemgmt model: no notifications switch")
+	}
+	if _, ok := got["homeassistant/sensor/CCDD_battery/config"]; ok {
+		t.Error("battery sensor on a wired camera")
 	}
 	if _, ok := got["homeassistant/sensor/CCDD_wifi/config"]; ok {
 		t.Error("wifi sensor with no device list value")
+	}
+}
+
+func TestPublishDeviceState(t *testing.T) {
+	on, off, level := true, false, 87
+	c, got := recordingClient()
+	cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "sun", Model: "ME_WCO3"}, "hd", true, false)
+	c.publishDeviceState(cam, &wyzeapi.DeviceState{Power: &on, Notifications: &off, Motion: &on, Siren: &off, Battery: &level})
+	want := map[string]string{
+		"wyze/sun/power": "on", "wyze/sun/notifications": "2", "wyze/sun/motion_detection": "1",
+		"wyze/sun/alarm": "off", "wyze/sun/battery": "87",
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("published %v\nwant %v", got, want)
+	}
+	if cam.GetInfo().Power != "on" {
+		t.Errorf("camera power = %q, want on", cam.GetInfo().Power)
+	}
+}
+
+func TestDeviceMgmtDiscovery(t *testing.T) {
+	spot, siren := "homeassistant/switch/CCDD_spotlight/config", "homeassistant/siren/CCDD_alarm/config"
+	for _, tt := range []struct {
+		model           string
+		sirenEnabled    bool
+		spot, siren, bt bool
+	}{
+		{"ME_WCO3", true, true, true, true},
+		{"ME_WCO3", false, true, false, true},
+		{"HL_BCP", true, true, false, false},
+	} {
+		c, got := recordingClient()
+		c.sirenEnabled = tt.sirenEnabled
+		c.PublishDiscovery(camera.NewCamera(wyzeapi.CameraInfo{Name: "cam", MAC: "CCDD", Model: tt.model}, "hd", true, false))
+		if (got[spot] != "") != tt.spot || (got[siren] != "") != tt.siren || (got["homeassistant/sensor/CCDD_battery/config"] != "") != tt.bt {
+			t.Errorf("%s siren=%v: spotlight %q, siren %q", tt.model, tt.sirenEnabled, got[spot], got[siren])
+		}
+		if p, ok := got["homeassistant/button/CCDD_reboot/config"]; !ok || p != "" {
+			t.Errorf("%s: reboot config = %q, want removed", tt.model, p)
+		}
 	}
 }

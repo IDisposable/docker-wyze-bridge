@@ -10,8 +10,18 @@ Edge builds are numbered `5.8.0-edgeYYYYMMDDHHMM`.
 	it tries again, 30 s at first and 15 minutes at most. When Wyze
 	limits the bridge, it waits for the time that Wyze gives. Wyze can
 	block your address when a login fails again and again.
+- **Cloud controls for the newer cameras**: power, siren, light,
+	notifications and motion detection now work on Pan v4, Bulb Cam Pan,
+	Solar Cam Pan, Battery Cam Pro, Floodlight Pro, OG and OG 3X. Before,
+	Wyze accepted these commands and the camera did nothing. Their state
+	is read every 5 minutes. These cameras have no reboot command, so
+	their Reboot button is gone. We could not test most of these models,
+	so please report how yours works.
+- **Battery level**: a Home Assistant sensor for Outdoor, Outdoor V2,
+	Battery Cam Pro, Solar Cam Pan, Doorbell Pro and Doorbell Duo.
 - **Camera list retry**: when the camera list fails to load, the bridge
 	tries again after one minute, not after **REFRESH_INTERVAL**.
+- **A camera that is off**: the error for a Lake camera now says so.
 
 ## 5.7.0-edge
 

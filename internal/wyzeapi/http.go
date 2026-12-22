@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -166,7 +167,11 @@ func (c *Client) postJSON(url string, headers map[string]string, body map[string
 
 // postRaw sends a raw string body POST request and validates the response.
 func (c *Client) postRaw(url string, headers map[string]string, body string) (map[string]any, error) {
-	req, err := http.NewRequest("POST", url, bytes.NewReader([]byte(body)))
+	return c.sendRaw(http.MethodPost, url, headers, body)
+}
+
+func (c *Client) sendRaw(method, url string, headers map[string]string, body string) (map[string]any, error) {
+	req, err := http.NewRequest(method, url, strings.NewReader(body))
 	if err != nil {
 		return nil, fmt.Errorf("new request: %w", err)
 	}
@@ -175,7 +180,7 @@ func (c *Client) postRaw(url string, headers map[string]string, body string) (ma
 		req.Header.Set(k, v)
 	}
 
-	c.log.Trace().Str("url", url).Msg("POST (raw)")
+	c.log.Trace().Str("url", url).Msg(method + " (raw)")
 
 	start := time.Now()
 	resp, err := c.httpClient.Do(req)
@@ -258,6 +263,14 @@ func (c *Client) validateResponse(resp *http.Response) (map[string]any, error) {
 			Method:  "POST",
 			Path:    resp.Request.URL.Path,
 		}
+	}
+
+	// toggle-management has no code; its status and errors are in the body.
+	if status := getInt(result, "status"); status >= 400 {
+		if strings.Contains(string(bodyBytes), "InvalidTokenError") {
+			return nil, &WyzeAPIError{Code: "2001", Message: "access token expired", Method: resp.Request.Method, Path: resp.Request.URL.Path}
+		}
+		return nil, fmt.Errorf("Wyze cloud status %d (%s): %.200s", status, resp.Request.URL.Path, bodyBytes)
 	}
 
 	if resp.StatusCode >= 500 {

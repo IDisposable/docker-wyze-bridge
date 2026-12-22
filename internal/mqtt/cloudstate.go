@@ -10,10 +10,11 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 )
 
-// cloudReader reads a camera's Wyze cloud properties by P-id.
-// *wyzeapi.Client has it.
+// cloudReader reads a camera's Wyze cloud state: by P-id, or from the
+// devicemgmt service. *wyzeapi.Client has it.
 type cloudReader interface {
 	GetPropertyList(cam wyzeapi.CameraInfo) (map[string]string, error)
+	GetDeviceState(cam wyzeapi.CameraInfo) (*wyzeapi.DeviceState, error)
 }
 
 // cloudPollInterval is how often the cloud properties of each camera
@@ -25,8 +26,8 @@ const (
 )
 
 // PublishCloudInfo publishes what the last device list said about cam:
-// the Wi-Fi signal on wifi (signal_strength) and rssi (dBm). A value
-// the device list did not have is not published.
+// the Wi-Fi signal on wifi (signal_strength) and rssi (dBm), and the
+// battery level. A value the device list did not have is not published.
 func (c *Client) PublishCloudInfo(cam *camera.Camera) {
 	if !c.IsConnected() {
 		return
@@ -38,11 +39,13 @@ func (c *Client) PublishCloudInfo(cam *camera.Camera) {
 	if info.RSSI != nil {
 		c.publish(fmt.Sprintf("%s/%s/rssi", c.topic, cam.Name()), strconv.Itoa(*info.RSSI), true)
 	}
+	if info.Battery != nil {
+		c.publish(fmt.Sprintf("%s/%s/battery", c.topic, cam.Name()), strconv.Itoa(*info.Battery), true)
+	}
 }
 
-// RunCloudPoller reads the cloud properties of each camera every
-// interval and publishes them. Cameras on the devicemgmt service are
-// skipped; their P-ids do not answer. Blocks until ctx ends.
+// RunCloudPoller reads the cloud state of each camera every interval and
+// publishes it. Blocks until ctx ends.
 func (c *Client) RunCloudPoller(ctx context.Context, interval time.Duration) {
 	reader, ok := c.wyzeAPI.(cloudReader)
 	if !ok {
@@ -66,20 +69,60 @@ func (c *Client) RunCloudPoller(ctx context.Context, interval time.Duration) {
 			if ctx.Err() != nil {
 				return
 			}
-			info := cam.GetInfo()
-			if info.UsesDeviceMgmt() {
-				continue
-			}
-			props, err := reader.GetPropertyList(info)
-			if err != nil {
-				c.log.Debug().Err(err).Str("cam", cam.Name()).Msg("cloud property read failed")
+			if err := c.pollCloud(reader, cam); err != nil {
+				c.log.Debug().Err(err).Str("cam", cam.Name()).Msg("cloud state read failed")
 				if wyzeapi.IsBackoff(err) {
 					break
 				}
-				continue
 			}
-			c.publishCloudProps(cam, props)
 		}
+	}
+}
+
+func (c *Client) pollCloud(reader cloudReader, cam *camera.Camera) error {
+	info := cam.GetInfo()
+	if info.UsesDeviceMgmt() {
+		state, err := reader.GetDeviceState(info)
+		if err != nil {
+			return err
+		}
+		c.publishDeviceState(cam, state)
+		return nil
+	}
+	props, err := reader.GetPropertyList(info)
+	if err != nil {
+		return err
+	}
+	c.publishCloudProps(cam, props)
+	return nil
+}
+
+// publishDeviceState publishes the state of a devicemgmt camera in the
+// payloads the set handlers publish. Motion detection comes from the cloud
+// only for a camera with no TUTK session, as in publishCloudProps.
+func (c *Client) publishDeviceState(cam *camera.Camera, state *wyzeapi.DeviceState) {
+	pub := func(topic string, v *bool, on, off string) {
+		if v == nil {
+			return
+		}
+		payload := off
+		if *v {
+			payload = on
+		}
+		c.publish(fmt.Sprintf("%s/%s/%s", c.topic, cam.Name(), topic), payload, true)
+	}
+	pub("power", state.Power, "on", "off")
+	if state.Power != nil {
+		cam.SetPower(onOffWord(*state.Power))
+	}
+	pub("notifications", state.Notifications, "1", "2")
+	if !cam.UsesTUTK() {
+		pub("motion_detection", state.Motion, "1", "2")
+	}
+	pub("alarm", state.Siren, "on", "off")
+	pub("spotlight", state.Light, "on", "off")
+	if state.Battery != nil {
+		c.publish(fmt.Sprintf("%s/%s/battery", c.topic, cam.Name()), strconv.Itoa(*state.Battery), true)
 	}
 }
 

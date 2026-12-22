@@ -204,6 +204,19 @@ func TestSetRefuses(t *testing.T) {
 	}
 }
 
+func TestSetCloudNotSupported(t *testing.T) {
+	// A command the cloud does not have for the camera is no route, and
+	// not a failure of a local command that worked.
+	s := &Sender{Cloud: &fakeCloud{fail: wyzeapi.ErrNotSupported}, Log: zerolog.Nop()}
+	if _, err := send(t, s, Target{Name: "bulb"}, "siren", "on"); !errors.Is(err, ErrNoRoute) {
+		t.Errorf("cloud only: err = %v, want ErrNoRoute", err)
+	}
+	s.Local = &fakeLocal{}
+	if pub, err := send(t, s, tutk, "siren", "on"); err != nil || len(pub) != 1 {
+		t.Errorf("local: published %v, err %v", pub, err)
+	}
+}
+
 func FuzzParse(f *testing.F) {
 	f.Add("night_vision", "auto")
 	f.Add("hor_flip", " ON ")

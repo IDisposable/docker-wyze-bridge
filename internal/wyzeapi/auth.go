@@ -109,6 +109,8 @@ type Client struct {
 	WyzeURL          string      // base URL for wyze app endpoints (default: DefaultWyzeAPI)
 	CloudURL         string      // base URL for cloud endpoints (default: DefaultCloudAPI)
 	NewWyzeURL       string      // base URL for "v4" app endpoints incl. get_streams (default: DefaultNewWyzeAPI)
+	DeviceMgmtURL    string      // base URL for the devicemgmt service (default: DefaultDeviceMgmtAPI)
+	ToggleURL        string      // base URL for the settings toggles (default: DefaultToggleAPI)
 }
 
 // SetAuthObserver attaches callbacks for auth lifecycle events.
@@ -130,6 +132,9 @@ func NewClient(creds Credentials, bridgeVersion string, log zerolog.Logger) *Cli
 		WyzeURL:    DefaultWyzeAPI,
 		CloudURL:   DefaultCloudAPI,
 		NewWyzeURL: DefaultNewWyzeAPI,
+
+		DeviceMgmtURL: DefaultDeviceMgmtAPI,
+		ToggleURL:     DefaultToggleAPI,
 	}
 }
 

@@ -109,6 +109,9 @@ func (c *Client) GetCameraList() ([]CameraInfo, error) {
 		cam.Dongle = getString(params, "dongle_product_model")
 		cam.SignalStrength = optInt(params, "signal_strength")
 		cam.RSSI = optInt(params, "rssi")
+		if cam.HasBattery() {
+			cam.Battery = optInt(params, "electricity")
+		}
 
 		// Extract thumbnail
 		if thumbs, ok := params["camera_thumbnails"].(map[string]any); ok {
@@ -262,8 +265,12 @@ func macSuffix(mac string, ordinal int) string {
 	return strings.ToLower(hexOnly[len(hexOnly)-4:])
 }
 
-// SetProperty sets a device property via the Wyze cloud API.
+// SetProperty sets a device property via the Wyze cloud API. A devicemgmt
+// camera gets the setting that takes the place of the P-id.
 func (c *Client) SetProperty(cam CameraInfo, pid, pvalue string) error {
+	if cam.UsesDeviceMgmt() {
+		return c.deviceMgmtSet(cam, strings.ToUpper(pid), pvalue)
+	}
 	_, err := c.withFreshAuth(func(auth *AuthState) (map[string]any, error) {
 		payload := authenticatedPayload(auth, "set_device_Info")
 		payload["device_mac"] = cam.MAC

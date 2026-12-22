@@ -168,6 +168,10 @@ func (c *Client) handlePowerCommand(_ paho.Client, msg paho.Message) {
 			c.camMgr.StopStream(c.rootCtx, camName)
 		})
 	case "restart":
+		if cam.GetInfo().UsesDeviceMgmt() {
+			c.log.Warn().Str("cam", camName).Msg("the Wyze cloud has no reboot for this camera")
+			return
+		}
 		safe.Go(safe.Name{"restart", camName}, func() { c.camMgr.RestartStream(c.rootCtx, camName) })
 		if c.wyzeAPI != nil {
 			info := cam.GetInfo()

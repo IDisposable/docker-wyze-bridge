@@ -66,13 +66,14 @@ From a source review of wyzeapy, ha-wyzeapi, wyze-sdk, jfarmer08/wyze-api, homeb
 
 | Item | Status |
 |---|---|
-| Devicemgmt models (`LD_CFP`, `AN_RSCW`, `GW_GC1`, `GW_GC2`, `HL_PAN4`, `ME_WCO3`) | **Later.** Their cloud settings are on `devicemgmt-service-beta.wyze.com` (run_action, `get_iot_prop`) and `ai-subscription-service-beta.wyzecam.com` (toggles), with the "Olive" request signature. None of the bridge's P-id writes or actions reach them. The cloud poll skips them, and they have no notifications entity. |
+| Devicemgmt models (`LD_CFP`, `AN_RSCW`, `GW_GC1`, `GW_GC2`, `HL_PAN4`, `ME_WCO3`) | **Done, not tested on hardware** (`internal/wyzeapi/devicemgmt.go`, with `HL_BCP`). Commands and state (`devicemgmt-service-beta.wyze.com`) take the access token only; the notifications and motion toggles (`ai-subscription-service-beta.wyzecam.com`) also take the "Olive" signature. Open: the OG light (the sources write `floodlight` and read `spotlight`), and the toggles, which have less evidence. No reboot command is known. |
 | Commands a model does not have | **Not fixing at this time.** `GW_BE1` has no siren, power off or motion switch; `HL_DB2` has no power control; `WYZEC1-JZ` and `WYZECP1_JEF` have no siren. The bridge still sends them, and the cloud refuses or ignores them. |
 | Floodlight v2 (`HL_CFL2`) light | Done over TUTK (K10790). The cloud `P1056` returns success and does nothing. |
 | Garage door controller (`HL_CGDC`) | Done. With this accessory `P1056` is the door, so there is no cloud spotlight write and no spotlight entity. A garage door cover (`garage_door_trigger`, state on `P1056` or `P1301`) is a possible follow-up. |
 | Outdoor Cam motion | Done. `WVOD1` and `HL_WCO2` use `P1029` alone (262f525). |
 | Wi-Fi signal | Done. `wifi` from device list `signal_strength` (unit not known), `rssi` from `rssi` (dBm). |
-| Battery | Not done. `P8` (old bridge) or device list `electricity` (ha-wyzeapi). |
+| Battery | Done. Device list `electricity` for the battery models (ha-wyzeapi's list and `ME_WCO3`), `battery-level` on `AN_RSCW` and `ME_WCO3`. |
+| Login back-off | Done. A failed login or a rate limit pauses the next login (wyzeapy#407, #412, #418). |
 | Resolution names | Not done. `res` is the raw camera code; no code table found. |
 | `sc` / `sv` keys | **Document note, no change.** `set_device_Info` sends a key pair that matches no source: the old bridge sends the default pair, wyzeapy sends `9f27...` / `9d74...`. The calls work today. If set_property starts to fail, try those pairs first. |
 
