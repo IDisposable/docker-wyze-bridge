@@ -27,6 +27,14 @@ Edge builds are numbered `5.8.0-edgeYYYYMMDDHHMM`.
 - **Camera list retry**: when the camera list fails to load, the bridge
 	tries again after one minute, not after **REFRESH_INTERVAL**.
 - **A camera that is off**: the error for a Lake camera now says so.
+- **OG spotlight**
+	([#213](https://github.com/IDisposable/docker-wyze-bridge/issues/213)):
+	the OG has a Spotlight switch in Home Assistant and on its page. The
+	bridge reads the state every 5 minutes, so it can miss a light that
+	motion turns on for a short time. Not tested yet, so please report.
+- **No Spotlight switch on a camera with no light**: it is gone from
+	Cam v1, Cam v2, Pan v1, Pan v2 and Pan v3, unless the camera has a
+	light accessory.
 
 ## 5.7.0-edge
 

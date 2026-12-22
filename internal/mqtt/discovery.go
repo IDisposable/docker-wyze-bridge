@@ -226,7 +226,7 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 		}
 		return
 	}
-	c.publishTutkControls(name, mac, info.Nickname, device, !info.HasGarageDongle())
+	c.publishTutkControls(name, mac, info.Nickname, device, info.MayHaveLight())
 	if info.IsPanCam() {
 		c.publishPanControls(name, mac, info.Nickname, device)
 	}
@@ -297,8 +297,7 @@ func (c *Client) publishCloudDiscovery(name, mac string, info wyzeapi.CameraInfo
 	}
 }
 
-// light is false for a camera whose accessory is not a light; it gets
-// no spotlight switch.
+// light is false for a camera with no light; it gets no spotlight switch.
 func (c *Client) publishTutkControls(name, mac, nickname string, device map[string]any, light bool) {
 	avail := map[string]any{
 		"availability_topic":    fmt.Sprintf("%s/%s/state", c.topic, name),

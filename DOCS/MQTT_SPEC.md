@@ -258,6 +258,7 @@ All entities use availability from `{topic}/{cam}/state` (connected/disconnected
 | `res` | `sensor` | `{base}res` | — | diagnostic |
 | `signal` | `sensor` | `{base}wifi` | — | diagnostic |
 | `battery` | `sensor` | `{base}battery` | — | diagnostic, device_class=battery; battery cameras only |
+| `spotlight` | `switch` | `{base}spotlight` | `{base}set/spotlight` | Not on a camera with no light (`ModelSpec.NoLight`, no light accessory) or with the garage door controller |
 | `recording` | `switch` | `{base}recording` | `{base}record/set` | Bridge-managed; `payload_on=start`, `state_on=ON` |
 
 ### Pan-cam only (`IsPanCam`)

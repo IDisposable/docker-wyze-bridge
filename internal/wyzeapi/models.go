@@ -32,6 +32,8 @@ type ModelSpec struct {
 	// (K10790). The cloud accepts the command and the light does not
 	// change.
 	LocalLight bool
+	// NoLight: no built-in light. An accessory can still add one.
+	NoLight bool
 	// PortSweep: the camera does not answer discovery on UDP 32761, so
 	// go2rtc sweeps for its port (sweep=true).
 	PortSweep bool
@@ -63,14 +65,14 @@ type ModelSpec struct {
 
 // modelRegistry is the single source of truth for per-model routing.
 var modelRegistry = map[string]ModelSpec{
-	"WYZEC1":         {Name: "V1", FixedResolution: true},
-	"WYZEC1-JZ":      {Name: "V2"},
+	"WYZEC1":         {Name: "V1", FixedResolution: true, NoLight: true},
+	"WYZEC1-JZ":      {Name: "V2", NoLight: true},
 	"WYZE_CAKP2JFUS": {Name: "V3", NoWebRTC: true},
 	"HL_CAM4":        {Name: "V4"},
 	"HL_CAM3P":       {Name: "V3 Pro"},
-	"WYZECP1_JEF":    {Name: "Pan", IsPan: true},
-	"HL_PAN2":        {Name: "Pan V2", IsPan: true},
-	"HL_PAN3":        {Name: "Pan V3", IsPan: true},
+	"WYZECP1_JEF":    {Name: "Pan", IsPan: true, NoLight: true},
+	"HL_PAN2":        {Name: "Pan V2", IsPan: true, NoLight: true},
+	"HL_PAN3":        {Name: "Pan V3", IsPan: true, NoLight: true},
 	"HL_PANP":        {Name: "Pan Pro", IsPan: true},
 	// Lake cameras: 2k gives 3840x2160 on HL_PAN4. HL_BCP stays at
 	// 640x360 with 2k; 2.5k gives 2560x1440.
@@ -267,6 +269,12 @@ func (c CameraInfo) HasGarageDongle() bool {
 // switches: its own light, or a light accessory.
 func (c CameraInfo) HasLight() bool {
 	return c.HasLocalLight() || c.HasCloudLight() || (c.Dongle != "" && !c.HasGarageDongle())
+}
+
+// MayHaveLight is false when the camera certainly has no light. The Cam v3
+// is true: it is not known if the camera reports a Spotlight Kit.
+func (c CameraInfo) MayHaveLight() bool {
+	return c.HasLight() || !c.HasGarageDongle() && !modelRegistry[c.Model].NoLight
 }
 
 // HasBattery says whether the camera can run on a battery, so its battery
