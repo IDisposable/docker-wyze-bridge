@@ -55,6 +55,15 @@ func main() {
 		Str("log_level", cfg.LogLevel.String()).
 		Msg("starting wyze-bridge")
 
+	for _, v := range config.SetLegacyVars() {
+		ev := log.Warn().Str("var", v.Old)
+		if v.New == "" {
+			ev.Msg("old variable is set and ignored: the setting was removed (see MIGRATION.md)")
+		} else {
+			ev.Str("use", v.New).Msg("old variable is set and ignored: use the new name (see MIGRATION.md)")
+		}
+	}
+
 	lastCrash := setupCrashOutput(cfg.StateDir)
 
 	// Context with signal handling

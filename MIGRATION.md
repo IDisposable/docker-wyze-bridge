@@ -4,31 +4,28 @@ This guide is for existing `docker-wyze-bridge` users upgrading from the Python-
 
 ## Quick Start
 
-Change your Docker image and you're done. All core environment variables are the same.
+1. Read [Breaking Changes](#breaking-changes) first. Many environment variables have new names, and the bridge ignores the old names. See [Env Variable Renames](#changed-env-variable-renames-40-reorg). At startup, the bridge logs a warning for each old name that is set.
+2. Change the image. The `latest` tag is the Go bridge:
 
 ```yaml
-# Before (Python)
 image: idisposablegithub365/wyze-bridge:latest
-
-# After (Go rewrite)
-image: idisposablegithub365/wyze-bridge:go
 ```
 
 ## What Works the Same
 
-- **Wyze credentials:** `WYZE_EMAIL`, `WYZE_PASSWORD` — unchanged
-- **API credentials:** `API_ID` and `API_KEY` still work (new canonical names: `WYZE_API_ID`, `WYZE_API_KEY`)
-- **MQTT:** `MQTT_HOST`, `MQTT_PORT`, `MQTT_USERNAME`, `MQTT_PASSWORD`, `MQTT_TOPIC`, `MQTT_DTOPIC` — unchanged
-- **Home Assistant MQTT discovery** — same entity types (camera, quality select, audio switch, night vision select)
-- **Camera filtering:** `FILTER_NAMES`, `FILTER_MODELS`, `FILTER_MACS`, `FILTER_BLOCKS` — unchanged
-- **Per-camera overrides:** `QUALITY_{CAM_NAME}`, `AUDIO_{CAM_NAME}`, `RECORD_{CAM_NAME}` — unchanged
-- **Recording:** `RECORD_ALL`, `RECORD_PATH`, `RECORD_FILE_NAME`, `RECORD_LENGTH`, `RECORD_KEEP` — unchanged
-- **Snapshots:** `SNAPSHOT_INT`, `SNAPSHOT_FORMAT`, `SNAPSHOT_CAMERAS`, `SNAPSHOT_KEEP`, `IMG_DIR` — unchanged
-- **WebUI auth:** `WB_AUTH`, `WB_USERNAME`, `WB_PASSWORD` — unchanged
-- **Network:** `WB_IP` — unchanged (still required for WebRTC)
-- **Logging:** `LOG_LEVEL` — unchanged
-- **Docker secrets:** `/run/secrets/{VAR_NAME}` — unchanged
-- **HA add-on YAML:** `config.yml` with `CAM_OPTIONS` — unchanged
+- **Wyze credentials:** `WYZE_EMAIL`, `WYZE_PASSWORD`
+- **API credentials:** `API_ID` and `API_KEY` still work (new names: `WYZE_API_ID`, `WYZE_API_KEY`)
+- **MQTT:** `MQTT_HOST`, `MQTT_PORT`, `MQTT_USERNAME`, `MQTT_PASSWORD`, `MQTT_TOPIC`. `MQTT_DTOPIC` is now `MQTT_DISCOVERY_TOPIC`.
+- **Home Assistant MQTT discovery:** the same entity types (camera, quality select, audio switch, night vision select)
+- **Camera filtering:** `FILTER_NAMES`, `FILTER_MODELS`, `FILTER_MACS`, `FILTER_BLOCKS`
+- **Per-camera overrides:** `QUALITY_{CAM_NAME}`, `AUDIO_{CAM_NAME}`, `RECORD_{CAM_NAME}`
+- **Recording:** `RECORD_ALL`, `RECORD_PATH`, `RECORD_FILE_NAME`, `RECORD_LENGTH`, `RECORD_KEEP`
+- **Snapshots:** `SNAPSHOT_CAMERAS`, `SNAPSHOT_KEEP`. `SNAPSHOT_INT` is now `SNAPSHOT_INTERVAL`, `IMG_DIR` is now `SNAPSHOT_PATH`, and `SNAPSHOT_FORMAT` is removed.
+- **WebUI auth:** now `BRIDGE_AUTH`, `BRIDGE_USERNAME`, `BRIDGE_PASSWORD`. The old `WB_*` names are ignored, so the WebUI has no auth until you rename them.
+- **Network:** `WB_IP` is now `BRIDGE_IP`, which WebRTC still needs.
+- **Logging:** `LOG_LEVEL`
+- **Docker secrets:** `/run/secrets/{VAR_NAME}`
+- **HA add-on YAML:** `config.yml` with `CAM_OPTIONS`
 - **Ports:** 5080 (WebUI, changed from 5000 to avoid Frigate conflict), 8554 (RTSP), 8889 TCP and UDP (WebRTC media). HLS is on 5080 at `/hls/<camera_name>.m3u8`
 
 ## What's New
@@ -36,7 +33,6 @@ image: idisposablegithub365/wyze-bridge:go
 | Feature | Details |
 | --------- | --------- |
 | **Port 1984** | go2rtc native UI. Optional — power users can access go2rtc directly. The bridge WebUI at port 5080 is the primary interface. |
-| **Smaller image** | ~65 MB vs ~200+ MB. No Python, no binary SDK. FFmpeg is included only for go2rtc's JPEG snapshot endpoint + per-camera recording. |
 | **Faster startup** | No pip install, no ffmpeg probe chain. Cold start ~15-20s. |
 | **JSON state file** | Auth and camera data persisted to `$STATE_DIR/wyze-bridge.state.json` instead of pickle files. Survives restarts. |
 | **SSE real-time updates** | WebUI updates via Server-Sent Events instead of polling. |
@@ -111,11 +107,11 @@ The Python bridge replaced spaces in camera names with a hyphen (`-`); the Go br
 
 ### Changed: WebUI Appearance
 
-The WebUI is a complete rewrite — dark theme, grid layout, WebRTC player via go2rtc. The URL structure is similar, but the default port moved from 5000 to **5080** (to avoid conflicting with Frigate, AirPlay, and Flask's dev default), and the look and feel is different. Override with `WB_PORT` if you need 5000 back.
+The WebUI is a complete rewrite — dark theme, grid layout, WebRTC player via go2rtc. The URL structure is similar, but the default port moved from 5000 to **5080** (to avoid conflicting with Frigate, AirPlay, and Flask's dev default), and the look and feel is different. Override with `BRIDGE_PORT` if you need 5000 back.
 
 ### Changed: Env Variable Renames (4.0 reorg)
 
-4.0 reorganizes the env-var namespace for clarity. Names are grouped by subsystem (Wyze / Bridge / Camera / Snapshot / Record / MQTT / Filter / Location / …) and the HA addon schema is nested under those same groups (Configuration tab shows collapsible sections). **No aliases** — old names are silently ignored; update your docker-compose / env file.
+4.0 reorganizes the env-var namespace for clarity. Names are grouped by subsystem (Wyze / Bridge / Camera / Snapshot / Record / MQTT / Filter / Location / …) and the HA addon schema is nested under those same groups (Configuration tab shows collapsible sections). **No aliases** — old names are ignored; update your docker-compose / env file. At startup, the bridge logs a warning for each old name that is set.
 
 | Old (3.x) | New (4.0) | Notes |
 | ----------- | ----------- | ------- |

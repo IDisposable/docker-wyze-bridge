@@ -437,6 +437,8 @@ services:
       - 8554:8554            # RTSP
       - 8889:8889            # WebRTC media (TCP)
       - 8889:8889/udp        # WebRTC media (UDP)
+      # - 1984:1984          # go2rtc API and UI, ONVIF snapshot URL
+      # - 8600:8600          # ONVIF (ONVIF_ENABLED=true)
     volumes:
       - ./config:/config                   # state, go2rtc.yaml
       - ./media:/media                     # snapshots + recordings land here
@@ -449,6 +451,7 @@ services:
       # - STREAM_AUTH=viewer:secret        # See Authentication section
       # - RECORD_ALL=true
       # - MQTT_HOST=homeassistant.local    # Enables MQTT auto-discovery
+      # - ONVIF_ENABLED=true               # Also publish 8600 and 1984
 ```
 
 Then `docker compose pull && docker compose up -d`.
@@ -495,6 +498,8 @@ Camera names are normalized: lowercase, spaces replaced with underscores
 ### ONVIF
 
 Set `ONVIF_ENABLED=true` to serve each camera as its own ONVIF device.
+With Docker port mapping, also publish 8600 (ONVIF) and 1984 (the
+snapshot URI). WS-Discovery needs host networking.
 All cameras share one port; each camera has its own path:
 
 ```text
