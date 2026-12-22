@@ -88,6 +88,7 @@ schema:
     audio: bool?
     siren_enabled: bool?
     webrtc_profile: str?
+    stream_linger: 'match(^\d+[smh]?$)?'
     lake_linger: 'match(^\d+[smh]?$)?'
     lan_ip_resolve: bool?
     lan_ip_sweep: bool?

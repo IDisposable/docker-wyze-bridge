@@ -102,6 +102,13 @@ configuration:
           Profile that go2rtc asks a WebRTC camera for, for example 2k. none
           asks for nothing. Empty: the Bulb Cam asks for 2k at quality hd and
           sends 640x360 at sd.
+      stream_linger:
+        name: Stream Linger
+        description: >-
+          Time that the session of a TUTK or WebRTC camera stays open after
+          its last viewer leaves, for example 5s. A move from the dashboard
+          to the camera's page then does not connect again. 0 ends the
+          session at once. Default 5s.
       lake_linger:
         name: Lake Linger
         description: >-

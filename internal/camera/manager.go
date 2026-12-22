@@ -407,23 +407,32 @@ func (m *Manager) streamSourceFor(cam *Camera) (url, protocol string) {
 	name, url, protocol := cam.streamRoute()
 	switch protocol {
 	case "lake":
-		url = m.lakeSource(name)
+		url = withLinger(m.lakeSource(name), m.cfg.LakeLinger)
 	case "webrtc":
-		url = m.webrtcSource(name, m.webrtcProfile(cam))
+		url = withLinger(m.webrtcSource(name, m.webrtcProfile(cam)), m.cfg.StreamLinger)
+	case "tutk":
+		url = withLinger(url, m.cfg.StreamLinger)
 	case "gwell":
 		url = m.gwellSource(cam.GetInfo().MAC)
 	}
 	return url, protocol
 }
 
-// lakeSource is the go2rtc source of a Lake camera: the signaling shim,
-// whose websocket stays open as long as the stream. #linger is in seconds.
-func (m *Manager) lakeSource(name string) string {
-	src := fmt.Sprintf("webrtc:ws://127.0.0.1:%d/internal/wyze/lake/%s#format=lake", m.cfg.BridgePort, name)
-	if seconds := int(m.cfg.LakeLinger / time.Second); seconds > 0 {
-		src += fmt.Sprintf("#linger=%d", seconds)
+// withLinger makes go2rtc keep src open for d after its last viewer, so a
+// move from the dashboard to a camera page does not dial again. Only
+// IDisposable/go2rtc has #linger, in seconds. The _sub and _tutk streams
+// do not linger: each is a second session to the camera.
+func withLinger(src string, d time.Duration) string {
+	if seconds := int(d / time.Second); seconds > 0 {
+		return fmt.Sprintf("%s#linger=%d", src, seconds)
 	}
 	return src
+}
+
+// lakeSource is the go2rtc source of a Lake camera: the signaling shim,
+// whose websocket stays open as long as the stream.
+func (m *Manager) lakeSource(name string) string {
+	return fmt.Sprintf("webrtc:ws://127.0.0.1:%d/internal/wyze/lake/%s#format=lake", m.cfg.BridgePort, name)
 }
 
 // gwellSource is the go2rtc source of a Gwell P2P camera: gwell-proxy's

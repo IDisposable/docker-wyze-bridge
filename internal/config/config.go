@@ -147,9 +147,11 @@ type Config struct {
 	GwellStallTimeout   time.Duration // gwell-proxy -stall-timeout (0 = off)
 	GwellReconnectDelay time.Duration // gwell-proxy -reconnect-delay (0 = proxy default)
 	GwellLinger         time.Duration // gwell-proxy -linger: P2P session time after the last reader
-	// LakeLinger is how long go2rtc keeps a Lake session after the last
-	// viewer. 0 ends it at once.
-	LakeLinger time.Duration
+	// StreamLinger is how long go2rtc keeps the session of a TUTK or
+	// WebRTC camera after the last viewer, LakeLinger that of a Lake
+	// camera. 0 ends it at once.
+	StreamLinger time.Duration
+	LakeLinger   time.Duration
 	// ModelOverrides is the raw MODEL_OVERRIDES string applied to the
 	// wyzeapi model registry at startup. See wyzeapi.ApplyModelOverrides.
 	ModelOverrides string
@@ -323,6 +325,7 @@ func Load() (*Config, error) {
 		GwellStallTimeout:   envDuration("GWELL_STALL_TIMEOUT", 0),
 		GwellReconnectDelay: envDuration("GWELL_RECONNECT_DELAY", 0),
 		GwellLinger:         envDuration("GWELL_LINGER", 45*time.Second),
+		StreamLinger:        envDuration("STREAM_LINGER", 5*time.Second),
 		LakeLinger:          envDuration("LAKE_LINGER", 15*time.Second),
 		ModelOverrides:      env("MODEL_OVERRIDES", ""),
 		WebRTCProfile:       env("WEBRTC_PROFILE", ""),
