@@ -229,12 +229,9 @@ func (c *Client) lakePost(ctx context.Context, auth *AuthState, path, appInfo st
 	}
 
 	start := time.Now()
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.send(req)
 	if err != nil {
-		if c.metrics != nil {
-			c.metrics.record(url, 0, time.Since(start), true)
-		}
-		return nil, fmt.Errorf("%s: %w", path, classifyNetworkError(err))
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	defer resp.Body.Close()
 

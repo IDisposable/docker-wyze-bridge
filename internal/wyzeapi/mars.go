@@ -124,9 +124,9 @@ func (c *Client) MarsRegisterGWUser(ctx context.Context, deviceID string) (acces
 	req.Header.Set("signature2", sig)
 	req.Header.Set("appid", marsAppID)
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.send(req)
 	if err != nil {
-		return "", "", fmt.Errorf("mars: http do: %w", err)
+		return "", "", fmt.Errorf("mars: %w", err)
 	}
 	defer resp.Body.Close()
 

@@ -95,32 +95,6 @@ func TestClient_PostJSON_TokenExpired(t *testing.T) {
 	}
 }
 
-func TestClient_PostJSON_RateLimit(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("X-RateLimit-Limit", "5")
-		w.Header().Set("X-RateLimit-Reset-By", "Mon Apr 14 12:00:00 UTC 2026")
-		json.NewEncoder(w).Encode(map[string]any{
-			"code": "1",
-			"data": map[string]any{},
-		})
-	}))
-	defer server.Close()
-
-	c := &Client{
-		log:        zerolog.Nop(),
-		httpClient: server.Client(),
-	}
-
-	_, err := c.postJSON(server.URL+"/test", nil, map[string]any{})
-	if err == nil {
-		t.Fatal("expected rate limit error")
-	}
-	_, ok := err.(*RateLimitError)
-	if !ok {
-		t.Fatalf("expected RateLimitError, got %T: %v", err, err)
-	}
-}
-
 func TestClient_PostJSON_NoDataField(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{

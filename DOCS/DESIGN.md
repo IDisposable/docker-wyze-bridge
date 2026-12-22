@@ -329,7 +329,9 @@ Requests must include an HMAC signature derived from the API Key/ID. The exact s
 
 Token is refreshed when `ExpiresAt - 5 minutes < now`. `AuthState` is persisted to `$STATE_DIR/auth.json` to survive container restarts without re-auth.
 
-**Login back-off (`backoff.go`).** A failed login or refresh pauses the next one: 30 s, doubled to 15 min. A rate limit (HTTP 429, or the `X-RateLimit` headers) pauses for `Retry-After`, 24 h at most, or 15 min, and a rate-limited refresh does not go on to a login. A request with no reply from Wyze does not count. During the pause a call that needs a login returns `LoginPausedError` with no request. A successful login resets it. The pause is in memory only.
+**Login back-off (`backoff.go`).** A failed login or refresh pauses the next one: 30 s, doubled to 15 min. A rate limit (HTTP 429) pauses for the time Wyze gives, 24 h at most, or 15 min, and a rate-limited refresh does not go on to a login. A request with no reply from Wyze does not count. During the pause a call that needs a login returns `LoginPausedError` with no request. A successful login resets it. The pause is in memory only.
+
+**Rate limits (`ratelimit.go`).** Each request to Wyze goes through `Client.send`, so all callers share one pause. A 429 (or a 503 with `Retry-After`) pauses its host for `Retry-After`, else until `X-RateLimit-Reset-By`, else 1 min, doubled to 15 min when the next request gets one too. An answer with `X-RateLimit-Remaining` at 10 or less (a tenth of `X-RateLimit-Limit`, when that is lower) is used, and then its host and path pause until the reset. During a pause a call returns `RateLimitError` with no request, also for a command from the user.
 
 #### 5.1.2 Camera Discovery
 

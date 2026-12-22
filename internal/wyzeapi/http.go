@@ -8,7 +8,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -149,12 +148,9 @@ func (c *Client) postJSON(url string, headers map[string]string, body map[string
 	c.log.Trace().Str("url", url).RawJSON("body", jsonBody).Interface("headers", headers).Msg("POST (json)")
 
 	start := time.Now()
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.send(req)
 	if err != nil {
-		if c.metrics != nil {
-			c.metrics.record(url, 0, time.Since(start), true)
-		}
-		return nil, classifyNetworkError(err)
+		return nil, err
 	}
 	defer resp.Body.Close()
 
@@ -183,12 +179,9 @@ func (c *Client) sendRaw(method, url string, headers map[string]string, body str
 	c.log.Trace().Str("url", url).Msg(method + " (raw)")
 
 	start := time.Now()
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.send(req)
 	if err != nil {
-		if c.metrics != nil {
-			c.metrics.record(url, 0, time.Since(start), true)
-		}
-		return nil, classifyNetworkError(err)
+		return nil, err
 	}
 	defer resp.Body.Close()
 
@@ -200,23 +193,6 @@ func (c *Client) sendRaw(method, url string, headers map[string]string, body str
 }
 
 func (c *Client) validateResponse(resp *http.Response) (map[string]any, error) {
-	// Check rate limiting
-	if remaining := resp.Header.Get("X-RateLimit-Limit"); remaining != "" {
-		n, _ := strconv.Atoi(remaining)
-		if n > 0 && n <= 10 {
-			resetBy := resp.Header.Get("X-RateLimit-Reset-By")
-			return nil, &RateLimitError{
-				Remaining:  n,
-				ResetBy:    resetBy,
-				RetryAfter: untilTime(time.UnixDate, resetBy),
-			}
-		}
-	}
-	// The body of a 429 is not always JSON.
-	if resp.StatusCode == http.StatusTooManyRequests {
-		return nil, &RateLimitError{RetryAfter: retryAfter(resp.Header.Get("Retry-After"))}
-	}
-
 	bodyBytes, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, fmt.Errorf("read body: %w", err)

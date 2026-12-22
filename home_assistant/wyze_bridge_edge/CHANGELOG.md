@@ -10,6 +10,12 @@ Edge builds are numbered `5.8.0-edgeYYYYMMDDHHMM`.
 	it tries again, 30 s at first and 15 minutes at most. When Wyze
 	limits the bridge, it waits for the time that Wyze gives. Wyze can
 	block your address when a login fails again and again.
+- **Rate limits**: when Wyze limits a request, all requests to that
+	Wyze server wait, not only the login. This includes your commands, for
+	one minute at first. The bridge also sees Wyze's warning before the
+	limit now; it read the wrong header.
+- **Recording restart**: after a long recording ends, it starts again in
+	2 seconds. The wait grew with each restart and never became shorter.
 - **Cloud controls for the newer cameras**: power, siren, light,
 	notifications and motion detection now work on Pan v4, Bulb Cam Pan,
 	Solar Cam Pan, Battery Cam Pro, Floodlight Pro, OG and OG 3X. Before,
