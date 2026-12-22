@@ -264,28 +264,52 @@ own flip settings (see the detail page).
 
 ### Camera controls
 
-The detail page has a **Camera** row for settings that live on the
-camera itself: flip horizontal, flip vertical, night vision (auto /
-on / off) and **⟲ Reboot camera**. Flip and night vision are TUTK
-commands, so they show only for a camera that streams over TUTK;
-night vision also shows for the Cam Pan Duo and the OG, where
-gwell-proxy sets it over a Gwell control session (some seconds, up
-to about a minute; the state is published when the camera shows the
-new value). **Spotlight** (on / off) shows for a camera with its own
-light (Floodlight V2, Bulb Cam) or a light accessory, but not for the
-garage door controller. Reboot goes through the Wyze cloud and shows for all cameras. These
-are the same properties the MQTT `set` topics drive, so a change
-made here is mirrored to the camera's MQTT state topic and Home
-Assistant stays in step. Green means the command was accepted, red
-means it was not. The page reads the current flip and night vision
-values over the live stream's session and marks the matching buttons;
-with no live stream they stay unmarked. Reboot asks first, restarts
-the camera (the stream drops for about a minute) and re-registers the go2rtc stream so it dials
-the camera fresh when it's back; **Restart Stream** next to it only
-re-registers the stream. REST: `POST /api/cameras/{name}/property`
-with `{"property":"hor_flip","value":"on"}` (any name from the MQTT
-set table), `GET /api/cameras/{name}/settings` (TUTK, live session
-only; no wake), `POST /api/cameras/{name}/reboot`.
+The detail page has a control for each MQTT command. A control shows
+only for a camera that can take it, with the same rules as the MQTT
+discovery entities:
+
+| Control | Shows for | Sent through |
+|---|---|---|
+| Stop / Start (stream), Restart Stream | All cameras | go2rtc |
+| HD / SD, Audio on / off | All cameras | go2rtc |
+| Flip horizontal, flip vertical, status light, IR LED, motion tagging, bitrate, FPS, Take photo | TUTK cameras | the camera's TUTK session |
+| Night vision (auto / on / off) | TUTK cameras, the Cam Pan Duo and the OG | TUTK, or a Gwell control session (some seconds, up to about a minute) |
+| Motion detection | TUTK cameras, and all cameras through the cloud | TUTK first, then the Wyze cloud |
+| Notifications | Cameras that are not devicemgmt models | Wyze cloud |
+| Spotlight | A camera with its own light (Floodlight V2, Bulb Cam) or a light accessory, not the garage door controller | TUTK first, then the Wyze cloud |
+| Siren | TUTK cameras, with `SIREN_ENABLED=true` | TUTK first, then the Wyze cloud |
+| Power on / off, **⟲ Reboot camera** | All cameras | Wyze cloud |
+| Pan cruise, motion tracking, cruise point 1 to 4 | Pan cameras over TUTK | the camera's TUTK session |
+
+A change made here goes to the camera's MQTT state topic, so Home
+Assistant stays in step. Green means the camera took the command, red
+means it did not (the button's tooltip shows the error). The page reads
+the TUTK settings over the live stream's session and marks the
+current values; with no live stream they stay unmarked. Siren on,
+power off and reboot ask first. Power off stops the stream; power on
+starts it. Reboot restarts the camera (the stream drops for about a
+minute) and re-registers the go2rtc stream. Restart Stream only
+re-registers the stream. A cruise point is one stored in the Wyze app.
+
+The metrics page has a **Restart** button for go2rtc and, when it
+runs, gwell-proxy (MQTT `bridge/<sidecar>/restart`). A go2rtc restart
+drops every stream for some seconds.
+
+REST, all `POST /api/cameras/{name}/...`:
+
+| Path | Body |
+|---|---|
+| `property` | `{"property":"hor_flip","value":"on"}`, any name from the MQTT set table (`alarm` or `siren`) |
+| `stream` | `{"action":"start"}` or `{"action":"stop"}` |
+| `power` | `{"state":"on"}` or `{"state":"off"}` |
+| `audio` | `{"enabled":true}` |
+| `photo` | none |
+| `ptz` | `{"action":"cruise","on":true}`, `{"action":"tracking","on":false}`, `{"action":"point","point":2}`, and the pan/tilt actions |
+| `reboot` | none |
+
+`GET /api/cameras/{name}/settings` reads the TUTK settings (live
+session only, no wake). `POST /api/sidecars/{go2rtc|gwell_proxy}/restart`
+restarts a sidecar.
 
 ### What the badges mean
 
@@ -340,7 +364,7 @@ For scripts, read the health from these fields, not from `state`:
 
 ```bash
 docker run --restart unless-stopped \
-  -p 5080:5080 -p 8554:8554 -p 8888:8888 -p 8889:8889 -p 8189:8189/udp \
+  -p 5080:5080 -p 8554:8554 -p 8889:8889 -p 8889:8889/udp \
   -e WYZE_EMAIL=you@example.com \
   -e WYZE_PASSWORD=yourpass \
   -e WYZE_API_ID=your-api-id \
@@ -411,9 +435,8 @@ services:
     ports:
       - 5080:5080            # WebUI + REST API
       - 8554:8554            # RTSP
-      - 8888:8888            # HLS
-      - 8889:8889            # WebRTC HTTP
-      - 8189:8189/udp        # WebRTC ICE
+      - 8889:8889            # WebRTC media (TCP)
+      - 8889:8889/udp        # WebRTC media (UDP)
     volumes:
       - ./config:/config                   # state, go2rtc.yaml
       - ./media:/media                     # snapshots + recordings land here
@@ -462,7 +485,7 @@ Each camera is available at:
 | Protocol | URL |
 | -------- | --- |
 | RTSP | `rtsp://HOST:8554/<camera_name>` |
-| HLS | `http://HOST:8888/<camera_name>` |
+| HLS | `http://HOST:5080/hls/<camera_name>.m3u8` |
 | WebRTC (browser) | `http://HOST:5080/camera/<camera_name>` |
 | Snapshot (JPEG) | `http://HOST:5080/api/snapshot/<camera_name>` |
 
@@ -883,16 +906,21 @@ Supported tokens:
   When `GO2RTC_API_USERNAME` / `GO2RTC_API_PASSWORD` are not set, the
   go2rtc API on port 1984 also requires the first user.
 
+go2rtc listens on port 1984 on all interfaces. When `STREAM_AUTH`,
+`GO2RTC_API_USERNAME` and `GO2RTC_API_PASSWORD` are all empty, any
+client that can reach port 1984 can use the go2rtc API and native UI
+with no credentials. Set `STREAM_AUTH`, or both go2rtc API variables,
+or do not publish port 1984.
+
 ## Ports
 
 | Port | Purpose |
 | ---- | ------- |
-| 5080 | Bridge WebUI + REST API |
+| 5080 | Bridge WebUI + REST API, HLS |
 | 1984 | go2rtc native UI (optional; useful for probing/debugging) |
 | 8554 | RTSP |
-| 8888 | HLS |
-| 8889 | WebRTC HTTP |
-| 8189/udp | WebRTC ICE |
+| 8889 | WebRTC media (TCP) |
+| 8889/udp | WebRTC media (UDP) |
 | 8600 | ONVIF, all cameras (when `ONVIF_ENABLED=true`) |
 | 3702/udp | ONVIF WS-Discovery (when `ONVIF_ENABLED=true`) |
 
@@ -993,7 +1021,7 @@ Docker Container
 │   ├── WebUI Server           — REST API, SSE, embedded UI, WebRTC shim
 │   ├── Snapshot Manager       — interval, sunrise/sunset, pruning
 │   └── Recording Manager      — ffmpeg per camera, segment pruning
-├── go2rtc (managed sidecar, ports 1984 / 8554 / 8888 / 8889 / 8189)
+├── go2rtc (managed sidecar, ports 1984 / 8554 / 8889 TCP and UDP)
 │   ├── wyze://   source       — TUTK P2P (built in)
 │   ├── http:     source       — MPEG-TS pulled from gwell-proxy
 │   └── webrtc:   source       — native Wyze KVS (via our shim)

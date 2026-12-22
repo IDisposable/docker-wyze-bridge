@@ -23,7 +23,6 @@
     5080,
     1984,
     8554,
-    8888,
     8889
   ],
   "portsAttributes": {
@@ -39,12 +38,8 @@
       "label": "RTSP",
       "onAutoForward": "silent"
     },
-    "8888": {
-      "label": "HLS",
-      "onAutoForward": "silent"
-    },
     "8889": {
-      "label": "WebRTC HTTP",
+      "label": "WebRTC media",
       "onAutoForward": "silent"
     }
   },

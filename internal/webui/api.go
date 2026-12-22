@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -150,7 +151,81 @@ func (s *Server) handleAPICameraAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.camMgr.SetAudio(reqCtx, name, body.Enabled)
+		s.mirrorProperty(name, "audio", strconv.FormatBool(body.Enabled))
 		writeJSON(w, map[string]any{"status": "ok", "audio": body.Enabled})
+
+	case action == "stream" && r.Method == "POST":
+		// Start or stop the go2rtc stream: body {"action":"start"|"stop"},
+		// the same as MQTT state/set.
+		var body struct {
+			Action string `json:"action"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSONError(w, http.StatusBadRequest, "invalid body")
+			return
+		}
+		switch body.Action {
+		case "start":
+			safe.Go(safe.Name{"start", name}, func() { s.camMgr.StartStream(s.rootCtx, name) })
+		case "stop":
+			safe.Go(safe.Name{"stop", name}, func() { s.camMgr.StopStream(s.rootCtx, name) })
+		default:
+			writeJSONError(w, http.StatusBadRequest, "action must be start or stop")
+			return
+		}
+		s.recordCommand(name, "stream "+body.Action)
+		writeJSON(w, map[string]string{"status": "ok", "camera": name, "action": body.Action})
+
+	case action == "power" && r.Method == "POST":
+		// Wyze cloud power: body {"state":"on"|"off"}, the same as MQTT
+		// power/set. The stream starts or stops with it.
+		var body struct {
+			State string `json:"state"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSONError(w, http.StatusBadRequest, "invalid body")
+			return
+		}
+		if body.State != "on" && body.State != "off" {
+			writeJSONError(w, http.StatusBadRequest, "state must be on or off")
+			return
+		}
+		if s.cloud == nil {
+			writeJSONError(w, http.StatusServiceUnavailable, "Wyze API not wired")
+			return
+		}
+		if err := s.cloud.RunAction(cam.GetInfo(), "power_"+body.State); err != nil {
+			writeJSONError(w, http.StatusBadGateway, err.Error())
+			return
+		}
+		cam.SetPower(body.State)
+		s.mirrorProperty(name, "power", body.State)
+		s.recordCommand(name, "power "+body.State)
+		if body.State == "on" {
+			safe.Go(safe.Name{"start", name}, func() { s.camMgr.StartStream(s.rootCtx, name) })
+		} else {
+			safe.Go(safe.Name{"stop", name}, func() { s.camMgr.StopStream(s.rootCtx, name) })
+		}
+		writeJSON(w, map[string]string{"status": "ok", "camera": name, "power": body.State})
+
+	case action == "photo" && r.Method == "POST":
+		// Photo to the camera's microSD card over its TUTK session, the
+		// same as MQTT set/take_photo.
+		if !cam.UsesTUTK() {
+			writeJSONError(w, http.StatusNotImplemented, "take photo is only available for TUTK cameras")
+			return
+		}
+		ctl := s.ptz.Load()
+		if ctl == nil {
+			writeJSONError(w, http.StatusServiceUnavailable, "bridge still starting; go2rtc not yet ready")
+			return
+		}
+		if err := ctl.TakePhoto(reqCtx, name); err != nil {
+			writePTZError(w, err)
+			return
+		}
+		s.recordCommand(name, "take photo")
+		writeJSON(w, map[string]string{"status": "ok", "camera": name})
 
 	case action == "snapshot" && r.Method == "POST":
 		if s.onSnapReq == nil {
@@ -210,6 +285,18 @@ func (s *Server) handleAPICameraAction(w http.ResponseWriter, r *http.Request) {
 			writeJSONError(w, http.StatusBadRequest, "invalid body")
 			return
 		}
+		// MQTT names the siren "alarm" in its set and state topics.
+		topic := body.Property
+		switch body.Property {
+		case "alarm":
+			body.Property = "siren"
+		case "siren":
+			topic = "alarm"
+		}
+		if body.Property == "siren" && (s.cfg == nil || !s.cfg.SirenEnabled) {
+			writeJSONError(w, http.StatusForbidden, "siren is off; set SIREN_ENABLED=true to allow it")
+			return
+		}
 		if !camcmd.Known(body.Property) {
 			writeJSONError(w, http.StatusBadRequest, "unknown property")
 			return
@@ -227,13 +314,8 @@ func (s *Server) handleAPICameraAction(w http.ResponseWriter, r *http.Request) {
 			writeJSONError(w, status, err.Error())
 			return
 		}
-		if evLog := s.Events(); evLog != nil {
-			evLog.Record(Event{Kind: "command", Camera: name, Message: body.Property + " = " + body.Value})
-		}
-		if s.onPropertySet != nil {
-			property := body.Property
-			safe.Go(safe.Name{"property set", name}, func() { s.onPropertySet(name, property, published) })
-		}
+		s.recordCommand(name, body.Property+" = "+body.Value)
+		s.mirrorProperty(name, topic, published)
 		writeJSON(w, map[string]any{"status": "ok", "property": body.Property, "value": published})
 
 	case action == "reboot" && r.Method == "POST":
@@ -309,6 +391,9 @@ func (s *Server) handleAPICameraAction(w http.ResponseWriter, r *http.Request) {
 //	{"action":"step","direction":"left|right|up|down","degrees":1-90}
 //	{"action":"goto","vertical":0-180,"horizontal":0-359}
 //	{"action":"home"}
+//	{"action":"cruise","on":true}
+//	{"action":"tracking","on":false}
+//	{"action":"point","point":1-4}
 //
 // "move" starts the motor; it keeps going until "stop" or a travel
 // limit, so press-and-hold UIs send move on press and stop on release.
@@ -355,6 +440,8 @@ func (s *Server) handlePTZ(w http.ResponseWriter, r *http.Request, cam *camera.C
 		Vertical   *int   `json:"vertical"`
 		Horizontal *int   `json:"horizontal"`
 		Degrees    *int   `json:"degrees"`
+		On         *bool  `json:"on"`
+		Point      *int   `json:"point"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "invalid body")
@@ -412,13 +499,56 @@ func (s *Server) handlePTZ(w http.ResponseWriter, r *http.Request, cam *camera.C
 		err = ctl.SetPTZPosition(ctx, name, v, h)
 	case "home":
 		err = ctl.ResetRotation(ctx, name)
+	case "cruise", "tracking":
+		if body.On == nil {
+			writeJSONError(w, http.StatusBadRequest, body.Action+" requires on")
+			return
+		}
+		topic := "pan_cruise"
+		if body.Action == "tracking" {
+			topic = "motion_tracking"
+			err = ctl.SetMotionTracking(ctx, name, *body.On)
+		} else {
+			err = ctl.SetPanCruise(ctx, name, *body.On)
+		}
+		if err == nil {
+			state := "off"
+			if *body.On {
+				state = "on"
+			}
+			s.mirrorProperty(name, topic, state)
+		}
+	case "point":
+		// Go to a cruise point stored in the Wyze app (1-4).
+		if body.Point == nil || *body.Point < 1 {
+			writeJSONError(w, http.StatusBadRequest, "point must be 1 or more")
+			return
+		}
+		points, perr := ctl.GetCruisePoints(ctx, name)
+		if perr != nil {
+			writePTZError(w, perr)
+			return
+		}
+		n := *body.Point
+		if n > len(points) {
+			writeJSONError(w, http.StatusNotFound, fmt.Sprintf("cruise point %d is not stored on the camera (%d stored)", n, len(points)))
+			return
+		}
+		p := points[n-1]
+		err = ctl.SetPTZPosition(ctx, name, p.Vertical, p.Horizontal)
+		if err == nil {
+			s.mirrorProperty(name, "cruise_point", strconv.Itoa(n))
+		}
 	default:
-		writeJSONError(w, http.StatusBadRequest, "action must be move, goto or home")
+		writeJSONError(w, http.StatusBadRequest, "action must be move, step, goto, home, cruise, tracking or point")
 		return
 	}
 	if err != nil {
 		writePTZError(w, err)
 		return
+	}
+	if body.Action != "move" && body.Action != "" && body.Action != "step" {
+		s.recordCommand(name, "ptz "+body.Action)
 	}
 	writeJSON(w, map[string]string{"status": "ok", "camera": name})
 }

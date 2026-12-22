@@ -648,9 +648,13 @@ main.settings { max-width: 960px; }
 .controls-title small { text-transform: none; letter-spacing: 0; font-weight: normal; }
 .camera-controls { display: grid; grid-template-columns: max-content repeat(3, max-content); gap: 0.4rem 0.5rem; align-items: center; margin-top: 0.5rem; }
 .camera-controls .control-label { font-size: 0.82rem; color: var(--text-dim); grid-column: 1; }
-.camera-controls .prop-btn.active { border-color: var(--accent-bright); color: var(--accent-bright); font-weight: 600; }
-.camera-controls .prop-btn.sent { background: var(--success); color: #fff; }
-.camera-controls .prop-btn.failed { background: var(--error); color: #fff; }
+.prop-btn.active, .act-btn.active { border-color: var(--accent-bright); color: var(--accent-bright); font-weight: 600; }
+.prop-btn.sent, .act-btn.sent, .prop-num button.sent { background: var(--success); color: #fff; }
+.prop-btn.failed, .act-btn.failed, .prop-num button.failed { background: var(--error); color: #fff; }
+.camera-controls .prop-num { grid-column: 2 / -1; display: flex; gap: 0.4rem; align-items: center; margin: 0; }
+.camera-controls .prop-num input { width: 5.5rem; }
+.pan-controls { display: grid; grid-template-columns: max-content repeat(4, max-content); gap: 0.4rem 0.5rem; align-items: center; margin-top: 0.5rem; }
+.pan-controls .control-label { font-size: 0.82rem; color: var(--text-dim); grid-column: 1; }
 .camera-controls .reboot-btn { grid-column: 2 / -1; justify-self: start; }
 .settings-state { font-size: 0.74rem; color: var(--text-dim); margin: 0.4rem 0 0; min-height: 1em; }
 .actions button.danger:hover { background: var(--error); color: #fff; border-color: transparent; }

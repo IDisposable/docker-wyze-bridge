@@ -14,11 +14,10 @@ FROM ${BUILD_FROM}
 RUN apk add --no-cache ca-certificates tzdata ffmpeg && \
     mkdir -p /config /media/wyze_bridge/snapshots /media/wyze_bridge/recordings
 
-COPY --from=bridge-bin /usr/local/bin/wyze-bridge /usr/local/bin/wyze-bridge
-COPY --from=bridge-bin /usr/local/bin/go2rtc      /usr/local/bin/go2rtc
-COPY --from=bridge-bin /usr/local/bin/gwell-proxy /usr/local/bin/gwell-proxy
+COPY --from=bridge-bin \
+    /usr/local/bin/wyze-bridge /usr/local/bin/go2rtc /usr/local/bin/gwell-proxy \
+    /usr/local/bin/
 
-COPY run.sh /
-RUN chmod +x /run.sh
+COPY --chmod=755 run.sh /
 
 CMD [ "/run.sh" ]

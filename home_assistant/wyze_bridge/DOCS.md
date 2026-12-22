@@ -140,6 +140,8 @@ Under the **bridge** section:
 - **api_token** — bearer token for REST API requests specifically. Independent of `auth` and the username/password pair.
 - **stream_auth** — `user:pass` applied to RTSP/WebRTC stream consumers via go2rtc. When **go2rtc.api_username** and **go2rtc.api_password** are empty, the go2rtc API on port 1984 also requires this user. Clients on the Home Assistant host (loopback) do not need it.
 
+The add-on uses host networking, so port 1984 is open on the LAN. When **stream_auth**, **go2rtc.api_username** and **go2rtc.api_password** are all empty, anyone on the LAN can use the go2rtc API and native UI with no credentials. Set **stream_auth**, or both **go2rtc.api_username** and **go2rtc.api_password**.
+
 ## ONVIF
 
 Turn on **onvif.enabled** to serve each camera as its own ONVIF device, at `http://<HA host>:8600/onvif/<cam_name>/device_service` (**onvif.port** sets the port). The add-on log lists each URL (`ONVIF device up`). For a client that takes only a host and a port, **camera.options[].onvif_port** gives one camera a port of its own. With **onvif.discovery** on (the default), NVRs find the cameras through WS-Discovery on UDP 3702.
@@ -152,14 +154,18 @@ go2rtc also has an ONVIF server, at `http://<HA host>:1984/onvif/device_service`
 
 | Port | Protocol | Purpose |
 | ------ | ---------- | --------- |
-| 5080 | TCP | WebUI (ingress) |
+| 5080 | TCP | WebUI (ingress), HLS at `/hls/<camera_name>.m3u8` |
 | 1984 | TCP | go2rtc native UI |
 | 8554 | TCP | RTSP |
-| 8888 | TCP | HLS |
-| 8889 | TCP | WebRTC HTTP |
-| 8189 | UDP | WebRTC ICE |
+| 8889 | TCP and UDP | WebRTC media |
 | 8600 | TCP | ONVIF, all cameras (when enabled) |
 | 3702 | UDP | ONVIF WS-Discovery (when enabled) |
+
+The add-on uses host networking, so it opens these ports on the Home Assistant host itself, and the port mappings on the add-on's Network tab have no effect. TUTK cameras need host networking: a camera can answer the bridge from a port other than the one the bridge sent to, and Docker's NAT drops that answer. OG cameras and the LAN IP check also need it. **go2rtc.api_port**, **go2rtc.rtsp_port** and **go2rtc.webrtc_port** move go2rtc off ports that another add-on, such as Frigate, already uses.
+
+### Edge and stable at the same time
+
+Do not run the edge and stable add-ons at the same time. Both use port 5080 for the WebUI, which is the ingress port and is not an option, so the second add-on cannot open it. Moving the go2rtc ports does not change that. A doorbell that streams over WebRTC (tested on the Doorbell Pro) also takes only one viewer session, so two bridges take it from each other. Stop one add-on before you start the other.
 
 ## Support
 

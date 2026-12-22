@@ -9,38 +9,32 @@ FROM golang:1.27.5-alpine AS go2rtc-build
 # (Portainer, NAS apps) don't, so fall back to the build host's arch.
 ARG TARGETARCH
 ARG GO2RTC_REPO=https://github.com/IDisposable/go2rtc.git
-ARG GO2RTC_REF=0bb59f932f72fc6f527d3e6d8f5df409c07105d1
+ARG GO2RTC_REF=4119660bd62e2d91f5675639174959cb3e01339b
 WORKDIR /src
 ADD ${GO2RTC_REPO}#${GO2RTC_REF} /src
 RUN set -eu; \
     ARCH="${TARGETARCH:-$(go env GOARCH)}"; \
     if [ "$ARCH" = "arm" ]; then export GOARM=7; fi; \
     CGO_ENABLED=0 GOOS=linux GOARCH="$ARCH" \
-      go build -ldflags="-s -w" -o /out/go2rtc .
+      go build -trimpath -ldflags="-s -w" -o /out/go2rtc .
 
 # ── Stage 2: Build Go binary ──────────────────────────────────────────────────
 FROM golang:1.27.5-alpine AS builder
-RUN apk add --no-cache git ca-certificates
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 # Replace placeholder video-rtc.js with real one before embedding
 COPY --from=go2rtc-build /src/www/video-rtc.js ./internal/webui/static/video-rtc.js
+# gwell-proxy is the sidecar for OG Gwell cameras (GW_GC1/GC2). All three
+# binaries go to /out so the runtime stage copies them in one layer.
 ARG VERSION=dev
-RUN CGO_ENABLED=0 GOOS=linux \
-    go build -ldflags="-s -w -X main.Version=${VERSION}" \
-    -o /wyze-bridge ./cmd/wyze-bridge
-
-# gwell-proxy — sidecar for OG Gwell cameras (GW_GC1/GC2) that speak
-# Wyze's Gwell/IoTVideo P2P protocol on the LAN. Doorbell-lineage GW_*
-# models (GW_BE1 Doorbell Pro, GW_DBD Doorbell Duo) use WebRTC instead,
-# handled by go2rtc's native `#format=wyze` source type — no sidecar
-# there, just a shim handler in internal/webui/shim_kvs.go that feeds
-# go2rtc the Wyze KVS signaling URL + ICE servers.
-RUN CGO_ENABLED=0 GOOS=linux \
-    go build -ldflags="-s -w" \
-    -o /gwell-proxy ./cmd/gwell-proxy
+RUN set -eu; \
+    export CGO_ENABLED=0 GOOS=linux; \
+    go build -trimpath -ldflags="-s -w -X main.Version=${VERSION}" \
+      -o /out/wyze-bridge ./cmd/wyze-bridge; \
+    go build -trimpath -ldflags="-s -w" -o /out/gwell-proxy ./cmd/gwell-proxy
+COPY --from=go2rtc-build /out/go2rtc /out/go2rtc
 
 # ── Stage 3: Runtime ──────────────────────────────────────────────────────────
 FROM alpine:3.21
@@ -50,16 +44,11 @@ FROM alpine:3.21
 RUN apk add --no-cache ca-certificates tzdata ffmpeg && \
     mkdir -p /config /media/snapshots /media/recordings
 
-COPY --from=builder      /wyze-bridge   /usr/local/bin/wyze-bridge
-COPY --from=builder      /gwell-proxy   /usr/local/bin/gwell-proxy
-COPY --from=go2rtc-build /out/go2rtc    /usr/local/bin/go2rtc
+COPY --from=builder /out/ /usr/local/bin/
 
-EXPOSE 5080
-EXPOSE 1984
-EXPOSE 8554
-EXPOSE 8888
-EXPOSE 8889
-EXPOSE 8189/udp
+# 5080 WebUI, REST and HLS; 1984 go2rtc API and WebRTC signaling; 8554
+# RTSP; 8889 WebRTC media (TCP and UDP); 8600 ONVIF (ONVIF_ENABLED).
+EXPOSE 5080 1984 8554 8889 8889/udp 8600
 
 VOLUME ["/config", "/media"]
 

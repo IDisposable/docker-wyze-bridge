@@ -22,9 +22,8 @@ services:
             - 5080:5080     # Bridge WebUI + REST API
             - 1984:1984     # go2rtc native API/WebUI (optional)
             - 8554:8554     # RTSP
-            - 8888:8888     # HLS
-            - 8889:8889     # WebRTC HTTP
-            - 8189:8189/udp # WebRTC ICE
+            - 8889:8889     # WebRTC media (TCP)
+            - 8889:8889/udp # WebRTC media (UDP)
             # - 8600:8600   # ONVIF_ENABLED=true (WS-Discovery needs
                               # network_mode: host)
         volumes:

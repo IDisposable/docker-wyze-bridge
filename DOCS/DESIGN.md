@@ -90,9 +90,8 @@ Docker Container
 │   ├── http:      source    — MPEG-TS pulled from gwell-proxy (for OG cameras)
 │   ├── webrtc:    source    — native Wyze KVS handler (for doorbell lineage)
 │   ├── RTSP       :8554     — consumer endpoint; also where recording ffmpegs pull from
-│   ├── WebRTC     :8889 / :8189 UDP
-│   ├── HLS        :8888
-│   └── API / UI   :1984     — control plane; also the only interface the bridge talks to go2rtc through
+│   ├── WebRTC     :8889     media, TCP and UDP
+│   └── API / UI   :1984     control plane, WebRTC signaling and HLS; the only interface the bridge talks to go2rtc through
 └── gwell-proxy (subprocess when GWELL_ENABLED; loopback port 5081)
     └── Gwell P2P session per viewed camera, served as MPEG-TS
 ```
@@ -672,8 +671,13 @@ POST /api/cameras/{name}/quality body: {"quality":"hd"|"sd"}
 POST /api/cameras/{name}/audio   body: {"enabled":true|false}
 POST /api/cameras/{name}/record  body: {"action":"start"|"stop"} — toggles ffmpeg recorder
 POST /api/cameras/{name}/snapshot Force capture to SNAPSHOT_PATH
-POST /api/cameras/{name}/property body: {"property":"hor_flip","value":"on"} — camera-side setting through internal/camcmd (local first, then cloud; same as MQTT set topics); mirrored to the MQTT state topic
-GET  /api/cameras/{name}/settings {"settings":{"hor_flip":"off","ver_flip":"off","night_vision":"auto"}}; K10020 read over the live TUTK session, no wake; 409 with no session, 501 for non-TUTK
+POST /api/cameras/{name}/property body: {"property":"hor_flip","value":"on"}; camera-side setting through internal/camcmd (local first, then cloud; same as MQTT set topics; "alarm" = "siren", 403 without SIREN_ENABLED); mirrored to the MQTT state topic
+GET  /api/cameras/{name}/settings {"settings":{"hor_flip":"off","night_vision":"auto","status_light":"on","bitrate":"120",...}}; K10020 read over the live TUTK session, no wake; 409 with no session, 501 for non-TUTK
+POST /api/cameras/{name}/stream   body: {"action":"start"|"stop"}; the same as MQTT state/set
+POST /api/cameras/{name}/power    body: {"state":"on"|"off"}; Wyze cloud power_on/power_off, then start/stop the stream; mirrored to MQTT power
+POST /api/cameras/{name}/photo    Photo to the microSD card over the TUTK session (MQTT set/take_photo); 501 for non-TUTK
+GET  /api/cameras/{name}/ptz      Current pan/tilt position
+POST /api/cameras/{name}/ptz      body: {"action":"move"|"step"|"goto"|"home"|"cruise"|"tracking"|"point",...}; cruise/tracking take "on", point takes "point" (stored cruise point, 1-based)
 POST /api/cameras/{name}/reboot   Reboot the camera itself (Wyze run_action "restart"), then re-register the stream
 POST /api/cameras/{name}/pin      body: {"ip":"192.168.4.151"} — pin the LAN address (TUTK only; "" unpins); persisted by MAC
 POST /api/cameras/{name}/ignore   Drop the camera + remember its MAC (persisted; see 5.3.2)
@@ -686,6 +690,7 @@ GET  /api/layout                 {"order":[names...],"locked":bool,"rotation":{n
 PUT  /api/layout                 Replace it (POST accepted too); persisted in the state file. rotation: 0/90/180/270, view only
 
 POST /api/discover               Re-poll Wyze API for added/removed cameras (202 + async)
+POST /api/sidecars/{name}/restart Restart go2rtc or gwell_proxy (the same as MQTT bridge/{name}/restart)
 
 GET  /api/snapshot/{name}        Latest snapshot JPEG (proxied from go2rtc)
 
@@ -1268,12 +1273,13 @@ dependency graph; nothing outside `cmd/gwell-proxy` links it.
 
 | Port | Protocol | Purpose | Configurable | Exposed to users? |
 | ------ | ---------- | --------- | ------------ | ------------------- |
-| 5080 | TCP | Bridge WebUI + REST API | `BRIDGE_PORT` | Yes (primary) |
-| 1984 | TCP | go2rtc API + native WebUI | — | Optional (power users) |
-| 8554 | TCP | RTSP streaming | — | Yes |
-| 8888 | TCP | HLS streaming | — | Yes |
-| 8889 | TCP | WebRTC HTTP | — | Yes (needed for in-browser player) |
-| 8189 | UDP | WebRTC ICE | — | Yes |
+| 5080 | TCP | Bridge WebUI, REST API, HLS (`/hls/<cam>.m3u8`) | `BRIDGE_PORT` | Yes (primary) |
+| 1984 | TCP | go2rtc API, native WebUI, WebRTC signaling | `GO2RTC_API_PORT` | Optional (power users) |
+| 8554 | TCP | RTSP streaming | `GO2RTC_RTSP_PORT` | Yes |
+| 8889 | TCP and UDP | WebRTC media | `GO2RTC_WEBRTC_PORT` | Yes (needed for in-browser player) |
+| 8600 | TCP | ONVIF (`ONVIF_ENABLED`) | `ONVIF_PORT` | When enabled |
+| 3702 | UDP | ONVIF WS-Discovery (`ONVIF_ENABLED`) | No | When enabled; host networking only |
+| 5081 | TCP | gwell-proxy, loopback only | `GWELL_PORT` | No |
 
 ---
 
