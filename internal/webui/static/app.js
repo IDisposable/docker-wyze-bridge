@@ -925,7 +925,7 @@
         init();
     }
 
-    // ── Pan / tilt (camera detail page, TUTK pan cams only) ──────────
+    // ── Pan / tilt (camera detail page, TUTK and Lake pan cams) ──────
     // Press-and-hold: "move" on press, "stop" on release. The motor
     // keeps turning until stopped or it reaches a travel limit.
     function initPTZ() {
@@ -933,6 +933,8 @@
         if (!box) return;
         var cam = box.getAttribute('data-cam');
         var posEl = box.querySelector('.ptz-pos');
+        // Only a TUTK camera has a speed, a home position and a position
+        // to read.
         var speedEl = box.querySelector('.ptz-speed input');
         var moving = null;
         var pending = [];   // cancel functions for hold timers not yet fired
@@ -959,6 +961,7 @@
         }
 
         function refresh() {
+            if (!speedEl) return;
             fetch(B + '/api/cameras/' + cam + '/ptz').then(function(r) {
                 return r.ok ? r.json() : null;
             }).then(function(j) {
@@ -975,7 +978,9 @@
         function start(dir) {
             if (moving === dir) return;
             moving = dir;
-            api({ action: 'move', direction: dir, speed: parseInt(speedEl.value, 10) }).catch(showError);
+            var body = { action: 'move', direction: dir };
+            if (speedEl) body.speed = parseInt(speedEl.value, 10);
+            api(body).catch(showError);
         }
 
         function stop() {

@@ -35,6 +35,7 @@ type Client struct {
 	ctl     cameraControl
 	cmd     *camcmd.Sender
 	gwell   camcmd.Gwell
+	lake    lakeControl
 	// reader reads settings from a live session; wokenReader also dials
 	// a camera with no viewer. polling holds the cameras with a poll
 	// read waiting (readback.go).

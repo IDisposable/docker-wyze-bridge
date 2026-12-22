@@ -17,6 +17,11 @@ Edge builds are numbered `5.8.0-edgeYYYYMMDDHHMM`.
 	is read every 5 minutes. These cameras have no reboot command, so
 	their Reboot button is gone. We could not test most of these models,
 	so please report how yours works.
+- **Pan and tilt for Pan v4, Bulb Cam Pan and Solar Cam Pan**: the
+	arrow buttons in the live view, the Cruise Point select in Home
+	Assistant (the waypoints saved in the Wyze app) and ONVIF moves. Open
+	the live view first. We have none of these cameras, so please report
+	how yours works, and how far one step turns it.
 - **Battery level**: a Home Assistant sensor for Outdoor, Outdoor V2,
 	Battery Cam Pro, Solar Cam Pan, Doorbell Pro and Doorbell Duo.
 - **Camera list retry**: when the camera list fails to load, the bridge

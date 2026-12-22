@@ -348,6 +348,44 @@ func TestSessionSealed(t *testing.T) {
 	s.Close()
 }
 
+func TestSessionAction(t *testing.T) {
+	g := &gateway{t: t, params: testParams()}
+	acted := make(chan struct{})
+	g.joined = func(g *gateway) {
+		g.cameraOnline()
+		<-acted
+		for tid := 1; tid <= 2; {
+			c := g.commands(g.expect("data_stream"))
+			if strings.Contains(c, "check-user") {
+				continue
+			}
+			var m object
+			if err := json.Unmarshal([]byte(c), &m); err != nil {
+				t.Errorf("not one object: %s", c)
+				return
+			}
+			if m["cmd"] != "run_action" || m["action"] != "a::b" || obj(m["params"])["k"] != "v" || num(m["tid"]) != int64(tid) || num(m["ts"]) == 0 {
+				t.Errorf("action %d: %s", tid, c)
+			}
+			tid++
+		}
+	}
+	s, _, err := g.open(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	for range 2 {
+		if err := s.Action("a::b", object{"k": "v"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	close(acted)
+	if err := runEnds(t, s, context.Background()); err == nil {
+		t.Error("Run ended with no error")
+	}
+}
+
 func TestSessionRenewsToken(t *testing.T) {
 	g := &gateway{t: t, params: testParams()}
 	g.joined = func(g *gateway) {

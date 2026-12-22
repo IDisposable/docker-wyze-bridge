@@ -81,6 +81,7 @@ From a source review of wyzeapy, ha-wyzeapi, wyze-sdk, jfarmer08/wyze-api, homeb
 
 | Item | Plan |
 |---|---|
+| Lake pan and tilt | **Done, not tested on hardware** (`internal/lake/remote.go`, from SecKatie/ha-wyzeapi#1041). Move, step and waypoints in the WebUI, REST, MQTT and ONVIF (move and stop only). Open: the speed of a turn, and if `HL_BCP` and `ME_WCO3` take the same actions. |
 | Lake source | A loopback websocket shim for go2rtc's `#format=lake`, and the Agora gateway session in the bridge, with no FFmpeg. Hardware test open. Protocol: [DOCS/LAKE_RESEARCH.md](DOCS/LAKE_RESEARCH.md). |
 | Not in the go2rtc fork | Keep Gwell out of go2rtc. In go2rtc, a Gwell hang stops all cameras, the fork diverges more from upstream, and the GPL header of the vendored code mixes with go2rtc's MIT license. The separate process costs some duplicate memory. |
 

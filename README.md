@@ -203,8 +203,11 @@ picture can take 20 s or more.
 - **Bundled go2rtc only.** An external go2rtc (`GO2RTC_URL`) must be the
   [IDisposable/go2rtc](https://github.com/IDisposable/go2rtc) fork on the
   same host.
-- **Video only.** There is no audio, talk-back, or pan and tilt control
-  on this path.
+- **Video only.** There is no audio or talk-back on this path.
+- **Pan and tilt while the stream runs.** The commands go through the
+  live session, so open the live view first. The camera does not report
+  its position: a step is a short turn, there is no home position, and
+  the cruise points are the waypoints saved in the Wyze app.
 - **4K packet loss.** If a 4K stream breaks up, make the UDP receive
   buffer of the Docker host larger:
   `sysctl -w net.core.rmem_default=2097152 net.core.rmem_max=2097152`.
@@ -314,7 +317,8 @@ discovery entities:
 | Siren | TUTK cameras, and the devicemgmt models with a siren, with `SIREN_ENABLED=true` | TUTK first, then the Wyze cloud |
 | Power on / off | All cameras | Wyze cloud |
 | **⟲ Reboot camera** | All cameras but the devicemgmt models | Wyze cloud |
-| Pan cruise, motion tracking, cruise point 1 to 4 | Pan cameras over TUTK | the camera's TUTK session |
+| Pan cruise, motion tracking | Pan cameras over TUTK | the camera's TUTK session |
+| Cruise point 1 to 4 | Pan cameras over TUTK, Lake cameras | the camera's TUTK or Lake session |
 
 The devicemgmt models are the newer cameras that take their cloud
 commands from another Wyze service: Pan v4, Bulb Cam Pan, Solar Cam Pan,
@@ -343,7 +347,7 @@ REST, all `POST /api/cameras/{name}/...`:
 | `power` | `{"state":"on"}` or `{"state":"off"}` |
 | `audio` | `{"enabled":true}` |
 | `photo` | none |
-| `ptz` | `{"action":"cruise","on":true}`, `{"action":"tracking","on":false}`, `{"action":"point","point":2}`, and the pan/tilt actions |
+| `ptz` | `{"action":"cruise","on":true}`, `{"action":"tracking","on":false}`, `{"action":"point","point":2}`, and the pan/tilt actions. A Lake camera takes `move`, `step` and `point` |
 | `reboot` | none |
 
 `GET /api/cameras/{name}/settings` reads the TUTK settings (live
@@ -564,7 +568,8 @@ Each device has:
 - one profile with the stream URI `rtsp://HOST:8554/<camera_name>` and
   the snapshot URI `http://HOST:1984/api/frame.jpeg?src=<camera_name>`,
 - PTZ for pan cameras on TUTK: continuous, absolute and relative moves,
-  stop, home and status. Pan/tilt needs an open stream.
+  stop, home and status. Pan/tilt needs an open stream. Lake cameras
+  have continuous moves and stop only.
 
 WS-Discovery and `GetServices` give each device's full URL, so a
 client that discovers the cameras needs no path. Add a camera by hand

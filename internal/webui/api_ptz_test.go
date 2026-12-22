@@ -146,8 +146,8 @@ func TestPTZ_Validation(t *testing.T) {
 
 func TestPTZ_WebRTCPanRejected(t *testing.T) {
 	srv, _ := ptzServer(t, false)
-	injectCam(srv, "pan4", "HL_PAN4")
-	if w := doPTZ(srv, "POST", "pan4", `{"action":"move","direction":"left"}`); w.Code != http.StatusNotImplemented {
+	injectCam(srv, "duo", "GW_DUO")
+	if w := doPTZ(srv, "POST", "duo", `{"action":"move","direction":"left"}`); w.Code != http.StatusNotImplemented {
 		t.Errorf("code = %d, want 501", w.Code)
 	}
 }

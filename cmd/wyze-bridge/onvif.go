@@ -14,15 +14,15 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/config"
 	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
+	"github.com/IDisposable/docker-wyze-bridge/internal/lake"
 	"github.com/IDisposable/docker-wyze-bridge/internal/onvif"
 	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
 )
 
 // setupONVIF starts the per-camera ONVIF devices when ONVIF_ENABLED is
-// on. Pan/tilt goes through go2rtc's Wyze control endpoints, like the
-// WebUI and MQTT.
-func setupONVIF(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, go2rtcAPI *go2rtcmgr.APIClient) *onvif.Server {
+// on. Pan/tilt goes the same way as in the WebUI and MQTT.
+func setupONVIF(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, go2rtcAPI *go2rtcmgr.APIClient, lakeRemote *lake.Remote) *onvif.Server {
 	if !cfg.ONVIFEnabled {
 		return nil
 	}
@@ -70,7 +70,10 @@ func setupONVIF(ctx context.Context, cfg *config.Config, camMgr *camera.Manager,
 
 	ctl := wyzectl.NewClient(ctlBase, onvifLog)
 	ctl.SetBasicAuth(go2rtcAPI.BasicAuthCreds())
-	srv.SetPTZ(ctl)
+	srv.SetPTZ(ptzRouter{tutk: ctl, lake: lakeRemote, isLake: func(name string) bool {
+		cam := camMgr.GetCamera(name)
+		return cam != nil && cam.GetInfo().IsLakeStreamer()
+	}})
 
 	onvifLog.Info().
 		Int("port", cfg.ONVIFPort).
@@ -79,6 +82,42 @@ func setupONVIF(ctx context.Context, cfg *config.Config, camMgr *camera.Manager,
 		Msg("ONVIF server on: one device per camera at /onvif/<cam_name>/device_service")
 	safe.Go("onvif", func() { srv.Run(ctx, 15*time.Second) })
 	return srv
+}
+
+// ptzRouter sends a pan/tilt command to go2rtc for a TUTK camera, or to the
+// live session of a Lake camera. A Lake camera has no position in degrees.
+type ptzRouter struct {
+	tutk   onvif.PTZ
+	lake   *lake.Remote
+	isLake func(cam string) bool
+}
+
+func (p ptzRouter) RotateByAction(ctx context.Context, cam string, dir wyzectl.RotationDirection, speed uint8) error {
+	if p.isLake(cam) {
+		return p.lake.RotateByAction(ctx, cam, dir, speed)
+	}
+	return p.tutk.RotateByAction(ctx, cam, dir, speed)
+}
+
+func (p ptzRouter) SetPTZPosition(ctx context.Context, cam string, vertical uint8, horizontal uint16) error {
+	if p.isLake(cam) {
+		return lake.ErrNoPosition
+	}
+	return p.tutk.SetPTZPosition(ctx, cam, vertical, horizontal)
+}
+
+func (p ptzRouter) GetPTZPosition(ctx context.Context, cam string) (wyzectl.PTZPosition, error) {
+	if p.isLake(cam) {
+		return wyzectl.PTZPosition{}, lake.ErrNoPosition
+	}
+	return p.tutk.GetPTZPosition(ctx, cam)
+}
+
+func (p ptzRouter) ResetRotation(ctx context.Context, cam string) error {
+	if p.isLake(cam) {
+		return lake.ErrNoPosition
+	}
+	return p.tutk.ResetRotation(ctx, cam)
 }
 
 // onvifCreds picks the ONVIF user: ONVIF_USERNAME, else the STREAM_AUTH
@@ -131,7 +170,7 @@ func onvifCameras(camMgr *camera.Manager) []onvif.Camera {
 			ModelName: info.ModelName(),
 			MAC:       info.MAC,
 			Firmware:  info.FWVersion,
-			PTZ:       info.IsPanCam() && tutk,
+			PTZ:       info.IsPanCam() && (tutk || info.IsLakeStreamer()),
 			SD:        strings.EqualFold(c.GetQuality(), "sd"),
 		})
 	}

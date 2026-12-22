@@ -127,6 +127,8 @@ property is set from the WebUI's camera controls
 
 ### Pan-cam additional topics (IsPanCam)
 
+A Lake pan camera has only `cruise_point`.
+
 | Topic | Payload | HA entity type | Notes |
 |---|---|---|---|
 | `{topic}/{cam}/pan_cruise` | `1` / `2` | switch | `1`=on, `2`=off |
@@ -218,6 +220,10 @@ Other properties have no readback and are ignored.
 | `{topic}/{cam}/set/cruise_point` | `1`–`4` | K11010GetCruisePoints, then K11018SetPTZPosition to that point |
 | `{topic}/{cam}/set/cruise_points` | JSON list of `{vertical, horizontal, time}` | K11012SetCruisePoints. `time` is the wait in seconds; `0` or no `time` is 10 |
 | `{topic}/{cam}/set/ptz_position` | position | K11018SetPTZPosition |
+
+A Lake pan camera takes two of these, and only while its stream runs:
+`rotary_action` (one step of about 15 degrees) and `cruise_point` (a
+waypoint of the Wyze app).
 
 ---
 

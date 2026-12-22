@@ -58,8 +58,9 @@ type Session struct {
 	// Only the join writes these.
 	videoUID, videoSSRC int64
 
-	mu      sync.Mutex // guards writes to conn, seal and renewID
+	mu      sync.Mutex // guards writes to conn, seal, renewID and tid
 	renewID string
+	tid     int // of the last action
 }
 
 // Open joins the camera's channel for the SDP offer of a WebRTC receiver and
@@ -314,12 +315,31 @@ func (s *Session) control(resolution bool) error {
 			"cmd": "set_property", "props": object{"camera::resolution": s.params.Resolution},
 		})
 	}
-	payload, err := json.Marshal(commands)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.sendCommandLocked(commands)
+}
+
+// maxTID is the last transaction id of an action, before 1 again.
+const maxTID = 65000
+
+// Action runs one action on the camera, such as a turn. The camera sends no
+// reply that the session reads.
+func (s *Session) Action(action string, params any) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.tid = s.tid%maxTID + 1
+	return s.sendCommandLocked(object{
+		"cmd": "run_action", "action": action, "params": params,
+		"tid": s.tid, "ts": time.Now().UnixMilli(),
+	})
+}
+
+func (s *Session) sendCommandLocked(command any) error {
+	payload, err := json.Marshal(command)
 	if err != nil {
 		return err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.seal != nil {
 		payload = s.seal.seal(payload)
 	}

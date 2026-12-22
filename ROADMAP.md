@@ -19,17 +19,17 @@ runs no FFmpeg for it. The protocol is in
 
 **Left to do:**
 
-- A hardware test of each model.
+- A hardware test of each model, with pan and tilt.
+- The real speed of a turn: a step uses 30 ms for each degree, which is a
+  guess.
 - Try Lake on `ME_DB1` ([#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162))
   when a user with the doorbell can test.
 
 ## Later
 
-- **Devicemgmt settings.** The cloud settings of `LD_CFP`, `AN_RSCW`,
-  `GW_GC1`, `GW_GC2`, `HL_PAN4` and `ME_WCO3` are on a different Wyze service,
-  with a different request signature. The bridge has no client for it, so
-  these cameras have no notifications, siren or light control through the
-  cloud.
+- **Devicemgmt settings.** The cloud controls of `LD_CFP`, `AN_RSCW`,
+  `GW_GC1`, `GW_GC2`, `HL_PAN4`, `HL_BCP` and `ME_WCO3` are written from
+  other projects' research. They need a hardware test.
 - **microSD downloads** ([#167](https://github.com/IDisposable/docker-wyze-bridge/pull/167)).
   Needs the RDT client of
   [AlexxIT/go2rtc#2637](https://github.com/AlexxIT/go2rtc/pull/2637), which is

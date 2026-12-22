@@ -201,10 +201,11 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 		"LanMisses":   snap.LanMisses,
 		"LanResolver": s.lanResolverLabel(),
 		"PinnedIP":    snap.PinnedIP,
-		// PTZ and voice messages use the TUTK control channel and
-		// backchannel, so they render only while the camera streams over
-		// TUTK. Voice also needs the embedded go2rtc.
-		"PTZ":   snap.Info.IsPanCam() && protocolFor(snap.Info, snap.ForceWebRTC) == "tutk",
+		// PTZ uses the TUTK control channel or the Lake session, and voice
+		// messages the TUTK backchannel. Voice also needs the embedded
+		// go2rtc.
+		"PTZ": snap.Info.IsPanCam() &&
+			(snap.Info.IsLakeStreamer() || protocolFor(snap.Info, snap.ForceWebRTC) == "tutk"),
 		"Speak": protocolFor(snap.Info, snap.ForceWebRTC) == "tutk" && s.cfg.Go2RTCURL == "",
 		// Flip and night vision are TUTK commands; no cloud command exists.
 		// Night vision also goes over Gwell for a camera that takes it.
@@ -516,21 +517,23 @@ const cameraHTML = `<!DOCTYPE html>
                 <div class="ptz-pad">
                     <button type="button" class="ptz-btn ptz-up" data-dir="up" title="Tilt up (hold)" aria-label="Tilt up">&#9650;</button>
                     <button type="button" class="ptz-btn ptz-left" data-dir="left" title="Pan left (hold)" aria-label="Pan left">&#9664;</button>
-                    <button type="button" class="ptz-btn ptz-home" data-ptz-home title="Recalibrate and return home (~20s)" aria-label="Home">&#8962;</button>
+                    {{if .TUTKSettings}}<button type="button" class="ptz-btn ptz-home" data-ptz-home title="Recalibrate and return home (~20s)" aria-label="Home">&#8962;</button>{{end}}
                     <button type="button" class="ptz-btn ptz-right" data-dir="right" title="Pan right (hold)" aria-label="Pan right">&#9654;</button>
                     <button type="button" class="ptz-btn ptz-down" data-dir="down" title="Tilt down (hold)" aria-label="Tilt down">&#9660;</button>
                 </div>
-                <label class="ptz-speed">Speed <input type="range" min="1" max="9" value="5"></label>
-                <p class="ptz-hint">Tap to step 15&deg;; hold to move continuously. Arrow keys work too.</p>
+                {{if .TUTKSettings}}<label class="ptz-speed">Speed <input type="range" min="1" max="9" value="5"></label>{{end}}
+                <p class="ptz-hint">Tap to step {{if not .TUTKSettings}}about {{end}}15&deg;; hold to move continuously. Arrow keys work too.</p>
                 <div class="actions pan-controls">
+                    {{if .TUTKSettings}}
                     <span class="control-label">Pan cruise</span>
                     <button type="button" class="act-btn" data-cam="{{.Name}}" data-action="ptz" data-body='{"action":"cruise","on":true}' data-property="pan_cruise" data-value="on">On</button>
                     <button type="button" class="act-btn" data-cam="{{.Name}}" data-action="ptz" data-body='{"action":"cruise","on":false}' data-property="pan_cruise" data-value="off">Off</button>
                     <span class="control-label">Motion tracking</span>
                     <button type="button" class="act-btn" data-cam="{{.Name}}" data-action="ptz" data-body='{"action":"tracking","on":true}' data-property="motion_tracking" data-value="on">On</button>
                     <button type="button" class="act-btn" data-cam="{{.Name}}" data-action="ptz" data-body='{"action":"tracking","on":false}' data-property="motion_tracking" data-value="off">Off</button>
-                    <span class="control-label">Cruise point</span>
-                    <button type="button" class="act-btn" data-cam="{{.Name}}" data-action="ptz" data-body='{"action":"point","point":1}' title="Go to the cruise point stored in the Wyze app">1</button>
+                    {{end}}
+                    <span class="control-label">{{if .TUTKSettings}}Cruise point{{else}}Waypoint{{end}}</span>
+                    <button type="button" class="act-btn" data-cam="{{.Name}}" data-action="ptz" data-body='{"action":"point","point":1}' title="Go to the point stored in the Wyze app">1</button>
                     <button type="button" class="act-btn" data-cam="{{.Name}}" data-action="ptz" data-body='{"action":"point","point":2}'>2</button>
                     <button type="button" class="act-btn" data-cam="{{.Name}}" data-action="ptz" data-body='{"action":"point","point":3}'>3</button>
                     <button type="button" class="act-btn" data-cam="{{.Name}}" data-action="ptz" data-body='{"action":"point","point":4}'>4</button>

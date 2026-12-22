@@ -221,6 +221,9 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 	// TUTK-only controls require a local IOCtrl session.
 	if !cam.UsesTUTK() {
 		c.publishCloudControls(name, mac, info, device)
+		if info.IsLakeStreamer() && info.IsPanCam() {
+			c.publishCruisePoint(name, mac, info.Nickname, device)
+		}
 		return
 	}
 	c.publishTutkControls(name, mac, info.Nickname, device, !info.HasGarageDongle())
@@ -421,16 +424,7 @@ func (c *Client) publishPanControls(name, mac, nickname string, device map[strin
 		maps.Copy(cfg, avail)
 		c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_%s/config", c.dtopic, mac, sw.suffix), cfg)
 	}
-	// The Wyze app stores up to 4 cruise points.
-	point := map[string]any{
-		"name":          nickname + " Cruise Point",
-		"unique_id":     "wyze_" + mac + "_cruise_point",
-		"state_topic":   fmt.Sprintf("%s/%s/cruise_point", c.topic, name),
-		"command_topic": fmt.Sprintf("%s/%s/set/cruise_point", c.topic, name),
-		"options":       []string{"1", "2", "3", "4"},
-	}
-	maps.Copy(point, avail)
-	c.publishDiscoveryConfig(fmt.Sprintf("%s/select/%s_cruise_point/config", c.dtopic, mac), point)
+	c.publishCruisePoint(name, mac, nickname, device)
 	reset := map[string]any{
 		"name":          nickname + " Reset Rotation",
 		"unique_id":     "wyze_" + mac + "_reset_rotation",
@@ -439,6 +433,22 @@ func (c *Client) publishPanControls(name, mac, nickname string, device map[strin
 	}
 	maps.Copy(reset, avail)
 	c.publishDiscoveryConfig(fmt.Sprintf("%s/button/%s_reset_rotation/config", c.dtopic, mac), reset)
+}
+
+// publishCruisePoint registers the select for the points that the Wyze app
+// stores, up to 4.
+func (c *Client) publishCruisePoint(name, mac, nickname string, device map[string]any) {
+	c.publishDiscoveryConfig(fmt.Sprintf("%s/select/%s_cruise_point/config", c.dtopic, mac), map[string]any{
+		"name":                  nickname + " Cruise Point",
+		"unique_id":             "wyze_" + mac + "_cruise_point",
+		"state_topic":           fmt.Sprintf("%s/%s/cruise_point", c.topic, name),
+		"command_topic":         fmt.Sprintf("%s/%s/set/cruise_point", c.topic, name),
+		"options":               []string{"1", "2", "3", "4"},
+		"availability_topic":    fmt.Sprintf("%s/%s/state", c.topic, name),
+		"payload_available":     "connected",
+		"payload_not_available": "disconnected",
+		"device":                device,
+	})
 }
 
 // haDeviceFromInfo builds the HA device block from a pre-captured

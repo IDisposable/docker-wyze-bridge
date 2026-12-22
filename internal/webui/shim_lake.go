@@ -22,6 +22,7 @@ type LakeProvider interface {
 
 // lakeSession is the part of lake.Session the shim uses.
 type lakeSession interface {
+	lake.Actor
 	Run(ctx context.Context) error
 	Close()
 }
@@ -121,6 +122,7 @@ func (s *Server) handleShimLakeSignaling(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	defer s.lakeRemote.Attach(name, session)()
 	start := time.Now()
 	log.Info().Msg("lake: session started")
 	err = session.Run(ctx)

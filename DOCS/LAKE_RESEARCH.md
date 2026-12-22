@@ -84,6 +84,21 @@ test shows if it accepts sealed ones. The scheme (seitzbg, t0nyz0#2):
 - Plaintext: zero padding of `16 - len % 16` bytes.
 - Payload: base64 of the header and the GCM output.
 
+### Pan and tilt
+
+The actions go in a `data_stream` message as one object with
+`"cmd":"run_action"`, a `tid` and a `ts` (ha-wyzeapi#1041, `HL_PAN4`). Not
+tested with the bridge.
+
+| Action | Parameters | Effect |
+|---|---|---|
+| `camera-position::move-position` | `{"direction":"left","step":1000}` | Turns until the stop action |
+| `camera-position::stop-move-position` | `{}` | Stops the turn |
+| `camera-position::set-position` | `{"horizontal":h,"vertical":v}` | Goes to a position, in the units of the camera |
+
+`POST /app/v2/waypoint/get_list` gives the waypoints saved in the Wyze app,
+in the same units.
+
 ## Behavior seen in PR #161
 
 - Repairs come late, up to hundreds of packets, and out of order. Pion's
@@ -116,6 +131,7 @@ test shows if it accepts sealed ones. The scheme (seitzbg, t0nyz0#2):
 
 - [SecKatie/wyzeapy#336](https://github.com/SecKatie/wyzeapy/pull/336): `ME_WCO3` devicemgmt and the Lake flow, with XXTEA (Python).
 - [SecKatie/ha-wyzeapi#917](https://github.com/SecKatie/ha-wyzeapi/pull/917): Agora Web SDK player card for HA (browser only).
+- [SecKatie/ha-wyzeapi#1041](https://github.com/SecKatie/ha-wyzeapi/pull/1041): pan and tilt actions and waypoints for `HL_PAN4`.
 - [#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161): Go Lake receiver for `HL_PAN4` (`internal/wyzeapi/lake.go`, `internal/lake/`, `DOCS/LAKE_RECEIVER.md`).
 - [t0nyz0#2](https://github.com/t0nyz0/docker-wyze-bridge/pull/2): `HL_BCP` on top of #161 (sealed data stream, resolution per model).
 - Protocol research named in #161: alphabin/ClaudeWyze4Sln, mitchross/homelab-images#8, Jezza34000/homeassistant_petkit.
