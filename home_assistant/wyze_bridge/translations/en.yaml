@@ -102,6 +102,20 @@ configuration:
           Profile that go2rtc asks a WebRTC camera for, for example 2k. none
           asks for nothing. Empty: the Bulb Cam asks for 2k at quality hd and
           sends 640x360 at sd.
+      stream_linger:
+        name: Stream Linger
+        description: >-
+          Time that the session of a TUTK or WebRTC camera stays open after
+          its last viewer leaves, for example 30s. A move from the dashboard
+          to the camera's page then does not connect again. 0 ends the
+          session at once. Default 30s.
+      lake_linger:
+        name: Lake Linger
+        description: >-
+          Time that the session of a Pan v4, Bulb Cam Pan or Solar Cam Pan
+          stays open after its last viewer leaves, for example 15s or 1m. A
+          viewer that comes back in that time gets the picture at once. 0
+          ends the session at once. Default 15s.
       tutk_fallback_threshold:
         name: TUTK to WebRTC Fallback
         description: >-
@@ -358,6 +372,12 @@ configuration:
           Time to wait before gwell-proxy connects a camera again. The delay
           doubles after each failed handshake, to a maximum of 1m. Default
           10s.
+      linger:
+        name: Gwell Linger
+        description: >-
+          Time that the session of an OG or a Window Cam stays open after
+          its last viewer leaves, for example 45s or 2m. 0 ends the session
+          at once. Default 45s.
       port:
         name: gwell-proxy Port
         description: >-
@@ -398,7 +418,9 @@ configuration:
           the port of a camera that does not answer TUTK discovery on UDP
           32761. `no_webrtc` keeps the camera on TUTK when TUTK fails.
           `gwell_lenses` sets night vision over a Gwell control session.
-          Not set, `port_sweep`, `no_webrtc` and `gwell_lenses` keep the
+          `is_lake` streams over Wyze's Agora service and has priority over
+          the other paths. Not set, `port_sweep`, `no_webrtc`,
+          `gwell_lenses`, `is_lake` and the `lake_` options keep the
           built-in value. See DEVELOPER.md, "Adding a camera model".
         fields:
           model:
@@ -437,6 +459,26 @@ configuration:
             description: >-
               Lens count of the camera's Gwell night vision setting, 0 to
               2. 2 for the Cam Pan Duo (GW_DUO), 1 for the OG (GW_GC1)
+          is_lake:
+            name: Lake (Agora)
+            description: >-
+              Stream over Wyze's Agora service. On for the Pan v4 (HL_PAN4),
+              Bulb Cam Pan (HL_BCP) and Solar Cam Pan (ME_WCO3)
+          lake_resolution:
+            name: Lake Top Resolution
+            description: >-
+              The camera's own value for its top resolution. Empty is 2k;
+              2.5k for the Bulb Cam Pan
+          lake_sealed:
+            name: Lake Sealed Commands
+            description: >-
+              Encrypt the commands to the camera. Try it when a Lake camera
+              gives no video. On for the Bulb Cam Pan
+          lake_wakeup:
+            name: Lake Wakeup
+            description: >-
+              Wake a battery camera before the stream starts. On for the
+              Solar Cam Pan
 
   go2rtc:
     name: go2rtc

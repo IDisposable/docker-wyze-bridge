@@ -1,5 +1,54 @@
 # Changelog
 
+## 5.7.0
+
+The go2rtc fork pin moves from `4119660` to `b8b4713`.
+
+**Changes**
+
+- **Pan v4, Bulb Cam Pan and Solar Cam Pan** (`HL_PAN4`, `HL_BCP`,
+	`ME_WCO3`) stream over Lake, Wyze's Agora service
+	([#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161),
+	[#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141),
+	[#147](https://github.com/IDisposable/docker-wyze-bridge/issues/147)).
+	We have none of these cameras, so please report how yours works.
+	The video is HEVC with no audio. For H.264, turn on
+	**go2rtc.substream** and use `<cam>_sub`. The session with the
+	camera runs while the stream has a viewer, and for
+	**camera.lake_linger** (`LAKE_LINGER`, 15 s) after the last one
+	leaves. Thanks to t0nyz0 and seitzbg for the protocol work.
+- **Model overrides**: `is_lake`, `lake_resolution`, `lake_sealed` and
+	`lake_wakeup`.
+- **Faster camera pages**: a camera's session stays open for 30 s after
+	its last viewer leaves, so a move from the dashboard to the
+	camera's page does not connect again. **camera.stream_linger**
+	(`STREAM_LINGER`) sets the time, `0` turns it off. A frozen camera
+	does not linger.
+- **Gwell linger**: **gwell.linger** (`GWELL_LINGER`) sets how long the
+	session of an OG or a Window Cam stays open after its last viewer
+	leaves. The default is still 45 s.
+- **Old variable names**: at startup the bridge logs a warning for
+	each variable name from before 4.0 that is set, such as `WB_AUTH`,
+	`WB_IP`, `SNAPSHOT_INT` and `IMG_DIR`, with its new name. The
+	bridge still ignores the old names. The full list is in
+	MIGRATION.md, "Env Variable Renames".
+
+**Fixes**
+
+- **A slow camera could lose its new connection**: after a failed
+	connection, the health check could restart the stream while a player
+	was already connecting again. It now lets that connection finish.
+- **Migration guide**: the Quick Start uses the `latest` image tag
+	(there is no `go` tag) and points to Breaking Changes first. "What
+	Works the Same" now gives the new names of the renamed variables.
+	The image size claim is gone.
+- **ONVIF ports**: the README compose example has commented lines for
+	8600 (ONVIF) and 1984 (the ONVIF snapshot URI), and
+	`ONVIF_ENABLED=true`.
+- **Wyze cloud use**: the add-on docs say what needs the Wyze cloud:
+	the login and camera list (with a Wyze API key), and the WebRTC
+	setup of doorbells and other WebRTC cameras.
+
 ## 5.6.0
 
 The go2rtc fork pin moves from `0bb59f9` to `4119660`.
