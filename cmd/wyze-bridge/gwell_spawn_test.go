@@ -127,9 +127,9 @@ func TestRunGwellProxyOnceRestart(t *testing.T) {
 }
 
 func TestGwellProxyArgs(t *testing.T) {
-	cfg := &config.Config{BridgePort: 5080, GwellPort: 5090, GwellDeadmanTimeout: 30 * time.Second, GwellStallTimeout: 5 * time.Second}
+	cfg := &config.Config{BridgePort: 5080, GwellPort: 5090, GwellLinger: time.Minute, GwellDeadmanTimeout: 30 * time.Second, GwellStallTimeout: 5 * time.Second}
 	got := strings.Join(gwellProxyArgs(cfg), " ")
-	want := "--shim-url http://127.0.0.1:5080/internal/wyze --listen 127.0.0.1:5090 --deadman-timeout 30s --stall-timeout 5s"
+	want := "--shim-url http://127.0.0.1:5080/internal/wyze --listen 127.0.0.1:5090 --linger 1m0s --deadman-timeout 30s --stall-timeout 5s"
 	if got != want {
 		t.Errorf("args = %q\nwant   %q", got, want)
 	}

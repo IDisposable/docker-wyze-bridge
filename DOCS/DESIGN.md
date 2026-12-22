@@ -13,13 +13,14 @@ cloud API and hands them to [go2rtc](https://github.com/AlexxIT/go2rtc)
 for local RTSP/WebRTC/HLS streaming. go2rtc runs as a managed
 subprocess; the bridge does not link or import it.
 
-Three streaming paths, chosen per-camera from the model ID:
+Four streaming paths, chosen per-camera from the model ID:
 
 | Path | Used for | How |
 | ---- | -------- | --- |
 | **TUTK** | Most models (V1, V2, V3, V3 Pro, V4, Doorbell v2, Pan V1/V2/V3/Pro, Floodlight v1/v2, Outdoor v1/v2) | go2rtc's built-in `wyze://` source speaks Wyze's pure-Go TUTK P2P. LAN-direct UDP; no binary SDK. |
 | **Gwell P2P** | OG family (`GW_GC1`, `GW_GC2`) | `gwell-proxy` sidecar handles the Gwell/IoTVideo handshake and serves H.264 as MPEG-TS that go2rtc pulls (4.3). |
 | **WebRTC (KVS)** | Doorbell lineage (`GW_BE1` Doorbell Pro, `GW_DBD` Doorbell Duo) | go2rtc's native `#format=wyze` source fetches the signaling URL + ICE servers from our loopback shim (`/internal/wyze/webrtc/<cam>`, which calls Wyze's `/v4/camera/get_streams`) and dials `wyze-mars-webcsrv.wyzecam.com` itself. No sidecar. The shim serves any camera with a MAC and a model, so a temporary go2rtc stream can try WebRTC on a TUTK camera; its errors are JSON `{"result": ...}`, because go2rtc decodes the body before the status. |
+| **Lake (Agora)** | Pan v4 (`HL_PAN4`), Bulb Cam Pan (`HL_BCP`), Solar Cam Pan (`ME_WCO3`) | The bridge holds the Agora gateway session (`internal/lake`), and go2rtc's `#format=lake` source receives the video from the gateway (4.5). No sidecar. |
 
 The bridge orchestrates: Wyze API auth, camera discovery, go2rtc
 subprocess + stream registration (via API, not YAML), MQTT
@@ -89,6 +90,7 @@ Docker Container
 │   ├── wyze://    source    — pure-Go TUTK P2P
 │   ├── http:      source    — MPEG-TS pulled from gwell-proxy (for OG cameras)
 │   ├── webrtc:    source    — native Wyze KVS handler (for doorbell lineage)
+│   │                          and #format=lake, signaled by the bridge (for Lake cameras)
 │   ├── RTSP       :8554     — consumer endpoint; also where recording ffmpegs pull from
 │   ├── WebRTC     :8889     media, TCP and UDP
 │   └── API / UI   :1984     control plane, WebRTC signaling and HLS; the only interface the bridge talks to go2rtc through
@@ -162,7 +164,7 @@ an API call, not a restart.
 go2rtc pulls each OG camera from gwell-proxy as MPEG-TS over HTTP:
 `http://127.0.0.1:<GWELL_PORT>/stream/<MAC>`. The first reader starts
 the camera's P2P session, later readers share it, and the session stops
-45 s after the last reader leaves.
+`GWELL_LINGER` (45 s) after the last reader leaves.
 
 **Why MPEG-TS, not raw H.264.** Gwell frames carry no timestamps.
 go2rtc stamps a raw Annex B source with its arrival time, and the OG
@@ -254,6 +256,40 @@ API (loopback only):
 
 `MODEL_OVERRIDES=<MODEL>:gwell_lenses=N` turns the control on for
 another Gwell model.
+
+### 4.5 Lake (Agora) streaming
+
+The go2rtc source of a Lake camera is
+`webrtc:ws://127.0.0.1:<BRIDGE_PORT>/internal/wyze/lake/<cam>#format=lake#linger=15`.
+The protocol is in [LAKE_RESEARCH.md](LAKE_RESEARCH.md).
+
+1. go2rtc opens the websocket and sends its WebRTC offer.
+2. The shim (`internal/webui/shim_lake.go`) gets the session from the
+   Wyze cloud (`internal/wyzeapi/lake.go`), and `internal/lake` joins the
+   Agora channel on a gateway server. It translates the offer to Agora's
+   ORTC parameters and the reply to an SDP answer.
+3. The media goes from the gateway to go2rtc. The bridge carries no
+   video and runs no FFmpeg for it.
+
+**The websocket is the life of the stream.** It stays open after the
+answer. go2rtc closes it `LAKE_LINGER` (15 s) after the last viewer
+leaves, and the shim ends the Agora session. go2rtc holds the linger
+(`#linger=`, fork only), because the session is bound to its WebRTC
+connection. A viewer that comes back in that time joins the running
+session and gets a key frame. A session that ends in that time is not
+opened again. When the Agora session ends, the shim closes the
+websocket, and go2rtc connects again if it has a viewer. Neither side
+polls the other.
+
+**Session upkeep.** The gateway gets a ping every 3 s, the viewer command
+that keeps the camera publishing every 12 s, and a new token after 40 min.
+
+**Late packets.** Repairs can arrive hundreds of packets late. The
+`#format=lake` client has an SRTP replay window of 4096 packets and puts
+the video packets in order before the track gets them.
+
+**Access.** The shim answers only loopback clients and refuses a request
+with an `Origin` header, which a browser sends.
 
 ---
 
@@ -540,7 +576,9 @@ The tile order and lock flag are server-side (`StateFile.Layout`), not a browser
 
 **Saved quality (`quality.go`):** `Manager.SetQuality` (Settings page table, detail page buttons, MQTT `set/quality`, `POST /api/cameras/{name}/quality`) stores the operator's `hd` / `sd` by MAC, persisted as `qualities` in the state file through `OnQualityChange` and installed with `SetSavedQualities` before the first discovery; `""` deletes the entry and the camera falls back to `CamQuality` (`QUALITY_<CAM>`, then `QUALITY`). Only TUTK cameras take it (`ErrQualityNotTUTK` otherwise; the `subtype` in the `wyze://` URL is the only knob, and go2rtc maps `hd` to the model's best frame size and `sd` to 360p at a low bitrate). A change that alters the effective quality of a streaming camera re-registers it (`registerStream`, no delete) and fires `OnStreamRestart` with the reason, so its players reconnect to the new stream.
 
-**Substreams (`SUBSTREAM_WIDTH`, `SUBSTREAM`):** `Manager.substreamSource` picks the `<cam>_sub` source. A camera with a width (`CamSubstreamWidth`: `SUBSTREAM_WIDTH_<CAM>`, then `SUBSTREAM_WIDTH`, rounded down to even, at most 1280) gets `ffmpeg:<cam>#video=h264/sub<W>#audio=copy`. Else a TUTK camera with `CamSubstream` (`SUBSTREAM_<CAM>`, then `SUBSTREAM`) gets its own `wyze://` URL with `subtype=sd`: a second camera session on the SD channel, with no transcode. A WebRTC camera with `CamSubstream` never gets a second KVS session: two sessions from the same shim path break each other (seen on `GW_BE1`). It gets `ffmpeg:<cam>#video=copy#audio=copy`, a copy of its main stream, when the main stream asks for no profile. When it asks for one, it gets the `WebRTCSubstreamWidth` (640) transcode; `PresetWidths` adds that preset when `SUBSTREAM` is on for a camera. In external go2rtc mode, `DisableSubstreams` clears the widths and `SubstreamPresets` is false, so a WebRTC substream is always the copy. A camera with `HasLocalLight` (`HL_CFL2`, `HL_BC`) that streams over WebRTC also gets `<cam>_tutk` (`applyLightStreamLocked`), its TUTK URL: the spotlight command goes there with `wake=control`, and the fork dials a commands-only session from it. go2rtc never dials it for video unless a client opens it. A Gwell P2P camera, and a TUTK camera with `HasFixedResolution` (`WYZEC1`: go2rtc sends it no K10052, so its SD channel is 1080p), gets no `SUBSTREAM` substream; `applySubstreamLocked` deletes one left from another protocol. `HasSubstream` feeds the WebUI and MQTT `rtsp_sub_url`. `registerStream` adds the substream after the camera's own stream. `removeStreams` deletes all three on ignore, exclusion and rename, and marks the camera removed so a `registerStream` still in flight puts nothing back; `stopStreams` (StopStream) deletes them, keeps the camera, and marks it stopped: `registerStream` and `connectCamera` leave it offline (Reregister, LAN recheck, refresh `ConnectAll`) until `StartStream` or `RestartStream` calls `startStreams`.
+**Linger (`STREAM_LINGER`, `LAKE_LINGER`):** `withLinger` adds `#linger=N` to the source of a camera's main stream, and go2rtc (fork only) keeps the session N seconds after the last viewer. A move from the dashboard to a camera page takes about 1 s; without the linger it closes the session and dials again, which took 3 to 8 s on a V3 or a V4 and 5 s on a Doorbell Pro, against up to 2 s and 3 s to join a running stream. The default of `STREAM_LINGER` is 30 s because a V3 can fail to answer a dial that comes a few seconds after its last session closed, and then stays without video for up to a minute. go2rtc ends the linger when no video arrives for 2 s, so a page refresh still dials a frozen camera again, and when the bridge deletes or replaces the stream. `_sub` and `_tutk` have no linger: each is a second session to the camera, which can take the main stream to SD. An OG camera lingers in gwell-proxy (4.3).
+
+**Substreams (`SUBSTREAM_WIDTH`, `SUBSTREAM`):** `Manager.substreamSource` picks the `<cam>_sub` source. A camera with a width (`CamSubstreamWidth`: `SUBSTREAM_WIDTH_<CAM>`, then `SUBSTREAM_WIDTH`, rounded down to even, at most 1280) gets `ffmpeg:<cam>#video=h264/sub<W>#audio=copy`. Else a TUTK camera with `CamSubstream` (`SUBSTREAM_<CAM>`, then `SUBSTREAM`) gets its own `wyze://` URL with `subtype=sd`: a second camera session on the SD channel, with no transcode. A WebRTC camera with `CamSubstream` never gets a second KVS session: two sessions from the same shim path break each other (seen on `GW_BE1`). It gets `ffmpeg:<cam>#video=copy#audio=copy`, a copy of its main stream, when the main stream asks for no profile. When it asks for one, it gets the `WebRTCSubstreamWidth` (640) transcode; `PresetWidths` adds that preset when `SUBSTREAM` is on for a camera. In external go2rtc mode, `DisableSubstreams` clears the widths and `SubstreamPresets` is false, so a WebRTC substream is always the copy. A camera with `HasLocalLight` (`HL_CFL2`, `HL_BC`) that streams over WebRTC also gets `<cam>_tutk` (`applyLightStreamLocked`), its TUTK URL: the spotlight command goes there with `wake=control`, and the fork dials a commands-only session from it. go2rtc never dials it for video unless a client opens it. A Lake camera with `CamSubstream` gets the `WebRTCSubstreamWidth` transcode, which is also H.264 where the camera sends HEVC (the copy in external go2rtc mode). A Gwell P2P camera, and a TUTK camera with `HasFixedResolution` (`WYZEC1`: go2rtc sends it no K10052, so its SD channel is 1080p), gets no `SUBSTREAM` substream; `applySubstreamLocked` deletes one left from another protocol. `HasSubstream` feeds the WebUI and MQTT `rtsp_sub_url`. `registerStream` adds the substream after the camera's own stream. `removeStreams` deletes all three on ignore, exclusion and rename, and marks the camera removed so a `registerStream` still in flight puts nothing back; `stopStreams` (StopStream) deletes them, keeps the camera, and marks it stopped: `registerStream` and `connectCamera` leave it offline (Reregister, LAN recheck, refresh `ConnectAll`) until `StartStream` or `RestartStream` calls `startStreams`.
 
 **Stream ordering (`streams.go`):** each `Camera` has a `streamSet` whose mutex orders every go2rtc PUT and DELETE for that camera (`<cam>`, `<cam>_sub`, `<cam>_tutk`). `registerStream` builds the sources inside the lock, so when quality, audio, the LAN recheck and the health poll overlap, the last PUT carries the camera's final state. The set records which of `_sub` and `_tutk` the bridge put in go2rtc. `Manager.mu` guards only the registry maps and is never held across a go2rtc call: `Discover` collects renamed and excluded cameras under the lock and calls `removeStreams` after it releases it. For the transcode, go2rtc runs ffmpeg only while the substream has a viewer, and feeds it the camera's stream through a pipe, so it works with RTSP auth and the camera keeps one connection. The `ffmpeg:` presets are in `go2rtc.yaml`, one per width in use: libx264 baseline, 15 fps, 1.2 Mbps cap, `-vf scale=W:-2`. The width is in the preset because go2rtc's `#width=` scales to `W:-1`, which can give an odd height that libx264 refuses. The WebUI proxies accept `<cam>_sub` for a camera with a substream; a substream viewer counts as a puller of the camera, but its errors are not recorded on the camera, because they can be the transcode's. `SUBSTREAM_WIDTH` is off with an external go2rtc, which has no presets; `SUBSTREAM` still works there.
 
@@ -1083,12 +1121,15 @@ LONGITUDE           float    decimal degrees
 QUALITY_{CAM_NAME}  string   "hd" | "sd"
 AUDIO_{CAM_NAME}    bool
 RECORD_{CAM_NAME}   bool
+STREAM_LINGER       duration TUTK and WebRTC (KVS) session time after the last viewer; 0 = end at once; default 30s
+LAKE_LINGER         duration Lake session time after the last viewer; 0 = end at once; default 15s
+GWELL_LINGER        duration Gwell P2P session time after the last viewer; 0 = end at once; default 45s
 WEBRTC_PROFILE      string   KVS profile for WebRTC cameras, e.g. "2k"; "none" = no request; unset = the model's HDProfile at quality hd (HL_BC: "2k")
 WEBRTC_PROFILE_{CAM_NAME}  string
 ONVIF_PORT_{CAM_NAME}      int      a port of its own for one camera, at /onvif/device_service
 SUBSTREAM_WIDTH     int      adds <cam>_sub, transcoded by go2rtc's ffmpeg to this width on demand; 0 = off
 SUBSTREAM_WIDTH_{CAM_NAME} int      per camera; 0 = no substream for this camera
-SUBSTREAM           bool     adds <cam>_sub from the SD channel (TUTK) or the main stream (WebRTC: a copy, or a 640 transcode when it has a profile) when SUBSTREAM_WIDTH is 0; default false
+SUBSTREAM           bool     adds <cam>_sub from the SD channel (TUTK) or the main stream (WebRTC: a copy, or a 640 transcode when it has a profile; Lake: a 640 transcode) when SUBSTREAM_WIDTH is 0; default false
 SUBSTREAM_{CAM_NAME} bool    per camera
 
 # ── ONVIF (see 5.10) ─────────────────────────────────────────────────────────
@@ -1201,12 +1242,13 @@ cmd/
 
 internal/
 ├── wyzeapi/                   Wyze cloud API: auth, discovery, commands, Mars,
-│                              /v4/camera/get_streams (WebRTC bootstrap)
+│                              /v4/camera/get_streams (WebRTC bootstrap), Lake sessions
+├── lake/                      Agora gateway session of a Lake camera (4.5)
 ├── go2rtcmgr/                 go2rtc subprocess + HTTP API client
 ├── camera/                    Camera state machine, discovery loop, streamSourceFor routing
 ├── mqtt/                      Broker connection, HA discovery, command subscription
 ├── webui/                     net/http server, REST API, SSE, embedded UI,
-│                              /internal/wyze shims (gwell-proxy + WebRTC signaling)
+│                              /internal/wyze shims (gwell-proxy, WebRTC and Lake signaling)
 ├── snapshot/                  Periodic + sunrise/sunset capture, pruning
 ├── recording/                 Per-camera ffmpeg supervisor, segment pruning
 ├── webhooks/                  HTTP POST on camera state change
@@ -1245,8 +1287,10 @@ Three-stage Alpine build: compile the `IDisposable/go2rtc` fork
 (`GO2RTC_REF`) plus `video-rtc.js`, build our two Go binaries
 (`wyze-bridge`, `gwell-proxy`), then assemble a runtime image with
 ffmpeg bundled. Multi-arch via `TARGETARCH` (`amd64`, `arm64`).
-`cycle.sh` reads `GO2RTC_REF` and builds the same commit for local
-dev. See `docker/Dockerfile` for the current recipe.
+`GO2RTC_REF` in `docker/Dockerfile` is the commit for release builds.
+Edge and beta builds, `cycle.sh` and the devcontainer use the head of
+the fork's `edge` branch. See `docker/Dockerfile` for the current
+recipe.
 
 Volumes: `/config` (state file, generated go2rtc.yaml, gwell token
 cache), `/media` (snapshots + recordings). HA add-on re-roots `/media`
@@ -1287,9 +1331,10 @@ dependency graph; nothing outside `cmd/gwell-proxy` links it.
 
 ### 11.1 go2rtc API stability
 
-`GO2RTC_REF` is pinned in the Dockerfile and surfaced in `cycle.sh`
-so dev and container stay in lockstep. Bump the commit and test
-streaming plus one TUTK control command together.
+Release builds use the commit in `docker/Dockerfile` (`GO2RTC_REF`).
+Edge and local builds use the head of the fork's `edge` branch, so they
+get a change first. When you bump the commit, test streaming plus one
+TUTK control command.
 
 ### 11.2 Wyze cloud API changes
 

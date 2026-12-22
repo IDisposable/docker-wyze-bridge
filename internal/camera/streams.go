@@ -166,7 +166,8 @@ func (m *Manager) substreamWanted(name string) bool {
 // channel of a TUTK camera. A TUTK camera with one resolution has no SD
 // channel. A WebRTC camera gets a copy of its main stream, or a
 // WebRTCSubstreamWidth transcode when the main stream asks for a
-// profile: a second KVS session can break the first.
+// profile: a second KVS session can break the first. A Lake camera
+// gets the transcode, which is also H.264 where the camera sends HEVC.
 func (m *Manager) substreamSource(cam *Camera) string {
 	name := cam.Name()
 	if width := m.cfg.CamSubstreamWidth(name); width > 0 {
@@ -183,6 +184,11 @@ func (m *Manager) substreamSource(cam *Camera) string {
 		return cam.SubstreamURL()
 	case "webrtc":
 		if p := m.webrtcProfile(cam); p == "" || p == "none" || !m.cfg.SubstreamPresets() {
+			return go2rtcmgr.CopySubstreamSource(name)
+		}
+		return go2rtcmgr.SubstreamSource(name, config.WebRTCSubstreamWidth)
+	case "lake":
+		if !m.cfg.SubstreamPresets() {
 			return go2rtcmgr.CopySubstreamSource(name)
 		}
 		return go2rtcmgr.SubstreamSource(name, config.WebRTCSubstreamWidth)

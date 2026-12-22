@@ -22,8 +22,8 @@ current Go rewrite implementation plan.
 - The bridge reads each camera's cloud properties with `get_property_list`
 	every 5 min (first read 30s after start) and publishes notifications, siren,
 	light and, for a camera with no TUTK session, motion detection. Devicemgmt
-	models (`LD_CFP`, `AN_RSCW`, `GW_GC1`, `GW_GC2`, `HL_PAN4`) are skipped: their
-	settings are on a Wyze service the bridge has no client for.
+	models (`LD_CFP`, `AN_RSCW`, `GW_GC1`, `GW_GC2`, `HL_PAN4`, `ME_WCO3`) are
+	skipped: their settings are on a Wyze service the bridge has no client for.
 
 Legend used in this document:
 
@@ -105,7 +105,7 @@ property is set from the WebUI's camera controls
 | `{topic}/{cam}/status_light` | `1` / `2` | switch | `param_info` 1; `1`=on, `2`=off |
 | `{topic}/{cam}/motion` | `1` / `2` | binary_sensor | `1`=motion, `2`=clear |
 | `{topic}/{cam}/motion_detection` | `1` / `2` | switch | `param_info` 13; `1`=on, `2`=off. A camera with no TUTK session: cloud `P1047` (`P1029` on `WVOD1`, `HL_WCO2`) every 5 min |
-| `{topic}/{cam}/notifications` | `1` / `2` | switch | Cloud `P1` (`1` on, `0` off), read every 5 min. No entity on devicemgmt models (`LD_CFP`, `AN_RSCW`, `GW_GC1`, `GW_GC2`, `HL_PAN4`) |
+| `{topic}/{cam}/notifications` | `1` / `2` | switch | Cloud `P1` (`1` on, `0` off), read every 5 min. No entity on devicemgmt models (`LD_CFP`, `AN_RSCW`, `GW_GC1`, `GW_GC2`, `HL_PAN4`, `ME_WCO3`) |
 | `{topic}/{cam}/motion_tagging` | `1` / `2` | switch | `param_info` 21; `1`=on, `2`=off |
 | `{topic}/{cam}/bitrate` | integer (kbps) | number | `param_info` 3; range 1 to 1000 |
 | `{topic}/{cam}/fps` | integer | number | `param_info` 5; range 1 to 30 |
@@ -403,7 +403,7 @@ for reasonable command cadence.
 	Bridge auto-fallback to WebRTC (4.5.0) is the recovery path.
 - **HL_PAN4 4.70.1.3311+** — `IOTC_ER_UNLICENSE (-10)` on session
 	setup, distinct from CAM4's issue. Wyze-side SDK-version bump.
-	No workaround known; can't be reached via TUTK at all.
+	Can't be reached via TUTK at all. The bridge streams it over Lake.
 - **Cam v3 4.36.14.2589 / Pan v3 4.50.15.4900** — auth-drift Feb
 	2025. `network_mode: host` recovers LAN-mode for most.
 - **Motion alarm SET is model-branched**: K10202 on

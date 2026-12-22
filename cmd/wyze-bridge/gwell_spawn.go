@@ -99,6 +99,7 @@ func gwellProxyArgs(cfg *config.Config) []string {
 	args := []string{
 		"--shim-url", fmt.Sprintf("http://127.0.0.1:%d/internal/wyze", cfg.BridgePort),
 		"--listen", net.JoinHostPort("127.0.0.1", strconv.Itoa(cfg.GwellProxyPort())),
+		"--linger", cfg.GwellLinger.String(),
 	}
 	if cfg.GwellDumpDir != "" {
 		args = append(args, "--dump-h264", cfg.GwellDumpDir)

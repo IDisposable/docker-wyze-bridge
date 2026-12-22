@@ -154,11 +154,12 @@ func (c *Client) GetCameraList() ([]CameraInfo, error) {
 		//  - WebRTC/KVS cameras (LD_CFP Floodlight Pro, GW_BE1/DBD/AN_RDB1):
 		//    Wyze serves them per-session via get_streams; no LAN IP or
 		//    useful P2PID. Require MAC + Model only.
+		//  - Lake cameras: the same, over Agora.
 		var missing bool
 		switch {
 		case cam.IsGwell():
 			missing = cam.MAC == "" || cam.ENR == "" || cam.Model == ""
-		case cam.IsWebRTCStreamer():
+		case cam.IsLakeStreamer(), cam.IsWebRTCStreamer():
 			missing = cam.MAC == "" || cam.Model == ""
 		default:
 			missing = cam.P2PID == "" || cam.LanIP == "" || cam.ENR == "" || cam.MAC == "" || cam.Model == ""

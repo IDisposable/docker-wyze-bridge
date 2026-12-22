@@ -70,7 +70,7 @@ complete page. Metrics are also exposed as JSON at `/api/metrics`.
 
 ## Camera Support
 
-Three streaming paths, picked automatically per camera — you don't
+Four streaming paths, picked automatically per camera — you don't
 configure the path, the bridge routes based on the model.
 
 - **TUTK** — go2rtc's built-in `wyze://` source. Direct LAN P2P (or
@@ -81,7 +81,8 @@ configure the path, the bridge routes based on the model.
   `GWELL_ENABLED=false` to opt out). go2rtc pulls each camera from
   gwell-proxy as MPEG-TS on loopback port 5081 (`GWELL_PORT`). The
   camera session starts with the first viewer and stops 45 s after
-  the last one leaves, so the first picture takes some seconds. The
+  the last one leaves (`GWELL_LINGER`), so the first picture takes some
+  seconds. The
   Wyze cloud does not report their LAN IP, so the bridge finds it by
   MAC with the LAN resolver and gives it to gwell-proxy. Without a LAN IP, gwell-proxy falls
   back to the cloud relay, which does not keep a stream up. For a
@@ -90,8 +91,12 @@ configure the path, the bridge routes based on the model.
   (`GW_GC1_80482C8E1563`) or the bare 12-hex MAC (`80482C8E1563`).
 - **WebRTC (KVS)** — go2rtc's native `#format=wyze` handler dials
   Wyze's `wyze-mars-webcsrv.wyzecam.com` signaling server itself and
-  speaks AWS-KVS WebRTC. Used by doorbells, OG 3X, Pan v4,
-  Pan Duo, and Floodlight Pro.
+  speaks AWS-KVS WebRTC. Used by doorbells, OG 3X, Pan Duo, and
+  Floodlight Pro.
+- **Lake (Agora)**: the bridge does the Agora signaling, and go2rtc's
+  `#format=lake` handler receives the video from the Agora gateway. Used
+  by the Pan v4, the Bulb Cam Pan and the Solar Cam Pan (see
+  [Lake cameras](#lake-cameras-hl_pan4-hl_bcp-me_wco3)).
 
 | Camera | Wyze ID | Path | Status |
 | ------ | ------- | ---- | ------ |
@@ -107,7 +112,9 @@ configure the path, the bridge routes based on the model.
 | Wyze Cam Pan V2 | `HL_PAN2` | TUTK | Should work |
 | Wyze Cam Pan V3 | `HL_PAN3` | TUTK | Mostly working |
 | Wyze Cam Pan Pro (2K) | `HL_PANP` | TUTK | Should work |
-| Wyze Cam Pan v4 | `HL_PAN4` | Lake (Agora) | Not yet: needs a Lake source ([#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161), [DOCS/LAKE_RESEARCH.md](DOCS/LAKE_RESEARCH.md)) |
+| Wyze Cam Pan v4 | `HL_PAN4` | Lake (Agora) | Not tested yet, 4K HEVC (see [Lake cameras](#lake-cameras-hl_pan4-hl_bcp-me_wco3)) |
+| Wyze Bulb Cam Pan | `HL_BCP` | Lake (Agora) | Not tested yet, 2K HEVC |
+| Wyze Solar Cam Pan | `ME_WCO3` | Lake (Agora) | Not tested yet ([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)) |
 | Wyze Cam Pan Duo | `GW_DUO` | WebRTC | Confirmed on FW 1.0.0.154 |
 | Wyze Cam Outdoor | `WVOD1` | TUTK via base station | Should work |
 | Wyze Cam Outdoor V2 | `HL_WCO2` | TUTK | Should work |
@@ -180,6 +187,33 @@ only 640x360 until a viewer asks for a higher profile. At quality
 `WEBRTC_PROFILE_<CAM>` for one camera (HA add-on:
 `camera.webrtc_profile`, or `webrtc_profile` in `camera.options`),
 sets the profile for any quality; `none` asks for nothing.
+
+### Lake cameras (`HL_PAN4`, `HL_BCP`, `ME_WCO3`)
+
+The video comes through Wyze's Agora service on the internet, not over
+the LAN. The bridge holds a session with the camera while the stream
+has a viewer, and for 15 s after the last one leaves (`LAKE_LINGER`, `0`
+ends it at once). A battery camera must wake up first, so its first
+picture can take 20 s or more.
+
+- **HEVC.** The cameras send H.265: up to 3840x2160 on the Pan v4 and
+  2560x1440 on the Bulb Cam Pan. Not all browsers play it. For an H.264
+  stream, set `SUBSTREAM=true` or `SUBSTREAM_WIDTH` and use
+  `<cam>_sub`.
+- **Bundled go2rtc only.** An external go2rtc (`GO2RTC_URL`) must be the
+  [IDisposable/go2rtc](https://github.com/IDisposable/go2rtc) fork on the
+  same host.
+- **Video only.** There is no audio, talk-back, or pan and tilt control
+  on this path.
+- **4K packet loss.** If a 4K stream breaks up, make the UDP receive
+  buffer of the Docker host larger:
+  `sysctl -w net.core.rmem_default=2097152 net.core.rmem_max=2097152`.
+
+`MODEL_OVERRIDES=<MODEL>:is_lake=true` streams another model over Lake.
+Three more flags tune it: `lake_resolution` (the top resolution value of
+the camera, `2k` when not set), `lake_wakeup=true` for a battery camera,
+and `lake_sealed=true` for a camera that ignores plain commands and gives
+no video.
 
 ### Cameras whose LAN IP changed (`discovery timeout`)
 
@@ -437,6 +471,8 @@ services:
       - 8554:8554            # RTSP
       - 8889:8889            # WebRTC media (TCP)
       - 8889:8889/udp        # WebRTC media (UDP)
+      # - 1984:1984          # go2rtc API and UI, ONVIF snapshot URL
+      # - 8600:8600          # ONVIF (ONVIF_ENABLED=true)
     volumes:
       - ./config:/config                   # state, go2rtc.yaml
       - ./media:/media                     # snapshots + recordings land here
@@ -449,6 +485,7 @@ services:
       # - STREAM_AUTH=viewer:secret        # See Authentication section
       # - RECORD_ALL=true
       # - MQTT_HOST=homeassistant.local    # Enables MQTT auto-discovery
+      # - ONVIF_ENABLED=true               # Also publish 8600 and 1984
 ```
 
 Then `docker compose pull && docker compose up -d`.
@@ -495,6 +532,8 @@ Camera names are normalized: lowercase, spaces replaced with underscores
 ### ONVIF
 
 Set `ONVIF_ENABLED=true` to serve each camera as its own ONVIF device.
+With Docker port mapping, also publish 8600 (ONVIF) and 1984 (the
+snapshot URI). WS-Discovery needs host networking.
 All cameras share one port; each camera has its own path:
 
 ```text
@@ -653,6 +692,9 @@ Everything is controlled by environment variables. See
 | `WYZE_API_KEY` | yes | API Key from Wyze Developer Console |
 | `WYZE_TOTP_KEY` | optional | TOTP secret for accounts with 2FA enabled |
 | `BRIDGE_IP` | for WebRTC | Host IP that browsers reach the bridge at; injected as a WebRTC ICE candidate |
+| `STREAM_LINGER` | no | Time that the session of a TUTK or WebRTC camera stays open after the last viewer leaves (default `30s`), so a move from the dashboard to the camera's page does not connect again. `0` ends it at once |
+| `LAKE_LINGER` | no | Time that a Lake camera's session stays open after the last viewer leaves (default `15s`). A new viewer in that time gets the picture at once. `0` ends it at once |
+| `GWELL_LINGER` | no | The same for an OG or a Window Cam (default `45s`) |
 | `WEBRTC_PROFILE` | no | Profile go2rtc asks a WebRTC camera for, for example `2k`; `none` asks for nothing. Not set: the Bulb Cam asks for `2k` at quality `hd` (see [Bulb Cam](#bulb-cam-hl_bc)). Per camera: `WEBRTC_PROFILE_<CAM>` |
 | `MQTT_HOST` | for MQTT | MQTT broker hostname (enables MQTT) |
 | `LOG_LEVEL` | no | `trace` / `debug` / `info` / `warn` / `error` (default `info`). The bridge's own log only: go2rtc logs at `warn` |
@@ -781,7 +823,7 @@ streams: `rtsp://HOST:8554/<cam>_sub`. There are two kinds:
 
 | Setting | Source | Cost | Cameras |
 |---|---|---|---|
-| `SUBSTREAM=true` | TUTK: the camera's own SD channel (360p). WebRTC: a copy of the main stream, or a 640 transcode when the main stream asks for a profile | TUTK: a second session to the camera, no CPU. WebRTC: no second session; CPU only for the transcode | TUTK, WebRTC |
+| `SUBSTREAM=true` | TUTK: the camera's own SD channel (360p). WebRTC: a copy of the main stream, or a 640 transcode when the main stream asks for a profile. Lake: a 640 H.264 transcode | TUTK: a second session to the camera, no CPU. WebRTC and Lake: no second session; CPU only for the transcode | TUTK, WebRTC, Lake |
 | `SUBSTREAM_WIDTH=640` | go2rtc transcodes the camera's stream with ffmpeg (H.264 baseline, 15 fps, at most 1.2 Mbps) while it has a viewer | One ffmpeg encode per camera while watched | All |
 
 `SUBSTREAM_WIDTH` wins when both are set. `SUBSTREAM_<CAM>` and

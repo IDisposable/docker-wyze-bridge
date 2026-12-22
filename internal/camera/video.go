@@ -120,6 +120,9 @@ func (c *Camera) recordError(msg string, at time.Time) (old, cur Video) {
 func (c *Camera) AddPuller(delta int) {
 	c.mu.Lock()
 	c.pullers += delta
+	if delta > 0 {
+		c.pulledAt = time.Now()
+	}
 	if c.pullers < 0 {
 		c.pullers = 0
 	}
@@ -270,7 +273,17 @@ func (c *Camera) freshConnectError(now time.Time) bool {
 	return now.Sub(c.lastErrorAt) < errorFreshFor
 }
 
-// restartIfFrozen replaces a TUTK or WebRTC stream whose connection to
+// dialGrace is the time that a dial can take before it gives video or an
+// error. The steps of a TUTK dial have a limit of 5 s each.
+const dialGrace = 30 * time.Second
+
+// dialing reports a player that connected after the last error, so go2rtc
+// can still be in its dial. Caller holds the lock.
+func (c *Camera) dialing(now time.Time) bool {
+	return c.pullers > 0 && c.pulledAt.After(c.lastErrorAt) && now.Sub(c.pulledAt) < dialGrace
+}
+
+// restartIfFrozen replaces a TUTK, WebRTC or Lake stream whose connection to
 // the camera is up but has carried nothing for two polls while someone
 // waits on it. go2rtc keeps such a session open indefinitely: a V3 that
 // drops off Wi-Fi mid-stream, or a WebRTC/KVS camera whose SDP negotiated
@@ -288,7 +301,7 @@ func (m *Manager) restartIfFrozen(cam *Camera, cur Video, connected bool, consum
 	if cur != VideoNoVideo || !connected || consumers == 0 {
 		return
 	}
-	if _, protocol := m.streamSourceFor(cam); protocol != "tutk" && protocol != "webrtc" {
+	if _, protocol := m.streamSourceFor(cam); protocol != "tutk" && protocol != "webrtc" && protocol != "lake" {
 		return
 	}
 	m.restartStream(cam, "connected but silent", now, frozenRestartGap)
@@ -313,6 +326,11 @@ func (m *Manager) restartIfFrozen(cam *Camera, cur Video, connected bool, consum
 // the next (retryBackoff), and a camera the LAN resolver can't hear
 // at all is skipped: two sweeps with no answer to its MAC means it
 // isn't here and the dial would fail the same way.
+//
+// A player that connected after the failed dial has started a new dial. A
+// restart would drop that player, and go2rtc would dial the camera a second
+// time while the first dial still runs. So the failure counts, but the
+// stream stays, unless the protocol changes.
 func (m *Manager) retryIfStalled(cam *Camera, hasVideo bool, consumers int, now time.Time) {
 	if cam.GetState() != StateStreaming || cam.Snapshot().LanAbsent {
 		return
@@ -327,6 +345,7 @@ func (m *Manager) retryIfStalled(cam *Camera, hasVideo bool, consumers int, now 
 	}
 	stuck := cam.stuckPolls >= stuckPollsForRetry
 	gap := cam.retryBackoff()
+	dialing := !stuck && cam.dialing(now)
 	cam.mu.Unlock()
 
 	if !unhealed && !stuck {
@@ -374,6 +393,10 @@ func (m *Manager) retryIfStalled(cam *Camera, hasVideo bool, consumers int, now 
 	}
 	cam.stuckPolls = 0
 	cam.mu.Unlock()
+	if dialing && !switched {
+		m.log.Debug().Str("cam", cam.Name()).Msg("a player is connecting, stream not restarted")
+		return
+	}
 	m.launchRestart(go2rtc, cam, reason, gap)
 }
 

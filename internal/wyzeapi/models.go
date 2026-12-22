@@ -45,6 +45,18 @@ type ModelSpec struct {
 	// setting, which gwell-proxy writes over a Gwell control session.
 	// 0 is no Gwell settings.
 	GwellLenses int
+	// IsLake: streams over Agora RTC, which Wyze calls Lake. It has
+	// priority over the other path flags.
+	IsLake bool
+	// LakeResolution: the camera::resolution value of the camera's top
+	// resolution. "" is 2k.
+	LakeResolution string
+	// LakeSealed: the camera ignores data stream commands that are not
+	// encrypted.
+	LakeSealed bool
+	// LakeWakeup: the cloud must wake the camera before it joins the
+	// channel.
+	LakeWakeup bool
 }
 
 // modelRegistry is the single source of truth for per-model routing.
@@ -58,8 +70,11 @@ var modelRegistry = map[string]ModelSpec{
 	"HL_PAN2":        {Name: "Pan V2", IsPan: true},
 	"HL_PAN3":        {Name: "Pan V3", IsPan: true},
 	"HL_PANP":        {Name: "Pan Pro", IsPan: true},
-	// Pan v4: the cloud omits the TUTK uid, so TUTK cannot start.
-	"HL_PAN4": {Name: "Pan v4", IsWebRTCStreamer: true, IsPan: true},
+	// Lake cameras: 2k gives 3840x2160 on HL_PAN4. HL_BCP stays at
+	// 640x360 with 2k; 2.5k gives 2560x1440.
+	"HL_PAN4": {Name: "Pan v4", IsLake: true, IsPan: true},
+	"HL_BCP":  {Name: "Bulb Cam Pan", IsLake: true, IsPan: true, LakeResolution: "2.5k", LakeSealed: true},
+	"ME_WCO3": {Name: "Solar Cam Pan", IsLake: true, IsPan: true, LakeWakeup: true},
 	"HL_CFL2": {Name: "Floodlight V2", LocalLight: true, PortSweep: true},
 	// Bulb Cam: TUTK discovery times out (IOTC_ER_TIMEOUT) and
 	// get_streams returns a mars-webcsrv URL. It sends 640x360 until a
@@ -112,7 +127,8 @@ func RegisterModel(model string, spec ModelSpec) {
 //	GW_NEW:name=Made-up Cam,is_gwell=true,is_gwell_p2p=true
 //
 // Flag names (case-insensitive): name, is_gwell, is_gwell_p2p,
-// is_webrtc, is_pan, is_doorbell, port_sweep, no_webrtc, gwell_lenses.
+// is_webrtc, is_pan, is_doorbell, port_sweep, no_webrtc, gwell_lenses,
+// is_lake, lake_resolution, lake_sealed, lake_wakeup.
 // Returns a slice of (model, err)
 // for entries that failed to parse so the caller can log them; the
 // successful entries are applied regardless.
@@ -161,6 +177,14 @@ func ApplyModelOverrides(raw string) []ModelOverrideError {
 				spec.PortSweep = parseBoolFlag(v)
 			case "no_webrtc":
 				spec.NoWebRTC = parseBoolFlag(v)
+			case "is_lake":
+				spec.IsLake = parseBoolFlag(v)
+			case "lake_resolution":
+				spec.LakeResolution = v
+			case "lake_sealed":
+				spec.LakeSealed = parseBoolFlag(v)
+			case "lake_wakeup":
+				spec.LakeWakeup = parseBoolFlag(v)
 			case "gwell_lenses":
 				n, err := strconv.Atoi(v)
 				if err != nil || n < 0 || n > 2 {
@@ -246,6 +270,7 @@ func (c CameraInfo) HasLight() bool {
 // devicemgmt client yet.
 var devicemgmtModels = map[string]bool{
 	"LD_CFP": true, "AN_RSCW": true, "GW_GC1": true, "GW_GC2": true, "HL_PAN4": true,
+	"ME_WCO3": true,
 }
 
 // UsesDeviceMgmt says whether the camera's cloud settings are on the
@@ -275,13 +300,15 @@ func (c CameraInfo) ModelName() string {
 // IsGwell returns true if this camera uses the Gwell control plane
 // (gwell-proxy LAN-direct for OG models; WebRTC for doorbell lineage).
 func (c CameraInfo) IsGwell() bool {
-	return modelRegistry[c.Model].IsGwell
+	spec := modelRegistry[c.Model]
+	return spec.IsGwell && !spec.IsLake
 }
 
 // IsGwellP2P returns true for OG-family cameras that always stream
 // via gwell-proxy, even when the cloud reports an empty LAN IP.
 func (c CameraInfo) IsGwellP2P() bool {
-	return modelRegistry[c.Model].IsGwellP2P
+	spec := modelRegistry[c.Model]
+	return spec.IsGwellP2P && !spec.IsLake
 }
 
 // IsWebRTCStreamer returns true when this camera streams via Wyze's
@@ -292,6 +319,9 @@ func (c CameraInfo) IsGwellP2P() bool {
 // models are excluded — gwell-proxy discovers their LAN IP over P2P.
 func (c CameraInfo) IsWebRTCStreamer() bool {
 	spec := modelRegistry[c.Model]
+	if spec.IsLake {
+		return false
+	}
 	if spec.IsWebRTCStreamer {
 		return true
 	}
@@ -301,9 +331,14 @@ func (c CameraInfo) IsWebRTCStreamer() bool {
 	return false
 }
 
+// IsLakeStreamer reports whether the camera streams over Lake (Agora RTC).
+func (c CameraInfo) IsLakeStreamer() bool {
+	return modelRegistry[c.Model].IsLake
+}
+
 // IsTutkStreamer reports whether the camera defaults to the TUTK path.
 func (c CameraInfo) IsTutkStreamer() bool {
-	return !(c.IsWebRTCStreamer() || c.IsGwell())
+	return !(c.IsLakeStreamer() || c.IsWebRTCStreamer() || c.IsGwell())
 }
 
 // GwellLenses is the lens count of the camera's Gwell night view

@@ -38,7 +38,7 @@ type CameraMetric struct {
 	Nickname  string `json:"nickname"`
 	Model     string `json:"model"`
 	ModelName string `json:"model_name"`
-	Protocol  string `json:"protocol"` // "tutk" | "gwell" | "webrtc"
+	Protocol  string `json:"protocol"` // "tutk" | "gwell" | "webrtc" | "lake"
 	// ProtocolForced is true when the current Protocol reflects a
 	// runtime TUTK→WebRTC auto-fallback rather than the model
 	// registry's default. Lets operators tell "Wyze pushed a bad FW"
@@ -162,6 +162,8 @@ func (s *Server) buildMetricsSnapshot() MetricsSnapshot {
 // reflects the per-camera runtime auto-fallback state.
 func protocolFor(info wyzeapi.CameraInfo, forceWebRTC bool) string {
 	switch {
+	case info.IsLakeStreamer():
+		return "lake"
 	case forceWebRTC || info.IsWebRTCStreamer():
 		return "webrtc"
 	case info.IsGwell():

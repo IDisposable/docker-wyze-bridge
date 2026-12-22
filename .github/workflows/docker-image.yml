@@ -206,6 +206,15 @@ jobs:
             echo "config.yaml version $version is below the newest release $newest"
             exit 1
           fi
+          # Never publish new code under a version that is already released.
+          # The peeled line of an annotated tag comes last.
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
+            tagged=$(git ls-remote origin "refs/tags/v$version" "refs/tags/v$version^{}" | awk 'END{print $1}')
+            if [[ -n "$tagged" && "$tagged" != "$GITHUB_SHA" ]]; then
+              echo "v$version is already released from $tagged; set the new version in config.yaml"
+              exit 1
+            fi
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Build and push stable add-on image

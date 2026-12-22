@@ -440,3 +440,27 @@ func camPrefixes(fn *ast.FuncDecl) []string {
 	})
 	return out
 }
+
+// HA offers the version in the stable config.yaml on dev to each stable
+// user, so it changes only in the release commit, with finished notes.
+func TestStableVersionHasReleaseNotes(t *testing.T) {
+	var cfg struct {
+		Version string `yaml:"version"`
+	}
+	readYAML(t, filepath.Join("wyze_bridge", "config.yaml"), &cfg)
+	log, err := os.ReadFile(filepath.Join("wyze_bridge", "CHANGELOG.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sections := strings.Split(string(log), "\n## ")
+	if len(sections) < 2 {
+		t.Fatal("stable CHANGELOG.md has no section")
+	}
+	heading, notes, _ := strings.Cut(sections[1], "\n")
+	if heading != cfg.Version {
+		t.Errorf("stable version is %s, but the top CHANGELOG section is %s", cfg.Version, heading)
+	}
+	if !strings.Contains(notes, "go2rtc fork pin") {
+		t.Errorf("stable CHANGELOG section %s has no go2rtc fork pin line: change the stable version only in the release commit", heading)
+	}
+}
