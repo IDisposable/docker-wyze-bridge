@@ -20,8 +20,6 @@ runs no FFmpeg for it. The protocol is in
 **Left to do:**
 
 - A hardware test of each model.
-- `#format=lake` in the `edge` branch of the go2rtc fork, then a new pin in
-  `docker/Dockerfile` for the release.
 - Try Lake on `ME_DB1` ([#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162))
   when a user with the doorbell can test.
 
