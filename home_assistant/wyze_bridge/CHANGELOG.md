@@ -1,9 +1,9 @@
 # Changelog
 
-## 5.6.1
+## 5.7.0
 
 Not released yet. The changes so far are in the edge add-on's
-CHANGELOG under 5.6.1-edge.
+CHANGELOG under 5.7.0-edge.
 
 ## 5.6.0
 

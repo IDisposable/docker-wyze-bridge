@@ -1,8 +1,8 @@
 # Changelog
 
-## 5.6.1-edge
+## 5.7.0-edge
 
-Edge builds are numbered `5.6.1-edgeYYYYMMDDHHMM`.
+Edge builds are numbered `5.7.0-edgeYYYYMMDDHHMM`.
 
 **Changes**
 
