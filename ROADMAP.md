@@ -36,8 +36,10 @@ runs no FFmpeg for it. The protocol is in
   on the `sd-download` branch of the go2rtc fork.
 - **Pan v1 on TUTK SDK 3.1.10**
   ([#203](https://github.com/IDisposable/docker-wyze-bridge/issues/203)).
-  The login works, then the camera gives an unknown reply. Needs a packet
-  capture of a client that works.
+  The camera uses the newer TUTK commands (`Session25`), but its version
+  number is below the one that the fork looks for. The fix is on the
+  `tutk-session-select` branch of the go2rtc fork and needs a hardware
+  test.
 
 ## Waits on others
 

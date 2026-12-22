@@ -38,11 +38,11 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 | Issue | Next step |
 |---|---|
 | [#147](https://github.com/IDisposable/docker-wyze-bridge/issues/147) | Pan v4: waits for a test of the Lake source, asked for on 2026-12-22. Doorbell Duo: same as #170. |
-| [#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170) | Doorbell Duo (`GW_DBD`) gives no video. Waits for the trace log that the maintainer asked for on 2026-12-20. |
+| [#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170) | Doorbell Duo (`GW_DBD`) gives no video. mrgarnica confirmed this on 5.3.0 on 2026-12-22 (firmware 1.0.24.37; signaling completes, no media) and offers the trace log. |
 | [#133](https://github.com/IDisposable/docker-wyze-bridge/issues/133) | Doorbell V2 DTLS failure. The reporter and a second user now stream on firmware 4.51.3.6791, so the firmware does not block DTLS. The reporter runs a local build; ask for a test of 5.6.0, then close. |
 | [#168](https://github.com/IDisposable/docker-wyze-bridge/issues/168), [#101](https://github.com/IDisposable/docker-wyze-bridge/issues/101) | Doorbell V1 (`WYZEDB3`): the DTLS handshake fails. Waits on AlexxIT/go2rtc#2097. Merge the two issues. |
 | [#144](https://github.com/IDisposable/docker-wyze-bridge/issues/144) | Floodlight V2 discovery timeout. The port sweep is in 5.4.0, and #132 confirmed it. Close if the reporter does not answer. |
-| [#203](https://github.com/IDisposable/docker-wyze-bridge/issues/203) | Pan v1 on TUTK SDK 3.1.10: login works, then K10000 gets an unknown `0x09` reply. Needs a packet capture of the mrlt8 bridge. |
+| [#203](https://github.com/IDisposable/docker-wyze-bridge/issues/203) | Pan v1 on TUTK SDK 3.1.10: login works, then K10000 gets no answer. The `0x09` messages are the receive counters of the newer protocol, and say that the camera got no command. go2rtc fork branch `tutk-session-select` picks the protocol from the login reply (`0x0021`). Needs a hardware test; a Cam v1 must also stream as before. AlexxIT/go2rtc#2248 shows the same messages. |
 | [#130](https://github.com/IDisposable/docker-wyze-bridge/issues/130) | Frigate's external go2rtc. Reproduce with the exact go2rtc version. |
 | [#145](https://github.com/IDisposable/docker-wyze-bridge/issues/145) | OG producer stub. Ask for a retest on 5.6.0: OG streams over Gwell LAN-direct, which go2rtc pulls as MPEG-TS. |
 | [#169](https://github.com/IDisposable/docker-wyze-bridge/issues/169) | Discovery timeout. Point to the firewall note (#175) and the LAN resolver. |
@@ -66,7 +66,7 @@ From a source review of wyzeapy, ha-wyzeapi, wyze-sdk, jfarmer08/wyze-api, homeb
 
 | Item | Status |
 |---|---|
-| Devicemgmt models (`LD_CFP`, `AN_RSCW`, `GW_GC1`, `GW_GC2`, `HL_PAN4`, `ME_WCO3`) | **Done, not tested on hardware** (`internal/wyzeapi/devicemgmt.go`, with `HL_BCP`). Commands and state (`devicemgmt-service-beta.wyze.com`) take the access token only; the notifications and motion toggles (`ai-subscription-service-beta.wyzecam.com`) also take the "Olive" signature. Open: the OG light (the sources write `floodlight` and read `spotlight`), and the toggles, which have less evidence. No reboot command is known. |
+| Devicemgmt models (`LD_CFP`, `AN_RSCW`, `GW_GC1`, `GW_GC2`, `HL_PAN4`, `ME_WCO3`) | **Done, not tested on hardware** (`internal/wyzeapi/devicemgmt.go`, with `HL_BCP`). Commands and state (`devicemgmt-service-beta.wyze.com`) take the access token only; the notifications and motion toggles (`ai-subscription-service-beta.wyzecam.com`) also take the "Olive" signature. Open: the OG light (the sources write `floodlight` and read `spotlight`), and the toggles, which have less evidence. Also open: discovery sets the power state from `power_switch` and the state poll sets it from `iot-power`; if a camera gives different values, the MQTT power state changes back and forth. No reboot command is known. |
 | Commands a model does not have | **Not fixing at this time.** `GW_BE1` has no siren, power off or motion switch; `HL_DB2` has no power control; `WYZEC1-JZ` and `WYZECP1_JEF` have no siren. The bridge still sends them, and the cloud refuses or ignores them. |
 | Floodlight v2 (`HL_CFL2`) light | Done over TUTK (K10790). The cloud `P1056` returns success and does nothing. |
 | Garage door controller (`HL_CGDC`) | Done. With this accessory `P1056` is the door, so there is no cloud spotlight write and no spotlight entity. A garage door cover (`garage_door_trigger`, state on `P1056` or `P1301`) is a possible follow-up. |
