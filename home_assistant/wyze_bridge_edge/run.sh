@@ -51,6 +51,7 @@ export_opt 'camera.quality'                 QUALITY
 export_opt 'camera.audio'                   AUDIO
 export_opt 'camera.siren_enabled'           SIREN_ENABLED
 export_opt 'camera.webrtc_profile'          WEBRTC_PROFILE
+export_opt 'camera.lake_linger'             LAKE_LINGER
 # LAN IP check for TUTK cameras (ARP by MAC). See README "Cameras whose
 # IP changed".
 export_opt 'camera.lan_ip_resolve'          LAN_IP_RESOLVE
@@ -161,6 +162,7 @@ export_opt 'gwell.enabled'          GWELL_ENABLED
 export_opt 'gwell.deadman_timeout'  GWELL_DEADMAN_TIMEOUT
 export_opt 'gwell.stall_timeout'    GWELL_STALL_TIMEOUT
 export_opt 'gwell.reconnect_delay'  GWELL_RECONNECT_DELAY
+export_opt 'gwell.linger'           GWELL_LINGER
 export_opt 'gwell.port'             GWELL_PORT
 
 # Manual LAN IPs, "MAC=IP,MAC=IP", for cameras whose LAN IP the Wyze

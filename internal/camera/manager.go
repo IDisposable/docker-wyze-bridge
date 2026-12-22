@@ -417,9 +417,13 @@ func (m *Manager) streamSourceFor(cam *Camera) (url, protocol string) {
 }
 
 // lakeSource is the go2rtc source of a Lake camera: the signaling shim,
-// whose websocket stays open as long as the stream.
+// whose websocket stays open as long as the stream. #linger is in seconds.
 func (m *Manager) lakeSource(name string) string {
-	return fmt.Sprintf("webrtc:ws://127.0.0.1:%d/internal/wyze/lake/%s#format=lake", m.cfg.BridgePort, name)
+	src := fmt.Sprintf("webrtc:ws://127.0.0.1:%d/internal/wyze/lake/%s#format=lake", m.cfg.BridgePort, name)
+	if seconds := int(m.cfg.LakeLinger / time.Second); seconds > 0 {
+		src += fmt.Sprintf("#linger=%d", seconds)
+	}
+	return src
 }
 
 // gwellSource is the go2rtc source of a Gwell P2P camera: gwell-proxy's

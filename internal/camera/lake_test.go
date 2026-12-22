@@ -23,6 +23,10 @@ func TestStreamSourceFor_Lake(t *testing.T) {
 	if want := "webrtc:ws://127.0.0.1:5080/internal/wyze/lake/pan4#format=lake"; u != want || protocol != "lake" {
 		t.Errorf("source %q (%s), want %q (lake)", u, protocol, want)
 	}
+	mgr.cfg.LakeLinger = 15 * time.Second
+	if got, _ := mgr.streamSourceFor(cam); got != u+"#linger=15" {
+		t.Errorf("source with a linger time: %q", got)
+	}
 	if cam.UsesTUTK() || cam.UsesWebRTC() || lanDialed(protocol) {
 		t.Error("a Lake camera counts as TUTK, WebRTC or LAN")
 	}

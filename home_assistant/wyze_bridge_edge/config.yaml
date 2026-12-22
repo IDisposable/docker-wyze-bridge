@@ -88,6 +88,7 @@ schema:
     audio: bool?
     siren_enabled: bool?
     webrtc_profile: str?
+    lake_linger: 'match(^\d+[smh]?$)?'
     lan_ip_resolve: bool?
     lan_ip_sweep: bool?
     lan_ip_recheck: 'match(^\d+[smhd]?$)?'
@@ -155,6 +156,7 @@ schema:
     deadman_timeout: 'match(^\d+[smh]?$)?'
     stall_timeout: 'match(^\d+[smh]?$)?'
     reconnect_delay: 'match(^\d+[smh]?$)?'
+    linger: 'match(^\d+[smh]?$)?'
     port: port?
     manual_ips:
       - mac: str?

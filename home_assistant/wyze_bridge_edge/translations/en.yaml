@@ -102,6 +102,13 @@ configuration:
           Profile that go2rtc asks a WebRTC camera for, for example 2k. none
           asks for nothing. Empty: the Bulb Cam asks for 2k at quality hd and
           sends 640x360 at sd.
+      lake_linger:
+        name: Lake Linger
+        description: >-
+          Time that the session of a Pan v4, Bulb Cam Pan or Solar Cam Pan
+          stays open after its last viewer leaves, for example 15s or 1m. A
+          viewer that comes back in that time gets the picture at once. 0
+          ends the session at once. Default 15s.
       tutk_fallback_threshold:
         name: TUTK to WebRTC Fallback
         description: >-
@@ -358,6 +365,12 @@ configuration:
           Time to wait before gwell-proxy connects a camera again. The delay
           doubles after each failed handshake, to a maximum of 1m. Default
           10s.
+      linger:
+        name: Gwell Linger
+        description: >-
+          Time that the session of an OG or a Window Cam stays open after
+          its last viewer leaves, for example 45s or 2m. 0 ends the session
+          at once. Default 45s.
       port:
         name: gwell-proxy Port
         description: >-

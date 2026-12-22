@@ -164,7 +164,7 @@ an API call, not a restart.
 go2rtc pulls each OG camera from gwell-proxy as MPEG-TS over HTTP:
 `http://127.0.0.1:<GWELL_PORT>/stream/<MAC>`. The first reader starts
 the camera's P2P session, later readers share it, and the session stops
-45 s after the last reader leaves.
+`GWELL_LINGER` (45 s) after the last reader leaves.
 
 **Why MPEG-TS, not raw H.264.** Gwell frames carry no timestamps.
 go2rtc stamps a raw Annex B source with its arrival time, and the OG
@@ -260,7 +260,7 @@ another Gwell model.
 ### 4.5 Lake (Agora) streaming
 
 The go2rtc source of a Lake camera is
-`webrtc:ws://127.0.0.1:<BRIDGE_PORT>/internal/wyze/lake/<cam>#format=lake`.
+`webrtc:ws://127.0.0.1:<BRIDGE_PORT>/internal/wyze/lake/<cam>#format=lake#linger=15`.
 The protocol is in [LAKE_RESEARCH.md](LAKE_RESEARCH.md).
 
 1. go2rtc opens the websocket and sends its WebRTC offer.
@@ -272,8 +272,12 @@ The protocol is in [LAKE_RESEARCH.md](LAKE_RESEARCH.md).
    video and runs no FFmpeg for it.
 
 **The websocket is the life of the stream.** It stays open after the
-answer. When the last viewer leaves, go2rtc closes it, and the shim ends
-the Agora session. When the Agora session ends, the shim closes the
+answer. go2rtc closes it `LAKE_LINGER` (15 s) after the last viewer
+leaves, and the shim ends the Agora session. go2rtc holds the linger
+(`#linger=`, fork only), because the session is bound to its WebRTC
+connection. A viewer that comes back in that time joins the running
+session and gets a key frame. A session that ends in that time is not
+opened again. When the Agora session ends, the shim closes the
 websocket, and go2rtc connects again if it has a viewer. Neither side
 polls the other.
 
@@ -1115,6 +1119,8 @@ LONGITUDE           float    decimal degrees
 QUALITY_{CAM_NAME}  string   "hd" | "sd"
 AUDIO_{CAM_NAME}    bool
 RECORD_{CAM_NAME}   bool
+LAKE_LINGER         duration Lake session time after the last viewer; 0 = end at once; default 15s
+GWELL_LINGER        duration Gwell P2P session time after the last viewer; 0 = end at once; default 45s
 WEBRTC_PROFILE      string   KVS profile for WebRTC cameras, e.g. "2k"; "none" = no request; unset = the model's HDProfile at quality hd (HL_BC: "2k")
 WEBRTC_PROFILE_{CAM_NAME}  string
 ONVIF_PORT_{CAM_NAME}      int      a port of its own for one camera, at /onvif/device_service

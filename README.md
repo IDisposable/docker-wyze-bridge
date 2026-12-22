@@ -81,7 +81,8 @@ configure the path, the bridge routes based on the model.
   `GWELL_ENABLED=false` to opt out). go2rtc pulls each camera from
   gwell-proxy as MPEG-TS on loopback port 5081 (`GWELL_PORT`). The
   camera session starts with the first viewer and stops 45 s after
-  the last one leaves, so the first picture takes some seconds. The
+  the last one leaves (`GWELL_LINGER`), so the first picture takes some
+  seconds. The
   Wyze cloud does not report their LAN IP, so the bridge finds it by
   MAC with the LAN resolver and gives it to gwell-proxy. Without a LAN IP, gwell-proxy falls
   back to the cloud relay, which does not keep a stream up. For a
@@ -190,8 +191,9 @@ sets the profile for any quality; `none` asks for nothing.
 ### Lake cameras (`HL_PAN4`, `HL_BCP`, `ME_WCO3`)
 
 The video comes through Wyze's Agora service on the internet, not over
-the LAN. The bridge holds a session with the camera only while the
-stream has a viewer. A battery camera must wake up first, so its first
+the LAN. The bridge holds a session with the camera while the stream
+has a viewer, and for 15 s after the last one leaves (`LAKE_LINGER`, `0`
+ends it at once). A battery camera must wake up first, so its first
 picture can take 20 s or more.
 
 - **HEVC.** The cameras send H.265: up to 3840x2160 on the Pan v4 and
@@ -690,6 +692,8 @@ Everything is controlled by environment variables. See
 | `WYZE_API_KEY` | yes | API Key from Wyze Developer Console |
 | `WYZE_TOTP_KEY` | optional | TOTP secret for accounts with 2FA enabled |
 | `BRIDGE_IP` | for WebRTC | Host IP that browsers reach the bridge at; injected as a WebRTC ICE candidate |
+| `LAKE_LINGER` | no | Time that a Lake camera's session stays open after the last viewer leaves (default `15s`). A new viewer in that time gets the picture at once. `0` ends it at once |
+| `GWELL_LINGER` | no | The same for an OG or a Window Cam (default `45s`) |
 | `WEBRTC_PROFILE` | no | Profile go2rtc asks a WebRTC camera for, for example `2k`; `none` asks for nothing. Not set: the Bulb Cam asks for `2k` at quality `hd` (see [Bulb Cam](#bulb-cam-hl_bc)). Per camera: `WEBRTC_PROFILE_<CAM>` |
 | `MQTT_HOST` | for MQTT | MQTT broker hostname (enables MQTT) |
 | `LOG_LEVEL` | no | `trace` / `debug` / `info` / `warn` / `error` (default `info`). The bridge's own log only: go2rtc logs at `warn` |

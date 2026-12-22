@@ -189,11 +189,15 @@ services:
             # - GWELL_BINARY=                     # path override; default = bundled sidecar
             # - GWELL_PORT=5081                   # loopback port go2rtc pulls OG cameras from
             # - GWELL_DUMP_DIR=                   # /debug: capture raw P2P frames
+            # - GWELL_LINGER=45s                  # keep a session this long after the last viewer; 0 = stop at once
             # - GWELL_DEADMAN_TIMEOUT=30s         # kill a stuck sidecar after N without frames
             # Pin LAN IPs for Gwell cameras the Wyze cloud reports
             # with an empty IP (e.g. GW_DUO, sometimes GW_WC).
             # Format: MAC=IP,MAC=IP.
             # - GWELL_LAN_IPS=AABBCCDDEEFF=10.0.0.50,112233445566=10.0.0.51
+
+            # ── Lake cameras (Pan v4, Bulb Cam Pan, Solar Cam Pan) ─
+            # - LAKE_LINGER=15s                   # keep a session this long after the last viewer; 0 = stop at once
 
             # ── Model registry overrides ─────────────────────────
             # Add/replace rows in the camera-model routing table
