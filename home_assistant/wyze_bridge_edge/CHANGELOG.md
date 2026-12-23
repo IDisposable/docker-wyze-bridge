@@ -1,5 +1,20 @@
 # Changelog
 
+## 5.9.0-edge
+
+Edge builds are numbered `5.9.0-edgeYYYYMMDDHHMM`.
+
+**Changes**
+
+- **Full-size H.264 substream**: set **Substream Codec** to `h264` for a
+	camera, and its `<cam_name>_sub` stream is H.264 in the full size of
+	the camera. It is for a camera that sends H.265, such as the Pan v4,
+	and an NVR that needs H.264, such as UniFi Protect
+	([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)).
+	The bridge converts the video only while someone watches, but this
+	uses much CPU. On a small host, set the camera's **Substream Width** to
+	1280 instead.
+
 ## 5.8.0-edge
 
 Edge builds are numbered `5.8.0-edgeYYYYMMDDHHMM`.
