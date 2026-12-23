@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -364,7 +365,8 @@ func (s *Server) onvifCard(bridgeHost string) *onvifCard {
 		nick := cmp.Or(cam.GetInfo().Nickname, cam.Name())
 		for _, u := range s.onvifURLs(bridgeHost, cam.Name()) {
 			row := onvifRow{Device: u.Device, Camera: nick, URL: u.URL}
-			_, row.Fixed = s.cfg.CamONVIFPort(u.Device)
+			fixed, isFixed := s.cfg.CamONVIFPort(u.Device)
+			row.Fixed = isFixed
 			if u.Sub {
 				row.Camera += " (substream)"
 			}
@@ -372,6 +374,8 @@ func (s *Server) onvifCard(bridgeHost string) *onvifCard {
 				hostPort, _, _ := strings.Cut(strings.TrimPrefix(u.URL, "http://"), "/")
 				row.HostPort = template.URL(hostPort)
 				_, row.Port, _ = net.SplitHostPort(hostPort)
+				// The server ignores a port that it can't use.
+				row.Fixed = row.Port == strconv.Itoa(fixed)
 			}
 			rows = append(rows, row)
 		}

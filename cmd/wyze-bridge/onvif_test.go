@@ -55,6 +55,19 @@ func TestONVIFCamerasSubstream(t *testing.T) {
 	}
 }
 
+func TestBridgePorts(t *testing.T) {
+	cfg := &config.Config{BridgePort: 5080, Go2RTCRTSPPort: 8555, GwellEnabled: true}
+	for port, want := range map[int]bool{5080: true, 5081: true, 1984: true, 8555: true, 8889: true, 8554: false} {
+		if _, ok := bridgePorts(cfg)[port]; ok != want {
+			t.Errorf("port %d: reserved %v, want %v", port, ok, want)
+		}
+	}
+	cfg.Go2RTCURL, cfg.GwellEnabled = "http://frigate:1984", false
+	if got := bridgePorts(cfg); len(got) != 1 {
+		t.Errorf("external go2rtc: %v, want the WebUI only", got)
+	}
+}
+
 func TestONVIFRTSPCreds(t *testing.T) {
 	tests := []struct {
 		name       string

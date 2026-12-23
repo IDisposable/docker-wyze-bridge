@@ -573,7 +573,8 @@ camera's page shows its own. The startup log has them too (`ONVIF device up`).
 `ONVIF_CAMERA_PORTS` uses the free ports from `ONVIF_PORT` + 1 up: 8601 with
 the default 8600. The bridge saves them, so a camera keeps its port when you
 add or remove another camera. To use another port, change it on the Settings
-page; it works without a restart. A port that `ONVIF_PORT_<CAM>` sets can only
+page; it works without a restart. The bridge refuses a port that it uses itself
+(WebUI, RTSP, WebRTC and so on). A port that `ONVIF_PORT_<CAM>` sets can only
 be changed in the configuration. With Docker port mapping, publish a range,
 such as `8601-8620:8601-8620`.
 

@@ -739,7 +739,7 @@ GET  /api/ignored                JSON: the ignore list
 POST /api/ignored/{mac}/restore  Take a MAC off the ignore list + rediscover (async)
 GET  /api/settings               Runtime camera rules: {"scope":"any"|"local","subnets":[cidr...],"names":[...],"macs":[...],"models":[...],"block":bool}
 PUT  /api/settings               Replace them (POST accepted too); validated, persisted in the state file, applied by an immediate discovery
-POST /api/onvif/port             body: {"device":"<cam>"|"<cam>_sub","port":8610}; port 0 is automatic. Needs ONVIF_CAMERA_PORTS; 409 for a port that is taken or set by ONVIF_PORT_<CAM>. Saved in the state file, no restart
+POST /api/onvif/port             body: {"device":"<cam>"|"<cam>_sub","port":8610}; port 0 is automatic. Needs ONVIF_CAMERA_PORTS; 409 for a port that is taken, that the bridge or a sidecar uses, or that ONVIF_PORT_<CAM> sets. Saved in the state file, no restart
 GET  /api/excluded               Cameras the rules dropped at the last discovery, with the reason for each
 GET  /api/layout                 {"order":[names...],"locked":bool,"rotation":{name:deg}} — dashboard tile arrangement
 PUT  /api/layout                 Replace it (POST accepted too); persisted in the state file. rotation: 0/90/180/270, view only

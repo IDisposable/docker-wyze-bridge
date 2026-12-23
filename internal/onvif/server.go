@@ -73,6 +73,9 @@ type Config struct {
 	CameraPorts bool
 	SavedPorts  map[string]int
 	SavePorts   func(map[string]int)
+	// Reserved names the other services of the bridge by TCP port. ONVIF
+	// never takes these ports, also not while the service is down.
+	Reserved map[int]string
 	// Cameras lists the cameras to serve.
 	Cameras func() []Camera
 	Version string
@@ -140,6 +143,9 @@ func (s *Server) ptzCtl() PTZ {
 
 // Start opens the shared port.
 func (s *Server) Start() error {
+	if err := s.reserved(s.cfg.Port); err != nil {
+		return err
+	}
 	ln, err := net.Listen("tcp", ":"+strconv.Itoa(s.cfg.Port))
 	if err != nil {
 		return err
@@ -283,6 +289,9 @@ func (s *Server) SetPort(name string, port int) error {
 	case s.ownPort(name) != 0:
 		return fmt.Errorf("the configuration sets the port of %s", name)
 	}
+	if err := s.reserved(port); err != nil {
+		return err
+	}
 	for _, c := range s.cfg.Cameras() {
 		if port != 0 && s.ownPort(c.Name) == port {
 			return fmt.Errorf("port %d belongs to %s", port, c.Name)
@@ -342,10 +351,19 @@ func (s *Server) changePort(name string, port int) error {
 	return nil
 }
 
-// ownPort is the port the user gave the camera, or 0.
+// reserved returns an error for a port that another service of the bridge has.
+func (s *Server) reserved(port int) error {
+	if name, ok := s.cfg.Reserved[port]; ok {
+		return fmt.Errorf("port %d is the port of %s", port, name)
+	}
+	return nil
+}
+
+// ownPort is the port the user gave the camera, or 0 for none or one that
+// it can't have.
 func (s *Server) ownPort(name string) int {
 	if s.cfg.OwnPort != nil {
-		if p, ok := s.cfg.OwnPort(name); ok && p > 0 && p != s.cfg.Port {
+		if p, ok := s.cfg.OwnPort(name); ok && p > 0 && p != s.cfg.Port && s.reserved(p) == nil {
 			return p
 		}
 	}
@@ -360,7 +378,7 @@ const maxCameraPorts = 200
 // when the range is full, and must run with s.mu held.
 func (s *Server) cameraPort(key string, taken map[int]bool) (port int, isNew bool) {
 	last := min(s.cfg.Port+maxCameraPorts, 65535)
-	if p := s.ports[key]; p > 0 && p != s.cfg.Port && !taken[p] {
+	if p := s.ports[key]; p > 0 && p != s.cfg.Port && !taken[p] && s.reserved(p) == nil {
 		return p, false
 	}
 	used := maps.Clone(taken)
@@ -368,7 +386,7 @@ func (s *Server) cameraPort(key string, taken map[int]bool) (port int, isNew boo
 		used[p] = true
 	}
 	for p := s.cfg.Port + 1; p <= last; p++ {
-		if used[p] {
+		if used[p] || s.reserved(p) != nil {
 			continue
 		}
 		ln, err := net.Listen("tcp", ":"+strconv.Itoa(p))

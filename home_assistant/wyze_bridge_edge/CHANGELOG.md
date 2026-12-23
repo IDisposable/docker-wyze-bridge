@@ -44,7 +44,8 @@ Edge builds are numbered `5.8.0-edgeYYYYMMDDHHMM`.
 	**onvif** section and each ONVIF device gets a port of its own. They
 	start one above the ONVIF **Port**: 8601 with the default 8600. It is
 	for an NVR that takes only a host and a port. **Settings** in the
-	WebUI lists the ONVIF devices, and you can change their ports there.
+	WebUI lists the ONVIF devices, and you can change their ports there. A
+	port that the bridge uses itself, such as 5080, is refused.
 - **ONVIF gives the LAN address**: the bridge put **Host IP** in the ONVIF
 	and stream addresses. With a public name there, an NVR on the LAN went
 	through the router and failed on a port that the router does not

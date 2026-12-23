@@ -699,6 +699,35 @@ func TestSetPort(t *testing.T) {
 	}
 }
 
+func TestReservedPorts(t *testing.T) {
+	webui, rtsp := freePort(t), freePort(t)
+	key := normalizeMAC(testCams[1].MAC)
+	var next int
+	s := newTestServer(t, testCams, "", "", func(c *Config) {
+		next = c.Port + 1
+		c.CameraPorts = true
+		c.Reserved = map[int]string{webui: "the WebUI", rtsp: "RTSP", next: "WebRTC"}
+		c.SavedPorts = map[string]int{key: rtsp}
+		c.OwnPort = func(name string) (int, bool) { return webui, name == "front_door" }
+	})
+	for name, d := range s.Devices() {
+		p, _, _ := strings.Cut(d, "/")
+		if n, _ := strconv.Atoi(p); n <= next {
+			t.Errorf("%s is on port %s", name, p)
+		}
+	}
+	for _, name := range []string{"garage", "front_door"} {
+		if err := s.SetPort(name, webui); err == nil || !strings.Contains(err.Error(), "the WebUI") {
+			t.Errorf("%s: %v, want an error that names the WebUI", name, err)
+		}
+	}
+	s = New(Config{Port: webui, Reserved: map[int]string{webui: "the WebUI"}}, zerolog.Nop())
+	if err := s.Start(); err == nil {
+		s.stopAll()
+		t.Error("the shared port took the port of the WebUI")
+	}
+}
+
 func TestOwnPortBusy(t *testing.T) {
 	ln, err := net.Listen("tcp", ":0")
 	if err != nil {

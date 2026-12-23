@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net"
@@ -51,6 +52,16 @@ func setupONVIF(ctx context.Context, cfg *config.Config, state *wyzeapi.StateFil
 	}
 
 	rtspUser, rtspPass := onvifRTSPCreds(cfg, user, pass)
+	reserved := bridgePorts(cfg)
+	for cam, o := range cfg.CamOverrides {
+		if o.ONVIFPort == nil {
+			continue
+		}
+		if service, ok := reserved[*o.ONVIFPort]; ok {
+			onvifLog.Warn().Str("cam", cam).Int("port", *o.ONVIFPort).Str("used_by", service).
+				Msg("ONVIF_PORT_<CAM> is a port of the bridge itself; ignored")
+		}
+	}
 	srv := onvif.New(onvif.Config{
 		Port:      cfg.ONVIFPort,
 		Discovery: cfg.ONVIFDiscovery,
@@ -71,8 +82,9 @@ func setupONVIF(ctx context.Context, cfg *config.Config, state *wyzeapi.StateFil
 			state.SetONVIFPorts(ports)
 			persistState(state, apiClient, cfg.StateDir)
 		},
-		Cameras: func() []onvif.Camera { return onvifCameras(cfg, camMgr) },
-		Version: Version,
+		Reserved: reserved,
+		Cameras:  func() []onvif.Camera { return onvifCameras(cfg, camMgr) },
+		Version:  Version,
 	}, onvifLog)
 
 	ctl := wyzectl.NewClient(ctlBase, onvifLog)
@@ -90,6 +102,21 @@ func setupONVIF(ctx context.Context, cfg *config.Config, state *wyzeapi.StateFil
 		Msg("ONVIF server on: one device per camera at /onvif/<cam_name>/device_service")
 	safe.Go("onvif", func() { srv.Run(ctx, 15*time.Second) })
 	return srv
+}
+
+// bridgePorts names the TCP ports of the bridge and its sidecars. An
+// external go2rtc has its ports on another host.
+func bridgePorts(cfg *config.Config) map[int]string {
+	ports := map[int]string{cfg.BridgePort: "the WebUI"}
+	if cfg.GwellEnabled {
+		ports[cfg.GwellProxyPort()] = "gwell-proxy"
+	}
+	if cfg.Go2RTCURL == "" {
+		ports[cmp.Or(cfg.Go2RTCAPIPort, 1984)] = "the go2rtc API"
+		ports[cmp.Or(cfg.Go2RTCRTSPPort, 8554)] = "RTSP"
+		ports[cmp.Or(cfg.Go2RTCWebRTCPort, 8889)] = "WebRTC"
+	}
+	return ports
 }
 
 // ptzRouter sends a pan/tilt command to go2rtc for a TUTK camera, or to the
