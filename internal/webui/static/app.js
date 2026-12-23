@@ -189,6 +189,14 @@
     // Marks the button of each property whose value matches the camera's,
     // and fills the number fields (bitrate, fps).
     function markSettings(settings) {
+        // irled and ir_range switch the same LEDs. Only a camera with far
+        // and near IR LEDs reports ir_range.
+        if (settings.ir_range) {
+            settings.irled = settings.ir_range === 'off' ? 'off' : 'on';
+            document.querySelectorAll('.ir-range').forEach(function(el) { el.hidden = false; });
+        } else if (settings.irled) {
+            settings.ir_range = settings.irled === 'off' ? 'off' : 'far';
+        }
         document.querySelectorAll('.prop-btn, .act-btn[data-property]').forEach(function(btn) {
             const prop = btn.getAttribute('data-property');
             if (!(prop in settings)) return;

@@ -316,6 +316,7 @@ discovery entities:
 | HD / SD, Audio on / off | All cameras | go2rtc |
 | Flip horizontal, flip vertical, bitrate, FPS, Take photo | TUTK cameras | the camera's TUTK session |
 | Status light, IR LED, motion tagging | TUTK cameras, and the devicemgmt models but the OG and OG 3X. No IR LED on Floodlight Pro | the camera's TUTK session, or the Wyze cloud for a devicemgmt model |
+| IR range (far / near / off) | A TUTK camera that reports far and near IR LEDs, when the live view is open | the camera's TUTK session |
 | Night vision (auto / on / off) | TUTK cameras, the devicemgmt models but the OG 3X, and the Cam Pan Duo | TUTK, the Wyze cloud for a devicemgmt model, or a Gwell control session (some seconds, up to about a minute) |
 | Motion detection | TUTK cameras, and all cameras through the cloud | TUTK first, then the Wyze cloud |
 | Notifications | All cameras | Wyze cloud |

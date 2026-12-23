@@ -227,6 +227,9 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 		return
 	}
 	c.publishTutkControls(name, mac, info.Nickname, device, info.MayHaveLight())
+	if _, ok := c.irRange.Load(name); ok {
+		c.publishIRRange(name, mac, info.Nickname, device)
+	}
 	if info.IsPanCam() {
 		c.publishPanControls(name, mac, info.Nickname, device)
 	}
@@ -354,6 +357,21 @@ func (c *Client) publishTutkControls(name, mac, nickname string, device map[stri
 	if c.sirenEnabled {
 		c.publishSiren(name, mac, nickname, device)
 	}
+}
+
+func (c *Client) publishIRRange(name, mac, nickname string, device map[string]any) {
+	c.publishDiscoveryConfig(fmt.Sprintf("%s/select/%s_ir_range/config", c.dtopic, mac), map[string]any{
+		"name":                  nickname + " IR Range",
+		"unique_id":             "wyze_" + mac + "_ir_range",
+		"state_topic":           fmt.Sprintf("%s/%s/ir_range", c.topic, name),
+		"command_topic":         fmt.Sprintf("%s/%s/set/ir_range", c.topic, name),
+		"options":               []string{"off", "near", "far"},
+		"icon":                  "mdi:led-on",
+		"availability_topic":    fmt.Sprintf("%s/%s/state", c.topic, name),
+		"payload_available":     "connected",
+		"payload_not_available": "disconnected",
+		"device":                device,
+	})
 }
 
 func (c *Client) publishStatusLight(name, mac, nickname string, device map[string]any) {
@@ -503,6 +521,7 @@ func (c *Client) RemoveDiscovery(mac string) {
 		{"select", "_night_vision"},
 		{"switch", "_audio"},
 		{"switch", "_irled"},
+		{"select", "_ir_range"},
 		{"switch", "_status_light"},
 		{"switch", "_motion_detection"},
 		{"switch", "_motion_tagging"},

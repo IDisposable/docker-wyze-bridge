@@ -728,6 +728,12 @@ const cameraHTML = `<!DOCTYPE html>
                 <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="irled" data-value="on">On</button>
                 <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="irled" data-value="off">Off</button>
                 {{end}}
+                {{if .TUTKSettings}}
+                <span class="control-label ir-range" hidden>IR range</span>
+                <button type="button" class="prop-btn ir-range" data-cam="{{.Name}}" data-property="ir_range" data-value="far" title="The far IR LEDs only" hidden>Far</button>
+                <button type="button" class="prop-btn ir-range" data-cam="{{.Name}}" data-property="ir_range" data-value="near" title="The near IR LEDs only" hidden>Near</button>
+                <button type="button" class="prop-btn ir-range" data-cam="{{.Name}}" data-property="ir_range" data-value="off" hidden>Off</button>
+                {{end}}
                 {{if .MotionTagging}}
                 <span class="control-label">Motion tagging</span>
                 <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="motion_tagging" data-value="on">On</button>

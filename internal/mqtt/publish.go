@@ -89,4 +89,5 @@ func (c *Client) PublishProperty(camName, property, value string) {
 		return
 	}
 	c.publish(fmt.Sprintf("%s/%s/%s", c.topic, camName, property), value, true)
+	c.rereadIR(camName, property)
 }

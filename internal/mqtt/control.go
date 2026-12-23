@@ -134,7 +134,9 @@ func (c *Client) applySetting(camName string, cam *camera.Camera, property, topi
 		})
 		if err != nil {
 			c.log.Warn().Err(err).Str("cam", camName).Str("property", property).Msg("camera setting failed")
+			return
 		}
+		c.rereadIR(camName, property)
 	})
 }
 

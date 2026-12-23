@@ -31,6 +31,7 @@ import (
 type Local interface {
 	SetNightVision(ctx context.Context, cam string, mode wyzectl.NightVisionMode) error
 	SetIRLED(ctx context.Context, cam string, on bool) error
+	SetIRRange(ctx context.Context, cam string, r wyzectl.IRRange) error
 	SetHorizontalFlip(ctx context.Context, cam string, on bool) error
 	SetVerticalFlip(ctx context.Context, cam string, on bool) error
 	SetSpotlight(ctx context.Context, cam string, on bool) error
@@ -80,8 +81,8 @@ var (
 	ErrGarageDongle = errors.New("camera has the garage door controller on P1056; no cloud spotlight")
 )
 
-// value is a parsed setting: on/off as 1/2, a night vision mode or a
-// number.
+// value is a parsed setting: on/off as 1/2, a night vision mode, a number,
+// or a word that is only in publish.
 type value struct {
 	n       int
 	publish string
@@ -108,6 +109,12 @@ var settings = map[string]setting{
 		parse: parseSwitch,
 		local: func(ctx context.Context, l Local, cam string, v value) error {
 			return l.SetIRLED(ctx, cam, v.n == 1)
+		},
+	},
+	"ir_range": {
+		parse: parseIRRange,
+		local: func(ctx context.Context, l Local, cam string, v value) error {
+			return l.SetIRRange(ctx, cam, wyzectl.IRRange(v.publish))
 		},
 	},
 	"hor_flip": {
@@ -367,6 +374,11 @@ func parseNightVision(raw string) (value, bool) {
 		return value{}, false
 	}
 	return value{int(m), m.String()}, true
+}
+
+func parseIRRange(raw string) (value, bool) {
+	r, ok := wyzectl.ParseIRRange(strings.ToLower(strings.TrimSpace(raw)))
+	return value{publish: string(r)}, ok
 }
 
 func parseNumber(min, max int) func(string) (value, bool) {
