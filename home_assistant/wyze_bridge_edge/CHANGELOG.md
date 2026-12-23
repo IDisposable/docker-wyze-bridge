@@ -14,6 +14,9 @@ Edge builds are numbered `5.9.0-edgeYYYYMMDDHHMM`.
 	The bridge converts the video only while someone watches, but this
 	uses much CPU. On a small host, set the camera's **Substream Width** to
 	1280 instead.
+- **Lake cameras stay at the top resolution**: a camera that dropped to
+	640x360 long after the stream started could stay there. The bridge now
+	keeps asking for the top resolution.
 
 ## 5.8.0-edge
 

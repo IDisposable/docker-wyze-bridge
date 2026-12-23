@@ -338,6 +338,35 @@ func TestSessionPublisherLeaves(t *testing.T) {
 	}
 }
 
+// A camera can fall back to a low resolution hours into a session.
+func TestSessionKeepsAskingForResolution(t *testing.T) {
+	defer func(d time.Duration) { controlInterval = d }(controlInterval)
+	controlInterval = 20 * time.Millisecond
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	g := &gateway{t: t, params: testParams()}
+	g.joined = func(g *gateway) {
+		g.expect("data_stream")
+		g.cameraOnline()
+		g.expect("data_stream")
+		for range 3 {
+			if c := g.commands(g.expect("data_stream")); !strings.Contains(c, "check-user") || !strings.Contains(c, `"camera::resolution":"2.5k"`) {
+				t.Errorf("repeated command %s", c)
+			}
+		}
+		cancel()
+	}
+	s, _, err := g.open(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.start = time.Now().Add(-time.Hour)
+	if err := runEnds(t, s, ctx); !errors.Is(err, context.Canceled) {
+		t.Errorf("Run = %v", err)
+	}
+}
+
 func TestSessionSealed(t *testing.T) {
 	params := testParams()
 	params.Sealed = true

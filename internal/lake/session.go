@@ -25,12 +25,6 @@ const (
 
 	pingInterval = 3 * time.Second
 
-	// The camera publishes only while a viewer repeats the check-user action.
-	controlInterval = 12 * time.Second
-	// The camera can start at a low resolution, so the first controls ask for
-	// the top one again.
-	resolutionPeriod = 100 * time.Second
-
 	renewAfter   = wyzeapi.LakeTokenLifetime * 2 / 3
 	renewTimeout = 20 * time.Second
 
@@ -46,6 +40,10 @@ var (
 	// audioTimeout is the wait for the camera's audio after its video. The
 	// SDP answer must have the audio SSRC, so later audio is lost.
 	audioTimeout = 2 * time.Second
+	// The camera publishes only while a viewer repeats the check-user action.
+	// It can also fall back to a low resolution at any time, so each repeat
+	// asks for the top one again.
+	controlInterval = 12 * time.Second
 )
 
 var (
@@ -316,7 +314,7 @@ func (s *Session) Run(ctx context.Context) error {
 		case <-ping.C:
 			err = s.send("ping", object{})
 		case <-control.C:
-			err = s.control(time.Since(s.start) < resolutionPeriod)
+			err = s.control(true)
 		case <-renewal.C:
 			startRenewal()
 		case err = <-renewed:

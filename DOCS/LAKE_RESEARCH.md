@@ -62,7 +62,7 @@ does that signaling in Go, so go2rtc receives plain WebRTC/SRTP:
 - Send go2rtc's SDP offer through the gateway; return the answer to
   go2rtc. The gateway socket stays open as long as the stream.
 - On the open socket: pings every 3 s, camera ownership and quality
-  controls every 12 s (quality only for the first 100 s), token renewal.
+  controls every 12 s, token renewal.
 - The `sight-safe::check-user` action starts the video. It goes in a
   `data_stream` message with the `camera::resolution` property.
 - The top `camera::resolution` value is different for each model. `2k` gives
