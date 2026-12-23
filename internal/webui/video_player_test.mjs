@@ -114,6 +114,7 @@ const {
     bufferRate,
     seekTarget,
     holeSkip,
+    trimPoint,
 } = await import('./static/video-stream.js');
 
 const StreamEl = definedElements.get('video-rtc');
@@ -449,6 +450,21 @@ test('video-stream watchdog preserves firstDialAt across auto-reconnects so DIAL
         globalThis.document.hidden = false;
     } finally {
         Date.now = realNow;
+    }
+});
+
+// Plays a stream as the browser does: remove() goes on to the next
+// keyframe, and the picture stops when its data is gone.
+test('the trim never removes the picture that plays now', () => {
+    for (const keyframe of [2, 4, 8]) {
+        let start = 0;
+        for (let end = 0; end < 120; end += 0.05) {
+            const t = Math.max(0, end - 2.5);
+            const cut = trimPoint(start, t);
+            if (cut > start) start = Math.ceil(cut / keyframe) * keyframe;
+            assert.ok(start <= t, `keyframes ${keyframe}s apart: removed up to ${start}, playing ${t}`);
+        }
+        assert.ok(start > 90, 'old data must go');
     }
 });
 

@@ -121,6 +121,10 @@ Edge builds are numbered `5.8.0-edgeYYYYMMDDHHMM`.
 - **A camera that stayed black on the camera page**: after one bad video
 	frame, Chrome could try to connect every 15 seconds and never show the
 	camera again until you reloaded the page. It now starts to play again.
+- **Short stops with a spinner on the camera page**: the page deleted
+	video that it was about to show. This stopped OG and Doorbell Pro
+	about every 10 seconds, and other cameras when Wi-Fi lost a part of
+	the video.
 - **A camera with no picture after a restart**: when you opened the
 	camera page before a camera was connected, its tile stayed black
 	until you reloaded the page. The video now starts by itself.

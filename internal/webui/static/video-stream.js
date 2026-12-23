@@ -30,24 +30,26 @@
 // RATE_MIN and RATE_MAX) to get there. The detail page has no buffer
 // attribute and keeps go2rtc's low-latency behaviour.
 //
-// Seeks that land in data. When a player falls more than 5s behind,
-// video-rtc trims what it has buffered to the last 5s and seeks to
-// end - 5. The trim can only cut at a keyframe, so the data now starts
-// a little after that point and the seek lands in a hole: the player
-// waits, the next append does the same thing again, and the tile sits
-// on the spinner (one camera here did 1500 seeks in 45s). For buffered
-// players every seek is moved into the buffered data, at most N seconds
-// behind its end, so a player that fell behind skips forward once and
-// carries on.
+// Seeks that land in data. When a player falls more than 5s behind, it
+// seeks to end - 5, and that point can be in a hole: the player waits,
+// the next append does the same thing again, and the tile sits on the
+// spinner. For buffered players every seek is moved into the buffered
+// data, at most N seconds behind its end, so a player that fell behind
+// skips forward once and carries on.
+//
+// Trim behind the picture. The browser can only remove data up to a
+// keyframe, and it goes on to the next one. Some cameras send a keyframe
+// each 4s, so a trim close to the live end removes the video that is
+// about to play. See trimPoint.
 //
 // Skipping a hole. go2rtc drops a frame it didn't get every packet of
 // (its log says "[DROP] ... INCOMPLETE"), and on Wi-Fi that is often a
 // keyframe: 136 packets for one HD keyframe here, 44 of them lost. The
 // frames after it can't be decoded, so the player sits on the spinner
-// with seconds of video buffered behind the hole until video-rtc's 5s
-// trim happens to jump past it. A buffered player that hasn't moved for
-// HOLE_MS with at least HOLE_AHEAD seconds buffered skips to just short
-// of the newest data, which starts after the next good keyframe.
+// with seconds of video buffered behind the hole. A buffered player that
+// has not moved for HOLE_MS with at least HOLE_AHEAD seconds buffered skips
+// to just short of the newest data, which starts after the next good
+// keyframe.
 //
 // Socket closed by the bridge. When the bridge replaces a stream whose
 // camera went silent it closes the players' sockets so they reconnect
@@ -85,6 +87,8 @@ const HOLE_MS = 750;           // stuck this long with data buffered → skip th
 const HOLE_AHEAD = 1.0;        // ...when at least this many seconds are buffered
 const HOLE_LAND = 0.5;         // land this far short of the newest data
 const HOLE_CHECK_MS = 250;     // how often buffered players are checked
+const TRIM_KEEP = 15;          // keep this many seconds behind the picture
+const TRIM_STEP = 5;           // ...and remove at least this many at a time
 const RATE_MIN = 0.8;          // slowest a buffered player plays to refill
 const RATE_MAX = 1.25;         // fastest it plays to catch up (go2rtc: up to 5x)
 const MSE_BUF_INIT = 2 * 1024 * 1024;
@@ -159,6 +163,15 @@ export function seekTarget(t, lo, hi, target) {
     return t < lo ? settle : Math.min(t, settle);
 }
 
+// trimPoint says up to where the data that starts at `start` can be
+// removed for a player at `t`, or `start` to leave it alone. The browser
+// removes up to the next keyframe, so the margin must be longer than the
+// time between two keyframes, or the picture that plays now goes too.
+export function trimPoint(start, t) {
+    const cut = t - TRIM_KEEP;
+    return cut > start + TRIM_STEP ? cut : start;
+}
+
 // holeSkip says where a stuck player should jump: `ahead` seconds are
 // buffered past currentTime in [lo, hi] and it hasn't moved for
 // `stuckMs`. Returns the new time, or -1 to leave it alone.
@@ -170,7 +183,7 @@ export function holeSkip(t, lo, hi, stuckMs) {
 // keepBuffer makes video-rtc's rate updates on this <video> aim for
 // `target` seconds of buffer, and its seeks land in buffered data.
 // video-rtc only ever writes playbackRate from its MSE append handler,
-// with the seconds buffered as the value, and only seeks there (to
+// (our onmse) with the seconds buffered as the value, and only seeks there (to
 // end - 5) and when the element is re-attached (to the live end).
 export function keepBuffer(video, target) {
     Object.defineProperty(video, 'playbackRate', {
@@ -346,15 +359,13 @@ if (typeof customElements !== 'undefined' && !customElements.get('video-rtc')) {
 
                     if (!sb.updating && sb.buffered && sb.buffered.length) {
                         const end = sb.buffered.end(sb.buffered.length - 1);
-                        const start = end - 5;
                         const start0 = sb.buffered.start(0);
-                        if (start > start0) {
-                            sb.remove(start0, start);
-                            ms.setLiveSeekableRange(start, end);
+                        ms.setLiveSeekableRange(start0, end);
+                        if (this.video.currentTime < end - 5) {
+                            this.video.currentTime = end - 5;
                         }
-                        if (this.video.currentTime < start) {
-                            this.video.currentTime = start;
-                        }
+                        const cut = trimPoint(start0, this.video.currentTime);
+                        if (cut > start0) sb.remove(start0, cut);
                         const gap = end - this.video.currentTime;
                         this.video.playbackRate = gap > 0.1 ? gap : 0.1;
                     }
