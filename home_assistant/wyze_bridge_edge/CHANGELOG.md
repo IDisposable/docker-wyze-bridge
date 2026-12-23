@@ -112,6 +112,11 @@ Edge builds are numbered `5.8.0-edgeYYYYMMDDHHMM`.
 - **OG night vision**: the first click could fail with a red button just
 	after the live view opened. The bridge now tries again by itself, so
 	that click can take about 30 seconds.
+- **Two or more Gwell cameras at once**: Wyze refuses a second connection
+	within about 15 seconds of the first. The second camera then failed
+	and waited before it tried again. The bridge now starts them 18
+	seconds apart, so on a page with several of them the video comes one
+	camera after the other.
 - **No Spotlight switch on a camera with no light**: it is gone from
 	Cam v1, Cam v2, Pan v1, Pan v2 and Pan v3, unless the camera has a
 	light accessory.

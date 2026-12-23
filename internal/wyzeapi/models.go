@@ -90,7 +90,8 @@ var modelRegistry = map[string]ModelSpec{
 	"HL_DB2":  {Name: "Doorbell V2", IsDoorbell: true},
 	// Gwell cameras. ModelSpecFor gives a GW_ code with no row here the
 	// Gwell P2P route. The Doorbell Pro is the exception: it streams over
-	// WebRTC, and its Gwell session gives no video.
+	// WebRTC. Its Gwell session gives video too (FW 1.0.77), but only
+	// through Wyze's relay when the bridge does not find its LAN IP.
 	"GW_BE1":  {Name: "Doorbell Pro", IsGwell: true, IsWebRTCStreamer: true, IsDoorbell: true, Battery: true},
 	"AN_RDB1": {Name: "Doorbell Pro 2", IsGwell: true, IsWebRTCStreamer: true, IsDoorbell: true},
 	// The Doorbell Duo connects over WebRTC but sends no media.
