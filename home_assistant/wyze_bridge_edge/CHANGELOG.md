@@ -55,6 +55,10 @@ Edge builds are numbered `5.8.0-edgeYYYYMMDDHHMM`.
 	and stream addresses. With a public name there, an NVR on the LAN went
 	through the router and failed on a port that the router does not
 	forward. A client now gets the address it used itself.
+- **ONVIF Device Manager live video**: with **Stream Auth** on and a
+	special character in the password (such as `@`, `!` or `#`), it showed
+	thumbnails but NO SIGNAL for live video. go2rtc now accepts the login
+	as that program sends it.
 - **Battery level**: a Home Assistant sensor for Outdoor, Outdoor V2,
 	Battery Cam Pro, Solar Cam Pan, Doorbell Pro and Doorbell Duo.
 	For another battery model, set `is_battery` in **Model Overrides**.
