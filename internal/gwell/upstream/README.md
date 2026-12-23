@@ -88,6 +88,7 @@ the package references nothing across module paths.
      session. Otherwise, when the named device is not in
      InitInfoResp, `initInfo` fails. Upstream falls back to
      `devices[0]`, which streams a different camera.
+     An empty list gives `ErrNoDeviceList`.
    When rebasing, re-apply both.
 
 7. **Settings control (our files, not in upstream).**

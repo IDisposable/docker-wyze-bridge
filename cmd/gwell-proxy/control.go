@@ -246,7 +246,15 @@ func (b *controlBroker) acquire(ctx context.Context, camID string) (controlConn,
 		// request waits on it.
 		var s controlConn
 		err := errControlOpenPanic
-		safe.Call("control open", func() { s, err = b.open(ctx, camID) })
+		safe.Call("control open", func() {
+			s, err = b.open(ctx, camID)
+			if errors.Is(err, gwell.ErrNoDeviceList) && ctx.Err() == nil {
+				// The handshake came too soon after another one. open
+				// waits for the spacing again.
+				log.Printf("[control] no device list, trying the handshake again")
+				s, err = b.open(ctx, camID)
+			}
+		})
 		b.mu.Lock()
 		b.opening = nil
 		close(done)

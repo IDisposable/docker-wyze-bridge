@@ -88,12 +88,18 @@ type fakeOpener struct {
 	conns []*fakeConn
 	opens int
 	delay time.Duration
+	errs  []error // returned first, one per open
 }
 
 func (o *fakeOpener) open(ctx context.Context, camID string) (controlConn, error) {
 	time.Sleep(o.delay)
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	if len(o.errs) > 0 {
+		err := o.errs[0]
+		o.errs = o.errs[1:]
+		return nil, err
+	}
 	if o.opens >= len(o.conns) {
 		return nil, errors.New("no more sessions")
 	}
@@ -219,6 +225,25 @@ func TestBrokerOpenFails(t *testing.T) {
 	b := newControlBroker((&fakeOpener{}).open)
 	if _, err := b.NightView(context.Background(), "CAM"); err == nil {
 		t.Fatal("no error")
+	}
+}
+
+func TestBrokerRetriesNoDeviceList(t *testing.T) {
+	noList := fmt.Errorf("gwell control: %w", gwell.ErrNoDeviceList)
+	for name, tc := range map[string]struct {
+		errs []error
+		ok   bool
+	}{
+		"one":         {[]error{noList}, true},
+		"two":         {[]error{noList, noList}, false},
+		"other error": {[]error{errors.New("get token")}, false},
+	} {
+		o := &fakeOpener{conns: []*fakeConn{newFakeConn(1, 0)}, errs: tc.errs}
+		b := newControlBroker(o.open)
+		if _, err := b.NightView(context.Background(), "CAM"); (err == nil) != tc.ok {
+			t.Errorf("%s: err = %v, want ok %v", name, err, tc.ok)
+		}
+		b.shutdown()
 	}
 }
 
