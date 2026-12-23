@@ -236,6 +236,49 @@ func TestRenderIndex_ExcludedStrip(t *testing.T) {
 	}
 }
 
+func TestSettingsPage_ONVIF(t *testing.T) {
+	srv, _ := testServer(t)
+	injectStreamingCamera(srv, "garage")
+	injectStreamingCamera(srv, "porch")
+	page := func() string {
+		w := httptest.NewRecorder()
+		srv.handleSettingsPage(w, httptest.NewRequest("GET", "/settings", nil))
+		return w.Body.String()
+	}
+	if body := page(); !strings.Contains(body, "ONVIF is off") || strings.Contains(body, `id="onvif-table"`) {
+		t.Error("with ONVIF off the page should say so")
+	}
+	devices := func() map[string]string {
+		return map[string]string{
+			"garage":     "8601/onvif/device_service",
+			"garage_sub": "8602/onvif/device_service",
+			"porch":      "8600/onvif/porch/device_service",
+		}
+	}
+	srv.SetONVIF("192.0.2.10", false, devices)
+	if !strings.Contains(page(), "No ONVIF user is set") {
+		t.Error("the page should say that there is no login")
+	}
+	srv.SetONVIF("192.0.2.10", true, devices)
+	body := page()
+	if !strings.Contains(body, "The NVR must log in") {
+		t.Error("the page should say that a login is needed")
+	}
+	table := between(body, `id="onvif-table"`, "</table>")
+	for _, want := range []string{
+		`data-url="192.0.2.10:8601"`, `>192.0.2.10:8602</code>`, "(substream)",
+		`>http://192.0.2.10:8601/onvif/device_service</code>`,
+		`>http://192.0.2.10:8600/onvif/porch/device_service</code>`,
+	} {
+		if !strings.Contains(table, want) {
+			t.Errorf("no %q in:\n%s", want, table)
+		}
+	}
+	if strings.Count(table, "needs the full address") != 1 || strings.Contains(table, ">192.0.2.10:8600<") {
+		t.Errorf("a camera on the shared port has no host and port of its own:\n%s", table)
+	}
+}
+
 func TestSettingsPage_QualityTable(t *testing.T) {
 	// One select per TUTK camera, preset to the saved choice; a camera
 	// that picks its own quality (a doorbell) gets a note instead; a

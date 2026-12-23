@@ -104,7 +104,7 @@ func TestCameraPageONVIF(t *testing.T) {
 	if strings.Contains(page(), "ONVIF device") {
 		t.Error("the page has an ONVIF address with ONVIF off")
 	}
-	srv.SetONVIF("192.0.2.10", func() map[string]string {
+	srv.SetONVIF("192.0.2.10", false, func() map[string]string {
 		return map[string]string{
 			"kitchen":     "8601/onvif/device_service",
 			"kitchen_sub": "8602/onvif/device_service",

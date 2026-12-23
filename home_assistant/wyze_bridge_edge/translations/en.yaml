@@ -334,8 +334,8 @@ configuration:
         description: >-
           Gives each camera a port of its own too. They start one above
           Port: 8601 with the default 8600. Turn it on for an NVR that takes
-          only a host and a port, such as UniFi Protect. The camera page in
-          the WebUI shows each address. Default off.
+          only a host and a port, such as UniFi Protect. Settings in the
+          WebUI lists the addresses. Default off.
       discovery:
         name: WS-Discovery
         description: >-

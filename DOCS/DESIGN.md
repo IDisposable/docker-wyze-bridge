@@ -716,7 +716,7 @@ Published on startup and on camera add/remove to `{dtopic}/...`:
 ```goat
 GET  /                           Camera grid — all cameras with status + stream links
 GET  /camera/{name}              Single camera page with live player
-GET  /settings                   Camera rules page (network scope, name / MAC / model lists)
+GET  /settings                   Camera rules page (network scope, name / MAC / model lists), quality table, ONVIF devices with their ports
 
 GET  /api/cameras                JSON: all cameras
 GET  /api/cameras/{name}         JSON: one camera

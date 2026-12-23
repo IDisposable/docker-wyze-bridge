@@ -290,30 +290,85 @@ func videoTitle(snap camera.Snapshot) string {
 // the device service by stream name.
 type onvifInfo struct {
 	host    string
+	login   bool // clients need the ONVIF user
 	devices func() map[string]string
 }
 
 // SetONVIF attaches the list of ONVIF devices. An empty host uses the
 // bridge's.
-func (s *Server) SetONVIF(host string, devices func() map[string]string) {
-	s.onvif.Store(&onvifInfo{host, devices})
+func (s *Server) SetONVIF(host string, login bool, devices func() map[string]string) {
+	s.onvif.Store(&onvifInfo{host, login, devices})
+}
+
+// onvifURL is the device service of one ONVIF device.
+type onvifURL struct {
+	URL     string
+	Sub     bool // the substream's device
+	OwnPort bool // the port is enough to find it
 }
 
 // onvifURLs lists the ONVIF devices of a camera: its own and its substream's.
-func (s *Server) onvifURLs(bridgeHost, name string) []string {
+func (s *Server) onvifURLs(bridgeHost, name string) []onvifURL {
 	info := s.onvif.Load()
 	if info == nil {
 		return nil
 	}
 	host := cmp.Or(info.host, bridgeHost)
 	byName := info.devices()
-	var urls []string
-	for _, n := range []string{name, name + go2rtcmgr.SubstreamSuffix} {
+	var urls []onvifURL
+	for _, sub := range []bool{false, true} {
+		n := name
+		if sub {
+			n += go2rtcmgr.SubstreamSuffix
+		}
 		if d, ok := byName[n]; ok {
-			urls = append(urls, "http://"+host+":"+d)
+			urls = append(urls, onvifURL{
+				URL:     "http://" + host + ":" + d,
+				Sub:     sub,
+				OwnPort: strings.HasSuffix(d, "/onvif/device_service"),
+			})
 		}
 	}
 	return urls
+}
+
+// onvifRow is one ONVIF device on the Settings page. HostPort is empty for a
+// device that has no port of its own.
+type onvifRow struct {
+	Camera   string
+	HostPort template.URL // marked safe: a host with a port looks like a URL scheme
+	URL      string
+}
+
+// onvifCard is the ONVIF part of the Settings page.
+type onvifCard struct {
+	Login bool
+	Rows  []onvifRow
+}
+
+// onvifCard lists the ONVIF devices in the order of the cameras. It is nil
+// with ONVIF off.
+func (s *Server) onvifCard(bridgeHost string) *onvifCard {
+	info := s.onvif.Load()
+	if info == nil {
+		return nil
+	}
+	var rows []onvifRow
+	for _, cam := range s.camMgr.Cameras() {
+		nick := cmp.Or(cam.GetInfo().Nickname, cam.Name())
+		for _, u := range s.onvifURLs(bridgeHost, cam.Name()) {
+			row := onvifRow{Camera: nick, URL: u.URL}
+			if u.Sub {
+				row.Camera += " (substream)"
+			}
+			if u.OwnPort {
+				hostPort, _, _ := strings.Cut(strings.TrimPrefix(u.URL, "http://"), "/")
+				row.HostPort = template.URL(hostPort)
+			}
+			rows = append(rows, row)
+		}
+	}
+	return &onvifCard{Login: info.login, Rows: rows}
 }
 
 // rtspSubURL is the substream URL, or "" when there is none.
@@ -617,7 +672,7 @@ const cameraHTML = `<!DOCTYPE html>
                 <code class="copy-btn" data-url="{{.RTSPURL}}" title="Click to copy">{{.RTSPURL}}</code>
                 <code class="copy-btn" data-url="{{.HLSURL}}" title="Click to copy">{{.HLSURL}}</code>
                 {{if .RTSPSubURL}}<code class="copy-btn" data-url="{{.RTSPSubURL}}" title="Click to copy (substream)">{{.RTSPSubURL}}</code>{{end}}
-                {{range .ONVIFURLs}}<code class="copy-btn" data-url="{{.}}" title="Click to copy (ONVIF device)">{{.}}</code>
+                {{range .ONVIFURLs}}<code class="copy-btn" data-url="{{.URL}}" title="Click to copy (ONVIF device{{if .Sub}}, substream{{end}})">{{.URL}}</code>
                 {{end}}
             </div>
             <div class="actions">
@@ -767,6 +822,26 @@ const settingsHTML = `<!DOCTYPE html>
                 {{end}}
                 </tbody>
             </table>
+        </section>
+
+        <section class="settings-card" id="onvif-card">
+            <h2>ONVIF devices <small>(click to copy)</small></h2>
+            {{with .ONVIFInfo}}
+            <p class="settings-intro">Add each camera to your NVR as its own device. An NVR that takes only a host and a port needs a port for each camera: turn on <code>ONVIF_CAMERA_PORTS</code> (add-on: <b>Camera Ports</b> in the <b>onvif</b> section).</p>
+            <p class="settings-note">{{if .Login}}The NVR must log in: enter the ONVIF user and password in its own fields, not in the address.{{else}}No ONVIF user is set, so anyone on the network can use these devices.{{end}}</p>
+            <table class="excluded-table" id="onvif-table">
+                <thead><tr><th>Camera</th><th>Host and port</th><th>Full address</th></tr></thead>
+                <tbody>
+                {{range .Rows}}
+                <tr><td>{{.Camera}}</td><td>{{if .HostPort}}<code class="copy-btn" data-url="{{.HostPort}}" title="Click to copy">{{.HostPort}}</code>{{else}}needs the full address{{end}}</td><td><code class="copy-btn" data-url="{{.URL}}" title="Click to copy">{{.URL}}</code></td></tr>
+                {{else}}
+                <tr class="empty"><td colspan="3">No ONVIF devices yet.</td></tr>
+                {{end}}
+                </tbody>
+            </table>
+            {{else}}
+            <p class="settings-intro">ONVIF is off. To serve the cameras to an NVR, set <code>ONVIF_ENABLED=true</code> (add-on: <b>Enable ONVIF</b> in the <b>onvif</b> section).</p>
+            {{end}}
         </section>
 
         <section class="settings-card">

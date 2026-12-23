@@ -139,6 +139,7 @@ func (s *Server) handleSettingsPage(w http.ResponseWriter, r *http.Request) {
 		"EnvFilters": env,
 		"Excluded":   excludedRows(s.camMgr.Excluded()),
 		"Quality":    s.camMgr.QualityRows(),
+		"ONVIFInfo":  s.onvifCard(s.displayHost(r)),
 		"MQTT":       s.cfg != nil && s.cfg.MQTTEnabled,
 	}
 	tmpl, err := template.New("settings").Funcs(templateFuncs).Parse(settingsHTML)

@@ -144,7 +144,7 @@ The add-on uses host networking, so port 1984 is open on the LAN. When **stream_
 
 ## ONVIF
 
-Turn on **onvif.enabled** to serve each camera as its own ONVIF device, at `http://<HA host>:8600/onvif/<cam_name>/device_service` (**onvif.port** sets the port). The add-on log lists each URL (`ONVIF device up`). For an NVR that takes only a host and a port, such as UniFi Protect, turn on **onvif.camera_ports**: each device then has a port of its own, and keeps it. The ports start one above **onvif.port**: 8601 with the default 8600. The camera's page in the WebUI shows the address. **camera.options[].onvif_port** sets the port of one camera yourself. With **onvif.discovery** on (the default), NVRs find the cameras through WS-Discovery on UDP 3702.
+Turn on **onvif.enabled** to serve each camera as its own ONVIF device, at `http://<HA host>:8600/onvif/<cam_name>/device_service` (**onvif.port** sets the port). The add-on log lists each URL (`ONVIF device up`). For an NVR that takes only a host and a port, such as UniFi Protect, turn on **onvif.camera_ports**: each device then has a port of its own, and keeps it. The ports start one above **onvif.port**: 8601 with the default 8600. **Settings** in the WebUI lists the addresses. **camera.options[].onvif_port** sets the port of one camera yourself. With **onvif.discovery** on (the default), NVRs find the cameras through WS-Discovery on UDP 3702.
 
 A camera with a substream has a second ONVIF device for it, at `/onvif/<cam_name>_sub/device_service`. Each device gives one stream only. Use this device for an NVR that does not play H.265 or does not let you select a stream, such as UniFi Protect.
 

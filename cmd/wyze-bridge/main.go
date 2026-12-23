@@ -312,7 +312,8 @@ func main() {
 		if cfg.HAAddon {
 			host = onvif.LANHost(host)
 		}
-		webServer.SetONVIF(host, srv.Devices)
+		user, _ := onvifCreds(cfg)
+		webServer.SetONVIF(host, user != "", srv.Devices)
 	}
 
 	// A property set from the WebUI (flip, night vision) is mirrored to

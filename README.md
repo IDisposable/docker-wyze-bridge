@@ -567,8 +567,8 @@ How to add a camera depends on what your NVR accepts:
 | Takes a full URL | Use `http://HOST:8600/onvif/<camera_name>/device_service`. All cameras share the port |
 | Takes only a host and a port | Set `ONVIF_CAMERA_PORTS=true`. Each device then has a port of its own: use `HOST:8601`, `HOST:8602` and so on |
 
-The camera's page in the WebUI shows the ONVIF address of its devices. The
-startup log has them too (`ONVIF device up`).
+The WebUI's Settings page lists all the ONVIF devices with their ports, and a
+camera's page shows its own. The startup log has them too (`ONVIF device up`).
 
 `ONVIF_CAMERA_PORTS` uses the free ports from `ONVIF_PORT` + 1 up: 8601 with
 the default 8600. The bridge saves them, so a camera keeps its port when you
@@ -615,8 +615,8 @@ such as UniFi Protect that do not send it to RTSP on their own.
 2. For a camera that sends H.265, such as a Lake camera, also set
    `SUBSTREAM_WIDTH_<CAM>=1280` (add-on: `substream_width` in
    `camera.options`). Its `_sub` device is then H.264, 1280 wide.
-3. Open the camera's page in the WebUI and note the host and port of its
-   ONVIF address. Use the `_sub` address for an H.265 camera.
+3. Open **Settings** in the WebUI and find the camera under **ONVIF
+   devices**. Note its host and port. Use the substream for an H.265 camera.
 4. In Protect, turn on **Settings > General > Discover 3rd-Party Cameras**.
 5. On Protect's **UniFi Devices** page, adopt the camera from the list. If it
    is not there, use the help icon (question mark), then **try advanced

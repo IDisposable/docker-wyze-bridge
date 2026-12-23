@@ -586,6 +586,9 @@ main.settings { max-width: 960px; }
 .excluded-table tr:last-child td { border-bottom: none; }
 .excluded-table code { font-family: var(--mono); font-size: 0.8rem; }
 .excluded-table tr.empty td { color: var(--text-dim); }
+.excluded-table code.copy-btn { cursor: pointer; word-break: break-all; }
+.excluded-table code.copy-btn:hover { color: var(--accent-bright); }
+.excluded-table code.copied { color: var(--success); }
 .ignored.excluded summary small a { color: var(--accent-bright); }
 .quality-all { font-size: 0.85rem; color: var(--text-dim); display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
 .quality-all button, .quality-table select {
