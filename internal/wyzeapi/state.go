@@ -40,7 +40,10 @@ type StateFile struct {
 	// HAStreamCameras maps MAC to the HA Generic Camera config entry
 	// the bridge made for it (HA_STREAM_CAMERAS).
 	HAStreamCameras map[string]string `json:"ha_stream_cameras,omitempty"`
-	Updated         time.Time         `json:"updated"`
+	// ONVIFPorts maps the MAC of an ONVIF device to the port the bridge
+	// gave it (ONVIF_CAMERA_PORTS).
+	ONVIFPorts map[string]int `json:"onvif_ports,omitempty"`
+	Updated    time.Time      `json:"updated"`
 
 	writeMu sync.Mutex
 }
@@ -142,6 +145,14 @@ func (sf *StateFile) SetHAStreamCameras(entries map[string]string) {
 	} else {
 		sf.HAStreamCameras = maps.Clone(entries)
 	}
+	sf.writeMu.Unlock()
+}
+
+// SetONVIFPorts replaces the MAC to ONVIF port map under the same lock
+// Save uses.
+func (sf *StateFile) SetONVIFPorts(ports map[string]int) {
+	sf.writeMu.Lock()
+	sf.ONVIFPorts = maps.Clone(ports)
 	sf.writeMu.Unlock()
 }
 

@@ -85,6 +85,7 @@ type Server struct {
 	onPropertySet PropertySetObserver
 	lanResolver   LanResolverInfo
 	gwellPanics   atomic.Pointer[func() PanicSummary]
+	onvif         atomic.Pointer[onvifInfo]
 	// sidecars are the restart buttons on the metrics page; see sidecars.go.
 	sidecarMu sync.Mutex
 	sidecars  []Sidecar

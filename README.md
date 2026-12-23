@@ -545,24 +545,45 @@ Camera names are normalized: lowercase, spaces replaced with underscores
 
 ### ONVIF
 
-Set `ONVIF_ENABLED=true` to serve each camera as its own ONVIF device.
-With Docker port mapping, also publish 8600 (ONVIF) and 1984 (the
-snapshot URI). WS-Discovery needs host networking.
-All cameras share one port; each camera has its own path:
+The bridge can serve each camera as its own ONVIF device, with one stream.
+You add each camera to your NVR as a separate device.
 
-```text
-http://HOST:8600/onvif/<camera_name>/device_service
-```
+Turn it on in one of these places:
 
-A client that takes one camera per ONVIF device sees every camera.
+- **Docker:** `ONVIF_ENABLED=true` in the `environment` section of
+  `docker-compose.yml`. With port mapping, also publish 8600 (ONVIF), 8554
+  (RTSP) and 1984 (snapshots).
+- **Home Assistant add-on:** **Configuration** tab, section **onvif**,
+  **Enable ONVIF**. The add-on uses the option names in the table.
 
-| Setting | Default | Purpose |
-| ------- | ------- | ------- |
-| `ONVIF_ENABLED` | `false` | Turn the ONVIF devices on |
-| `ONVIF_PORT` | `8600` | Port for all cameras |
-| `ONVIF_PORT_<CAM>` | | A port of its own for one camera, at `/onvif/device_service`. Use it for a client that ignores the path |
-| `ONVIF_DISCOVERY` | `true` | Answer WS-Discovery on UDP 3702 and announce each device |
-| `ONVIF_USERNAME` / `ONVIF_PASSWORD` | | ONVIF user. Empty uses the first `STREAM_AUTH` user, else the WebUI user when `BRIDGE_AUTH` is on, else no auth |
+A camera with a substream (`SUBSTREAM`, `SUBSTREAM_WIDTH`) is two devices:
+`<camera_name>` and `<camera_name>_sub`.
+
+How to add a camera depends on what your NVR accepts:
+
+| The NVR | What to do |
+| ------- | ---------- |
+| Finds ONVIF devices on the network | Nothing more. Discovery needs host networking, and the NVR on the same network as the bridge |
+| Takes a full URL | Use `http://HOST:8600/onvif/<camera_name>/device_service`. All cameras share the port |
+| Takes only a host and a port | Set `ONVIF_CAMERA_PORTS=true`. Each device then has a port of its own: use `HOST:8601`, `HOST:8602` and so on |
+
+The camera's page in the WebUI shows the ONVIF address of its devices. The
+startup log has them too (`ONVIF device up`).
+
+`ONVIF_CAMERA_PORTS` uses the free ports from `ONVIF_PORT` + 1 up: 8601 with
+the default 8600. The bridge saves them, so a camera keeps its port when you
+add or remove another camera. If you change `ONVIF_PORT`, a camera whose port
+is no longer in the 200 ports above it gets a new one. With Docker port
+mapping, publish a range, such as `8601-8620:8601-8620`.
+
+| Environment variable | Add-on option | Default | Purpose |
+| -------------------- | ------------- | ------- | ------- |
+| `ONVIF_ENABLED` | `onvif.enabled` | `false` | Turn the ONVIF devices on |
+| `ONVIF_CAMERA_PORTS` | `onvif.camera_ports` | `false` | Give each device a port of its own, at `/onvif/device_service` |
+| `ONVIF_PORT` | `onvif.port` | `8600` | Port for all cameras |
+| `ONVIF_PORT_<CAM>` | `onvif_port` in `camera.options` | | Set the port of one device yourself. For a substream, `<CAM>` ends in `_SUB` |
+| `ONVIF_DISCOVERY` | `onvif.discovery` | `true` | Answer WS-Discovery on UDP 3702 and announce each device |
+| `ONVIF_USERNAME`, `ONVIF_PASSWORD` | `onvif.username`, `onvif.password` | | ONVIF user. Empty uses the first `STREAM_AUTH` user, else the WebUI user when `BRIDGE_AUTH` is on, else no auth |
 
 Each device has:
 
@@ -576,11 +597,6 @@ Each device has:
   stop, home and status. Pan/tilt needs an open stream. Lake cameras
   have continuous moves and stop only.
 
-WS-Discovery and `GetServices` give each device's full URL, so a
-client that discovers the cameras needs no path. Add a camera by hand
-with its full URL. If the client takes only a host and a port, give the
-camera `ONVIF_PORT_<CAM>`.
-
 Auth is WS-Security UsernameToken (digest or text) or HTTP Basic.
 PasswordDigest tokens must have a `Created` timestamp within five
 minutes of the bridge clock and a unique nonce (16–64 decoded bytes);
@@ -589,8 +605,30 @@ Clients use the same user for RTSP and the snapshot, so keep it the
 same as the `STREAM_AUTH` user. When the ONVIF user is the RTSP user
 (`STREAM_AUTH` with one user and no camera list), the stream URI
 carries it, `rtsp://user:pass@HOST:8554/<camera_name>`, for clients
-such as UniFi Protect that do not send it to RTSP on their own. The
-startup log lists each camera's URL (`ONVIF device up`).
+such as UniFi Protect that do not send it to RTSP on their own.
+
+#### UniFi Protect
+
+1. In the bridge, turn on `ONVIF_ENABLED` and `ONVIF_CAMERA_PORTS`. Protect
+   asks for a user: set `ONVIF_USERNAME` and `ONVIF_PASSWORD`, or leave them
+   empty if you use `STREAM_AUTH`. Restart the bridge.
+2. For a camera that sends H.265, such as a Lake camera, also set
+   `SUBSTREAM_WIDTH_<CAM>=1280` (add-on: `substream_width` in
+   `camera.options`). Its `_sub` device is then H.264, 1280 wide.
+3. Open the camera's page in the WebUI and note the host and port of its
+   ONVIF address. Use the `_sub` address for an H.265 camera.
+4. In Protect, turn on **Settings > General > Discover 3rd-Party Cameras**.
+5. On Protect's **UniFi Devices** page, adopt the camera from the list. If it
+   is not there, use the help icon (question mark), then **try advanced
+   adoption**, with the host and port from step 3 and the ONVIF user.
+
+Protect shows "Invalid credentials" for port 8600 also when the user is
+correct: that port needs the camera's path, which Protect does not take.
+Do steps 3 to 5 again for each camera. Do not add port 1984: that is go2rtc's
+ONVIF server, which gives all streams in one device, and Protect then changes
+between the streams. Confirmed with Protect 7.4 and a Cam V3 on its own port.
+
+#### Limits
 
 WS-Discovery needs host networking (`network_mode: host`). The profile
 reports the nominal size of the quality (1920x1080 for HD, 640x360 for
@@ -599,7 +637,7 @@ events yet. A camera renamed in the Wyze app gets a new path; its UUID
 stays the same.
 
 go2rtc also has an ONVIF server, at
-`http://HOST:1984/onvif/device_service`. It is one device with every
+`http://HOST:1984/onvif/device_service`. It is one device with every camera's
 stream as a profile, no WS-Discovery and no PTZ. Its user is the
 single `STREAM_AUTH` user with no camera list, else
 `GO2RTC_API_USERNAME`, else the first `STREAM_AUTH` user.

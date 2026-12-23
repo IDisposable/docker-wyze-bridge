@@ -1,10 +1,59 @@
 package main
 
 import (
+	"maps"
 	"testing"
 
+	"github.com/rs/zerolog"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/config"
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 )
+
+func TestONVIFCamerasSubstream(t *testing.T) {
+	t.Setenv("STATE_DIR", t.TempDir())
+	t.Setenv("SUBSTREAM_PAN4", "true")
+	t.Setenv("SUBSTREAM_WIDTH_PAN3", "854")
+	t.Setenv("SUBSTREAM_PAN2", "true")
+	t.Setenv("ONVIF_PORT_PAN4_SUB", "8601")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mgr := camera.NewManager(cfg, nil, nil, zerolog.Nop())
+	for name, model := range map[string]string{"pan4": "HL_PAN4", "pan3": "HL_PAN3", "pan2": "HL_PAN2", "plain": "HL_PAN4"} {
+		mgr.InjectCamera(name, camera.NewCamera(wyzeapi.CameraInfo{Name: name, Nickname: name, Model: model, MAC: "AABBCCDDEEFF", LanIP: "10.0.0.2"}, "hd", true, false))
+	}
+
+	got := map[string]string{}
+	for _, c := range onvifCameras(cfg, mgr) {
+		if !c.PTZ {
+			got[c.Name] = "no ptz"
+		} else {
+			got[c.Name] = c.PTZName
+		}
+		if sub := c.PTZName != ""; sub && (c.MAC != "A8BBCCDDEEFF" || !c.SD || c.Nickname != c.PTZName+" (sub)") {
+			t.Errorf("%+v", c)
+		}
+		if want := map[string]int{"pan3_sub": 854}[c.Name]; c.Width != want {
+			t.Errorf("%s: width %d, want %d", c.Name, c.Width, want)
+		}
+	}
+	want := map[string]string{
+		"pan4": "", "pan3": "", "pan2": "", "plain": "",
+		"pan4_sub": "pan4", "pan3_sub": "pan3", "pan2_sub": "no ptz",
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("devices %v\nwant %v", got, want)
+	}
+	if p, ok := cfg.CamONVIFPort("pan4_sub"); !ok || p != 8601 {
+		t.Errorf("port of pan4_sub: %d %t", p, ok)
+	}
+	if _, ok := cfg.CamONVIFPort("pan4"); ok {
+		t.Error("the main device got the port of the substream")
+	}
+}
 
 func TestONVIFRTSPCreds(t *testing.T) {
 	tests := []struct {

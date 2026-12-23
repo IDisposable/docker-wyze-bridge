@@ -17,12 +17,13 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/lake"
 	"github.com/IDisposable/docker-wyze-bridge/internal/onvif"
 	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
 )
 
 // setupONVIF starts the per-camera ONVIF devices when ONVIF_ENABLED is
 // on. Pan/tilt goes the same way as in the WebUI and MQTT.
-func setupONVIF(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, go2rtcAPI *go2rtcmgr.APIClient, lakeRemote *lake.Remote) *onvif.Server {
+func setupONVIF(ctx context.Context, cfg *config.Config, state *wyzeapi.StateFile, apiClient *wyzeapi.Client, camMgr *camera.Manager, go2rtcAPI *go2rtcmgr.APIClient, lakeRemote *lake.Remote) *onvif.Server {
 	if !cfg.ONVIFEnabled {
 		return nil
 	}
@@ -63,8 +64,14 @@ func setupONVIF(ctx context.Context, cfg *config.Config, camMgr *camera.Manager,
 		SnapshotURI: func(host, stream string) string {
 			return snapshotBase(host) + "/api/frame.jpeg?src=" + url.QueryEscape(stream)
 		},
-		OwnPort: cfg.CamONVIFPort,
-		Cameras: func() []onvif.Camera { return onvifCameras(camMgr) },
+		OwnPort:     cfg.CamONVIFPort,
+		CameraPorts: cfg.ONVIFCameraPorts,
+		SavedPorts:  state.ONVIFPorts,
+		SavePorts: func(ports map[string]int) {
+			state.SetONVIFPorts(ports)
+			persistState(state, apiClient, cfg.StateDir)
+		},
+		Cameras: func() []onvif.Camera { return onvifCameras(cfg, camMgr) },
 		Version: Version,
 	}, onvifLog)
 
@@ -77,6 +84,7 @@ func setupONVIF(ctx context.Context, cfg *config.Config, camMgr *camera.Manager,
 
 	onvifLog.Info().
 		Int("port", cfg.ONVIFPort).
+		Bool("camera_ports", cfg.ONVIFCameraPorts).
 		Bool("discovery", cfg.ONVIFDiscovery).
 		Bool("auth", user != "").
 		Msg("ONVIF server on: one device per camera at /onvif/<cam_name>/device_service")
@@ -157,13 +165,16 @@ func onvifRTSPCreds(cfg *config.Config, onvifUser, onvifPass string) (string, st
 	return u, p
 }
 
-func onvifCameras(camMgr *camera.Manager) []onvif.Camera {
+// onvifCameras lists one device for each camera, and one more for each
+// substream: some NVRs, such as UniFi Protect, do not let the user select a
+// stream of a device.
+func onvifCameras(cfg *config.Config, camMgr *camera.Manager) []onvif.Camera {
 	cams := camMgr.Cameras()
 	out := make([]onvif.Camera, 0, len(cams))
 	for _, c := range cams {
 		info := c.GetInfo()
 		tutk := c.UsesTUTK()
-		out = append(out, onvif.Camera{
+		cam := onvif.Camera{
 			Name:      c.Name(),
 			Nickname:  info.Nickname,
 			Model:     info.Model,
@@ -172,7 +183,22 @@ func onvifCameras(camMgr *camera.Manager) []onvif.Camera {
 			Firmware:  info.FWVersion,
 			PTZ:       info.IsPanCam() && (tutk || info.IsLakeStreamer()),
 			SD:        strings.EqualFold(c.GetQuality(), "sd"),
-		})
+		}
+		out = append(out, cam)
+		if !camMgr.HasSubstream(cam.Name) {
+			continue
+		}
+		sub := cam
+		sub.Name += go2rtcmgr.SubstreamSuffix
+		sub.Nickname += " (sub)"
+		sub.MAC = onvif.SubMAC(cam.MAC)
+		width := cfg.CamSubstreamWidth(cam.Name)
+		sub.SD, sub.Width = true, width
+		// Pan/tilt needs the main session. The SD channel of a TUTK camera
+		// does not open it.
+		sub.PTZ = cam.PTZ && (width > 0 || !tutk)
+		sub.PTZName = cam.Name
+		out = append(out, sub)
 	}
 	return out
 }

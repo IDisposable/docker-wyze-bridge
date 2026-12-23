@@ -1,6 +1,7 @@
 package onvif
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -94,7 +95,8 @@ func (d *device) ptzOp(r *http.Request, op *node) (string, *soapFault) {
 	if ctl == nil {
 		return "", faultAction("pan/tilt control is not ready")
 	}
-	cam := d.camera().Name
+	c := d.camera()
+	cam := cmp.Or(c.PTZName, c.Name)
 	ctx, cancel := context.WithTimeout(r.Context(), ptzCallTimeout)
 	defer cancel()
 

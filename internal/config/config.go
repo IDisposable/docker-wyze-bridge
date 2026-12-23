@@ -175,11 +175,13 @@ type Config struct {
 	// ONVIF server: one device per camera, all on ONVIFPort under
 	// /onvif/<cam_name>/. ONVIFUsername empty means the stream or
 	// bridge user (cmd/wyze-bridge/onvif.go).
-	ONVIFEnabled   bool
-	ONVIFPort      int
-	ONVIFDiscovery bool
-	ONVIFUsername  string
-	ONVIFPassword  string
+	ONVIFEnabled bool
+	ONVIFPort    int
+	// ONVIFCameraPorts gives each device a port of its own above ONVIFPort.
+	ONVIFCameraPorts bool
+	ONVIFDiscovery   bool
+	ONVIFUsername    string
+	ONVIFPassword    string
 
 	// Per-camera overrides keyed by normalized camera name (UPPER_CASE)
 	CamOverrides map[string]CamOverride
@@ -333,6 +335,7 @@ func Load() (*Config, error) {
 		Substream:           envBool("SUBSTREAM", false),
 		ONVIFEnabled:        envBool("ONVIF_ENABLED", false),
 		ONVIFPort:           envInt("ONVIF_PORT", 8600),
+		ONVIFCameraPorts:    envBool("ONVIF_CAMERA_PORTS", false),
 		ONVIFDiscovery:      envBool("ONVIF_DISCOVERY", true),
 		ONVIFUsername:       env("ONVIF_USERNAME", ""),
 		ONVIFPassword:       env("ONVIF_PASSWORD", ""),

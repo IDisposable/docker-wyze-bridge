@@ -150,6 +150,7 @@ export_opt 'alerts.keep'     ALERTS_KEEP
 # ── ONVIF ───────────────────────────────────────────────────────────────────
 export_opt 'onvif.enabled'   ONVIF_ENABLED
 export_opt 'onvif.port'      ONVIF_PORT
+export_opt 'onvif.camera_ports' ONVIF_CAMERA_PORTS
 export_opt 'onvif.discovery' ONVIF_DISCOVERY
 export_opt 'onvif.username'  ONVIF_USERNAME
 export_opt 'onvif.password'  ONVIF_PASSWORD

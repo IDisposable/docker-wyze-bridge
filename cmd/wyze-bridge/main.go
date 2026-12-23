@@ -24,6 +24,7 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/lake"
 	"github.com/IDisposable/docker-wyze-bridge/internal/lanresolve"
 	"github.com/IDisposable/docker-wyze-bridge/internal/mqtt"
+	"github.com/IDisposable/docker-wyze-bridge/internal/onvif"
 	"github.com/IDisposable/docker-wyze-bridge/internal/proc"
 	"github.com/IDisposable/docker-wyze-bridge/internal/recording"
 	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
@@ -305,7 +306,14 @@ func main() {
 
 	mqttClient := setupMQTT(ctx, cfg, camMgr, apiClient, go2rtcAPI, go2rtcMgr, gwellProxy, lakeRemote)
 	webhookClient := setupWebhooks(cfg)
-	setupONVIF(ctx, cfg, camMgr, go2rtcAPI, lakeRemote)
+	if srv := setupONVIF(ctx, cfg, state, apiClient, camMgr, go2rtcAPI, lakeRemote); srv != nil {
+		// The add-on is on the host network, so it knows its LAN address.
+		host := cfg.BridgeIP
+		if cfg.HAAddon {
+			host = onvif.LANHost(host)
+		}
+		webServer.SetONVIF(host, srv.Devices)
+	}
 
 	// A property set from the WebUI (flip, night vision) is mirrored to
 	// the MQTT state topic so HA's switches don't show the old value.

@@ -7,6 +7,7 @@ package onvif
 import (
 	"context"
 	"errors"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -31,8 +32,10 @@ type Camera struct {
 	ModelName string
 	MAC       string
 	Firmware  string
-	PTZ       bool // pan/tilt control is available
-	SD        bool // the stream is the SD substream
+	PTZ       bool   // pan/tilt control is available
+	PTZName   string // camera that takes the pan/tilt; empty is Name
+	SD        bool   // the stream is the SD substream
+	Width     int    // nominal width of the stream; 0 is that of SD or HD
 }
 
 // PTZ moves pan/tilt cameras. wyzectl.Client implements it.
@@ -49,7 +52,7 @@ type Config struct {
 	Discovery bool // answer WS-Discovery probes and announce devices
 	Username  string
 	Password  string
-	HostIP    string // address put in URIs; empty uses the address the client dialed
+	HostIP    string // address put in URIs when a client's request names no host
 	RTSPHost  string // RTSP server host when it is not this host (external go2rtc)
 	RTSPPort  int
 	// RTSPUser and RTSPPass go into the stream URI. Some NVRs (UniFi
@@ -63,6 +66,12 @@ type Config struct {
 	SnapshotURI func(host, stream string) string
 	// OwnPort returns a port of its own for a camera, if it has one.
 	OwnPort func(name string) (int, bool)
+	// CameraPorts gives each camera without an OwnPort the next free port
+	// above Port. SavedPorts has the ports of the last run by MAC, and
+	// SavePorts stores a change: an NVR must find a camera at the same port.
+	CameraPorts bool
+	SavedPorts  map[string]int
+	SavePorts   func(map[string]int)
 	// Cameras lists the cameras to serve.
 	Cameras func() []Camera
 	Version string
@@ -74,11 +83,13 @@ type Server struct {
 	log    zerolog.Logger
 	ptz    atomic.Pointer[ptzHolder]
 	nonces nonceCache
+	lost   sync.Map // clients that asked for no camera, so the warning shows once
 
 	mu      sync.Mutex
 	shared  *http.Server
 	devices map[string]*device // keyed by normalized MAC
 	failed  map[string]int     // own ports that failed, so the warning shows once
+	ports   map[string]int     // CameraPorts by normalized MAC, also of cameras that are gone
 
 	wsd      *discovery
 	instance int64
@@ -94,7 +105,12 @@ func New(cfg Config, log zerolog.Logger) *Server {
 	if cfg.RTSPPort <= 0 {
 		cfg.RTSPPort = 8554
 	}
+	ports := maps.Clone(cfg.SavedPorts)
+	if ports == nil {
+		ports = make(map[string]int)
+	}
 	return &Server{
+		ports:    ports,
 		cfg:      cfg,
 		log:      log,
 		devices:  make(map[string]*device),
@@ -191,6 +207,12 @@ func (s *Server) serveShared(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Protect shows this reply as "Invalid credentials".
+	client, _, _ := net.SplitHostPort(r.RemoteAddr)
+	if _, seen := s.lost.LoadOrStore(client, true); !seen {
+		s.log.Warn().Str("client", client).Str("path", r.URL.Path).
+			Msg("ONVIF request on the shared port with no camera in the path; for a client that takes only a host and a port, set ONVIF_CAMERA_PORTS or ONVIF_PORT_<CAM>")
+	}
 	http.Error(w, "no ONVIF device here; use /onvif/<cam_name>/device_service", http.StatusNotFound)
 }
 
@@ -224,12 +246,67 @@ func (s *Server) Devices() map[string]string {
 // Sync adds a device for each new camera, updates the known ones and
 // removes the devices of cameras that are gone.
 func (s *Server) Sync() {
+	if ports := s.sync(); ports != nil && s.cfg.SavePorts != nil {
+		s.cfg.SavePorts(ports)
+	}
+}
+
+// ownPort is the port the user gave the camera, or 0.
+func (s *Server) ownPort(name string) int {
+	if s.cfg.OwnPort != nil {
+		if p, ok := s.cfg.OwnPort(name); ok && p > 0 && p != s.cfg.Port {
+			return p
+		}
+	}
+	return 0
+}
+
+// maxCameraPorts is the size of the CameraPorts range above Port.
+const maxCameraPorts = 200
+
+// cameraPort is the CameraPorts port of a device: the saved one, else the
+// next free one. taken has the ports the user gave to cameras. It returns 0
+// when the range is full, and must run with s.mu held.
+func (s *Server) cameraPort(key string, taken map[int]bool) (port int, isNew bool) {
+	last := min(s.cfg.Port+maxCameraPorts, 65535)
+	if p := s.ports[key]; p > s.cfg.Port && p <= last && !taken[p] {
+		return p, false
+	}
+	used := maps.Clone(taken)
+	for _, p := range s.ports {
+		used[p] = true
+	}
+	for p := s.cfg.Port + 1; p <= last; p++ {
+		if used[p] {
+			continue
+		}
+		ln, err := net.Listen("tcp", ":"+strconv.Itoa(p))
+		if err != nil {
+			continue
+		}
+		_ = ln.Close()
+		s.ports[key] = p
+		return p, true
+	}
+	return 0, false
+}
+
+// sync does the work of Sync. It returns the CameraPorts ports when they
+// changed, else nil.
+func (s *Server) sync() map[string]int {
 	cams := s.cfg.Cameras()
 	sort.Slice(cams, func(i, j int) bool { return cams[i].Name < cams[j].Name })
+	taken := make(map[int]bool)
+	for _, c := range cams {
+		if p := s.ownPort(c.Name); p != 0 {
+			taken[p] = true
+		}
+	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	newPorts := false
 	seen := make(map[string]bool, len(cams))
 	for _, c := range cams {
 		k := normalizeMAC(c.MAC)
@@ -237,11 +314,11 @@ func (s *Server) Sync() {
 			continue
 		}
 		seen[k] = true
-		want := 0
-		if s.cfg.OwnPort != nil {
-			if p, ok := s.cfg.OwnPort(c.Name); ok && p > 0 && p != s.cfg.Port {
-				want = p
-			}
+		want := s.ownPort(c.Name)
+		if want == 0 && s.cfg.CameraPorts {
+			var isNew bool
+			want, isNew = s.cameraPort(k, taken)
+			newPorts = newPorts || isNew
 		}
 
 		d, ok := s.devices[k]
@@ -266,7 +343,7 @@ func (s *Server) Sync() {
 			if err := s.openOwnPort(d, want); err != nil {
 				if s.failed[k] != want {
 					s.failed[k] = want
-					s.log.Warn().Err(err).Str("cam", c.Name).Int("port", want).Msg("ONVIF_PORT_<CAM> is busy; the camera stays on the shared port")
+					s.log.Warn().Err(err).Str("cam", c.Name).Int("port", want).Msg("the camera's own ONVIF port is busy; the camera stays on the shared port")
 				}
 			} else {
 				delete(s.failed, k)
@@ -287,6 +364,10 @@ func (s *Server) Sync() {
 			s.removeDevice(k, d)
 		}
 	}
+	if !newPorts {
+		return nil
+	}
+	return maps.Clone(s.ports)
 }
 
 // openOwnPort must run with s.mu held.

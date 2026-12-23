@@ -149,6 +149,7 @@ schema:
   onvif:
     enabled: bool?
     port: port?
+    camera_ports: bool?
     discovery: bool?
     username: str?
     password: password?

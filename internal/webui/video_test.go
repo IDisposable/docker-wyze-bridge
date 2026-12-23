@@ -93,6 +93,35 @@ func TestRenderIndexAndDetail_VideoBadge(t *testing.T) {
 	}
 }
 
+func TestCameraPageONVIF(t *testing.T) {
+	srv, _ := testServer(t)
+	srv.camMgr.InjectCamera("kitchen", injectStreamingCamera(srv, "kitchen"))
+	page := func() string {
+		w := httptest.NewRecorder()
+		srv.handleCameraPage(w, httptest.NewRequest("GET", "/camera/kitchen", nil))
+		return w.Body.String()
+	}
+	if strings.Contains(page(), "ONVIF device") {
+		t.Error("the page has an ONVIF address with ONVIF off")
+	}
+	srv.SetONVIF("192.0.2.10", func() map[string]string {
+		return map[string]string{
+			"kitchen":     "8601/onvif/device_service",
+			"kitchen_sub": "8602/onvif/device_service",
+			"garage":      "8603/onvif/device_service",
+		}
+	})
+	body := page()
+	for _, want := range []string{">http://192.0.2.10:8601/onvif/device_service<", ">http://192.0.2.10:8602/onvif/device_service<"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the page has no %q", want)
+		}
+	}
+	if strings.Contains(body, ":8603/") {
+		t.Error("the page has the address of another camera")
+	}
+}
+
 func TestVideoPlayerJS(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {

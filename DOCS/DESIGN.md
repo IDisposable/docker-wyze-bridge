@@ -1142,7 +1142,7 @@ LAKE_LINGER         duration Lake session time after the last viewer; 0 = end at
 GWELL_LINGER        duration Gwell P2P session time after the last viewer; 0 = end at once; default 45s
 WEBRTC_PROFILE      string   KVS profile for WebRTC cameras, e.g. "2k"; "none" = no request; unset = the model's HDProfile at quality hd (HL_BC: "2k")
 WEBRTC_PROFILE_{CAM_NAME}  string
-ONVIF_PORT_{CAM_NAME}      int      a port of its own for one camera, at /onvif/device_service
+ONVIF_PORT_{CAM_NAME}      int      a port of its own for one camera, at /onvif/device_service; {CAM_NAME}_SUB for its substream
 SUBSTREAM_WIDTH     int      adds <cam>_sub, transcoded by go2rtc's ffmpeg to this width on demand; 0 = off
 SUBSTREAM_WIDTH_{CAM_NAME} int      per camera; 0 = no substream for this camera
 SUBSTREAM           bool     adds <cam>_sub from the SD channel (TUTK) or the main stream (WebRTC: a copy, or a 640 transcode when it has a profile; Lake: a 640 transcode) when SUBSTREAM_WIDTH is 0; default false
@@ -1151,6 +1151,7 @@ SUBSTREAM_{CAM_NAME} bool    per camera
 # ── ONVIF (see 5.10) ─────────────────────────────────────────────────────────
 ONVIF_ENABLED       bool     one ONVIF device per camera, default false
 ONVIF_PORT          int      port for all cameras, at /onvif/<cam_name>/, default 8600
+ONVIF_CAMERA_PORTS  bool     a port of its own above ONVIF_PORT for each device, default false
 ONVIF_DISCOVERY     bool     WS-Discovery on UDP 3702, default true
 ONVIF_USERNAME      string   empty = first STREAM_AUTH user, else BRIDGE_USERNAME when BRIDGE_AUTH, else no auth
 ONVIF_PASSWORD      string
@@ -1197,10 +1198,12 @@ client that takes one camera per device sees every camera. `cmd/wyze-bridge/onvi
 
 | Item | Value |
 | ---- | ----- |
-| Address | All cameras on `ONVIF_PORT` at `/onvif/<cam_name or MAC>/<service>`; XAddrs carry the path. `ONVIF_PORT_<CAM>` adds a port of its own at `/onvif/<service>`, for clients that ignore the path; then the XAddrs point there. A busy own port leaves the camera on the shared port. |
+| Address | All cameras on `ONVIF_PORT` at `/onvif/<cam_name or MAC>/<service>`; XAddrs carry the path. `ONVIF_PORT_<CAM>` adds a port of its own at `/onvif/<service>`, for clients that ignore the path; then the XAddrs point there. `ONVIF_CAMERA_PORTS` does that for each device: the first free port above `ONVIF_PORT` (a range of 200), saved by MAC in the state file (`onvif_ports`), because an NVR keeps the address. It is off by default: with Docker port mapping, an XAddr on a port that is not published does not work. A busy own port leaves the camera on the shared port. |
+| Substream | A camera with a substream has a second device, `<cam>_sub`, with the same rules (`ONVIF_PORT_<CAM>_SUB`). A profile on the main device is not enough: UniFi Protect takes any profile of a device. It has its own UUID, serial number and MAC: `SubMAC` flips the locally administered bit. Pan/tilt goes to the camera, and is off when the substream is the SD channel of a TUTK camera, which does not open the main session. |
 | Services | Device (ver10), Media (ver10), Media2 (ver20), PTZ (ver20, pan cameras on TUTK or Lake). Dispatch is by the namespace of the body element, so any service path works. |
 | Identity | UUID v5 of the MAC; serial number and `GetNetworkInterfaces` HwAddress are the MAC. |
 | Profile | One profile, `main`. Stream URI is go2rtc RTSP; snapshot URI is go2rtc `/api/frame.jpeg`. Resolution is nominal: 1920x1080 HD, 640x360 SD. |
+| Host in URIs | The host the client dialed; in a ProbeMatch, the local address on the route to the client. Not `BRIDGE_IP`: it can be a public name for remote WebRTC viewers, and ONVIF is for the LAN |
 | Stream URI user | `go2rtcmgr.RTSPCreds` gives the RTSP user (one `STREAM_AUTH` entry, no camera list). When it is also the ONVIF user, the URI carries it (`rtsp://user:pass@host`), for clients such as UniFi Protect that do not send it to RTSP. The caller already authenticated with it. Never with an external go2rtc. |
 | Auth | WS-Security UsernameToken (digest or text) or HTTP Basic. The ONVIF core pre-auth operations (`GetSystemDateAndTime`, `GetCapabilities`, `GetServices`, `GetServiceCapabilities`, `GetHostname`, `GetWsdlUrl`) need none. |
 | PTZ | Through `wyzectl` to go2rtc's `/api/wyze/*`. ContinuousMove takes the larger velocity axis and speed 1-9, and stops after its Timeout (default 5 s). Generic space x = -1 is full left (Wyze horizontal 359), y = 1 is full up (Wyze vertical 0). No presets. A Lake camera goes to `lake.Remote`, which has ContinuousMove and Stop only. |

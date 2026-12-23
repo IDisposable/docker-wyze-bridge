@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"cmp"
 	"fmt"
 	"html/template"
 	"net/http"
@@ -189,6 +190,7 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 		"RTSPURL":    template.URL(fmt.Sprintf("rtsp://%s:%d/%s", bridgeIP, s.cfg.Go2RTCRTSPPort, name)),
 		"HLSURL":     fmt.Sprintf("http://%s:%d/hls/%s.m3u8", bridgeIP, s.cfg.BridgePort, name),
 		"RTSPSubURL": rtspSubURL(s.camMgr.HasSubstream(name), bridgeIP, s.cfg.Go2RTCRTSPPort, name),
+		"ONVIFURLs":  s.onvifURLs(bridgeIP, name),
 		"Go2RTCURL":  fmt.Sprintf("%s/ws?src=%s", basePath, name),
 		"BridgeIP":   bridgeIP,
 		// Network box: how the LAN resolver found (or didn't find) the
@@ -284,7 +286,36 @@ func videoTitle(snap camera.Snapshot) string {
 	}
 }
 
-// formatWhen renders a timestamp as a short relative age, or "never".
+// onvifInfo is where the ONVIF devices are: devices has "<port><path>" of
+// the device service by stream name.
+type onvifInfo struct {
+	host    string
+	devices func() map[string]string
+}
+
+// SetONVIF attaches the list of ONVIF devices. An empty host uses the
+// bridge's.
+func (s *Server) SetONVIF(host string, devices func() map[string]string) {
+	s.onvif.Store(&onvifInfo{host, devices})
+}
+
+// onvifURLs lists the ONVIF devices of a camera: its own and its substream's.
+func (s *Server) onvifURLs(bridgeHost, name string) []string {
+	info := s.onvif.Load()
+	if info == nil {
+		return nil
+	}
+	host := cmp.Or(info.host, bridgeHost)
+	byName := info.devices()
+	var urls []string
+	for _, n := range []string{name, name + go2rtcmgr.SubstreamSuffix} {
+		if d, ok := byName[n]; ok {
+			urls = append(urls, "http://"+host+":"+d)
+		}
+	}
+	return urls
+}
+
 // rtspSubURL is the substream URL, or "" when there is none.
 func rtspSubURL(has bool, host string, port int, name string) template.URL {
 	if !has {
@@ -293,6 +324,7 @@ func rtspSubURL(has bool, host string, port int, name string) template.URL {
 	return template.URL(fmt.Sprintf("rtsp://%s:%d/%s%s", host, port, name, go2rtcmgr.SubstreamSuffix))
 }
 
+// formatWhen renders a timestamp as a short relative age, or "never".
 func formatWhen(t time.Time) string {
 	if t.IsZero() {
 		return "never"
@@ -585,6 +617,8 @@ const cameraHTML = `<!DOCTYPE html>
                 <code class="copy-btn" data-url="{{.RTSPURL}}" title="Click to copy">{{.RTSPURL}}</code>
                 <code class="copy-btn" data-url="{{.HLSURL}}" title="Click to copy">{{.HLSURL}}</code>
                 {{if .RTSPSubURL}}<code class="copy-btn" data-url="{{.RTSPSubURL}}" title="Click to copy (substream)">{{.RTSPSubURL}}</code>{{end}}
+                {{range .ONVIFURLs}}<code class="copy-btn" data-url="{{.}}" title="Click to copy (ONVIF device)">{{.}}</code>
+                {{end}}
             </div>
             <div class="actions">
                 <button onclick="restartStream('{{.Name}}')" title="Delete and re-add the go2rtc stream">Restart Stream</button>
