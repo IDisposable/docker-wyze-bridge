@@ -55,6 +55,10 @@ Edge builds are numbered `5.8.0-edgeYYYYMMDDHHMM`.
 	and stream addresses. With a public name there, an NVR on the LAN went
 	through the router and failed on a port that the router does not
 	forward. A client now gets the address it used itself.
+- **ONVIF Device Manager live video**: with **Stream Auth** on and a
+	special character in the password (such as `@`, `!` or `#`), it showed
+	thumbnails but NO SIGNAL for live video. go2rtc now accepts the login
+	as that program sends it.
 - **Battery level**: a Home Assistant sensor for Outdoor, Outdoor V2,
 	Battery Cam Pro, Solar Cam Pan, Doorbell Pro and Doorbell Duo.
 	For another battery model, set `is_battery` in **Model Overrides**.
@@ -83,6 +87,31 @@ Edge builds are numbered `5.8.0-edgeYYYYMMDDHHMM`.
 	(`off`, `near`, `far`) in Home Assistant and buttons on its page. They
 	show after the camera's first live view. The IR switch still works: on
 	is the far LEDs, and off turns off both.
+- **Night vision at dusk or in the dark**: a V3 or V4 has a Night Vision
+	Trigger select (`dusk`, `dark`) in Home Assistant and buttons on its
+	page. It says when night vision on Auto switches on. They show after
+	the camera's first live view.
+- **Gwell for each camera with a `GW_` model code**: Pan Duo, Doorbell
+	Duo, OG 3X and Cam Pan Lite now stream directly on your LAN, as the
+	OG does. So does a `GW_` model that the bridge does not know. The
+	Doorbell Pro stays on WebRTC. The Pan Duo now shows both lenses in one
+	picture ([#177](https://github.com/IDisposable/docker-wyze-bridge/issues/177)).
+	If Gwell fails 5 times, the bridge tries WebRTC. We could test only the
+	OG here, so please report how yours works, above all the Doorbell Duo
+	([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170))
+	and the Cam Pan Lite
+	([#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184)).
+	To put the Pan Duo back on WebRTC, set `is_webrtc` for `GW_DUO` in
+	**Model Overrides**.
+- **`GWELL_ENABLED` off**: a Gwell camera now uses WebRTC. Only the OG is
+	skipped, because it has no WebRTC.
+- **Battery Video Doorbell** (`ME_DB1`,
+	[#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162)):
+	it streams over Lake, like the Pan v4. Not tested on hardware yet, so
+	please report how yours works.
+- **OG night vision**: the first click could fail with a red button just
+	after the live view opened. The bridge now tries again by itself, so
+	that click can take about 30 seconds.
 - **No Spotlight switch on a camera with no light**: it is gone from
 	Cam v1, Cam v2, Pan v1, Pan v2 and Pan v3, unless the camera has a
 	light accessory.
