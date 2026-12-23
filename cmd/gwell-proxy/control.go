@@ -22,9 +22,10 @@ var errControlOpenPanic = errors.New("control session open panicked")
 // once a video handshake starts. See DOCS/DESIGN.md 4.4.
 const (
 	ctlMaxAge = 60 * time.Second
-	// The server gives a session no device list when it opens within
-	// about 15 s of the account's previous handshake.
-	handshakeGap   = 18 * time.Second
+	// The server gives a session no device list when it opens too soon
+	// after the account's previous handshake: refused after 18.0 s, never
+	// refused after 22.5 s.
+	handshakeGap   = 23 * time.Second
 	ctlCloseGap    = 12 * time.Second
 	ctlOpenTimeout = 10 * time.Second
 

@@ -225,11 +225,11 @@ request. A session takes no new request after 60 s or once a video
 handshake starts. A request that gets no ACK runs once more on a new
 session.
 
-**Handshake spacing.** A session that opens within about 15 s of the
+**Handshake spacing.** A session that opens within about 20 s of the
 account's previous handshake gets no device list. Each handshake, for
-video or control, waits until 18 s after the latest one, and runs under
+video or control, waits until 23 s after the latest one, and runs under
 `connectMu`. With several Gwell cameras, each one after the first thus
-starts 18 s later. A control handshake also waits until 12 s after the
+starts 23 s later. A control handshake also waits until 12 s after the
 latest control session closed.
 The spacing is counted from the start of a handshake, so a slow video
 handshake can still leave too little time. When the server sends no

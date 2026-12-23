@@ -114,8 +114,8 @@ Edge builds are numbered `5.8.0-edgeYYYYMMDDHHMM`.
 	after the live view opened. The bridge now tries again by itself, so
 	that click can take about 30 seconds.
 - **Two or more Gwell cameras at once**: Wyze refuses a second connection
-	within about 15 seconds of the first. The second camera then failed
-	and waited before it tried again. The bridge now starts them 18
+	within about 20 seconds of the first. The second camera then failed
+	and waited before it tried again. The bridge now starts them 23
 	seconds apart, so on a page with several of them the video comes one
 	camera after the other.
 - **A camera that stayed black on the camera page**: after one bad video

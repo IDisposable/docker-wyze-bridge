@@ -9,11 +9,11 @@ func TestHandshakeClock(t *testing.T) {
 	var c handshakeClock
 	start := time.Now()
 	c.started(start)
-	c.closed(start.Add(10 * time.Second))
+	c.closed(start.Add(handshakeGap - time.Second))
 	if got := c.videoReadyAt().Sub(start); got != handshakeGap {
 		t.Errorf("video ready after %s, want %s", got, handshakeGap)
 	}
-	if got, want := c.controlReadyAt().Sub(start), 10*time.Second+ctlCloseGap; got != want {
+	if got, want := c.controlReadyAt().Sub(start), handshakeGap-time.Second+ctlCloseGap; got != want {
 		t.Errorf("control ready after %s, want %s", got, want)
 	}
 }
