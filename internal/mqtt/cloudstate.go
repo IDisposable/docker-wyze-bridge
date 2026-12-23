@@ -33,7 +33,7 @@ const (
 // pollInterval is the time between the cloud reads of a camera. A battery
 // camera has the normal interval: it is not known if a read wakes it.
 func pollInterval(info wyzeapi.CameraInfo) time.Duration {
-	if info.HasCloudLight() && !info.HasBattery() {
+	if info.ReportsMotionLight() && !info.HasBattery() {
 		return lightPollInterval
 	}
 	return cloudPollInterval
@@ -177,6 +177,7 @@ func (c *Client) publishDeviceState(cam *camera.Camera, state *wyzeapi.DeviceSta
 //	P1047 motion detection, 1 on, 0 off; P1029 on the Outdoor Cam
 //	P1049 siren, 1 on, 2 off
 //	P1056 light accessory, 1 on, 2 off; the garage door with HL_CGDC
+//	P1063 the V4's own light, 1 on, 2 off (tested)
 //
 // Motion detection comes from the cloud only for a camera with no TUTK
 // session; for a TUTK camera the local readback is newer.
@@ -201,10 +202,8 @@ func (c *Client) publishCloudProps(cam *camera.Camera, props map[string]string) 
 	if v, ok := onOffWordProp(props["P1049"]); ok {
 		pub("alarm", v)
 	}
-	if !info.HasGarageDongle() {
-		if v, ok := onOffWordProp(props["P1056"]); ok {
-			pub("spotlight", v)
-		}
+	if v, ok := onOffWordProp(props[info.LightPID()]); ok {
+		pub("spotlight", v)
 	}
 }
 

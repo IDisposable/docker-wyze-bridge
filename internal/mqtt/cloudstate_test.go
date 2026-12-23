@@ -23,7 +23,7 @@ func recordingClient() (*Client, map[string]string) {
 }
 
 func TestPublishCloudProps(t *testing.T) {
-	props := map[string]string{"P1": "0", "P1047": "1", "P1029": "0", "P1049": "2", "P1056": "1", "P8": "90"}
+	props := map[string]string{"P1": "0", "P1047": "1", "P1029": "0", "P1049": "2", "P1056": "1", "P1063": "2", "P8": "90"}
 	tests := []struct {
 		name string
 		info wyzeapi.CameraInfo
@@ -37,6 +37,12 @@ func TestPublishCloudProps(t *testing.T) {
 		}},
 		{"Outdoor Cam motion is P1029", wyzeapi.CameraInfo{Name: "yard", Model: "WVOD1"}, map[string]string{
 			"wyze/yard/notifications": "2", "wyze/yard/alarm": "off", "wyze/yard/spotlight": "on",
+		}},
+		{"V4 light is P1063", wyzeapi.CameraInfo{Name: "v4", Model: "HL_CAM4"}, map[string]string{
+			"wyze/v4/notifications": "2", "wyze/v4/alarm": "off", "wyze/v4/spotlight": "off",
+		}},
+		{"V4 light accessory is P1056", wyzeapi.CameraInfo{Name: "v4", Model: "HL_CAM4", Dongle: "HL_CAM3SS"}, map[string]string{
+			"wyze/v4/notifications": "2", "wyze/v4/alarm": "off", "wyze/v4/spotlight": "on",
 		}},
 		{"garage dongle has no spotlight", wyzeapi.CameraInfo{Name: "garage", Model: "WYZE_CAKP2JFUS", Dongle: "HL_CGDC"}, map[string]string{
 			"wyze/garage/notifications": "2", "wyze/garage/alarm": "off",

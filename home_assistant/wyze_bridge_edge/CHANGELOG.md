@@ -69,8 +69,10 @@ Edge builds are numbered `5.8.0-edgeYYYYMMDDHHMM`.
 - **Secrets are hidden**: the Configuration tab shows the Wyze API key,
 	the TOTP key, the REST API token and Stream Auth as passwords, with a
 	button to reveal them.
-- **V4 spotlight**: the camera page has Spotlight On and Off, as the
-	Home Assistant switch does. Not tested on hardware yet.
+- **V4 spotlight**: the Home Assistant switch and the new buttons on the
+	camera page turn the V4's own light on and off. They had no effect
+	before. The switch also shows a light that motion or the Wyze app
+	turns on, up to 25 seconds late.
 - **No Spotlight switch on a camera with no light**: it is gone from
 	Cam v1, Cam v2, Pan v1, Pan v2 and Pan v3, unless the camera has a
 	light accessory.

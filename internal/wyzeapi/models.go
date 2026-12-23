@@ -29,12 +29,12 @@ type ModelSpec struct {
 	// SD channel is the same stream as HD.
 	FixedResolution bool
 	// LocalLight: an integrated light that go2rtc switches over TUTK
-	// (K10790). The cloud accepts the command and the light does not
-	// change.
+	// (K10790; HL_CAM4 K10822). The cloud accepts the command and the
+	// light does not change.
 	LocalLight bool
-	// Light: a built-in light that takes the same command as a light
-	// accessory. LocalLight and the devicemgmt models do not need it.
-	Light bool
+	// LightPID: the cloud property that shows a built-in light, 1 on and
+	// 2 off. "" is P1056. A write to it does not switch the light.
+	LightPID string
 	// NoLight: no built-in light. An accessory can still add one.
 	NoLight bool
 	// PortSweep: the camera does not answer discovery on UDP 32761, so
@@ -71,7 +71,7 @@ var modelRegistry = map[string]ModelSpec{
 	"WYZEC1":         {Name: "V1", FixedResolution: true, NoLight: true},
 	"WYZEC1-JZ":      {Name: "V2", NoLight: true},
 	"WYZE_CAKP2JFUS": {Name: "V3", NoWebRTC: true},
-	"HL_CAM4":        {Name: "V4", Light: true},
+	"HL_CAM4":        {Name: "V4", LocalLight: true, LightPID: "P1063"},
 	"HL_CAM3P":       {Name: "V3 Pro"},
 	"WYZECP1_JEF":    {Name: "Pan", IsPan: true, NoLight: true},
 	"HL_PAN2":        {Name: "Pan V2", IsPan: true, NoLight: true},
@@ -276,7 +276,38 @@ func (c CameraInfo) HasLight() bool {
 	if c.HasLocalLight() || c.HasCloudLight() {
 		return true
 	}
-	return !c.HasGarageDongle() && (c.Dongle != "" || modelRegistry[c.Model].Light)
+	return c.hasLightAccessory()
+}
+
+// hasLightAccessory says whether a light accessory is on the camera.
+func (c CameraInfo) hasLightAccessory() bool {
+	return c.Dongle != "" && !c.HasGarageDongle()
+}
+
+// LightPID is the cloud property that shows the light: P1056 for a light
+// accessory, which goes before the camera's own light. "" is none: the
+// garage door controller has P1056.
+func (c CameraInfo) LightPID() string {
+	if pid := modelRegistry[c.Model].LightPID; pid != "" && !c.hasLightAccessory() {
+		return pid
+	}
+	if c.HasGarageDongle() {
+		return ""
+	}
+	return "P1056"
+}
+
+// ReportsMotionLight says whether the cloud state follows a built-in light
+// that motion turns on for some seconds.
+func (c CameraInfo) ReportsMotionLight() bool {
+	return c.HasCloudLight() || modelRegistry[c.Model].LightPID != "" && !c.hasLightAccessory()
+}
+
+// AccessoryBesideLight says whether the camera has a light accessory and a
+// local light of its own. The spotlight command is then for the accessory,
+// through the cloud: go2rtc would switch the camera's own light.
+func (c CameraInfo) AccessoryBesideLight() bool {
+	return modelRegistry[c.Model].LocalLight && c.hasLightAccessory()
 }
 
 // MayHaveLight is false when the camera certainly has no light. The Cam v3
@@ -373,7 +404,7 @@ func (c CameraInfo) HasFixedResolution() bool {
 // HasLocalLight reports whether the camera's light is switched over
 // TUTK only.
 func (c CameraInfo) HasLocalLight() bool {
-	return modelRegistry[c.Model].LocalLight
+	return modelRegistry[c.Model].LocalLight && !c.hasLightAccessory()
 }
 
 // HDProfile is the WebRTC profile asked for at quality hd when no

@@ -263,6 +263,34 @@ func TestSpotlightLocalLightUsesLightSender(t *testing.T) {
 	}
 }
 
+func TestSpotlightV4(t *testing.T) {
+	v4 := func(dongle string) Target {
+		return Target{Name: "gate", Info: wyzeapi.CameraInfo{Model: "HL_CAM4", Dongle: dongle}, TUTK: true}
+	}
+	for _, tt := range []struct {
+		dongle       string
+		light, cloud []string
+	}{
+		{"", []string{"gate:spotlight=true"}, nil},
+		{"HL_CGDC", []string{"gate:spotlight=true"}, nil},
+		{"HL_CAM3SS", nil, []string{"P1056=1"}},
+	} {
+		l, light, cl := &fakeLocal{}, &fakeLocal{}, &fakeCloud{}
+		s := &Sender{Local: l, Light: light, Cloud: cl, Log: zerolog.Nop()}
+		if _, err := send(t, s, v4(tt.dongle), "spotlight", "on"); err != nil {
+			t.Fatalf("dongle %q: %v", tt.dongle, err)
+		}
+		if !slices.Equal(light.calls, tt.light) || !slices.Equal(cl.calls, tt.cloud) || len(l.calls) != 0 {
+			t.Errorf("dongle %q: light %v, cloud %v, local %v; want %v, %v, none", tt.dongle, light.calls, cl.calls, l.calls, tt.light, tt.cloud)
+		}
+	}
+
+	s := &Sender{Light: &fakeLocal{fail: errors.New("offline")}, Cloud: &fakeCloud{}, Log: zerolog.Nop()}
+	if published, err := send(t, s, v4(""), "spotlight", "on"); err == nil || len(published) != 0 {
+		t.Errorf("failed local command: published %q, err %v; want an error and no state", published, err)
+	}
+}
+
 type fakeGwell struct {
 	calls []string
 	fail  error

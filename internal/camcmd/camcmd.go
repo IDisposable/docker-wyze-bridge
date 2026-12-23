@@ -146,11 +146,15 @@ var settings = map[string]setting{
 			if info.Model == "HL_BC" {
 				return c.RunAction(info, onOff(v, "floodlight_on", "floodlight_off"))
 			}
-			// P1056 is the door on a camera with the garage controller.
-			if info.HasGarageDongle() {
+			switch info.LightPID() {
+			case "P1056":
+				return c.SetProperty(info, "P1056", strconv.Itoa(v.n))
+			case "":
+				// P1056 is the door on a camera with the garage controller.
 				return ErrGarageDongle
 			}
-			return c.SetProperty(info, "P1056", strconv.Itoa(v.n))
+			// The cloud shows this light and does not switch it.
+			return wyzeapi.ErrNotSupported
 		},
 	},
 	"siren": {
@@ -264,6 +268,9 @@ func (s *Sender) Set(ctx context.Context, t Target, property, raw string, applie
 		if !tutk && t.LightStream != "" {
 			name, tutk = t.LightStream, true
 		}
+	}
+	if property == "spotlight" && t.Info.AccessoryBesideLight() {
+		local = nil
 	}
 	tried := false
 	if spec.local != nil && local != nil && tutk {

@@ -37,9 +37,10 @@ func (f *fakeCloudReader) GetDeviceState(cam wyzeapi.CameraInfo) (*wyzeapi.Devic
 func TestPollInterval(t *testing.T) {
 	for model, want := range map[string]time.Duration{
 		"GW_GC1": lightPollInterval, "HL_PAN4": lightPollInterval,
-		"ME_WCO3": cloudPollInterval, // battery
-		"GW_GC2":  cloudPollInterval, // no light
-		"HL_CAM4": cloudPollInterval, // not devicemgmt
+		"ME_WCO3":        cloudPollInterval, // battery
+		"GW_GC2":         cloudPollInterval, // no light
+		"HL_CAM4":        lightPollInterval, // P1063
+		"WYZE_CAKP2JFUS": cloudPollInterval, // not devicemgmt
 	} {
 		if got := pollInterval(wyzeapi.CameraInfo{Model: model}); got != want {
 			t.Errorf("%s: %v, want %v", model, got, want)
@@ -51,7 +52,7 @@ func TestPollDue(t *testing.T) {
 	c, got := recordingClient()
 	cams := []*camera.Camera{
 		camera.NewCamera(wyzeapi.CameraInfo{Name: "og", Model: "GW_GC1"}, "hd", true, false),
-		camera.NewCamera(wyzeapi.CameraInfo{Name: "v4", Model: "HL_CAM4"}, "hd", true, false),
+		camera.NewCamera(wyzeapi.CameraInfo{Name: "v3", Model: "WYZE_CAKP2JFUS"}, "hd", true, false),
 	}
 	r, due, now := &fakeCloudReader{}, map[string]time.Time{}, time.Now()
 	poll := func(after time.Duration, want ...string) {
@@ -62,12 +63,12 @@ func TestPollDue(t *testing.T) {
 			t.Errorf("after %v: read %v, want %v", after, r.reads, want)
 		}
 	}
-	poll(0, "og", "v4")
+	poll(0, "og", "v3")
 	if got["wyze/og/spotlight"] != "on" {
 		t.Errorf("published %v", got)
 	}
 	poll(lightPollInterval, "og")
-	poll(cloudPollInterval, "og", "v4")
+	poll(cloudPollInterval, "og", "v3")
 
 	r.err = errors.New("down")
 	poll(cloudPollInterval+lightPollInterval, "og")

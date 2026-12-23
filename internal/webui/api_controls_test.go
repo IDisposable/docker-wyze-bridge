@@ -276,7 +276,7 @@ func TestRenderCamera_Spotlight(t *testing.T) {
 		{wyzeapi.CameraInfo{Name: "yard", Model: "HL_CAM3P", MAC: "AABBCCDDEE12", Dongle: "HL_CFL"}, true},
 		{wyzeapi.CameraInfo{Name: "garage", Model: "HL_CAM3P", MAC: "AABBCCDDEE13", Dongle: "HL_CGDC"}, false},
 		{wyzeapi.CameraInfo{Name: "hall", Model: "HL_CAM4", MAC: "AABBCCDDEE14"}, true},
-		{wyzeapi.CameraInfo{Name: "gate", Model: "HL_CAM4", MAC: "AABBCCDDEE15", Dongle: "HL_CGDC"}, false},
+		{wyzeapi.CameraInfo{Name: "gate", Model: "HL_CAM4", MAC: "AABBCCDDEE15", Dongle: "HL_CGDC"}, true},
 		{wyzeapi.CameraInfo{Name: "den", Model: "HL_PAN3", MAC: "AABBCCDDEE16"}, false},
 	} {
 		cam := camera.NewCamera(tc.info, "hd", true, false)
