@@ -12,13 +12,11 @@ import (
 // code. New camera = one row in modelRegistry + a README table row.
 type ModelSpec struct {
 	Name string
-	// IsGwell: uses Wyze's Gwell/IoTVideo control plane. Doorbell-
-	// lineage Gwell models also set IsWebRTCStreamer; OG models don't.
+	// IsGwell: uses Wyze's Gwell/IoTVideo control plane. A model that
+	// streams over WebRTC all the same also sets IsWebRTCStreamer.
 	IsGwell bool
-	// IsGwellP2P: OG-family Gwell models that always stream via
-	// gwell-proxy on the LAN, even when the Wyze cloud reports an
-	// empty LAN IP. Pinned so they don't fall into the WebRTC
-	// fallback path that's meant for doorbell-lineage models.
+	// IsGwellP2P: streams via gwell-proxy, also when the Wyze cloud
+	// reports an empty LAN IP.
 	IsGwellP2P bool
 	// IsWebRTCStreamer: streams via Wyze's mars-webcsrv KVS signaling
 	// (go2rtc's native #format=wyze source).
@@ -43,8 +41,8 @@ type ModelSpec struct {
 	// HDProfile: the WebRTC profile go2rtc asks for at quality hd when
 	// WEBRTC_PROFILE is not set.
 	HDProfile string
-	// NoWebRTC: Wyze has no WebRTC (KVS) route for the model, so TUTK
-	// failures do not promote it to WebRTC.
+	// NoWebRTC: Wyze has no WebRTC (KVS) route for the model, so
+	// failures of its own route do not promote it to WebRTC.
 	NoWebRTC bool
 	// GwellLenses: the lens count of the camera's Gwell night view
 	// setting, which gwell-proxy writes over a Gwell control session.
@@ -82,6 +80,7 @@ var modelRegistry = map[string]ModelSpec{
 	"HL_PAN4": {Name: "Pan v4", IsLake: true, IsPan: true},
 	"HL_BCP":  {Name: "Bulb Cam Pan", IsLake: true, IsPan: true, LakeResolution: "2.5k", LakeSealed: true},
 	"ME_WCO3": {Name: "Solar Cam Pan", IsLake: true, IsPan: true, LakeWakeup: true, Battery: true},
+	"ME_DB1":  {Name: "Battery Video Doorbell", IsLake: true, IsDoorbell: true, LakeResolution: "hd", LakeWakeup: true, Battery: true},
 	"HL_CFL2": {Name: "Floodlight V2", LocalLight: true, PortSweep: true},
 	// Bulb Cam: TUTK discovery times out (IOTC_ER_TIMEOUT) and
 	// get_streams returns a mars-webcsrv URL. It sends 640x360 until a
@@ -89,29 +88,37 @@ var modelRegistry = map[string]ModelSpec{
 	"HL_BC":   {Name: "Bulb Cam", IsWebRTCStreamer: true, LocalLight: true, HDProfile: "2k"},
 	"WYZEDB3": {Name: "Doorbell", IsDoorbell: true},
 	"HL_DB2":  {Name: "Doorbell V2", IsDoorbell: true},
+	// Gwell cameras. ModelSpecFor gives a GW_ code with no row here the
+	// Gwell P2P route. The Doorbell Pro is the exception: it streams over
+	// WebRTC, and its Gwell session gives no video.
 	"GW_BE1":  {Name: "Doorbell Pro", IsGwell: true, IsWebRTCStreamer: true, IsDoorbell: true, Battery: true},
 	"AN_RDB1": {Name: "Doorbell Pro 2", IsGwell: true, IsWebRTCStreamer: true, IsDoorbell: true},
-	"GW_DBD":  {Name: "Doorbell Duo", IsGwell: true, IsWebRTCStreamer: true, IsDoorbell: true, Battery: true},
-	// OG (FW 1.1.0.123) streams over gwell-proxy LAN-direct. It does
-	// not answer a mars-webcsrv WebRTC offer, and the cloud relay
-	// drops the session. OG 3X is not tested on either path.
-	"GW_GC1": {Name: "OG", IsGwell: true, IsGwellP2P: true, GwellLenses: 1},
-	"GW_GC2": {Name: "OG 3X", IsWebRTCStreamer: true},
-	"GW_WC":  {Name: "Window Cam", IsGwell: true, IsGwellP2P: true},
-	// GW_DUO: PR #118 hardware-verified WebRTC via mars-webcsrv (same as
-	// GW_BE1 Doorbell Pro). PR #116 had it as Gwell P2P; PR #118 wins
-	// because get_streams returns a wyze-mars-webcsrv signaling URL.
-	"GW_DUO":  {Name: "Cam Pan Duo", IsWebRTCStreamer: true, IsPan: true, GwellLenses: 2},
+	// The Doorbell Duo connects over WebRTC but sends no media.
+	"GW_DBD": {Name: "Doorbell Duo", IsGwell: true, IsGwellP2P: true, IsDoorbell: true, Battery: true},
+	// OG (FW 1.1.0.123) does not answer a WebRTC offer, and the cloud
+	// relay drops the session: LAN-direct only.
+	"GW_GC1":   {Name: "OG", IsGwell: true, IsGwellP2P: true, NoWebRTC: true, GwellLenses: 1},
+	"GW_GC2":   {Name: "OG 3X", IsGwell: true, IsGwellP2P: true},
+	"GW_WC":    {Name: "Window Cam", IsGwell: true, IsGwellP2P: true},
+	"GW_PANOG": {Name: "Cam Pan Lite", IsGwell: true, IsGwellP2P: true, IsPan: true},
+	// Both routes work on GW_DUO. Gwell gives the two lenses in one
+	// 2304x2592 picture.
+	"GW_DUO":  {Name: "Cam Pan Duo", IsGwell: true, IsGwellP2P: true, IsPan: true, GwellLenses: 2},
 	"WVOD1":   {Name: "Outdoor", Battery: true},
 	"HL_WCO2": {Name: "Outdoor V2", Battery: true},
 	"AN_RSCW": {Name: "Battery Cam Pro", Battery: true},
 	"LD_CFP":  {Name: "Floodlight Pro", IsWebRTCStreamer: true},
 }
 
-// ModelSpecFor returns the registry entry for a model code, or the
-// zero spec if the model isn't registered.
+// ModelSpecFor returns the registry entry for a model code. A code that
+// is not registered gets the Gwell P2P route when it starts with GW_,
+// else the zero spec (TUTK).
 func ModelSpecFor(model string) ModelSpec {
-	return modelRegistry[model]
+	spec, ok := modelRegistry[model]
+	if !ok && strings.HasPrefix(model, "GW_") {
+		return ModelSpec{IsGwell: true, IsGwellP2P: true}
+	}
+	return spec
 }
 
 // RegisterModel adds or replaces a row in modelRegistry. Used by main
@@ -152,7 +159,7 @@ func ApplyModelOverrides(raw string) []ModelOverrideError {
 			errs = append(errs, ModelOverrideError{Entry: entry, Err: fmt.Errorf("empty model code")})
 			continue
 		}
-		spec := modelRegistry[model] // start from existing or zero
+		spec := ModelSpecFor(model) // start from the existing or default row
 		entryErr := false
 		for kv := range strings.SplitSeq(tail, ",") {
 			kv = strings.TrimSpace(kv)
@@ -288,7 +295,7 @@ func (c CameraInfo) hasLightAccessory() bool {
 // accessory, which goes before the camera's own light. "" is none: the
 // garage door controller has P1056.
 func (c CameraInfo) LightPID() string {
-	if pid := modelRegistry[c.Model].LightPID; pid != "" && !c.hasLightAccessory() {
+	if pid := ModelSpecFor(c.Model).LightPID; pid != "" && !c.hasLightAccessory() {
 		return pid
 	}
 	if c.HasGarageDongle() {
@@ -300,26 +307,26 @@ func (c CameraInfo) LightPID() string {
 // ReportsMotionLight says whether the cloud state follows a built-in light
 // that motion turns on for some seconds.
 func (c CameraInfo) ReportsMotionLight() bool {
-	return c.HasCloudLight() || modelRegistry[c.Model].LightPID != "" && !c.hasLightAccessory()
+	return c.HasCloudLight() || ModelSpecFor(c.Model).LightPID != "" && !c.hasLightAccessory()
 }
 
 // AccessoryBesideLight says whether the camera has a light accessory and a
 // local light of its own. The spotlight command is then for the accessory,
 // through the cloud: go2rtc would switch the camera's own light.
 func (c CameraInfo) AccessoryBesideLight() bool {
-	return modelRegistry[c.Model].LocalLight && c.hasLightAccessory()
+	return ModelSpecFor(c.Model).LocalLight && c.hasLightAccessory()
 }
 
 // MayHaveLight is false when the camera certainly has no light. The Cam v3
 // is true: it is not known if the camera reports a Spotlight Kit.
 func (c CameraInfo) MayHaveLight() bool {
-	return c.HasLight() || !c.HasGarageDongle() && !modelRegistry[c.Model].NoLight
+	return c.HasLight() || !c.HasGarageDongle() && !ModelSpecFor(c.Model).NoLight
 }
 
 // HasBattery says whether the camera can run on a battery, so its battery
 // level means something.
 func (c CameraInfo) HasBattery() bool {
-	return modelRegistry[c.Model].Battery
+	return ModelSpecFor(c.Model).Battery
 }
 
 // ModelName returns the human-friendly model name, falling back to
@@ -334,34 +341,31 @@ func (c CameraInfo) LanMAC() string {
 }
 
 func (c CameraInfo) ModelName() string {
-	if spec, ok := modelRegistry[c.Model]; ok {
+	if spec := ModelSpecFor(c.Model); spec.Name != "" {
 		return spec.Name
 	}
 	return c.Model
 }
 
-// IsGwell returns true if this camera uses the Gwell control plane
-// (gwell-proxy LAN-direct for OG models; WebRTC for doorbell lineage).
+// IsGwell returns true if this camera uses the Gwell control plane.
 func (c CameraInfo) IsGwell() bool {
-	spec := modelRegistry[c.Model]
+	spec := ModelSpecFor(c.Model)
 	return spec.IsGwell && !spec.IsLake
 }
 
-// IsGwellP2P returns true for OG-family cameras that always stream
-// via gwell-proxy, even when the cloud reports an empty LAN IP.
+// IsGwellP2P returns true for cameras that stream via gwell-proxy,
+// also when the cloud reports an empty LAN IP.
 func (c CameraInfo) IsGwellP2P() bool {
-	spec := modelRegistry[c.Model]
+	spec := ModelSpecFor(c.Model)
 	return spec.IsGwellP2P && !spec.IsLake
 }
 
 // IsWebRTCStreamer returns true when this camera streams via Wyze's
 // WebRTC path (served by go2rtc's native #format=wyze source). True
-// either because the model is explicitly flagged in the registry,
-// or because it's a non-OG Gwell model the cloud reports without a
-// LAN IP (a reliable runtime signal for the doorbell lineage). OG
-// models are excluded — gwell-proxy discovers their LAN IP over P2P.
+// when the registry says so, or for a Gwell model without the Gwell P2P
+// flag that the cloud reports without a LAN IP.
 func (c CameraInfo) IsWebRTCStreamer() bool {
-	spec := modelRegistry[c.Model]
+	spec := ModelSpecFor(c.Model)
 	if spec.IsLake {
 		return false
 	}
@@ -376,7 +380,7 @@ func (c CameraInfo) IsWebRTCStreamer() bool {
 
 // IsLakeStreamer reports whether the camera streams over Lake (Agora RTC).
 func (c CameraInfo) IsLakeStreamer() bool {
-	return modelRegistry[c.Model].IsLake
+	return ModelSpecFor(c.Model).IsLake
 }
 
 // IsTutkStreamer reports whether the camera defaults to the TUTK path.
@@ -387,47 +391,47 @@ func (c CameraInfo) IsTutkStreamer() bool {
 // GwellLenses is the lens count of the camera's Gwell night view
 // setting; 0 when the bridge sends it no settings over Gwell.
 func (c CameraInfo) GwellLenses() int {
-	return modelRegistry[c.Model].GwellLenses
+	return ModelSpecFor(c.Model).GwellLenses
 }
 
 // IsPanCam returns true if this is a pan/tilt camera.
 func (c CameraInfo) IsPanCam() bool {
-	return modelRegistry[c.Model].IsPan
+	return ModelSpecFor(c.Model).IsPan
 }
 
 // HasFixedResolution reports whether the camera streams one resolution
 // only, so it has no SD substream.
 func (c CameraInfo) HasFixedResolution() bool {
-	return modelRegistry[c.Model].FixedResolution
+	return ModelSpecFor(c.Model).FixedResolution
 }
 
 // HasLocalLight reports whether the camera's light is switched over
 // TUTK only.
 func (c CameraInfo) HasLocalLight() bool {
-	return modelRegistry[c.Model].LocalLight && !c.hasLightAccessory()
+	return ModelSpecFor(c.Model).LocalLight && !c.hasLightAccessory()
 }
 
 // HDProfile is the WebRTC profile asked for at quality hd when no
 // WEBRTC_PROFILE is set, or "".
 func (c CameraInfo) HDProfile() string {
-	return modelRegistry[c.Model].HDProfile
+	return ModelSpecFor(c.Model).HDProfile
 }
 
 // HasPortSweep reports whether go2rtc sweeps for the camera's port when
 // it does not answer discovery on UDP 32761.
 func (c CameraInfo) HasPortSweep() bool {
-	return modelRegistry[c.Model].PortSweep
+	return ModelSpecFor(c.Model).PortSweep
 }
 
 // HasWebRTCRoute reports whether Wyze can serve the camera over WebRTC,
-// so a TUTK failure streak can promote it.
+// so a failure streak on its own route can promote it.
 func (c CameraInfo) HasWebRTCRoute() bool {
-	return !modelRegistry[c.Model].NoWebRTC
+	return !ModelSpecFor(c.Model).NoWebRTC
 }
 
 // IsDoorbell returns true if this is a doorbell camera.
 func (c CameraInfo) IsDoorbell() bool {
-	return modelRegistry[c.Model].IsDoorbell
+	return ModelSpecFor(c.Model).IsDoorbell
 }
 
 var nameCleanRE = regexp.MustCompile(`[^\w\-]+`)

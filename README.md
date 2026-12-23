@@ -76,9 +76,12 @@ configure the path, the bridge routes based on the model.
 - **TUTK** — go2rtc's built-in `wyze://` source. Direct LAN P2P (or
   cloud-relayed P2P if the camera is remote) for most of the fleet.
 - **Gwell P2P** — `gwell-proxy` sidecar handles Wyze's newer
-  Gwell/IoTVideo LAN-direct UDP protocol for the OG (`GW_GC1`) and
-  the Window Cam (`GW_WC`). Enabled by default (set
-  `GWELL_ENABLED=false` to opt out). go2rtc pulls each camera from
+  Gwell/IoTVideo LAN-direct UDP protocol. Used by each camera with a
+  `GW_` ID except the Doorbell Pro, also when its ID is not in the
+  table. If a camera fails here again and again and Wyze has WebRTC for
+  it, the bridge moves it to WebRTC. Enabled by default; with
+  `GWELL_ENABLED=false` these cameras use WebRTC, and the OG is
+  skipped. go2rtc pulls each camera from
   gwell-proxy as MPEG-TS on loopback port 5081 (`GWELL_PORT`). The
   camera session starts with the first viewer and stops 45 s after
   the last one leaves (`GWELL_LINGER`), so the first picture takes some
@@ -91,11 +94,12 @@ configure the path, the bridge routes based on the model.
   (`GW_GC1_80482C8E1563`) or the bare 12-hex MAC (`80482C8E1563`).
 - **WebRTC (KVS)** — go2rtc's native `#format=wyze` handler dials
   Wyze's `wyze-mars-webcsrv.wyzecam.com` signaling server itself and
-  speaks AWS-KVS WebRTC. Used by doorbells, OG 3X, Pan Duo, and
-  Floodlight Pro.
+  speaks AWS-KVS WebRTC. Used by the Doorbell Pro and Pro 2, the Bulb
+  Cam, and Floodlight Pro.
 - **Lake (Agora)**: the bridge does the Agora signaling, and go2rtc's
   `#format=lake` handler receives the video from the Agora gateway. Used
-  by the Pan v4, the Bulb Cam Pan and the Solar Cam Pan (see
+  by the Pan v4, the Bulb Cam Pan, the Solar Cam Pan and the Battery
+  Video Doorbell (see
   [Lake cameras](#lake-cameras-hl_pan4-hl_bcp-me_wco3)).
 
 | Camera | Wyze ID | Path | Status |
@@ -115,16 +119,18 @@ configure the path, the bridge routes based on the model.
 | Wyze Cam Pan v4 | `HL_PAN4` | Lake (Agora) | Not tested yet, 4K HEVC (see [Lake cameras](#lake-cameras-hl_pan4-hl_bcp-me_wco3)) |
 | Wyze Bulb Cam Pan | `HL_BCP` | Lake (Agora) | Not tested yet, 2K HEVC |
 | Wyze Solar Cam Pan | `ME_WCO3` | Lake (Agora) | Video confirmed ([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)) |
-| Wyze Cam Pan Duo | `GW_DUO` | WebRTC | Confirmed on FW 1.0.0.154 |
+| Wyze Cam Pan Duo | `GW_DUO` | Gwell P2P / WebRTC | Confirmed ([#177](https://github.com/IDisposable/docker-wyze-bridge/issues/177)): both lenses in one 2304x2592 picture. `MODEL_OVERRIDES=GW_DUO:is_webrtc=true` selects WebRTC |
+| Wyze Cam Pan Lite | `GW_PANOG` | Gwell P2P | Not tested yet |
 | Wyze Cam Outdoor | `WVOD1` | TUTK via base station | Should work |
 | Wyze Cam Outdoor V2 | `HL_WCO2` | TUTK | Should work |
-| Wyze Cam Doorbell V1 | `WYZEDB3` | TUTK | Needs support in go2rtc |
+| Wyze Cam Doorbell V1 | `WYZEDB3` | TUTK | Fixed in go2rtc in 5.7.0, not tested yet ([#101](https://github.com/IDisposable/docker-wyze-bridge/issues/101)) |
 | Wyze Cam Doorbell V2 (2K) | `HL_DB2` | TUTK | Confirmed |
 | Wyze Video Doorbell Pro | `GW_BE1` | WebRTC | **Confirmed 2026-04-20** |
 | Wyze Video Doorbell Pro 2 | `AN_RDB1` | WebRTC | Expected (same lineage) |
-| Wyze Video Doorbell Duo | `GW_DBD` | WebRTC | Expected (same lineage) |
+| Wyze Video Doorbell Duo | `GW_DBD` | Gwell P2P | Not tested yet. WebRTC connects but gives no video ([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170)) |
+| Wyze Battery Video Doorbell | `ME_DB1` | Lake (Agora) | Not tested yet ([#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162)) |
 | Wyze Cam OG | `GW_GC1` | Gwell P2P | Confirmed (FW 1.1.0.123) |
-| Wyze Cam OG Telephoto 3X | `GW_GC2` | WebRTC | Unconfirmed |
+| Wyze Cam OG Telephoto 3X | `GW_GC2` | Gwell P2P | Not tested yet |
 | Wyze Window Cam | `GW_WC` | Gwell P2P | LAN-direct |
 | Wyze Battery Cam Pro | `AN_RSCW` | — | Not supported |
 | Wyze Cam Floodlight Pro (2K) | `LD_CFP` | WebRTC | Confirmed |
@@ -908,7 +914,7 @@ for that camera and use `SUBSTREAM_WIDTH_<CAM>`. For Frigate detect,
 which watches all the time, `SUBSTREAM` costs the host nothing. A
 WebRTC substream is lower than the main stream only when the main
 stream asks for a profile, such as `2k` on the Bulb Cam. Gwell
-P2P cameras (`GW_GC1`, `GW_GC2`, `GW_WC`) have no `SUBSTREAM`. The V1
+P2P cameras (each `GW_` ID except `GW_BE1`) have no `SUBSTREAM`. The V1
 (`WYZEC1`) streams only 1080p, so it has no `SUBSTREAM` either; use
 `SUBSTREAM_WIDTH_<CAM>`.
 
@@ -1094,8 +1100,8 @@ view.
 
 **How does this work?**
 For TUTK cameras, go2rtc speaks Wyze's P2P protocol directly (no SDK).
-For OG cameras, a small `gwell-proxy` sidecar handles the Gwell/IoTVideo
-handshake. For doorbell-lineage cameras (Doorbell Pro, Doorbell Duo),
+For Gwell cameras (OG, Pan Duo, Doorbell Duo), a small `gwell-proxy`
+sidecar handles the Gwell/IoTVideo handshake. For the Doorbell Pro,
 go2rtc's built-in Wyze WebRTC handler calls our internal shim for the
 KVS signaling URL and dials Wyze's server itself. The bridge
 orchestrates auth, discovery, MQTT, and the WebUI.
@@ -1103,7 +1109,7 @@ orchestrates auth, discovery, MQTT, and the WebUI.
 **Does it use internet bandwidth when streaming?**
 For TUTK and Gwell cameras on the same LAN: effectively zero — media
 flows directly between the camera and the bridge over UDP. For WebRTC
-cameras (Doorbell Pro / Duo): the signaling goes through Wyze's cloud,
+cameras (Doorbell Pro): the signaling goes through Wyze's cloud,
 and media may route through Wyze's AWS TURN servers if the direct path
 can't be negotiated.
 
@@ -1114,9 +1120,9 @@ WebRTC cameras need the internet every session to fetch the signaling
 URL from Wyze.
 
 **Why isn't `GW_BE1` / `GW_DBD` "supported" on upstream mrlt8?**
-Upstream is TUTK-only; doorbell-lineage cameras don't expose TUTK at
-all. We handle them via Wyze's cloud WebRTC path, which upstream
-doesn't implement.
+Upstream is TUTK-only, and these cameras do not stream over TUTK. We use
+Wyze's cloud WebRTC path for the Doorbell Pro and Gwell P2P for the
+Doorbell Duo; upstream has neither.
 
 **What about Battery Cam Pro?**
 Not yet. Uses a different protocol than any of the three we handle.

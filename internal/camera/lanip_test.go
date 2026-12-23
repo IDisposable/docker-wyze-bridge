@@ -327,7 +327,7 @@ func TestConnectCamera_ResolverOnlyForLANDialed(t *testing.T) {
 	r := &scriptedResolver{result: lanresolve.Result{IP: "10.9.9.9", Verified: true, Source: "sweep"}}
 	mgr, _ := newLanIPTestManager(t, r)
 
-	doorbell := NewCamera(wyzeapi.CameraInfo{Name: "front_door", Model: "GW_DBD", MAC: "GW_DBD_80482C0D6B01"}, "hd", true, false)
+	doorbell := NewCamera(wyzeapi.CameraInfo{Name: "front_door", Model: "GW_BE1", MAC: "GW_BE1_80482C0D6B01"}, "hd", true, false)
 	window := NewCamera(wyzeapi.CameraInfo{Name: "window", Model: "GW_WC", MAC: "AABBCCDDEEFF", LanIP: "10.0.0.5"}, "hd", true, false)
 	promoted := newV3("v4", "10.0.0.6")
 	promoted.SetForceWebRTC(true)
@@ -516,7 +516,7 @@ func TestRecheckLanIPs_SkipsNonStreamingNonTUTKAndCheckErrors(t *testing.T) {
 	errored := newV3("errored", "10.0.0.2")
 	errored.SetState(StateError)
 	offline := newV3("offline", "10.0.0.3")
-	doorbell := NewCamera(wyzeapi.CameraInfo{Name: "bell", Model: "GW_DBD", MAC: "GW_DBD_80482C0D6B01"}, "hd", true, false)
+	doorbell := NewCamera(wyzeapi.CameraInfo{Name: "bell", Model: "GW_BE1", MAC: "GW_BE1_80482C0D6B01"}, "hd", true, false)
 	doorbell.SetState(StateStreaming)
 	for _, c := range []*Camera{errored, offline, doorbell} {
 		mgr.cameras[c.Name()] = c

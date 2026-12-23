@@ -311,14 +311,12 @@ func Load() (*Config, error) {
 		LogLevel:        parseLogLevel(env("LOG_LEVEL", "info")),
 		ForceIOTCDetail: envBool("FORCE_IOTC_DETAIL", false),
 
-		// Gwell (IoTVideo) P2P sidecar for OG-family cameras
-		// (GW_GC1 / GW_GC2). Doorbell-lineage Gwell models
-		// (GW_BE1 / GW_DBD) stream via go2rtc's native Wyze WebRTC
-		// handler instead and don't need gwell-proxy at all; see
-		// internal/wyzeapi/models.go IsWebRTCStreamer. Default on:
-		// the sidecar starts with the bridge and is idle until go2rtc
-		// asks it for an OG camera. GWELL_ENABLED=false skips Gwell
-		// cameras in discovery and does not start the sidecar.
+		// Gwell (IoTVideo) P2P sidecar for the GW_ cameras except the
+		// Doorbell Pro (GW_BE1); see internal/wyzeapi/models.go.
+		// Default on: the sidecar starts with the bridge and is idle
+		// until go2rtc asks it for a camera. GWELL_ENABLED=false does
+		// not start the sidecar: a Gwell camera then uses WebRTC, or
+		// is skipped when it has no WebRTC route.
 		GwellEnabled:        envBool("GWELL_ENABLED", true),
 		GwellBinary:         env("GWELL_BINARY", ""),
 		GwellPort:           envInt("GWELL_PORT", DefaultGwellPort),

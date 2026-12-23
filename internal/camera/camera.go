@@ -47,14 +47,16 @@ type Camera struct {
 	ConnectedAt time.Time
 	LastSeen    time.Time
 	ErrorCount  int
-	// tutkFailStreak counts consecutive TUTK-path connect failures.
+	// tutkFailStreak counts consecutive connect failures on the camera's
+	// own route, TUTK or Gwell.
 	// Reset on StateStreaming. Once it crosses the manager's threshold
 	// the camera flips to forceWebRTC. See DOCS/TUTK_WEBRTC_FALLBACK_DESIGN.md.
 	tutkFailStreak int
 	// forceWebRTC overrides the model registry's routing default and
-	// pins this camera to the WebRTC path. Set by runtime TUTK→WebRTC
+	// pins this camera to the WebRTC path. Set by the runtime
 	// auto-fallback and cleared again if promoted WebRTC fails without
-	// ever delivering video.
+	// ever delivering video, and set for a Gwell camera when gwell-proxy
+	// is off.
 	forceWebRTC bool
 	// protocolChangedAt records when forceWebRTC last flipped (TUTK↔WebRTC)
 	// so pre-switch dial errors don't immediately tear down the new path

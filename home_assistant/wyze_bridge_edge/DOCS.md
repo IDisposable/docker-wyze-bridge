@@ -121,16 +121,18 @@ Fill **location.latitude** and **location.longitude** to have the bridge capture
 
 Add entries to **webhooks.urls** (the UI gives a "+" Add button per URL). The bridge POSTs JSON to each URL on every camera state change (offline → discovering → connecting → streaming → error). HA validates each entry as a URL.
 
-## Gwell Cameras (Window Cam, Doorbell Pro, Doorbell Duo)
+## Gwell Cameras (OG, OG 3X, Window Cam, Pan Duo, Doorbell Duo)
 
 The **gwell.enabled** toggle controls Wyze's Gwell/IoTVideo cameras. The default is `true`.
 
 | Model | Stream path |
 |---|---|
-| GW_GC1 (OG), GW_WC (Window Cam) | gwell-proxy sidecar. The bridge starts it only when it finds one of these cameras. |
-| GW_BE1 (Doorbell Pro), GW_DBD (Doorbell Duo) | WebRTC through go2rtc. No sidecar. |
+| Each model code that starts with `GW_`, except GW_BE1 | gwell-proxy sidecar, directly on your LAN. If it fails again and again, the bridge tries WebRTC. |
+| GW_BE1 (Doorbell Pro) | WebRTC through go2rtc. No sidecar. |
 
-Set it to `false` to skip these cameras. The OG 3X (GW_GC2) streams over WebRTC, and this toggle does not affect it.
+Set it to `false` to use WebRTC for these cameras. The OG (GW_GC1) has no WebRTC, so the bridge then skips it.
+
+To keep the Pan Duo on WebRTC, add `GW_DUO` with `is_webrtc` on in **Model Overrides**.
 
 ## REST API / WebUI Auth
 

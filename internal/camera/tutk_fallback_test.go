@@ -3,6 +3,7 @@ package camera
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -14,7 +15,7 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 )
 
-// recordTUTKFailure is the promotion primitive; these tests exercise
+// recordRouteFailure is the promotion primitive; these tests exercise
 // it in isolation from the connect/health-check plumbing so a broken
 // stream mock can't obscure the state-machine logic. See
 // DOCS/TUTK_WEBRTC_FALLBACK_DESIGN.md.
@@ -43,7 +44,7 @@ func TestRecordTUTKFailure_PromotesAtThreshold(t *testing.T) {
 	})
 
 	for i := 1; i <= 3; i++ {
-		mgr.recordTUTKFailure(cam, "tutk")
+		mgr.recordRouteFailure(cam, "tutk")
 		if i < 3 && cam.ForceWebRTC() {
 			t.Fatalf("promoted early (after %d failures, threshold=3)", i)
 		}
@@ -71,7 +72,7 @@ func TestRecordTUTKFailure_ResetsOnSuccessfulStreaming(t *testing.T) {
 
 	// 4 failures then a successful Streaming — streak resets.
 	for range 4 {
-		mgr.recordTUTKFailure(cam, "tutk")
+		mgr.recordRouteFailure(cam, "tutk")
 	}
 	if cam.TUTKFailStreak() != 4 {
 		t.Fatalf("streak = %d, want 4 before reset", cam.TUTKFailStreak())
@@ -82,32 +83,64 @@ func TestRecordTUTKFailure_ResetsOnSuccessfulStreaming(t *testing.T) {
 	}
 	// Now 4 more failures — should NOT promote (would take a full 5).
 	for range 4 {
-		mgr.recordTUTKFailure(cam, "tutk")
+		mgr.recordRouteFailure(cam, "tutk")
 	}
 	if cam.ForceWebRTC() {
 		t.Error("should not promote — streak reset after streaming means it takes another 5")
 	}
 }
 
-func TestRecordTUTKFailure_IgnoresNonTUTKProtocols(t *testing.T) {
+func TestRecordRouteFailure_GwellToWebRTCAndBack(t *testing.T) {
+	mgr, _ := newTestManager(t)
+	mgr.cfg.TUTKFallbackThreshold = 2
+	mgr.cfg.GwellEnabled = true
+	var moves []string
+	mgr.OnProtocolFallback(func(_, oldP, newP string, _ int) { moves = append(moves, oldP+">"+newP) })
+
+	duo := newTUTKCam(t, "duo", "GW_DUO")
+	mgr.recordRouteFailure(duo, "gwell")
+	if duo.ForceWebRTC() || !mgr.recordRouteFailure(duo, "gwell") {
+		t.Fatal("GW_DUO not promoted on the second failure")
+	}
+	for range promotedWebRTCDemoteThreshold {
+		mgr.recordPromotedWebRTCFailureAt(duo, "webrtc", time.Now())
+	}
+	if _, _, p := duo.streamRoute(); p != "gwell" {
+		t.Errorf("route after the WebRTC failures = %s, want gwell", p)
+	}
+	if want := []string{"gwell>webrtc", "webrtc>gwell"}; !slices.Equal(moves, want) {
+		t.Errorf("moves = %v, want %v", moves, want)
+	}
+
+	// Without gwell-proxy the camera stays on WebRTC.
+	mgr.cfg.GwellEnabled = false
+	duo.SetForceWebRTC(true)
+	for range promotedWebRTCDemoteThreshold + 1 {
+		mgr.recordPromotedWebRTCFailureAt(duo, "webrtc", time.Now())
+	}
+	if !duo.ForceWebRTC() {
+		t.Error("demoted to Gwell with gwell-proxy off")
+	}
+}
+
+func TestRecordRouteFailure_IgnoresOtherRoutes(t *testing.T) {
 	mgr, _ := newTestManager(t)
 	mgr.cfg.TUTKFallbackThreshold = 2
 
-	// A Gwell camera (Window Cam) — its failure surface is different
-	// (gwell-proxy handshake, not go2rtc TUTK). No promotion.
-	gwell := newTUTKCam(t, "wc", "GW_WC")
+	// The OG is Gwell with no WebRTC route.
+	gwell := newTUTKCam(t, "og", "GW_GC1")
 	for range 10 {
-		mgr.recordTUTKFailure(gwell, "gwell")
+		mgr.recordRouteFailure(gwell, "gwell")
 	}
 	if gwell.TUTKFailStreak() != 0 || gwell.ForceWebRTC() {
-		t.Errorf("gwell failures shouldn't bump streak or promote — streak=%d forced=%v",
+		t.Errorf("OG failures shouldn't bump streak or promote: streak=%d forced=%v",
 			gwell.TUTKFailStreak(), gwell.ForceWebRTC())
 	}
 
-	// Already-WebRTC camera — same story.
+	// Already-WebRTC camera, same story.
 	webrtc := newTUTKCam(t, "bell", "GW_BE1")
 	for range 10 {
-		mgr.recordTUTKFailure(webrtc, "webrtc")
+		mgr.recordRouteFailure(webrtc, "webrtc")
 	}
 	if webrtc.TUTKFailStreak() != 0 || webrtc.ForceWebRTC() {
 		t.Errorf("webrtc failures shouldn't bump streak or promote")
@@ -119,7 +152,7 @@ func TestRecordTUTKFailure_NoWebRTCRouteNeverPromotes(t *testing.T) {
 	mgr.cfg.TUTKFallbackThreshold = 2
 	cam := newTUTKCam(t, "v3", "WYZE_CAKP2JFUS")
 	for range 10 {
-		if mgr.recordTUTKFailure(cam, "tutk") {
+		if mgr.recordRouteFailure(cam, "tutk") {
 			t.Fatal("V3 promoted to WebRTC")
 		}
 	}
@@ -136,7 +169,7 @@ func TestRecordTUTKFailure_ThresholdZeroDisables(t *testing.T) {
 	mgr.cfg.TUTKFallbackThreshold = 0
 	cam := newTUTKCam(t, "v4", "HL_CAM4")
 	for range 100 {
-		mgr.recordTUTKFailure(cam, "tutk")
+		mgr.recordRouteFailure(cam, "tutk")
 	}
 	if cam.ForceWebRTC() {
 		t.Error("threshold=0 should disable auto-fallback")
@@ -156,7 +189,7 @@ func TestRecordTUTKFailure_AlreadyPromotedIsNoOp(t *testing.T) {
 	mgr.OnProtocolFallback(func(string, string, string, int) { called++ })
 
 	for range 20 {
-		mgr.recordTUTKFailure(cam, "tutk")
+		mgr.recordRouteFailure(cam, "tutk")
 	}
 	if called != 0 {
 		t.Errorf("fallback callback should not fire when already forced — fired %d times", called)
@@ -547,8 +580,8 @@ func TestRetryIfStalled_PromotedWebRTCFailureDemotesBackToTUTK(t *testing.T) {
 	if cam.ForceWebRTC() {
 		t.Fatal("camera should have demoted back to TUTK after repeated promoted WebRTC failures")
 	}
-	if !strings.Contains(reason, "demoted back to TUTK") {
-		t.Errorf("demoting restart reason = %q, want mention of demoted back to TUTK", reason)
+	if !strings.Contains(reason, "demoted") {
+		t.Errorf("demoting restart reason = %q, want a mention of the demotion", reason)
 	}
 	if cam.PromotedWebRTCFailStreak() != 0 || cam.TUTKFailStreak() != 0 {
 		t.Errorf("streaks after demotion: webrtc=%d tutk=%d, want 0/0",

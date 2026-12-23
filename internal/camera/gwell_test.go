@@ -2,9 +2,9 @@ package camera
 
 import (
 	"context"
+	"slices"
 	"testing"
 
-	"github.com/IDisposable/docker-wyze-bridge/internal/config"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 )
 
@@ -13,7 +13,7 @@ import (
 //   - TUTK: wyze://, go2rtc dials the camera directly.
 //   - Gwell P2P (LAN-direct, OG, Window Cam): gwell-proxy's MPEG-TS
 //     stream, http://127.0.0.1:<GWELL_PORT>/stream/<MAC>.
-//   - WebRTC (GW_BE1 / GW_DBD / GW_GC2 / no-LAN-IP Gwell):
+//   - WebRTC (GW_BE1):
 //     webrtc:...#format=wyze, go2rtc's native handler runs the KVS
 //     signaling itself.
 // When GWELL_ENABLED=false, Gwell cameras are filtered out in Discover
@@ -125,40 +125,27 @@ func TestManager_TUTKCamera_UsesAddStream(t *testing.T) {
 }
 
 func TestManager_Discover_GwellFilter(t *testing.T) {
-	// The filter loop inside Discover() — tested here against the
-	// cfg.GwellEnabled flag directly, without spinning a live Wyze
-	// API mock.
 	cameras := []wyzeapi.CameraInfo{
+		{Nickname: "OG", Model: "GW_GC1", MAC: "A0"},
+		{Nickname: "Duo", Model: "GW_DUO", MAC: "A4"},
 		{Nickname: "V3", Model: "WYZE_CAKP2JFUS", MAC: "A1"},
 		{Nickname: "WindowCam", Model: "GW_WC", MAC: "A2"},
 		{Nickname: "Door", Model: "GW_BE1", MAC: "A3"},
 	}
 
-	t.Run("disabled: Gwell filtered", func(t *testing.T) {
-		cfg := &config.Config{GwellEnabled: false}
-		if got := applyGwellFilter(cfg, cameras); len(got) != 1 || got[0].Model != "WYZE_CAKP2JFUS" {
-			t.Errorf("got %+v, want only TUTK", got)
+	models := func(on bool) (out []string) {
+		mgr, _ := newTestManager(t)
+		mgr.cfg.GwellEnabled = on
+		for _, c := range mgr.supportedCameras(cameras) {
+			out = append(out, c.Model)
 		}
-	})
-
-	t.Run("enabled: Gwell included", func(t *testing.T) {
-		cfg := &config.Config{GwellEnabled: true}
-		if got := applyGwellFilter(cfg, cameras); len(got) != 3 {
-			t.Errorf("want all 3, got %d: %+v", len(got), got)
-		}
-	})
-}
-
-// applyGwellFilter mirrors the filter loop in Manager.Discover so we
-// can unit-test the decision without a live HTTP Wyze API. Keep in
-// sync with manager.go's Discover.
-func applyGwellFilter(cfg *config.Config, cameras []wyzeapi.CameraInfo) []wyzeapi.CameraInfo {
-	var supported []wyzeapi.CameraInfo
-	for _, cam := range cameras {
-		if cam.IsGwell() && !cfg.GwellEnabled {
-			continue
-		}
-		supported = append(supported, cam)
+		return out
 	}
-	return supported
+	// Without gwell-proxy a camera with a WebRTC route uses that.
+	if got, want := models(false), []string{"GW_DUO", "WYZE_CAKP2JFUS", "GW_WC", "GW_BE1"}; !slices.Equal(got, want) {
+		t.Errorf("GWELL_ENABLED=false: %v, want %v", got, want)
+	}
+	if got := models(true); len(got) != len(cameras) {
+		t.Errorf("GWELL_ENABLED=true: %v, want all", got)
+	}
 }

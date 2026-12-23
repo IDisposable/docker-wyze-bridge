@@ -54,7 +54,7 @@ func TestLakeHasNoFallback(t *testing.T) {
 	mgr.cfg.TUTKFallbackThreshold = 1
 	cam := newLakeCam("pan4")
 	_, protocol := mgr.streamSourceFor(cam)
-	if mgr.recordTUTKFailureAt(cam, protocol, time.Now()) || cam.ForceWebRTC() {
+	if mgr.recordRouteFailureAt(cam, protocol, time.Now()) || cam.ForceWebRTC() {
 		t.Error("a Lake camera fell back to WebRTC")
 	}
 }

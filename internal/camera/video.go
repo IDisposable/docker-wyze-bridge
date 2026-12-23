@@ -373,14 +373,14 @@ func (m *Manager) retryIfStalled(cam *Camera, hasVideo bool, consumers int, now 
 	if newDialFailure {
 		_, protocol := m.streamSourceFor(cam)
 		switch protocol {
-		case "tutk":
-			if m.recordTUTKFailureAt(cam, protocol, now) {
-				reason = "promoted to WebRTC after repeated TUTK failures"
+		case "tutk", "gwell":
+			if m.recordRouteFailureAt(cam, protocol, now) {
+				reason = "promoted to WebRTC after repeated failures"
 				switched = true
 			}
 		case "webrtc":
 			if m.recordPromotedWebRTCFailureAt(cam, protocol, now) {
-				reason = "demoted back to TUTK after promoted WebRTC failed"
+				reason = "demoted from WebRTC after promoted WebRTC failed"
 				switched = true
 			}
 		}

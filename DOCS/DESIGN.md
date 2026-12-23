@@ -18,9 +18,9 @@ Four streaming paths, chosen per-camera from the model ID:
 | Path | Used for | How |
 | ---- | -------- | --- |
 | **TUTK** | Most models (V1, V2, V3, V3 Pro, V4, Doorbell v2, Pan V1/V2/V3/Pro, Floodlight v1/v2, Outdoor v1/v2) | go2rtc's built-in `wyze://` source speaks Wyze's pure-Go TUTK P2P. LAN-direct UDP; no binary SDK. |
-| **Gwell P2P** | OG family (`GW_GC1`, `GW_GC2`) | `gwell-proxy` sidecar handles the Gwell/IoTVideo handshake and serves H.264 as MPEG-TS that go2rtc pulls (4.3). |
-| **WebRTC (KVS)** | Doorbell lineage (`GW_BE1` Doorbell Pro, `GW_DBD` Doorbell Duo) | go2rtc's native `#format=wyze` source fetches the signaling URL + ICE servers from our loopback shim (`/internal/wyze/webrtc/<cam>`, which calls Wyze's `/v4/camera/get_streams`) and dials `wyze-mars-webcsrv.wyzecam.com` itself. No sidecar. The shim serves any camera with a MAC and a model, so a temporary go2rtc stream can try WebRTC on a TUTK camera; its errors are JSON `{"result": ...}`, because go2rtc decodes the body before the status. |
-| **Lake (Agora)** | Pan v4 (`HL_PAN4`), Bulb Cam Pan (`HL_BCP`), Solar Cam Pan (`ME_WCO3`) | The bridge holds the Agora gateway session (`internal/lake`), and go2rtc's `#format=lake` source receives the video from the gateway (4.5). No sidecar. |
+| **Gwell P2P** | Each `GW_` code but `GW_BE1`, also one that is not registered | `gwell-proxy` sidecar handles the Gwell/IoTVideo handshake and serves H.264 as MPEG-TS that go2rtc pulls (4.3). |
+| **WebRTC (KVS)** | Doorbell Pro (`GW_BE1`), Doorbell Pro 2 (`AN_RDB1`), Bulb Cam (`HL_BC`), Floodlight Pro (`LD_CFP`) | go2rtc's native `#format=wyze` source fetches the signaling URL + ICE servers from our loopback shim (`/internal/wyze/webrtc/<cam>`, which calls Wyze's `/v4/camera/get_streams`) and dials `wyze-mars-webcsrv.wyzecam.com` itself. No sidecar. The shim serves any camera with a MAC and a model, so a temporary go2rtc stream can try WebRTC on a TUTK camera; its errors are JSON `{"result": ...}`, because go2rtc decodes the body before the status. |
+| **Lake (Agora)** | Pan v4 (`HL_PAN4`), Bulb Cam Pan (`HL_BCP`), Solar Cam Pan (`ME_WCO3`), Battery Video Doorbell (`ME_DB1`) | The bridge holds the Agora gateway session (`internal/lake`), and go2rtc's `#format=lake` source receives the video from the gateway (4.5). No sidecar. |
 
 The bridge orchestrates: Wyze API auth, camera discovery, go2rtc
 subprocess + stream registration (via API, not YAML), MQTT
@@ -214,7 +214,7 @@ bridge sends `night_vision` for such a camera (MQTT `set`, the detail
 page) to `PUT /control/<MAC>/nightvision` on gwell-proxy's loopback
 port, and publishes the value only when gwell-proxy replies 200.
 The frame layouts and the timing come from PR #195, which proved them
-on a GW_DUO. The OG layout is not verified on a camera.
+on a GW_DUO. The OG layout is verified on firmware 1.1.0.123.
 
 **Own session.** The P2P server answers settings traffic only on the
 account's newest session. A video session stops getting ACKs as soon
@@ -229,6 +229,9 @@ session.
 account's previous handshake gets no device list. A control handshake
 waits until 18 s after the latest handshake of any kind and 12 s
 after the latest control session closed, and runs under `connectMu`.
+The spacing is counted from the start of a handshake, so a slow video
+handshake can still leave too little time. When the server sends no
+device list, the open waits for the spacing and runs once more.
 
 **Frames.** A 0xB7 reads the `ProWritable` data object; the 0xB8
 reply is JSON, often zipped with QuickLZ 1.5.0 level 2 and split into

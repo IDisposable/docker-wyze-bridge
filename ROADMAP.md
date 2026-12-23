@@ -23,8 +23,17 @@ runs no FFmpeg for it. The protocol is in
   on each model. `ME_WCO3` gives video (#141).
 - The real speed of a turn: a step uses 30 ms for each degree, which is a
   guess.
-- Try Lake on `ME_DB1` ([#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162))
-  when a user with the doorbell can test.
+- A hardware test of `ME_DB1` ([#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162)).
+  The bridge offers H.265 only; a camera that sends H.264 gives no video.
+
+## Gwell for the `GW_` cameras
+
+Each `GW_` model but `GW_BE1` streams through gwell-proxy. `GW_DUO`
+([#177](https://github.com/IDisposable/docker-wyze-bridge/issues/177)) and
+`GW_GC1` work on hardware. Left to do: a hardware test of `GW_DBD`
+([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170)),
+`GW_PANOG` ([#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184)),
+`GW_GC2` and `GW_WC`.
 
 ## Later
 
@@ -46,5 +55,6 @@ runs no FFmpeg for it. The protocol is in
 - **Doorbell V1** (`WYZEDB3`,
   [#101](https://github.com/IDisposable/docker-wyze-bridge/issues/101),
   [#168](https://github.com/IDisposable/docker-wyze-bridge/issues/168)).
-  The DTLS handshake fails. Upstream:
-  [AlexxIT/go2rtc#2097](https://github.com/AlexxIT/go2rtc/issues/2097).
+  The go2rtc of 5.7.0 has fixes for the DTLS handshake
+  ([AlexxIT/go2rtc#2097](https://github.com/AlexxIT/go2rtc/issues/2097)).
+  Needs a hardware test.

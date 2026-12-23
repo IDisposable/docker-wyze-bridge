@@ -77,7 +77,7 @@ func (m *Manager) registerStream(ctx context.Context, go2rtc *go2rtcmgr.APIClien
 			Int("errors", errors).
 			Msg("failed to add stream to go2rtc")
 		m.maybeReportChronic(cam.Name(), errors)
-		m.recordTUTKFailure(cam, protocol)
+		m.recordRouteFailure(cam, protocol)
 		return
 	}
 

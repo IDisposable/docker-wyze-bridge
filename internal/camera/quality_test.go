@@ -100,7 +100,7 @@ func TestSetQuality_Rejects(t *testing.T) {
 	// and a refused change leaves the camera's quality alone.
 	mgr, _ := newLanIPTestManager(t, nil)
 	mgr.cameras["pet_cam"] = newV3("pet_cam", "192.168.4.140")
-	door := NewCamera(wyzeapi.CameraInfo{Name: "front_door", Model: "GW_DBD", MAC: "AABBCCDDEEFF"}, "hd", true, false)
+	door := NewCamera(wyzeapi.CameraInfo{Name: "front_door", Model: "GW_BE1", MAC: "AABBCCDDEEFF"}, "hd", true, false)
 	mgr.cameras["front_door"] = door
 
 	if _, err := mgr.SetQuality(context.Background(), "pet_cam", "4k"); !errors.Is(err, ErrBadQuality) {

@@ -351,7 +351,7 @@ func TestSettingsPage_QualityTable(t *testing.T) {
 	// change POSTs to the camera's quality action and "" means default.
 	srv, _ := testServer(t)
 	injectStreamingCamera(srv, "garage")
-	door := camera.NewCamera(wyzeapi.CameraInfo{Name: "front_door", Model: "GW_DBD", MAC: "AABBCCDDEEFF", Nickname: "Front door"}, "hd", true, false)
+	door := camera.NewCamera(wyzeapi.CameraInfo{Name: "front_door", Model: "GW_BE1", MAC: "AABBCCDDEEFF", Nickname: "Front door"}, "hd", true, false)
 	srv.camMgr.InjectCamera("front_door", door)
 
 	post := func(name, body string) *httptest.ResponseRecorder {
