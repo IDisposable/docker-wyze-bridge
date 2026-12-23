@@ -6,6 +6,7 @@ import (
 	cryptoRand "crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -95,6 +96,8 @@ type Client struct {
 	auth      *AuthState
 	authMu    sync.RWMutex
 	reloginMu sync.Mutex // serializes login, refresh, and forced re-login
+	pause     loginPause // guarded by reloginMu
+	limits    rateLimits
 	bridgeVer string
 	// warnedMissingP2P holds the devices already logged at warn as
 	// missing P2P params, so the periodic discovery logs them at debug.
@@ -107,6 +110,8 @@ type Client struct {
 	WyzeURL          string      // base URL for wyze app endpoints (default: DefaultWyzeAPI)
 	CloudURL         string      // base URL for cloud endpoints (default: DefaultCloudAPI)
 	NewWyzeURL       string      // base URL for "v4" app endpoints incl. get_streams (default: DefaultNewWyzeAPI)
+	DeviceMgmtURL    string      // base URL for the devicemgmt service (default: DefaultDeviceMgmtAPI)
+	ToggleURL        string      // base URL for the settings toggles (default: DefaultToggleAPI)
 }
 
 // SetAuthObserver attaches callbacks for auth lifecycle events.
@@ -128,6 +133,9 @@ func NewClient(creds Credentials, bridgeVersion string, log zerolog.Logger) *Cli
 		WyzeURL:    DefaultWyzeAPI,
 		CloudURL:   DefaultCloudAPI,
 		NewWyzeURL: DefaultNewWyzeAPI,
+
+		DeviceMgmtURL: DefaultDeviceMgmtAPI,
+		ToggleURL:     DefaultToggleAPI,
 	}
 }
 
@@ -303,30 +311,47 @@ func (c *Client) EnsureAuth() error {
 
 func (c *Client) ensureAuthLocked() error {
 	auth := c.Auth()
-	if auth == nil {
-		c.log.Debug().Msg("no auth state, initiating login")
-		if _, err := c.Login(); err != nil {
-			c.notifyAuthFailure(fmt.Errorf("initial login: %w", err))
-			return err
-		}
+	if auth != nil && !c.NeedsRefresh() {
+		return nil
+	}
+	if err := c.pause.check(time.Now()); err != nil {
+		return err
+	}
+	if auth == nil || auth.RefreshToken == "" {
+		c.log.Debug().Msg("no refresh token, initiating login")
+		_, err := c.Login()
+		return c.loginDone("login", err)
+	}
+	c.log.Debug().Time("expires_at", auth.ExpiresAt).Msg("token nearing expiry, refreshing")
+	_, err := c.RefreshToken()
+	if _, limited := errors.AsType[*RateLimitError](err); limited {
+		// A login goes to the same rate limit.
+		return c.loginDone("token refresh", err)
+	}
+	if err != nil {
+		// Login keeps the phone id of the current state, so the
+		// next login stays the same device.
+		c.log.Warn().Err(err).Msg("token refresh failed, re-logging in")
+		_, err = c.Login()
+	}
+	return c.loginDone("token refresh and login", err)
+}
+
+// loginDone records the result of a login or refresh: a failure pauses the
+// next attempt and fires the auth observer. It returns err. The caller
+// holds reloginMu.
+func (c *Client) loginDone(what string, err error) error {
+	if err == nil {
+		c.pause = loginPause{}
 		c.notifyAuthRecover()
 		return nil
 	}
-	if c.NeedsRefresh() {
-		c.log.Debug().Time("expires_at", auth.ExpiresAt).Msg("token nearing expiry, refreshing")
-		_, err := c.RefreshToken()
-		if err != nil {
-			// Login keeps the phone id of the current state, so the
-			// next login stays the same device.
-			c.log.Warn().Err(err).Msg("token refresh failed, re-logging in")
-			if _, err = c.Login(); err != nil {
-				c.notifyAuthFailure(fmt.Errorf("token refresh + relogin both failed: %w", err))
-				return err
-			}
-		}
-		c.notifyAuthRecover()
+	if wait := c.pause.failed(time.Now(), err); wait > 0 {
+		c.log.Warn().Err(err).Int("failures", c.pause.fails).Dur("wait", wait).
+			Time("next_attempt", c.pause.until).Msg("Wyze login failed; waiting before the next attempt")
 	}
-	return nil
+	c.notifyAuthFailure(fmt.Errorf("%s: %w", what, err))
+	return err
 }
 
 // forceRelogin drops a token Wyze has rejected and logs in again.
@@ -343,15 +368,17 @@ func (c *Client) forceRelogin(staleToken string) error {
 	if auth != nil {
 		phoneID = auth.PhoneID
 	}
-	// Login keeps the phone id of the current state, so the next login
-	// stays the same device.
-	if _, err := c.Login(); err != nil {
-		c.SetAuth(&AuthState{PhoneID: phoneID, ExpiresAt: time.Now().Add(-time.Hour)})
-		c.notifyAuthFailure(fmt.Errorf("re-login after expired access token: %w", err))
-		return err
+	err := c.pause.check(time.Now())
+	if err == nil {
+		// Login keeps the phone id of the current state, so the next
+		// login stays the same device.
+		_, err = c.Login()
+		err = c.loginDone("re-login after expired access token", err)
 	}
-	c.notifyAuthRecover()
-	return nil
+	if err != nil {
+		c.SetAuth(&AuthState{PhoneID: phoneID, ExpiresAt: time.Now().Add(-time.Hour)})
+	}
+	return err
 }
 
 func (c *Client) notifyAuthFailure(err error) {

@@ -5,7 +5,14 @@ import (
 )
 
 // RunAction sends a run_action command to a camera via the Wyze cloud API.
+// A devicemgmt camera gets the command of that service.
 func (c *Client) RunAction(cam CameraInfo, action string) error {
+	if cam.UsesDeviceMgmt() {
+		if err := c.deviceMgmtAction(cam, action); err != nil {
+			return fmt.Errorf("devicemgmt %s: %w", action, err)
+		}
+		return nil
+	}
 	_, err := c.withFreshAuth(func(auth *AuthState) (map[string]any, error) {
 		payload := authenticatedPayload(auth, "run_action")
 		payload["action_params"] = map[string]any{}

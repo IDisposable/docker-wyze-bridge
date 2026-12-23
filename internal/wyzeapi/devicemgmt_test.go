@@ -1,0 +1,216 @@
+package wyzeapi
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+// deviceMgmtServer replies reply to every request and records the last one.
+type deviceMgmtServer struct {
+	*httptest.Server
+	reply  string
+	calls  int
+	method string
+	path   string
+	header http.Header
+	raw    string
+	body   map[string]any
+}
+
+func newDeviceMgmtServer(t *testing.T, reply string) (*deviceMgmtServer, *Client) {
+	t.Helper()
+	s := &deviceMgmtServer{reply: reply}
+	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		s.calls++
+		s.method, s.path, s.header, s.raw, s.body = r.Method, r.URL.Path, r.Header, string(b), nil
+		json.Unmarshal(b, &s.body)
+		io.WriteString(w, s.reply)
+	}))
+	t.Cleanup(s.Close)
+	c := authTestClient(s.URL)
+	c.DeviceMgmtURL, c.ToggleURL = s.URL+"/dm", s.URL+"/sub"
+	c.SetAuth(&AuthState{AccessToken: "tok", PhoneID: "ph", ExpiresAt: time.Now().Add(time.Hour)})
+	return s, c
+}
+
+func compactJSON(t *testing.T, v any) string {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func TestDeviceMgmtCommands(t *testing.T) {
+	s, c := newDeviceMgmtServer(t, `{"code":1,"data":{}}`)
+	action := func(a string) func(CameraInfo) error {
+		return func(cam CameraInfo) error { return c.RunAction(cam, a) }
+	}
+	light := func(v string) func(CameraInfo) error {
+		return func(cam CameraInfo) error { return c.SetProperty(cam, "P1056", v) }
+	}
+	setting := func(name, v string) func(CameraInfo) error {
+		return func(cam CameraInfo) error { return c.SetDeviceSetting(cam, name, v) }
+	}
+	for _, tt := range []struct {
+		name, model string
+		run         func(CameraInfo) error
+		want        string // JSON of the one capability
+	}{
+		{"on", "HL_PAN4", action("power_on"), `{"functions":[{"in":{"wakeup-live-view":"1"},"name":"wakeup"}],"iid":1,"name":"iot-device"}`},
+		{"off", "GW_GC1", action("power_off"), `{"functions":[{"in":{"wakeup-live-view":"1"},"name":"sleep"}],"iid":1,"name":"iot-device"}`},
+		{"siren", "LD_CFP", action("siren_on"), `{"functions":[{"in":{},"name":"siren-on"}],"name":"siren"}`},
+		{"spotlight", "HL_PAN4", light("1"), `{"iid":5,"name":"spotlight","properties":[{"prop":"on","value":"1"}]}`},
+		{"OG spotlight", "GW_GC1", light("1"), `{"iid":5,"name":"spotlight","properties":[{"prop":"on","value":"1"}]}`},
+		{"floodlight", "LD_CFP", light("2"), `{"iid":4,"name":"floodlight","properties":[{"prop":"on","value":"0"}]}`},
+		{"boolean light", "HL_BCP", light("1"), `{"iid":4,"name":"floodlight","properties":[{"prop":"on","value":true}]}`},
+		{"boolean spotlight", "ME_WCO3", light("2"), `{"iid":5,"name":"spotlight","properties":[{"prop":"on","value":false}]}`},
+		{"restart", "HL_PAN4", action("restart"), `{"functions":[{"in":{},"name":"restart"}],"name":"iot-device"}`},
+		{"night vision", "LD_CFP", setting("night_vision", "auto"), `{"name":"camera","properties":[{"prop":"night-shot","value":"auto"}]}`},
+		{"IR lights", "AN_RSCW", setting("irled", "off"), `{"name":"camera","properties":[{"prop":"infrared-mode","value":false}]}`},
+		{"status light", "HL_BCP", setting("status_light", "on"), `{"name":"indicator-light","properties":[{"prop":"on","value":true}]}`},
+		{"status light mode", "ME_WCO3", setting("status_light", "on"), `{"name":"indicator-light","properties":[{"prop":"mode","value":"on"}]}`},
+		{"motion tagging", "HL_PAN4", setting("motion_tagging", "on"), `{"name":"motion-detection","properties":[{"prop":"motion-tag","value":true}]}`},
+	} {
+		if err := tt.run(CameraInfo{MAC: "AABB", Model: tt.model}); err != nil {
+			t.Errorf("%s: %v", tt.name, err)
+			continue
+		}
+		if s.path != "/dm/action/run_action" || s.header.Get("Authorization") != "tok" {
+			t.Errorf("%s: path %q, authorization %q", tt.name, s.path, s.header.Get("Authorization"))
+		}
+		if got := compactJSON(t, s.body["capabilities"]); got != "["+tt.want+"]" {
+			t.Errorf("%s: capabilities %s\nwant [%s]", tt.name, got, tt.want)
+		}
+		if got := compactJSON(t, s.body["targetInfo"]); got != `{"id":"AABB","productModel":"`+tt.model+`","type":"DEVICE"}` {
+			t.Errorf("%s: target %s", tt.name, got)
+		}
+		if id, _ := s.body["transactionId"].(string); len(id) != 32 {
+			t.Errorf("%s: transactionId %q", tt.name, id)
+		}
+	}
+}
+
+func TestDeviceMgmtNotSupported(t *testing.T) {
+	s, c := newDeviceMgmtServer(t, `{"code":1,"data":{}}`)
+	for name, err := range map[string]error{
+		"OG reboot":     c.RunAction(CameraInfo{Model: "GW_GC1"}, "restart"),
+		"OG setting":    c.SetDeviceSetting(CameraInfo{Model: "GW_GC1"}, "night_vision", "on"),
+		"IR lights":     c.SetDeviceSetting(CameraInfo{Model: "LD_CFP"}, "irled", "on"),
+		"classic":       c.SetDeviceSetting(CameraInfo{Model: "HL_CAM4"}, "night_vision", "on"),
+		"no siren":      c.RunAction(CameraInfo{Model: "HL_BCP"}, "siren_on"),
+		"no light":      c.SetProperty(CameraInfo{Model: "GW_GC2"}, "P1056", "1"),
+		"unknown P-id":  c.SetProperty(CameraInfo{Model: "HL_PAN4"}, "P9999", "1"),
+		"classic state": func() error { _, err := c.GetDeviceState(CameraInfo{Model: "HL_CAM4"}); return err }(),
+	} {
+		if !errors.Is(err, ErrNotSupported) {
+			t.Errorf("%s: %v, want ErrNotSupported", name, err)
+		}
+	}
+	if s.calls != 0 {
+		t.Errorf("%d requests, want none", s.calls)
+	}
+}
+
+func TestDeviceMgmtToggle(t *testing.T) {
+	s, c := newDeviceMgmtServer(t, `{"status":200,"response":{}}`)
+	cam := CameraInfo{MAC: "AABB", Model: "HL_PAN4"}
+	for _, tt := range []struct{ pid, value, page, toggle, status string }{
+		{"P1", "0", "cam_device_notify", "ge.push_switch", "0"},
+		{"P1047", "1", "cam_event_recording", "ge.motion_detect_recording", "1"},
+	} {
+		if err := c.SetProperty(cam, tt.pid, tt.value); err != nil {
+			t.Fatalf("%s: %v", tt.pid, err)
+		}
+		if s.method != http.MethodPut || s.path != "/sub/toggle-management" {
+			t.Errorf("%s: %s %s", tt.pid, s.method, s.path)
+		}
+		if got := s.header.Get("signature2"); got != signMsg("9319141212m2ik", s.raw, "tok") {
+			t.Errorf("%s: signature %q is not over the sent body", tt.pid, got)
+		}
+		want := `[{"device_firmware":"1234567890","device_id":"AABB","device_model":"HL_PAN4","page_id":["` + tt.page +
+			`"],"toggle_update":[{"toggle_id":"` + tt.toggle + `","toggle_status":"` + tt.status + `"}]}]`
+		if got := compactJSON(t, s.body["data"]); got != want {
+			t.Errorf("%s: data %s\nwant %s", tt.pid, got, want)
+		}
+	}
+	calls := s.calls
+	if err := c.SetProperty(cam, "P1001", "1"); err != nil || s.calls != calls {
+		t.Errorf("P1001: %v, %d requests, want none", err, s.calls-calls)
+	}
+
+	s.reply = `{"status":403,"response":{"errors":[{"message":"no permission"}]}}`
+	if err := c.SetProperty(cam, "P1", "1"); err == nil || !strings.Contains(err.Error(), "no permission") {
+		t.Errorf("status 403: %v", err)
+	}
+}
+
+func TestGetDeviceSettings(t *testing.T) {
+	s, c := newDeviceMgmtServer(t, `{"code":1,"data":{"capabilities":[
+		{"name":"camera","properties":{"night-shot":"auto","infrared-mode":true}},
+		{"name":"indicator-light","properties":{"mode":"off"}},
+		{"name":"motion-detection","properties":{"motion-tag":null}}]}}`)
+	got, err := c.GetDeviceSettings(CameraInfo{Model: "ME_WCO3"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"irled":"on","night_vision":"auto","status_light":"off"}`; compactJSON(t, got) != want {
+		t.Errorf("settings %s, want %s", compactJSON(t, got), want)
+	}
+	want := `[{"name":"camera","properties":["infrared-mode","night-shot"]},{"name":"indicator-light","properties":["mode"]},{"name":"motion-detection","properties":["motion-tag"]}]`
+	if got := compactJSON(t, s.body["capabilities"]); got != want {
+		t.Errorf("groups %s\nwant %s", got, want)
+	}
+	if _, err := c.GetDeviceSettings(CameraInfo{Model: "GW_GC1"}); !errors.Is(err, ErrNotSupported) {
+		t.Errorf("OG: %v", err)
+	}
+}
+
+func TestGetDeviceState(t *testing.T) {
+	s, c := newDeviceMgmtServer(t, `{"code":1,"data":{"capabilities":[
+		{"name":"iot-device","properties":{"iot-state":true,"iot-power":true,"push-switch":false}},
+		{"name":"camera","properties":{"motion-detect-recording":1}},
+		{"name":"spotlight","properties":{"on":"0"}},
+		{"name":"siren","properties":{"state":null}},
+		{"name":"battery","properties":{"battery-level":"87"}}]}}`)
+	st, err := c.GetDeviceState(CameraInfo{MAC: "AABB", Model: "ME_WCO3"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := compactJSON(t, st); got != `{"Power":true,"Notifications":false,"Motion":true,"Siren":null,"Light":false,"Battery":87}` {
+		t.Errorf("state = %s", got)
+	}
+	if s.path != "/dm/device-property/get_iot_prop" {
+		t.Errorf("path = %s", s.path)
+	}
+
+	// A model gets only its own groups.
+	groups := func(model string) string {
+		if _, err := c.GetDeviceState(CameraInfo{Model: model}); err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, g := range s.body["capabilities"].([]any) {
+			names = append(names, g.(map[string]any)["name"].(string))
+		}
+		return strings.Join(names, " ")
+	}
+	for model, want := range map[string]string{
+		"HL_BCP":  "iot-device camera floodlight",
+		"GW_GC1":  "iot-device camera spotlight siren",
+		"GW_GC2":  "iot-device camera siren",
+		"AN_RSCW": "iot-device camera spotlight siren battery",
+	} {
+		if got := groups(model); got != want {
+			t.Errorf("%s: groups %q, want %q", model, got, want)
+		}
+	}
+}

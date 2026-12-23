@@ -1,6 +1,7 @@
 package lake
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -32,15 +33,25 @@ const (
 
 	renewAfter   = wyzeapi.LakeTokenLifetime * 2 / 3
 	renewTimeout = 20 * time.Second
+
+	// minViewerUID is the lowest uid of a viewer. The camera's own uids are
+	// much lower.
+	minViewerUID = 10000
 )
 
-// joinTimeout limits how long one gateway server has to bring the camera's
-// video. A battery camera wakes up in that time.
-var joinTimeout = 20 * time.Second
+var (
+	// joinTimeout limits how long one gateway server has to bring the
+	// camera's video. A battery camera wakes up in that time.
+	joinTimeout = 20 * time.Second
+	// audioTimeout is the wait for the camera's audio after its video. The
+	// SDP answer must have the audio SSRC, so later audio is lost.
+	audioTimeout = 2 * time.Second
+)
 
 var (
 	errPublisherLeft = errors.New("the camera left the channel")
 	errGatewayEnded  = errors.New("the gateway ended the session")
+	errClosed        = errors.New("the session is closed")
 )
 
 // Renewer gets a new Agora token for a receiver uid.
@@ -55,11 +66,22 @@ type Session struct {
 	seal   *sealer // nil when the camera takes plain commands
 	start  time.Time
 
-	// Only the join writes these.
-	videoUID, videoSSRC int64
+	in     chan inbound  // what read got from the gateway
+	closed chan struct{} // closed by Close
+	close  sync.Once
 
-	mu      sync.Mutex // guards writes to conn, seal and renewID
+	// Only the join writes these. audioSSRC is 0 with no audio.
+	videoUID, videoSSRC, audioSSRC int64
+
+	mu      sync.Mutex // guards writes to conn, seal, renewID and tid
 	renewID string
+	tid     int // of the last action
+}
+
+// inbound is one gateway message, or the error that ended the reads.
+type inbound struct {
+	message
+	err error
 }
 
 // Open joins the camera's channel for the SDP offer of a WebRTC receiver and
@@ -97,7 +119,10 @@ func join(ctx context.Context, params *wyzeapi.LakeSession, o *offer, e edge, re
 	if err != nil {
 		return nil, "", err
 	}
-	s := &Session{log: log, params: params, renew: renew, start: time.Now()}
+	s := &Session{
+		log: log, params: params, renew: renew, start: time.Now(),
+		in: make(chan inbound), closed: make(chan struct{}),
+	}
 	if params.Sealed {
 		if s.seal, err = newSealer(params); err != nil {
 			return nil, "", err
@@ -116,48 +141,100 @@ func join(ctx context.Context, params *wyzeapi.LakeSession, o *offer, e edge, re
 	// Closing the socket is what ends a read.
 	defer context.AfterFunc(ctx, s.Close)()
 	s.conn.SetReadLimit(readLimit)
+	safe.Go("lake session read", s.read, s.Close)
 
 	if err = s.send("join_v3", s.joinMessage(o, e, key)); err != nil {
 		return nil, "", err
 	}
-	ortc, stream, err := s.awaitVideo()
+	ortc, video, audio, err := s.awaitMedia(ctx)
 	if err != nil {
 		if ctx.Err() != nil {
 			err = fmt.Errorf("no video before the timeout (joined: %t)", ortc != nil)
 		}
 		return nil, "", err
 	}
-	s.videoUID, s.videoSSRC = num(stream["uid"]), num(stream["ssrcId"])
-	answer, err = o.answer(ortc, stream, e.fingerprint)
+	s.videoUID, s.videoSSRC = num(video["uid"]), num(video["ssrcId"])
+	if audio != nil {
+		s.audioSSRC = num(audio["ssrcId"])
+		if err = s.subscribe("audio", audio); err != nil {
+			return nil, "", err
+		}
+	}
+	log.Debug().Bool("audio", audio != nil).Bool("audio_wanted", params.Audio).Msg("lake: joined")
+	answer, err = o.answer(ortc, video, audio, e.fingerprint)
 	return s, answer, err
 }
 
-// awaitVideo reads until the gateway accepted the join and the camera
-// announced its video.
-func (s *Session) awaitVideo() (ortc, stream object, err error) {
-	for ortc == nil || stream == nil {
+// awaitMedia waits until the gateway accepted the join and the camera
+// announced its video, and then a short time for its audio. audio is nil when
+// the camera has none, or the session wants none.
+func (s *Session) awaitMedia(ctx context.Context) (ortc, video, audio object, err error) {
+	// Another viewer that talks to the camera has audio in the channel too.
+	audios := map[int64]object{}
+	var noAudio <-chan time.Time
+	for {
 		var m message
-		if err := s.conn.ReadJSON(&m); err != nil {
-			return ortc, nil, fmt.Errorf("gateway: %w", err)
+		select {
+		case in := <-s.in:
+			if in.err != nil {
+				return ortc, nil, nil, in.err
+			}
+			m = in.message
+		case <-s.closed:
+			return ortc, nil, nil, errClosed
+		case <-noAudio:
+			return ortc, video, cameraAudio(audios), nil
 		}
-		if m.Result == "error" {
-			return ortc, nil, fmt.Errorf("the gateway refused the join (code %d)", m.Code)
+		if m.Result == "error" && video == nil {
+			return ortc, nil, nil, fmt.Errorf("the gateway refused the join (code %d)", m.Code)
 		}
-		if o := obj(m.Body["ortc"]); m.Result == "success" && len(o) > 0 {
+		if o := obj(m.Body["ortc"]); m.Result == "success" && len(o) > 0 && ortc == nil {
 			ortc = o
 			// A camera that is in the channel but idle starts on this.
 			if err := s.control(false); err != nil {
-				return ortc, nil, err
+				return ortc, nil, nil, err
 			}
 		}
 		if err := s.handleStreamNotice(m); err != nil {
-			return ortc, nil, err
+			return ortc, nil, nil, err
 		}
-		if isVideo(m) {
-			stream = m.Body
+		switch {
+		case isVideo(m):
+			video = m.Body
+		case isAudio(m):
+			audios[num(m.Body["uid"])] = m.Body
+		}
+		if ortc == nil || video == nil {
+			continue
+		}
+		if !s.params.Audio {
+			return ortc, video, nil, nil
+		}
+		if audio = audios[num(video["uid"])]; audio != nil {
+			return ortc, video, audio, nil
+		}
+		if noAudio == nil {
+			wait := audioTimeout
+			// The wait must not use up the join of a camera that woke late.
+			if end, ok := ctx.Deadline(); ok {
+				wait = min(wait, time.Until(end)/2)
+			}
+			noAudio = time.After(wait)
 		}
 	}
-	return ortc, stream, nil
+}
+
+// cameraAudio returns the audio with the lowest camera uid, or nil. An HL_BCP
+// sends its video with uid 1 and its audio with uid 3.
+func cameraAudio(audios map[int64]object) object {
+	var audio object
+	lowest := int64(minViewerUID)
+	for uid, a := range audios {
+		if uid < lowest {
+			lowest, audio = uid, a
+		}
+	}
+	return audio
 }
 
 // handleStreamNotice does what a camera that comes online needs, in the join
@@ -167,21 +244,37 @@ func (s *Session) handleStreamNotice(m message) error {
 	case m.Type == "on_user_online" && num(m.Body["uid"]) != int64(s.params.UID):
 		return s.control(true)
 	case isVideo(m):
-		return s.send("subscribe", object{
-			"stream_id": m.Body["uid"], "stream_type": "video", "ssrcId": m.Body["ssrcId"],
-			"mode": "rtc", "codec": gatewayCodec, "p2p_id": 1, "twcc": false, "rtx": true, "extend": "",
-		})
+		return s.subscribe("video", m.Body)
+	case isAudio(m) && s.audioSSRC != 0 && num(m.Body["ssrcId"]) == s.audioSSRC:
+		// The camera started its audio again.
+		return s.subscribe("audio", m.Body)
 	}
 	return nil
+}
+
+// subscribe asks the gateway for a stream. codec is the video codec of the
+// channel, also for audio.
+func (s *Session) subscribe(kind string, stream object) error {
+	return s.send("subscribe", object{
+		"stream_id": stream["uid"], "stream_type": kind, "ssrcId": stream["ssrcId"],
+		"mode": "rtc", "codec": gatewayCodec, "p2p_id": 1, "twcc": false, "rtx": true, "extend": "",
+	})
 }
 
 func isVideo(m message) bool {
 	return m.Type == "on_add_video_stream" && m.Body["video"] == true && num(m.Body["ssrcId"]) != 0
 }
 
+func isAudio(m message) bool {
+	return m.Type == "on_add_audio_stream" && m.Body["audio"] == true && num(m.Body["ssrcId"]) != 0
+}
+
 // Close ends the session. Run then returns.
 func (s *Session) Close() {
-	_ = s.conn.Close()
+	s.close.Do(func() {
+		close(s.closed)
+		_ = s.conn.Close()
+	})
 }
 
 // Run keeps the session alive until ctx ends, or the camera or the gateway
@@ -191,10 +284,6 @@ func (s *Session) Run(ctx context.Context) error {
 	defer cancel()
 	defer s.Close()
 	defer context.AfterFunc(ctx, s.Close)()
-
-	expiring := make(chan struct{}, 1)
-	readErr := make(chan error, 1)
-	safe.Go("lake session read", func() { readErr <- s.read(expiring) }, cancel)
 
 	ping := time.NewTicker(pingInterval)
 	defer ping.Stop()
@@ -217,22 +306,18 @@ func (s *Session) Run(ctx context.Context) error {
 		var err error
 		select {
 		case <-ctx.Done():
-			// A failed read cancels too, and its reason is the better one.
-			select {
-			case err = <-readErr:
-				return err
-			default:
-				return ctx.Err()
+			return ctx.Err()
+		case <-s.closed:
+			return cmp.Or(ctx.Err(), errClosed)
+		case in := <-s.in:
+			if err = in.err; err == nil {
+				err = s.handle(in.message, startRenewal)
 			}
-		case err = <-readErr:
-			return err
 		case <-ping.C:
 			err = s.send("ping", object{})
 		case <-control.C:
 			err = s.control(time.Since(s.start) < resolutionPeriod)
 		case <-renewal.C:
-			startRenewal()
-		case <-expiring:
 			startRenewal()
 		case err = <-renewed:
 			renewing = false
@@ -243,20 +328,27 @@ func (s *Session) Run(ctx context.Context) error {
 	}
 }
 
-func (s *Session) read(expiring chan<- struct{}) error {
+// read gives the gateway's messages to the join and then to Run, until the
+// socket closes.
+func (s *Session) read() {
 	for {
 		_ = s.conn.SetReadDeadline(time.Now().Add(readTimeout))
-		var m message
-		if err := s.conn.ReadJSON(&m); err != nil {
-			return fmt.Errorf("gateway: %w", err)
+		var in inbound
+		if err := s.conn.ReadJSON(&in.message); err != nil {
+			in.err = fmt.Errorf("gateway: %w", err)
 		}
-		if err := s.handle(m, expiring); err != nil {
-			return err
+		select {
+		case s.in <- in:
+		case <-s.closed:
+			return
+		}
+		if in.err != nil {
+			return
 		}
 	}
 }
 
-func (s *Session) handle(m message, expiring chan<- struct{}) error {
+func (s *Session) handle(m message, startRenewal func()) error {
 	if m.Result == "error" {
 		if s.isRenewal(m.ID) {
 			return fmt.Errorf("the gateway refused the new token (code %d)", m.Code)
@@ -265,10 +357,7 @@ func (s *Session) handle(m message, expiring chan<- struct{}) error {
 	}
 	switch m.Type {
 	case "on_token_privilege_will_expire":
-		select {
-		case expiring <- struct{}{}:
-		default:
-		}
+		startRenewal()
 	case "on_p2p_lost", "on_token_privilege_did_expire":
 		return fmt.Errorf("%w (%s, code %d)", errGatewayEnded, m.Type, m.Code)
 	case "on_user_offline":
@@ -281,6 +370,11 @@ func (s *Session) handle(m message, expiring chan<- struct{}) error {
 		s.log.Debug().
 			Bool("same", num(m.Body["uid"]) == s.videoUID && num(m.Body["ssrcId"]) == s.videoSSRC).
 			Msg("lake: the camera announced a video stream")
+	case "on_add_audio_stream":
+		s.log.Debug().
+			Bool("same", num(m.Body["ssrcId"]) == s.audioSSRC).
+			Bool("camera", num(m.Body["uid"]) < minViewerUID).
+			Msg("lake: an audio stream was announced after the join")
 	}
 	return s.handleStreamNotice(m)
 }
@@ -314,12 +408,31 @@ func (s *Session) control(resolution bool) error {
 			"cmd": "set_property", "props": object{"camera::resolution": s.params.Resolution},
 		})
 	}
-	payload, err := json.Marshal(commands)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.sendCommandLocked(commands)
+}
+
+// maxTID is the last transaction id of an action, before 1 again.
+const maxTID = 65000
+
+// Action runs one action on the camera, such as a turn. The camera sends no
+// reply that the session reads.
+func (s *Session) Action(action string, params any) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.tid = s.tid%maxTID + 1
+	return s.sendCommandLocked(object{
+		"cmd": "run_action", "action": action, "params": params,
+		"tid": s.tid, "ts": time.Now().UnixMilli(),
+	})
+}
+
+func (s *Session) sendCommandLocked(command any) error {
+	payload, err := json.Marshal(command)
 	if err != nil {
 		return err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.seal != nil {
 		payload = s.seal.seal(payload)
 	}

@@ -55,14 +55,14 @@ func TestRenderIndex_CardWithoutIPHasNoDanglingSeparator(t *testing.T) {
 	// A camera with no LAN IP (a doorbell) ends its card's meta line at
 	// the quality, with no trailing separator.
 	srv, _ := testServer(t)
-	bell := camera.NewCamera(wyzeapi.CameraInfo{Name: "front_door", Nickname: "Front door", Model: "GW_DBD", MAC: "GW_DBD_80482C0D6B01"}, "hd", true, false)
+	bell := camera.NewCamera(wyzeapi.CameraInfo{Name: "front_door", Nickname: "Front door", Model: "GW_BE1", MAC: "GW_BE1_80482C0D6B01"}, "hd", true, false)
 	bell.SetState(camera.StateStreaming)
 	srv.camMgr.InjectCamera("front_door", bell)
 	w := httptest.NewRecorder()
 	srv.handleIndex(w, httptest.NewRequest("GET", "/", nil))
 	body := w.Body.String()
-	if !strings.Contains(body, `<p>Doorbell Duo &middot; hd</p>`) {
-		t.Errorf("card meta line for an IP-less camera should end at the quality; got %s", snippet(body, "Doorbell Duo"))
+	if !strings.Contains(body, `<p>Doorbell Pro &middot; hd</p>`) {
+		t.Errorf("card meta line for an IP-less camera should end at the quality; got %s", snippet(body, "Doorbell Pro"))
 	}
 }
 

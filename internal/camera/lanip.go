@@ -88,7 +88,7 @@ func (m *Manager) resolveLanIP(ctx context.Context, cam *Camera) bool {
 	}
 	cloud, resolved := cam.LanIPs()
 	info := cam.GetInfo()
-	if pin := cam.PinnedIP(); pin != "" {
+	if pin := cam.fixedIP(); pin != "" {
 		// The operator said where the camera is; the ladder stays out
 		// of it. One probe just keeps the "verified" line honest, and a
 		// camera that doesn't answer at its pin isn't counted as absent
@@ -181,7 +181,7 @@ func (m *Manager) RecheckLanIPs(ctx context.Context) {
 	m.mu.RLock()
 	var cams []*Camera
 	for _, c := range m.cameras {
-		if c.GetState() != StateStreaming || c.PinnedIP() != "" {
+		if c.GetState() != StateStreaming || c.fixedIP() != "" {
 			continue
 		}
 		if _, protocol := m.streamSourceFor(c); !lanDialed(protocol) {

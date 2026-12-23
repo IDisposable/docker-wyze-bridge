@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net"
@@ -14,15 +15,16 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/config"
 	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
+	"github.com/IDisposable/docker-wyze-bridge/internal/lake"
 	"github.com/IDisposable/docker-wyze-bridge/internal/onvif"
 	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
 )
 
 // setupONVIF starts the per-camera ONVIF devices when ONVIF_ENABLED is
-// on. Pan/tilt goes through go2rtc's Wyze control endpoints, like the
-// WebUI and MQTT.
-func setupONVIF(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, go2rtcAPI *go2rtcmgr.APIClient) *onvif.Server {
+// on. Pan/tilt goes the same way as in the WebUI and MQTT.
+func setupONVIF(ctx context.Context, cfg *config.Config, state *wyzeapi.StateFile, apiClient *wyzeapi.Client, camMgr *camera.Manager, go2rtcAPI *go2rtcmgr.APIClient, lakeRemote *lake.Remote) *onvif.Server {
 	if !cfg.ONVIFEnabled {
 		return nil
 	}
@@ -50,6 +52,16 @@ func setupONVIF(ctx context.Context, cfg *config.Config, camMgr *camera.Manager,
 	}
 
 	rtspUser, rtspPass := onvifRTSPCreds(cfg, user, pass)
+	reserved := bridgePorts(cfg)
+	for cam, o := range cfg.CamOverrides {
+		if o.ONVIFPort == nil {
+			continue
+		}
+		if service, ok := reserved[*o.ONVIFPort]; ok {
+			onvifLog.Warn().Str("cam", cam).Int("port", *o.ONVIFPort).Str("used_by", service).
+				Msg("ONVIF_PORT_<CAM> is a port of the bridge itself; ignored")
+		}
+	}
 	srv := onvif.New(onvif.Config{
 		Port:      cfg.ONVIFPort,
 		Discovery: cfg.ONVIFDiscovery,
@@ -63,22 +75,84 @@ func setupONVIF(ctx context.Context, cfg *config.Config, camMgr *camera.Manager,
 		SnapshotURI: func(host, stream string) string {
 			return snapshotBase(host) + "/api/frame.jpeg?src=" + url.QueryEscape(stream)
 		},
-		OwnPort: cfg.CamONVIFPort,
-		Cameras: func() []onvif.Camera { return onvifCameras(camMgr) },
-		Version: Version,
+		OwnPort:     cfg.CamONVIFPort,
+		CameraPorts: cfg.ONVIFCameraPorts,
+		SavedPorts:  state.ONVIFPorts,
+		SavePorts: func(ports map[string]int) {
+			state.SetONVIFPorts(ports)
+			persistState(state, apiClient, cfg.StateDir)
+		},
+		Reserved: reserved,
+		Cameras:  func() []onvif.Camera { return onvifCameras(cfg, camMgr) },
+		Version:  Version,
 	}, onvifLog)
 
 	ctl := wyzectl.NewClient(ctlBase, onvifLog)
 	ctl.SetBasicAuth(go2rtcAPI.BasicAuthCreds())
-	srv.SetPTZ(ctl)
+	srv.SetPTZ(ptzRouter{tutk: ctl, lake: lakeRemote, isLake: func(name string) bool {
+		cam := camMgr.GetCamera(name)
+		return cam != nil && cam.GetInfo().IsLakeStreamer()
+	}})
 
 	onvifLog.Info().
 		Int("port", cfg.ONVIFPort).
+		Bool("camera_ports", cfg.ONVIFCameraPorts).
 		Bool("discovery", cfg.ONVIFDiscovery).
 		Bool("auth", user != "").
 		Msg("ONVIF server on: one device per camera at /onvif/<cam_name>/device_service")
 	safe.Go("onvif", func() { srv.Run(ctx, 15*time.Second) })
 	return srv
+}
+
+// bridgePorts names the TCP ports of the bridge and its sidecars. An
+// external go2rtc has its ports on another host.
+func bridgePorts(cfg *config.Config) map[int]string {
+	ports := map[int]string{cfg.BridgePort: "the WebUI"}
+	if cfg.GwellEnabled {
+		ports[cfg.GwellProxyPort()] = "gwell-proxy"
+	}
+	if cfg.Go2RTCURL == "" {
+		ports[cmp.Or(cfg.Go2RTCAPIPort, 1984)] = "the go2rtc API"
+		ports[cmp.Or(cfg.Go2RTCRTSPPort, 8554)] = "RTSP"
+		ports[cmp.Or(cfg.Go2RTCWebRTCPort, 8889)] = "WebRTC"
+	}
+	return ports
+}
+
+// ptzRouter sends a pan/tilt command to go2rtc for a TUTK camera, or to the
+// live session of a Lake camera. A Lake camera has no position in degrees.
+type ptzRouter struct {
+	tutk   onvif.PTZ
+	lake   *lake.Remote
+	isLake func(cam string) bool
+}
+
+func (p ptzRouter) RotateByAction(ctx context.Context, cam string, dir wyzectl.RotationDirection, speed uint8) error {
+	if p.isLake(cam) {
+		return p.lake.RotateByAction(ctx, cam, dir, speed)
+	}
+	return p.tutk.RotateByAction(ctx, cam, dir, speed)
+}
+
+func (p ptzRouter) SetPTZPosition(ctx context.Context, cam string, vertical uint8, horizontal uint16) error {
+	if p.isLake(cam) {
+		return lake.ErrNoPosition
+	}
+	return p.tutk.SetPTZPosition(ctx, cam, vertical, horizontal)
+}
+
+func (p ptzRouter) GetPTZPosition(ctx context.Context, cam string) (wyzectl.PTZPosition, error) {
+	if p.isLake(cam) {
+		return wyzectl.PTZPosition{}, lake.ErrNoPosition
+	}
+	return p.tutk.GetPTZPosition(ctx, cam)
+}
+
+func (p ptzRouter) ResetRotation(ctx context.Context, cam string) error {
+	if p.isLake(cam) {
+		return lake.ErrNoPosition
+	}
+	return p.tutk.ResetRotation(ctx, cam)
 }
 
 // onvifCreds picks the ONVIF user: ONVIF_USERNAME, else the STREAM_AUTH
@@ -118,22 +192,40 @@ func onvifRTSPCreds(cfg *config.Config, onvifUser, onvifPass string) (string, st
 	return u, p
 }
 
-func onvifCameras(camMgr *camera.Manager) []onvif.Camera {
+// onvifCameras lists one device for each camera, and one more for each
+// substream: some NVRs, such as UniFi Protect, do not let the user select a
+// stream of a device.
+func onvifCameras(cfg *config.Config, camMgr *camera.Manager) []onvif.Camera {
 	cams := camMgr.Cameras()
 	out := make([]onvif.Camera, 0, len(cams))
 	for _, c := range cams {
 		info := c.GetInfo()
 		tutk := c.UsesTUTK()
-		out = append(out, onvif.Camera{
+		cam := onvif.Camera{
 			Name:      c.Name(),
 			Nickname:  info.Nickname,
 			Model:     info.Model,
 			ModelName: info.ModelName(),
 			MAC:       info.MAC,
 			Firmware:  info.FWVersion,
-			PTZ:       info.IsPanCam() && tutk,
+			PTZ:       info.IsPanCam() && (tutk || info.IsLakeStreamer()),
 			SD:        strings.EqualFold(c.GetQuality(), "sd"),
-		})
+		}
+		out = append(out, cam)
+		if !camMgr.HasSubstream(cam.Name) {
+			continue
+		}
+		sub := cam
+		sub.Name += go2rtcmgr.SubstreamSuffix
+		sub.Nickname += " (sub)"
+		sub.MAC = onvif.SubMAC(cam.MAC)
+		width := cfg.CamSubstreamWidth(cam.Name)
+		sub.SD, sub.Width = true, width
+		// Pan/tilt needs the main session. The SD channel of a TUTK camera
+		// does not open it.
+		sub.PTZ = cam.PTZ && (width > 0 || !tutk)
+		sub.PTZName = cam.Name
+		out = append(out, sub)
 	}
 	return out
 }

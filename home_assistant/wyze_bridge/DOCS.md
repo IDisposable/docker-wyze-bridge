@@ -109,7 +109,7 @@ camera:
 
 **go2rtc.substream** adds the `<cam_name>_sub` stream from each TUTK camera's own SD channel (360p) instead, with no transcode and no CPU cost. A WebRTC camera gets a copy of its main stream, with no second session. When the main stream asks for a profile (**camera.webrtc_profile**, or `2k` on the Bulb Cam at quality `hd`), go2rtc transcodes it to 640 wide instead. A Lake camera (Pan v4, Bulb Cam Pan, Solar Cam Pan) gets a 640 wide H.264 transcode, for players that cannot show its HEVC stream. Use it for Frigate detect. On a TUTK camera it opens a second session to the camera; if the main stream drops to SD, turn it off for that camera with **camera.options[].substream: false**. Substream Width wins when both are set, and is the only kind for Gwell P2P cameras and the V1 (`WYZEC1`), which streams only 1080p.
 
-With **audio: false**, a TUTK camera's stream has no audio track and no intercom.
+With **audio: false**, a TUTK or Lake camera's stream has no audio track and no intercom.
 
 Camera names are matched case-insensitively; spaces become underscores. Only letters, digits, and underscores are preserved — cameras with other punctuation in their Wyze-account names can't be matched via this option.
 
@@ -121,16 +121,18 @@ Fill **location.latitude** and **location.longitude** to have the bridge capture
 
 Add entries to **webhooks.urls** (the UI gives a "+" Add button per URL). The bridge POSTs JSON to each URL on every camera state change (offline → discovering → connecting → streaming → error). HA validates each entry as a URL.
 
-## Gwell Cameras (Window Cam, Doorbell Pro, Doorbell Duo)
+## Gwell Cameras (OG, OG 3X, Window Cam, Pan Duo, Doorbell Duo)
 
 The **gwell.enabled** toggle controls Wyze's Gwell/IoTVideo cameras. The default is `true`.
 
 | Model | Stream path |
 |---|---|
-| GW_GC1 (OG), GW_WC (Window Cam) | gwell-proxy sidecar. The bridge starts it only when it finds one of these cameras. |
-| GW_BE1 (Doorbell Pro), GW_DBD (Doorbell Duo) | WebRTC through go2rtc. No sidecar. |
+| Each model code that starts with `GW_`, except GW_BE1 | gwell-proxy sidecar, directly on your LAN. If it fails again and again, the bridge tries WebRTC. |
+| GW_BE1 (Doorbell Pro) | WebRTC through go2rtc. No sidecar. |
 
-Set it to `false` to skip these cameras. The OG 3X (GW_GC2) streams over WebRTC, and this toggle does not affect it.
+Set it to `false` to use WebRTC for these cameras. The OG (GW_GC1) has no WebRTC, so the bridge then skips it.
+
+To keep the Pan Duo on WebRTC, add `GW_DUO` with `is_webrtc` on in **Model Overrides**.
 
 ## REST API / WebUI Auth
 
@@ -144,9 +146,13 @@ The add-on uses host networking, so port 1984 is open on the LAN. When **stream_
 
 ## ONVIF
 
-Turn on **onvif.enabled** to serve each camera as its own ONVIF device, at `http://<HA host>:8600/onvif/<cam_name>/device_service` (**onvif.port** sets the port). The add-on log lists each URL (`ONVIF device up`). For a client that takes only a host and a port, **camera.options[].onvif_port** gives one camera a port of its own. With **onvif.discovery** on (the default), NVRs find the cameras through WS-Discovery on UDP 3702.
+Turn on **onvif.enabled** to serve each camera as its own ONVIF device, at `http://<HA host>:8600/onvif/<cam_name>/device_service` (**onvif.port** sets the port). The add-on log lists each URL (`ONVIF device up`). For an NVR that takes only a host and a port, turn on **onvif.camera_ports**: each device then has a port of its own, and keeps it. The ports start one above **onvif.port**: 8601 with the default 8600. **Settings** in the WebUI lists the addresses, and you can change the ports there. **camera.options[].onvif_port** sets the port of one camera yourself. With **onvif.discovery** on (the default), NVRs find the cameras through WS-Discovery on UDP 3702.
 
-The ONVIF user is **onvif.username** / **onvif.password**, else the first **bridge.stream_auth** user, else the WebUI user when **bridge.auth** is on. Clients use the same user for RTSP and snapshots, so keep it the same as the stream user. When the ONVIF user is the **stream_auth** user (one user, no camera list), the stream URI carries it, for NVRs such as UniFi Protect. Pan cameras on TUTK get PTZ: continuous, absolute and relative moves, stop and home. There are no presets and no events yet.
+A camera with a substream has a second ONVIF device for it, at `/onvif/<cam_name>_sub/device_service`. Each device gives one stream only. Use this device for an NVR that does not play H.265 or does not let you select a stream, such as UniFi Protect.
+
+UniFi Protect takes only one camera from each IP address, because it knows a camera by the network MAC address. A second camera from the add-on, also on another port, replaces the first one in Protect. Add the camera with its host and port (**try advanced adoption**). Do not adopt one from the list of found cameras: Protect then changes between all the cameras of the add-on. We [reported this to Ubiquiti](https://community.ui.com/questions/Protect-treats-all-ONVIF-cameras-at-one-IP-address-as-one-camera-and-overwrites-the-adopted-one/71677934-e655-4907-a34e-eab0e2e2c9e0).
+
+The ONVIF user is **onvif.username** / **onvif.password**, else the first **bridge.stream_auth** user, else the WebUI user when **bridge.auth** is on. Clients use the same user for RTSP and snapshots, so keep it the same as the stream user. When the ONVIF user is the **stream_auth** user (one user, no camera list), the stream URI carries it, for NVRs such as UniFi Protect. Pan cameras on TUTK get PTZ: continuous, absolute and relative moves, stop and home. Lake cameras get continuous moves and stop only. There are no presets and no events yet.
 
 go2rtc also has an ONVIF server, at `http://<HA host>:1984/onvif/device_service`. It is one ONVIF device, with one profile for each stream. There is no WS-Discovery. Auth is WS-Security, with the **stream_auth** user (one user, no camera list), else **go2rtc.api_username** / **go2rtc.api_password**, else the first **stream_auth** user. There is no PTZ, and a client that takes one camera per device sees one camera only.
 

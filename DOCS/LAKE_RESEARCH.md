@@ -13,7 +13,7 @@ design. The bridge's Lake source has no hardware test yet.
 | `HL_PAN4` | Cam Pan v4 | PR #161 streamed native HEVC 3840x2160 over Lake (firmware 4.70.6.4312). | [#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161), [#147](https://github.com/IDisposable/docker-wyze-bridge/issues/147) |
 | `HL_BCP` | Bulb Cam Pan | seitzbg streamed native HEVC 2560x1440 at 20 fps on a changed #161 build (firmware 21.2.2.1677). One camera. | [#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161), [t0nyz0#2](https://github.com/t0nyz0/docker-wyze-bridge/pull/2) |
 | `GW_GC1` | Cam OG | my.wyze.com uses the full Lake flow (needs a subscription). The bridge streams it over Gwell LAN-direct, so Lake is not needed. | [#181](https://github.com/IDisposable/docker-wyze-bridge/issues/181) |
-| `ME_DB1` | Doorbell | Not known. Possibly Lake if KVS does not answer. | [#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162) |
+| `ME_DB1` | Battery Video Doorbell | Not tested. The bridge uses Lake, with the wakeup call and a plain data stream. | [#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162) |
 
 The cloud sends no LAN IP for `ME_WCO3` and `HL_BCP`, so a Lake model gets
 past discovery with MAC and model only.
@@ -69,6 +69,23 @@ does that signaling in Go, so go2rtc receives plain WebRTC/SRTP:
   3840x2160 on `HL_PAN4`. `HL_BCP` accepts `2k` but stays at 640x360; `2.5k`
   gives 2560x1440.
 
+### Audio
+
+The gateway announces the camera's audio with `on_add_audio_stream`
+(`uid`, `audio`, `ssrcId`), as it does for video. The Agora Web SDK 4.24.0
+subscribes with the video's `subscribe` message and `stream_type: "audio"`.
+The camera needs no command: ha-wyzeapi#1041 played the sound of an
+`HL_PAN4` this way. The channel can also have the audio of another viewer
+who talks to the camera, and the camera's audio can have another `uid` than
+its video: 1 and 3 on `HL_BCP` (wyze-bridge-unifi). The bridge takes the audio
+with the `uid` of the video. If there is none after 2 s, it takes the lowest
+`uid` below 10000, because viewers use higher ones.
+
+### Codec
+
+The camera sends only H.265 on `HL_PAN4` (ClaudeWyze4Sln) and `HL_BCP`
+(wyze-bridge-unifi), so H.264 needs a transcode. Not known for `ME_WCO3`.
+
 ### Sealed data stream
 
 `HL_BCP` ignores `data_stream` payloads that are not sealed as the Agora Web
@@ -83,6 +100,21 @@ test shows if it accepts sealed ones. The scheme (seitzbg, t0nyz0#2):
 - AAD: the checksum as 2 bytes, little-endian.
 - Plaintext: zero padding of `16 - len % 16` bytes.
 - Payload: base64 of the header and the GCM output.
+
+### Pan and tilt
+
+The actions go in a `data_stream` message as one object with
+`"cmd":"run_action"`, a `tid` and a `ts` (ha-wyzeapi#1041, `HL_PAN4`). Not
+tested with the bridge.
+
+| Action | Parameters | Effect |
+|---|---|---|
+| `camera-position::move-position` | `{"direction":"left","step":1000}` | Turns until the stop action |
+| `camera-position::stop-move-position` | `{}` | Stops the turn |
+| `camera-position::set-position` | `{"horizontal":h,"vertical":v}` | Goes to a position, in the units of the camera |
+
+`POST /app/v2/waypoint/get_list` gives the waypoints saved in the Wyze app,
+in the same units.
 
 ## Behavior seen in PR #161
 
@@ -106,8 +138,10 @@ test shows if it accepts sealed ones. The scheme (seitzbg, t0nyz0#2):
 - Which codec does `ME_WCO3` send? The browser played it through Agora's
   Web SDK, so probably H.264 or VP8. Not verified. The bridge offers only
   H.265 to the gateway.
+- Which audio codec does each camera send? The bridge offers Opus, G.711
+  and G.722.
 - Does a mains-powered `ME_WCO3` need the wakeup call?
-- Does `ME_DB1` use Lake?
+- Does `ME_DB1` stream over Lake, and with which video codec?
 - Does `ME_WCO3` need the sealed data stream?
 - Does Lake permit one viewer only? The Wyze app dropped twice in 3 minutes
   while the bridge held an `HL_BCP` session (one test).
@@ -116,6 +150,8 @@ test shows if it accepts sealed ones. The scheme (seitzbg, t0nyz0#2):
 
 - [SecKatie/wyzeapy#336](https://github.com/SecKatie/wyzeapy/pull/336): `ME_WCO3` devicemgmt and the Lake flow, with XXTEA (Python).
 - [SecKatie/ha-wyzeapi#917](https://github.com/SecKatie/ha-wyzeapi/pull/917): Agora Web SDK player card for HA (browser only).
+- [SecKatie/ha-wyzeapi#1041](https://github.com/SecKatie/ha-wyzeapi/pull/1041): pan and tilt actions and waypoints for `HL_PAN4`.
 - [#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161): Go Lake receiver for `HL_PAN4` (`internal/wyzeapi/lake.go`, `internal/lake/`, `DOCS/LAKE_RECEIVER.md`).
 - [t0nyz0#2](https://github.com/t0nyz0/docker-wyze-bridge/pull/2): `HL_BCP` on top of #161 (sealed data stream, resolution per model).
+- [turbogizzmo/wyze-bridge-unifi](https://github.com/turbogizzmo/wyze-bridge-unifi/tree/main/agora-lake): `HL_BCP` with the Agora Python SDK, to UniFi Protect.
 - Protocol research named in #161: alphabin/ClaudeWyze4Sln, mitchross/homelab-images#8, Jezza34000/homeassistant_petkit.

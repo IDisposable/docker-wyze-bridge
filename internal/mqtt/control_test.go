@@ -2,7 +2,9 @@ package mqtt
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -75,7 +77,15 @@ func (f *fakeControl) SetNightVision(_ context.Context, _ string, m wyzectl.Nigh
 	f.nightVision = m
 	return nil
 }
-func (f *fakeControl) SetIRLED(context.Context, string, bool) error          { return nil }
+func (f *fakeControl) SetIRLED(context.Context, string, bool) error { return nil }
+func (f *fakeControl) SetIRRange(_ context.Context, cam string, r wyzectl.IRRange) error {
+	f.settings = append(f.settings, fmt.Sprintf("%s:ir_range=%s", cam, r))
+	return nil
+}
+func (f *fakeControl) SetNightTrigger(_ context.Context, cam string, v wyzectl.NightTrigger) error {
+	f.settings = append(f.settings, fmt.Sprintf("%s:night_trigger=%s", cam, v))
+	return nil
+}
 func (f *fakeControl) SetHorizontalFlip(context.Context, string, bool) error { return nil }
 func (f *fakeControl) SetVerticalFlip(context.Context, string, bool) error   { return nil }
 func (f *fakeControl) SetStatusLight(_ context.Context, cam string, on bool) error {
@@ -281,5 +291,49 @@ func TestDispatchSet_LocalCameraSettings(t *testing.T) {
 	settle(t, c, "v3")
 	if len(ctl.settings) != len(wantSettings) {
 		t.Errorf("invalid bitrate was sent: %v", ctl.settings)
+	}
+}
+
+type fakeLakeControl struct{ calls []string }
+
+func (f *fakeLakeControl) Step(_ context.Context, cam string, dir wyzectl.RotationDirection, deg int) error {
+	f.calls = append(f.calls, fmt.Sprintf("%s step %d %d", cam, dir, deg))
+	return nil
+}
+
+func (f *fakeLakeControl) GoToPoint(cam string, info wyzeapi.CameraInfo, n int) error {
+	if n > 2 {
+		return errors.New("no such waypoint")
+	}
+	f.calls = append(f.calls, fmt.Sprintf("%s %s point %d", cam, info.Model, n))
+	return nil
+}
+
+func TestLakePanCommands(t *testing.T) {
+	c, published := recordingClient()
+	l := &fakeLakeControl{}
+	c.SetLakeControl(l)
+	cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "pan", MAC: "AABB", Model: "HL_PAN4"}, "hd", true, false)
+	for _, cmd := range [][2]string{
+		{"rotary_action", "left,40"}, {"rotary_action", "sideways"},
+		{"cruise_point", "2"}, {"cruise_point", "3"}, {"cruise_point", "x"},
+		{"pan_cruise", "on"}, {"ptz_position", "20,175"},
+	} {
+		c.applyTutkSet("pan", cam, cmd[0], cmd[1])
+	}
+	want := []string{"pan step 1 15", "pan HL_PAN4 point 2"}
+	if !slices.Equal(l.calls, want) {
+		t.Errorf("calls %v, want %v", l.calls, want)
+	}
+	if len(published) != 1 || published["wyze/pan/cruise_point"] != "2" {
+		t.Errorf("published %v", published)
+	}
+
+	c.PublishDiscovery(cam)
+	if published["homeassistant/select/AABB_cruise_point/config"] == "" {
+		t.Error("no cruise point select")
+	}
+	if published["homeassistant/switch/AABB_pan_cruise/config"] != "" {
+		t.Error("pan cruise switch on a Lake camera")
 	}
 }

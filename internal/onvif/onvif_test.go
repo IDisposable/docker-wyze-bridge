@@ -1,13 +1,16 @@
 package onvif
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha1"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"sync"
@@ -76,7 +79,7 @@ func newTestServer(t *testing.T, cams []Camera, user, pass string, mods ...func(
 		Port:     freePort(t),
 		Username: user,
 		Password: pass,
-		HostIP:   "192.0.2.10",
+		HostIP:   "home.example.com", // a public name; clients must not get it
 		RTSPPort: 8554,
 		SnapshotURI: func(host, stream string) string {
 			return "http://" + host + ":1984/api/frame.jpeg?src=" + stream
@@ -101,7 +104,7 @@ func TestStreamURICarriesRTSPUser(t *testing.T) {
 		c.RTSPUser, c.RTSPPass = "viewer", "p@ss"
 	})
 	_, body := post(t, devURL(t, s, "front_door"), soapReq(nsMedia, `<x:GetStreamUri><x:ProfileToken>main</x:ProfileToken></x:GetStreamUri>`, usernameToken("viewer", "p@ss")))
-	if !strings.Contains(body, "rtsp://viewer:p%40ss@192.0.2.10:8554/front_door") {
+	if !strings.Contains(body, "rtsp://viewer:p%40ss@127.0.0.1:8554/front_door") {
 		t.Errorf("stream URI: %s", body)
 	}
 }
@@ -175,16 +178,16 @@ func TestOneDevicePerCamera(t *testing.T) {
 	}
 	// Each device's own XAddrs carry its path.
 	_, body := post(t, devURL(t, s, "garage"), soapReq(nsDevice, `<x:GetCapabilities/>`, ""))
-	if !strings.Contains(body, "http://192.0.2.10:"+port+"/onvif/garage/media_service") ||
-		!strings.Contains(body, "http://192.0.2.10:"+port+"/onvif/garage/ptz_service") {
+	if !strings.Contains(body, "http://127.0.0.1:"+port+"/onvif/garage/media_service") ||
+		!strings.Contains(body, "http://127.0.0.1:"+port+"/onvif/garage/ptz_service") {
 		t.Errorf("capabilities XAddrs: %s", body)
 	}
 	_, body = post(t, devURL(t, s, "front_door"), soapReq(nsMedia, `<x:GetStreamUri><x:ProfileToken>main</x:ProfileToken></x:GetStreamUri>`, ""))
-	if !strings.Contains(body, "rtsp://192.0.2.10:8554/front_door") {
+	if !strings.Contains(body, "rtsp://127.0.0.1:8554/front_door") {
 		t.Errorf("stream URI: %s", body)
 	}
 	_, body = post(t, devURL(t, s, "garage"), soapReq(nsMedia2, `<x:GetSnapshotUri><x:ProfileToken>main</x:ProfileToken></x:GetSnapshotUri>`, ""))
-	if !strings.Contains(body, "http://192.0.2.10:1984/api/frame.jpeg?src=garage") {
+	if !strings.Contains(body, "http://127.0.0.1:1984/api/frame.jpeg?src=garage") {
 		t.Errorf("snapshot URI: %s", body)
 	}
 	// Any service path works, the MAC works in place of the name, and
@@ -202,6 +205,44 @@ func TestOneDevicePerCamera(t *testing.T) {
 		if resp.StatusCode != http.StatusNotFound {
 			t.Errorf("%s: got %d", path, resp.StatusCode)
 		}
+	}
+}
+
+// A substream is a device of its own, so a client that takes any profile of
+// a device can only get that stream.
+func TestSubstreamDevice(t *testing.T) {
+	sub := testCams[1]
+	sub.Name, sub.PTZName, sub.MAC, sub.Width = "garage_sub", "garage", SubMAC(sub.MAC), 854
+	own := freePort(t)
+	s := newTestServer(t, []Camera{testCams[1], sub}, "", "", func(c *Config) {
+		c.OwnPort = func(name string) (int, bool) { return own, name == "garage_sub" }
+	})
+	ptz := &fakePTZ{}
+	s.SetPTZ(ptz)
+
+	devs := s.Devices()
+	if len(devs) != 2 || devs["garage_sub"] != strconv.Itoa(own)+"/onvif/device_service" {
+		t.Fatalf("devices %v", devs)
+	}
+	dev := devURL(t, s, "garage_sub")
+	_, body := post(t, dev, soapReq(nsMedia, `<x:GetProfiles/>`, ""))
+	if strings.Count(body, "<trt:Profiles ") != 1 || !strings.Contains(body, "<tt:Width>854</tt:Width><tt:Height>480</tt:Height>") {
+		t.Errorf("profiles: %s", body)
+	}
+	_, body = post(t, dev, soapReq(nsMedia, `<x:GetStreamUri><x:ProfileToken>main</x:ProfileToken></x:GetStreamUri>`, ""))
+	if !strings.Contains(body, "rtsp://127.0.0.1:8554/garage_sub<") {
+		t.Errorf("stream URI: %s", body)
+	}
+	post(t, dev, soapReq(nsPTZ, `<x:GotoHomePosition><x:ProfileToken>main</x:ProfileToken></x:GotoHomePosition>`, ""))
+	if ptz.last() != "home garage" {
+		t.Errorf("pan/tilt went to %q", ptz.last())
+	}
+	// The identity is not that of the main device.
+	info := soapReq(nsDevice, `<x:GetDeviceInformation/>`, "")
+	_, mainInfo := post(t, devURL(t, s, "garage"), info)
+	_, subInfo := post(t, dev, info)
+	if !strings.Contains(mainInfo, "<tds:SerialNumber>AABBCCDDEE02<") || !strings.Contains(subInfo, "<tds:SerialNumber>A8BBCCDDEE02<") {
+		t.Errorf("serial numbers:\n%s\n%s", mainInfo, subInfo)
 	}
 }
 
@@ -481,7 +522,7 @@ func TestOwnPort(t *testing.T) {
 		t.Fatalf("garage: got %s, want %s", got, want)
 	}
 	_, body := post(t, devURL(t, s, "garage"), soapReq(nsDevice, `<x:GetCapabilities/>`, ""))
-	if !strings.Contains(body, "http://192.0.2.10:"+strconv.Itoa(own)+"/onvif/media_service") {
+	if !strings.Contains(body, "http://127.0.0.1:"+strconv.Itoa(own)+"/onvif/media_service") {
 		t.Errorf("own port XAddrs: %s", body)
 	}
 	// front_door stays on the shared port.
@@ -499,6 +540,191 @@ func TestOwnPort(t *testing.T) {
 	}
 	if _, err := http.Post("http://127.0.0.1:"+strconv.Itoa(own)+"/onvif/device_service", "application/soap+xml", strings.NewReader("")); err == nil {
 		t.Error("own port still open")
+	}
+}
+
+func TestNoCameraInPathWarnsOnce(t *testing.T) {
+	var buf bytes.Buffer
+	s := New(Config{Cameras: func() []Camera { return nil }}, zerolog.New(&buf))
+	for range 2 {
+		w := httptest.NewRecorder()
+		s.serveShared(w, httptest.NewRequest("POST", "/onvif/device_service", nil))
+		if w.Code != http.StatusNotFound {
+			t.Errorf("status %d", w.Code)
+		}
+	}
+	if n := strings.Count(buf.String(), "ONVIF_CAMERA_PORTS"); n != 1 {
+		t.Errorf("%d warnings, want 1: %s", n, buf.String())
+	}
+}
+
+func TestCameraPorts(t *testing.T) {
+	saved := map[string]int{}
+	own := map[string]int{}
+	saves := 0
+	run := func(base int, cams []Camera) (map[string]int, *Server) {
+		s := New(Config{
+			Port:        base,
+			Cameras:     func() []Camera { return append([]Camera(nil), cams...) },
+			OwnPort:     func(name string) (int, bool) { p, ok := own[name]; return p, ok },
+			CameraPorts: true,
+			SavedPorts:  saved,
+			SavePorts:   func(m map[string]int) { saved = m; saves++ },
+		}, zerolog.Nop())
+		s.Sync()
+		s.Sync()
+		got := map[string]int{}
+		for name, d := range s.Devices() {
+			port, path, _ := strings.Cut(d, "/")
+			if path != "onvif/device_service" {
+				t.Errorf("%s: path %s", name, path)
+			}
+			got[name], _ = strconv.Atoi(port)
+		}
+		return got, s
+	}
+	// stop waits until the ports are free again: the listener closes in the
+	// goroutine of the server.
+	stop := func(s *Server, ports map[string]int) {
+		s.stopAll()
+		for _, p := range ports {
+			for range 200 {
+				ln, err := net.Listen("tcp", ":"+strconv.Itoa(p))
+				if err == nil {
+					_ = ln.Close()
+					break
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+		}
+	}
+	base := freePort(t)
+	if base > 65535-maxCameraPorts-1 {
+		base -= 2 * maxCameraPorts
+	}
+
+	garage := testCams[1]
+	first, s := run(base, testCams[1:2])
+	stop(s, first)
+	if first[garage.Name] <= base || saves != 1 {
+		t.Fatalf("ports %v, base %d, saves %d", first, base, saves)
+	}
+
+	// A new camera that sorts first does not move the known one.
+	second, s := run(base, testCams[:2])
+	stop(s, second)
+	front := testCams[0].Name
+	if second[garage.Name] != first[garage.Name] || second[front] <= base || second[front] == second[garage.Name] || saves != 2 {
+		t.Fatalf("ports %v after %v, saves %d", second, first, saves)
+	}
+
+	// A camera that is gone keeps its port for its return.
+	third, s := run(base, testCams[1:2])
+	stop(s, third)
+	if third[garage.Name] != first[garage.Name] || saved[normalizeMAC(testCams[0].MAC)] != second[front] || saves != 2 {
+		t.Fatalf("ports %v, saved %v, saves %d", third, saved, saves)
+	}
+
+	// The user's port wins, also over the saved port of another camera.
+	own[front] = first[garage.Name]
+	fourth, s := run(base, testCams[:2])
+	stop(s, fourth)
+	if fourth[front] != own[front] || fourth[garage.Name] == own[front] || fourth[garage.Name] <= base {
+		t.Fatalf("ports %v, own %v", fourth, own)
+	}
+}
+
+func TestSetPort(t *testing.T) {
+	var saved map[string]int
+	fixed := freePort(t)
+	cams := append([]Camera{{Name: "fixed", MAC: "AABBCCDDEE09"}}, testCams...)
+	s := newTestServer(t, cams, "", "", func(c *Config) {
+		c.CameraPorts = true
+		c.SavePorts = func(m map[string]int) { saved = m }
+		c.OwnPort = func(name string) (int, bool) { return fixed, name == "fixed" }
+	})
+	portOf := func(name string) int {
+		p, _, _ := strings.Cut(s.Devices()[name], "/")
+		n, _ := strconv.Atoi(p)
+		return n
+	}
+	garage, front := portOf("garage"), portOf("front_door")
+
+	next := freePort(t)
+	if err := s.SetPort("garage", next); err != nil {
+		t.Fatal(err)
+	}
+	if portOf("garage") != next || saved[normalizeMAC(testCams[1].MAC)] != next {
+		t.Errorf("port %d, saved %v, want %d", portOf("garage"), saved, next)
+	}
+	if code, _ := post(t, devURL(t, s, "garage"), soapReq(nsDevice, `<x:GetSystemDateAndTime/>`, "")); code != http.StatusOK {
+		t.Errorf("the new port answers %d", code)
+	}
+	if _, err := http.Get("http://127.0.0.1:" + strconv.Itoa(garage)); err == nil {
+		t.Error("the old port is still open")
+	}
+
+	busy, err := net.Listen("tcp", ":0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busy.Close()
+	for name, tc := range map[string]struct {
+		device string
+		port   int
+	}{
+		"another camera's": {"garage", front},
+		"a fixed one":      {"garage", fixed},
+		"the shared one":   {"garage", s.cfg.Port},
+		"busy":             {"garage", busy.Addr().(*net.TCPAddr).Port},
+		"out of range":     {"garage", 65536},
+		"fixed device":     {"fixed", freePort(t)},
+	} {
+		if err := s.SetPort(tc.device, tc.port); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+	if err := s.SetPort("attic", next); !errors.Is(err, ErrNoDevice) {
+		t.Errorf("unknown device: %v", err)
+	}
+	if portOf("garage") != next || portOf("front_door") != front || portOf("fixed") != fixed {
+		t.Errorf("a refused change moved a device: %v", s.Devices())
+	}
+
+	if err := s.SetPort("garage", 0); err != nil {
+		t.Fatal(err)
+	}
+	if p := portOf("garage"); p <= s.cfg.Port || p > s.cfg.Port+maxCameraPorts || p == front {
+		t.Errorf("automatic port %d, shared %d", p, s.cfg.Port)
+	}
+}
+
+func TestReservedPorts(t *testing.T) {
+	webui, rtsp := freePort(t), freePort(t)
+	key := normalizeMAC(testCams[1].MAC)
+	var next int
+	s := newTestServer(t, testCams, "", "", func(c *Config) {
+		next = c.Port + 1
+		c.CameraPorts = true
+		c.Reserved = map[int]string{webui: "the WebUI", rtsp: "RTSP", next: "WebRTC"}
+		c.SavedPorts = map[string]int{key: rtsp}
+		c.OwnPort = func(name string) (int, bool) { return webui, name == "front_door" }
+	})
+	for name, d := range s.Devices() {
+		p, _, _ := strings.Cut(d, "/")
+		if n, _ := strconv.Atoi(p); n <= next {
+			t.Errorf("%s is on port %s", name, p)
+		}
+	}
+	for _, name := range []string{"garage", "front_door"} {
+		if err := s.SetPort(name, webui); err == nil || !strings.Contains(err.Error(), "the WebUI") {
+			t.Errorf("%s: %v, want an error that names the WebUI", name, err)
+		}
+	}
+	s = New(Config{Port: webui, Reserved: map[int]string{webui: "the WebUI"}}, zerolog.Nop())
+	if err := s.Start(); err == nil {
+		s.stopAll()
+		t.Error("the shared port took the port of the WebUI")
 	}
 }
 
@@ -542,6 +768,41 @@ func TestProbeMatching(t *testing.T) {
 	}
 	if scopesMatch([]string{"onvif://www.onvif.org/name/Gar"}, have) {
 		t.Error("partial segment matched")
+	}
+}
+
+func TestDiscoveryHost(t *testing.T) {
+	// A probe gets an address on the client's network, never the public
+	// name in HostIP.
+	s := newTestServer(t, testCams[:1], "", "")
+	server, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	client, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	w := &discovery{srv: s, log: zerolog.Nop(), conn: server}
+	w.handle([]byte(soapReq(nsWSD, `<x:Probe/>`, "")), client.LocalAddr().(*net.UDPAddr))
+	_ = client.SetReadDeadline(time.Now().Add(2 * time.Second))
+	buf := make([]byte, 65536)
+	n, _, err := client.ReadFromUDP(buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if msg := string(buf[:n]); !strings.Contains(msg, "<d:XAddrs>http://127.0.0.1:") {
+		t.Errorf("probe match: %s", msg)
+	}
+
+	if h := w.helloHost(); net.ParseIP(h) == nil {
+		t.Errorf("Hello host %q is not an IP address", h)
+	}
+	s.cfg.HostIP = "192.0.2.10"
+	if h := w.helloHost(); h != "192.0.2.10" {
+		t.Errorf("Hello host = %q, want HostIP", h)
 	}
 }
 

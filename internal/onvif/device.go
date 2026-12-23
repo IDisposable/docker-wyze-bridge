@@ -113,17 +113,18 @@ func (d *device) dispatch(r *http.Request, op *node) (string, *soapFault) {
 	return "", faultNotSupported(op.name.Local)
 }
 
-// host is the address to put in URIs: HostIP, else the host the client
-// dialed, else the local address of the connection.
+// host is the address to put in URIs: the host the client dialed, else
+// HostIP, else the local address of the connection. HostIP can be a public
+// name for remote viewers, which a client on the LAN may not reach.
 func (d *device) host(r *http.Request) string {
-	if h := d.srv.cfg.HostIP; h != "" {
-		return h
-	}
 	if h, _, err := net.SplitHostPort(r.Host); err == nil && h != "" {
 		return h
 	}
 	if r.Host != "" && !strings.Contains(r.Host, ":") {
 		return r.Host
+	}
+	if h := d.srv.cfg.HostIP; h != "" {
+		return h
 	}
 	return localIP(r)
 }

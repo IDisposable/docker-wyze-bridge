@@ -205,6 +205,8 @@ func TestGetLakeSessionErrors(t *testing.T) {
 		"no stream":     {"/v4/camera/get-streams", `{"code":"1","data":[]}`, "no stream"},
 		"other path":    {"/v4/camera/get-streams", `{"code":"1","data":[{"provider":"webrtc"}]}`, "not lake"},
 		"encryption":    {"/v4/camera/get-streams", `{"code":"1","data":[{"provider":"lake","params":{"encryption_mode":1}}]}`, "encryption mode 1"},
+		"off":           {"/v4/camera/get-streams", `{"code":"1","data":[{"provider":"lake","property":{"iot-device::iot-power":0}}]}`, "camera is off"},
+		"asleep":        {"/v4/camera/get-streams", `{"code":"1","data":[{"provider":"lake","property":{"iot-device::iot-state":0,"iot-device::iot-power":1},"params":{"encryption_mode":1}}]}`, "encryption mode 1"},
 		"refused":       {"/v4/wcsa/create-connection", `{"code":"3044","msg":"no"}`, "code=3044"},
 		"no token":      {"/v4/wcsa/create-connection", `{"code":"1","data":{"app_id":"app"}}`, "incomplete"},
 		"not JSON":      {"/v4/wcsa/create-connection", `<html>`, "no usable reply"},

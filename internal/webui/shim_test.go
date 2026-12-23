@@ -279,8 +279,11 @@ func TestShim_ErrorsAreJSON(t *testing.T) {
 }
 
 func TestShim_CameraToken_GwellSettingsCamera(t *testing.T) {
-	// A Cam Pan Duo is not a Gwell streamer but takes Gwell settings,
-	// so gwell-proxy can mint its token. It stays off the stream list.
+	// A Cam Pan Duo on WebRTC still takes Gwell settings, so
+	// gwell-proxy can mint its token. It stays off the stream list.
+	duo := wyzeapi.ModelSpecFor("GW_DUO")
+	t.Cleanup(func() { wyzeapi.RegisterModel("GW_DUO", duo) })
+	wyzeapi.ApplyModelOverrides("GW_DUO:is_webrtc=true")
 	srv, _ := testServer(t)
 	cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "duo", Model: "GW_DUO", MAC: "AABBCCDDEE02"}, "hd", true, false)
 	srv.camMgr.InjectCamera("duo", cam)

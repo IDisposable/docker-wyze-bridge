@@ -117,11 +117,16 @@ func (m *Manager) Shutdown() {
 // runRecorder is the per-camera ffmpeg supervisor loop. Exits only on
 // context cancel (parent shutdown or explicit Stop).
 func (m *Manager) runRecorder(ctx context.Context, camName string) {
-	backoff := 2 * time.Second
-	const maxBackoff = 60 * time.Second
+	const minBackoff, maxBackoff = 2 * time.Second, 60 * time.Second
+	backoff := minBackoff
 
 	for ctx.Err() == nil {
-		if err := m.runFFmpegOnce(ctx, camName); err != nil && ctx.Err() == nil {
+		started := time.Now()
+		err := m.runFFmpegOnce(ctx, camName)
+		if time.Since(started) > maxBackoff {
+			backoff = minBackoff // it recorded, so this is a new problem
+		}
+		if err != nil && ctx.Err() == nil {
 			m.log.Warn().Err(err).Str("cam", camName).Dur("backoff", backoff).Msg("recorder ffmpeg exited; restarting")
 		}
 		if ctx.Err() != nil {

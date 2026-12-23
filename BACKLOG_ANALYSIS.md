@@ -1,6 +1,6 @@
 # Open issues and pull requests: triage
 
-**Snapshot:** 2026-12-22 (UTC). 5.7.0 is the latest release.
+**Snapshot:** 2026-12-23 (UTC). 5.8.0 is the latest release.
 
 **Repository:** [IDisposable/docker-wyze-bridge](https://github.com/IDisposable/docker-wyze-bridge)
 **Scope:** 16 open issues and 1 open PR.
@@ -38,11 +38,12 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 | Issue | Next step |
 |---|---|
 | [#147](https://github.com/IDisposable/docker-wyze-bridge/issues/147) | Pan v4: waits for a test of the Lake source, asked for on 2026-12-22. Doorbell Duo: same as #170. |
-| [#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170) | Doorbell Duo (`GW_DBD`) gives no video. Waits for the trace log that the maintainer asked for on 2026-12-20. |
+| [#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170) | Doorbell Duo (`GW_DBD`) gives no video. mrgarnica confirmed this on 5.3.0 on 2026-12-22 (firmware 1.0.24.37; signaling completes, no media) and offers the trace log. 5.8.0 streams it over Gwell; ask for a test. |
 | [#133](https://github.com/IDisposable/docker-wyze-bridge/issues/133) | Doorbell V2 DTLS failure. The reporter and a second user now stream on firmware 4.51.3.6791, so the firmware does not block DTLS. The reporter runs a local build; ask for a test of 5.6.0, then close. |
-| [#168](https://github.com/IDisposable/docker-wyze-bridge/issues/168), [#101](https://github.com/IDisposable/docker-wyze-bridge/issues/101) | Doorbell V1 (`WYZEDB3`): the DTLS handshake fails. Waits on AlexxIT/go2rtc#2097. Merge the two issues. |
+| [#168](https://github.com/IDisposable/docker-wyze-bridge/issues/168), [#101](https://github.com/IDisposable/docker-wyze-bridge/issues/101) | Doorbell V1 (`WYZEDB3`): the DTLS handshake fails. The go2rtc of 5.7.0 has fixes for it (AlexxIT/go2rtc#2097). Ask for a test on the stable release. Merge the two issues. |
 | [#144](https://github.com/IDisposable/docker-wyze-bridge/issues/144) | Floodlight V2 discovery timeout. The port sweep is in 5.4.0, and #132 confirmed it. Close if the reporter does not answer. |
-| [#203](https://github.com/IDisposable/docker-wyze-bridge/issues/203) | Pan v1 on TUTK SDK 3.1.10: login works, then K10000 gets an unknown `0x09` reply. Needs a packet capture of the mrlt8 bridge. |
+| [#213](https://github.com/IDisposable/docker-wyze-bridge/issues/213) | OG spotlight. Switch and state go through devicemgmt in 5.8.0. Tested on an OG on 2026-12-22: the `spotlight` write switches the light, and the cloud state follows in 3 s, also when a Wyze rule or motion switches it (one motion light was on for 42 s). A `floodlight` write is accepted and does nothing. The bridge reads every 25 s. Open: the siren, which the OG does not report. |
+| [#203](https://github.com/IDisposable/docker-wyze-bridge/issues/203) | Pan v1 on TUTK SDK 3.1.10: login works, then K10000 gets no answer. The `0x09` messages are the receive counters of the newer protocol, and say that the camera got no command. The go2rtc fork picks the protocol from the login reply (`0x0021`) since `a2ac15e7`. Needs a hardware test; a Cam v1 must also stream as before. AlexxIT/go2rtc#2248 shows the same messages. |
 | [#130](https://github.com/IDisposable/docker-wyze-bridge/issues/130) | Frigate's external go2rtc. Reproduce with the exact go2rtc version. |
 | [#145](https://github.com/IDisposable/docker-wyze-bridge/issues/145) | OG producer stub. Ask for a retest on 5.6.0: OG streams over Gwell LAN-direct, which go2rtc pulls as MPEG-TS. |
 | [#169](https://github.com/IDisposable/docker-wyze-bridge/issues/169) | Discovery timeout. Point to the firewall note (#175) and the LAN resolver. |
@@ -53,12 +54,12 @@ Do not add a model without hardware evidence: discovery metadata, firmware and l
 
 | Issue | Model | Evidence in the issue | Test to ask for |
 |---|---|---|---|
-| [#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184) | Indoor Cam Pan (`WYZECPANL`) | Firmware 2.1.0.136, no RTSP option. No log. | A `LOG_LEVEL=debug` discovery line. Then try `MODEL_OVERRIDES=WYZECPANL:is_webrtc=true,is_pan=true`. The 2.x firmware is not the 4.x TUTK line; that is a guess. |
-| [#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162) | `ME_DB1` doorbell | Skipped for missing P2P params on 4.5.0; no LAN IP. TUTK gave `IOTC_ER_UNLICENSE` on the old bridge. | `MODEL_OVERRIDES=ME_DB1:is_webrtc=true,is_doorbell=true`. If KVS never answers, `ME_DB1:is_lake=true,lake_wakeup=true,is_doorbell=true`. |
+| [#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184) | Indoor Cam Pan (`WYZECPANL`) | Firmware 2.1.0.136, no RTSP option. No log. | A `LOG_LEVEL=debug` discovery line, for the real model code: `WYZECPANL` is the store number. It is probably `GW_PANOG` (Cam Pan Lite), which 5.8.0 streams over Gwell. |
+| [#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162) | `ME_DB1` doorbell | Skipped for missing P2P params on 4.5.0; no LAN IP. TUTK gave `IOTC_ER_UNLICENSE` on the old bridge. | 5.8.0 streams it over Lake. If there is no video, look at the codec the camera sends: the bridge offers H.265 only. |
 | [#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141) | `ME_WCO3` Solar Cam Pan | SecKatie/wyzeapy#336 played it live over Agora (Lake), not KVS, and uses devicemgmt for its settings. | Waits for a test of the Lake source, asked for on 2026-12-22. The codec is not known; the bridge takes only H.265. If the gateway gives no video, try `MODEL_OVERRIDES=ME_WCO3:lake_sealed=true`. |
 | [#80](https://github.com/IDisposable/docker-wyze-bridge/issues/80) | Battery video doorbell | No model code, no log. | A `LOG_LEVEL=debug` discovery line with the model code. |
 | [#181](https://github.com/IDisposable/docker-wyze-bridge/issues/181) | OG (`GW_GC1`) firmware 1.1.0.123 | Full Lake flow from my.wyze.com; web live view needs a subscription. | Retest on 5.6.0: OG streams over Gwell LAN-direct, so it does not need Lake. #207 is confirmed on this path. |
-| [#177](https://github.com/IDisposable/docker-wyze-bridge/issues/177) | `GW_DUO` split lenses | racketier: gwell-proxy LAN-direct gives both lenses stacked, 2304x2592, no PIP. | `MODEL_OVERRIDES=GW_DUO:is_webrtc=false,is_gwell=true,is_gwell_p2p=true`, then split with the card's `view_box`. |
+| [#177](https://github.com/IDisposable/docker-wyze-bridge/issues/177) | `GW_DUO` split lenses | racketier: gwell-proxy LAN-direct gives both lenses stacked, 2304x2592, no PIP. | Gwell is the default route in 5.8.0. Split with the card's `view_box`. The stream's color matrix value shows as green and magenta in Chrome on macOS, on WebRTC too. |
 
 ## Wyze cloud commands
 
@@ -66,13 +67,14 @@ From a source review of wyzeapy, ha-wyzeapi, wyze-sdk, jfarmer08/wyze-api, homeb
 
 | Item | Status |
 |---|---|
-| Devicemgmt models (`LD_CFP`, `AN_RSCW`, `GW_GC1`, `GW_GC2`, `HL_PAN4`, `ME_WCO3`) | **Later.** Their cloud settings are on `devicemgmt-service-beta.wyze.com` (run_action, `get_iot_prop`) and `ai-subscription-service-beta.wyzecam.com` (toggles), with the "Olive" request signature. None of the bridge's P-id writes or actions reach them. The cloud poll skips them, and they have no notifications entity. |
+| Devicemgmt models (`LD_CFP`, `AN_RSCW`, `GW_GC1`, `GW_GC2`, `HL_PAN4`, `ME_WCO3`) | **Done, not tested on hardware** (`internal/wyzeapi/devicemgmt.go`, with `HL_BCP`). Commands and state (`devicemgmt-service-beta.wyze.com`) take the access token only; the notifications and motion toggles (`ai-subscription-service-beta.wyzecam.com`) also take the "Olive" signature. The OG light and state read are tested. Open: the toggles, which have less evidence. Also open: discovery sets the power state from `power_switch` and the state poll sets it from `iot-power`; if a camera gives different values, the MQTT power state changes back and forth. No reboot command is known. |
 | Commands a model does not have | **Not fixing at this time.** `GW_BE1` has no siren, power off or motion switch; `HL_DB2` has no power control; `WYZEC1-JZ` and `WYZECP1_JEF` have no siren. The bridge still sends them, and the cloud refuses or ignores them. |
 | Floodlight v2 (`HL_CFL2`) light | Done over TUTK (K10790). The cloud `P1056` returns success and does nothing. |
 | Garage door controller (`HL_CGDC`) | Done. With this accessory `P1056` is the door, so there is no cloud spotlight write and no spotlight entity. A garage door cover (`garage_door_trigger`, state on `P1056` or `P1301`) is a possible follow-up. |
 | Outdoor Cam motion | Done. `WVOD1` and `HL_WCO2` use `P1029` alone (262f525). |
 | Wi-Fi signal | Done. `wifi` from device list `signal_strength` (unit not known), `rssi` from `rssi` (dBm). |
-| Battery | Not done. `P8` (old bridge) or device list `electricity` (ha-wyzeapi). |
+| Battery | Done. Device list `electricity` for the battery models (ha-wyzeapi's list and `ME_WCO3`), `battery-level` on `AN_RSCW` and `ME_WCO3`. |
+| Login back-off | Done. A failed login or a rate limit pauses the next login (wyzeapy#407, #412, #418). |
 | Resolution names | Not done. `res` is the raw camera code; no code table found. |
 | `sc` / `sv` keys | **Document note, no change.** `set_device_Info` sends a key pair that matches no source: the old bridge sends the default pair, wyzeapy sends `9f27...` / `9d74...`. The calls work today. If set_property starts to fail, try those pairs first. |
 
@@ -80,7 +82,10 @@ From a source review of wyzeapy, ha-wyzeapi, wyze-sdk, jfarmer08/wyze-api, homeb
 
 | Item | Plan |
 |---|---|
+| Lake pan and tilt | **Done, not tested on hardware** (`internal/lake/remote.go`, from SecKatie/ha-wyzeapi#1041). Move, step and waypoints in the WebUI, REST, MQTT and ONVIF (move and stop only). Open: the speed of a turn, and if `HL_BCP` and `ME_WCO3` take the same actions. |
 | Lake source | A loopback websocket shim for go2rtc's `#format=lake`, and the Agora gateway session in the bridge, with no FFmpeg. Hardware test open. Protocol: [DOCS/LAKE_RESEARCH.md](DOCS/LAKE_RESEARCH.md). |
+| Lake resolution guard | Not started. The bridge asks for the top resolution only in the first 100 s, so a camera that drops to 360p later can stay there. #161 measures the decoded frames each minute and asks again, at most 3 times an hour. Wait for a report of a drop. |
+| `GW_DUO` night vision for one lens | Not started. The bridge sets both lenses; #195 can set the pan lens or the fixed lens alone. |
 | Not in the go2rtc fork | Keep Gwell out of go2rtc. In go2rtc, a Gwell hang stops all cameras, the fork diverges more from upstream, and the GPL header of the vendored code mixes with go2rtc's MIT license. The separate process costs some duplicate memory. |
 
 ## Close-out rules

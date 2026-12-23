@@ -182,10 +182,10 @@ services:
             # camera-state JSON on every StateStreaming/StateError.
             # - WEBHOOK_URLS=https://n8n.internal/hook,https://push.example/hook
 
-            # ── Gwell / OG-family cameras (LAN-direct UDP P2P) ───
+            # ── Gwell cameras: GW_ models (LAN-direct UDP P2P) ───
             # The sidecar starts with the bridge and connects to a
             # Gwell P2P camera only while go2rtc pulls it.
-            # - GWELL_ENABLED=true                # master switch
+            # - GWELL_ENABLED=true                # false = these cameras use WebRTC; the OG is skipped
             # - GWELL_BINARY=                     # path override; default = bundled sidecar
             # - GWELL_PORT=5081                   # loopback port go2rtc pulls OG cameras from
             # - GWELL_DUMP_DIR=                   # /debug: capture raw P2P frames
@@ -208,7 +208,7 @@ services:
             #   MODEL[:flag=value]*[;MODEL:flag=value,...]
             # Flags: name, is_gwell, is_gwell_p2p, is_webrtc,
             # is_pan, is_doorbell, port_sweep, no_webrtc, gwell_lenses,
-            # is_lake, lake_resolution, lake_sealed, lake_wakeup.
+            # is_lake, lake_resolution, lake_sealed, lake_wakeup, is_battery.
             # - MODEL_OVERRIDES=HL_CAM4:is_webrtc=true;GW_NEW:name=Made-up Cam,is_webrtc=true
 
             # ── Camera discovery cadence ─────────────────────────

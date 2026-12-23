@@ -586,6 +586,19 @@ main.settings { max-width: 960px; }
 .excluded-table tr:last-child td { border-bottom: none; }
 .excluded-table code { font-family: var(--mono); font-size: 0.8rem; }
 .excluded-table tr.empty td { color: var(--text-dim); }
+.excluded-table code.copy-btn { cursor: pointer; word-break: break-all; }
+.excluded-table code.copy-btn:hover { color: var(--accent-bright); }
+.excluded-table code.copied { color: var(--success); }
+.onvif-port input { width: 6em; }
+.onvif-port input, .onvif-port button {
+    padding: 0.25rem 0.6rem;
+    font: inherit;
+    font-size: 0.82rem;
+    color: var(--text);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+}
 .ignored.excluded summary small a { color: var(--accent-bright); }
 .quality-all { font-size: 0.85rem; color: var(--text-dim); display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
 .quality-all button, .quality-table select {
@@ -648,6 +661,7 @@ main.settings { max-width: 960px; }
 .controls-title small { text-transform: none; letter-spacing: 0; font-weight: normal; }
 .camera-controls { display: grid; grid-template-columns: max-content repeat(3, max-content); gap: 0.4rem 0.5rem; align-items: center; margin-top: 0.5rem; }
 .camera-controls .control-label { font-size: 0.82rem; color: var(--text-dim); grid-column: 1; }
+.ir-range[hidden], .night-trigger[hidden] { display: none; }
 .prop-btn.active, .act-btn.active { border-color: var(--accent-bright); color: var(--accent-bright); font-weight: 600; }
 .prop-btn.sent, .act-btn.sent, .prop-num button.sent { background: var(--success); color: #fff; }
 .prop-btn.failed, .act-btn.failed, .prop-num button.failed { background: var(--error); color: #fff; }

@@ -1,6 +1,8 @@
 package camera
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -10,6 +12,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 )
 
 // The other half of Driveway's twelve hours: once the failed dial is
@@ -337,5 +340,18 @@ func TestRetryIfStalled_DialGraceEnds(t *testing.T) {
 	mgr.retryIfStalled(cam, false, 1, now.Add(dialGrace+time.Second))
 	if n := puts(); n != 1 {
 		t.Errorf("go2rtc PUTs = %d, want 1", n)
+	}
+}
+
+func TestDiscoveryRetryWait(t *testing.T) {
+	if got := discoveryRetryWait(errors.New("cloud down")); got != discoveryRetry {
+		t.Errorf("plain failure: wait %v, want %v", got, discoveryRetry)
+	}
+	if got := discoveryRetryWait(fmt.Errorf("list: %w", &wyzeapi.RateLimitError{RetryAfter: time.Hour})); got != time.Hour {
+		t.Errorf("rate limit: wait %v, want 1h", got)
+	}
+	paused := &wyzeapi.LoginPausedError{Until: time.Now().Add(10 * time.Minute)}
+	if got := discoveryRetryWait(paused); got < 9*time.Minute || got > 10*time.Minute {
+		t.Errorf("paused login: wait %v, want about 10m", got)
 	}
 }

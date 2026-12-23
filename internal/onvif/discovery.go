@@ -65,10 +65,7 @@ func (w *discovery) handle(b []byte, src *net.UDPAddr) {
 	}
 	scopes := strings.Fields(env.op.child("Scopes").value())
 	relates := env.header.child("MessageID").value()
-	host := w.srv.cfg.HostIP
-	if host == "" {
-		host = routeIP(src)
-	}
+	host := routeIP(src)
 	for _, d := range w.srv.snapshot() {
 		if !scopesMatch(scopes, d.scopes()) {
 			continue
@@ -83,11 +80,20 @@ func (w *discovery) handle(b []byte, src *net.UDPAddr) {
 }
 
 func (w *discovery) hello(d *device) {
-	host := w.srv.cfg.HostIP
-	if host == "" {
-		host = routeIP(wsdGroup)
+	w.send(w.message("Hello", "", wsdTo, `<d:Hello>`+w.endpoint(d, w.helloHost())+`</d:Hello>`))
+}
+
+// helloHost is the address in a Hello, which goes to no client in
+// particular.
+func (w *discovery) helloHost() string { return LANHost(w.srv.cfg.HostIP) }
+
+// LANHost is hostIP when it is an IP address, else this host's address on
+// the LAN: a name can be the public address, for remote viewers.
+func LANHost(hostIP string) string {
+	if net.ParseIP(hostIP) != nil {
+		return hostIP
 	}
-	w.send(w.message("Hello", "", wsdTo, `<d:Hello>`+w.endpoint(d, host)+`</d:Hello>`))
+	return routeIP(wsdGroup)
 }
 
 func (w *discovery) bye(d *device) {

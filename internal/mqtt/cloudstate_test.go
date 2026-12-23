@@ -23,7 +23,7 @@ func recordingClient() (*Client, map[string]string) {
 }
 
 func TestPublishCloudProps(t *testing.T) {
-	props := map[string]string{"P1": "0", "P1047": "1", "P1029": "0", "P1049": "2", "P1056": "1", "P8": "90"}
+	props := map[string]string{"P1": "0", "P1047": "1", "P1029": "0", "P1049": "2", "P1056": "1", "P1063": "2", "P8": "90"}
 	tests := []struct {
 		name string
 		info wyzeapi.CameraInfo
@@ -37,6 +37,12 @@ func TestPublishCloudProps(t *testing.T) {
 		}},
 		{"Outdoor Cam motion is P1029", wyzeapi.CameraInfo{Name: "yard", Model: "WVOD1"}, map[string]string{
 			"wyze/yard/notifications": "2", "wyze/yard/alarm": "off", "wyze/yard/spotlight": "on",
+		}},
+		{"V4 light is P1063", wyzeapi.CameraInfo{Name: "v4", Model: "HL_CAM4"}, map[string]string{
+			"wyze/v4/notifications": "2", "wyze/v4/alarm": "off", "wyze/v4/spotlight": "off",
+		}},
+		{"V4 light accessory is P1056", wyzeapi.CameraInfo{Name: "v4", Model: "HL_CAM4", Dongle: "HL_CAM3SS"}, map[string]string{
+			"wyze/v4/notifications": "2", "wyze/v4/alarm": "off", "wyze/v4/spotlight": "on",
 		}},
 		{"garage dongle has no spotlight", wyzeapi.CameraInfo{Name: "garage", Model: "WYZE_CAKP2JFUS", Dongle: "HL_CGDC"}, map[string]string{
 			"wyze/garage/notifications": "2", "wyze/garage/alarm": "off",
@@ -73,10 +79,64 @@ func TestCloudDiscovery(t *testing.T) {
 
 	c, got = recordingClient()
 	c.publishCloudDiscovery("pan", "CCDD", wyzeapi.CameraInfo{Nickname: "Pan", Model: "HL_PAN4"}, device)
-	if p, ok := got["homeassistant/switch/CCDD_notifications/config"]; !ok || p != "" {
-		t.Errorf("devicemgmt model: notifications config = %q, want removed", p)
+	if got["homeassistant/switch/CCDD_notifications/config"] == "" {
+		t.Error("devicemgmt model: no notifications switch")
+	}
+	if _, ok := got["homeassistant/sensor/CCDD_battery/config"]; ok {
+		t.Error("battery sensor on a wired camera")
 	}
 	if _, ok := got["homeassistant/sensor/CCDD_wifi/config"]; ok {
 		t.Error("wifi sensor with no device list value")
+	}
+}
+
+func TestPublishDeviceState(t *testing.T) {
+	on, off, level := true, false, 87
+	c, got := recordingClient()
+	cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "sun", Model: "ME_WCO3"}, "hd", true, false)
+	c.publishDeviceState(cam, &wyzeapi.DeviceState{Power: &on, Notifications: &off, Motion: &on, Siren: &off, Battery: &level})
+	want := map[string]string{
+		"wyze/sun/power": "on", "wyze/sun/notifications": "2", "wyze/sun/motion_detection": "1",
+		"wyze/sun/alarm": "off", "wyze/sun/battery": "87",
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("published %v\nwant %v", got, want)
+	}
+	if cam.GetInfo().Power != "on" {
+		t.Errorf("camera power = %q, want on", cam.GetInfo().Power)
+	}
+}
+
+func TestDeviceMgmtDiscovery(t *testing.T) {
+	spot, siren := "homeassistant/switch/CCDD_spotlight/config", "homeassistant/siren/CCDD_alarm/config"
+	for _, tt := range []struct {
+		model           string
+		sirenEnabled    bool
+		spot, siren, bt bool
+	}{
+		{"ME_WCO3", true, true, true, true},
+		{"ME_WCO3", false, true, false, true},
+		{"HL_BCP", true, true, false, false},
+	} {
+		c, got := recordingClient()
+		c.sirenEnabled = tt.sirenEnabled
+		c.PublishDiscovery(camera.NewCamera(wyzeapi.CameraInfo{Name: "cam", MAC: "CCDD", Model: tt.model}, "hd", true, false))
+		if (got[spot] != "") != tt.spot || (got[siren] != "") != tt.siren || (got["homeassistant/sensor/CCDD_battery/config"] != "") != tt.bt {
+			t.Errorf("%s siren=%v: spotlight %q, siren %q", tt.model, tt.sirenEnabled, got[spot], got[siren])
+		}
+		for _, topic := range []string{"button/CCDD_reboot", "switch/CCDD_status_light", "switch/CCDD_motion_tagging"} {
+			if got["homeassistant/"+topic+"/config"] == "" {
+				t.Errorf("%s: no %s", tt.model, topic)
+			}
+		}
+	}
+
+	c, got := recordingClient()
+	c.PublishDiscovery(camera.NewCamera(wyzeapi.CameraInfo{Name: "og", MAC: "CCDD", Model: "GW_GC1"}, "hd", true, false))
+	if p, ok := got["homeassistant/button/CCDD_reboot/config"]; !ok || p != "" {
+		t.Errorf("OG: reboot config = %q, want removed", p)
+	}
+	if got["homeassistant/switch/CCDD_status_light/config"] != "" {
+		t.Error("OG: status light")
 	}
 }

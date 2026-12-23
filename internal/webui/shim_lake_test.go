@@ -2,6 +2,7 @@ package webui
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -22,6 +23,9 @@ type fakeLake struct {
 	closed chan struct{}
 	offer  string
 	model  string
+	audio  bool
+
+	actions chan string
 }
 
 func (f *fakeLake) GetLakeSession(_ context.Context, _, model string) (*wyzeapi.LakeSession, error) {
@@ -36,14 +40,25 @@ func (f *fakeLake) RenewLakeToken(context.Context, string, string, int) (string,
 func (f *fakeLake) Run(ctx context.Context) error { return f.run(ctx) }
 func (f *fakeLake) Close()                        { close(f.closed) }
 
+func (f *fakeLake) Action(action string, params any) error {
+	b, _ := json.Marshal(params)
+	f.actions <- action + " " + string(b)
+	return nil
+}
+
 func dialLakeShim(t *testing.T, f *fakeLake, path string, header http.Header) (*websocket.Conn, *http.Response) {
 	t.Helper()
 	srv, _ := testServer(t)
+	return dialLakeShimOn(t, srv, f, path, header)
+}
+
+func dialLakeShimOn(t *testing.T, srv *Server, f *fakeLake, path string, header http.Header) (*websocket.Conn, *http.Response) {
+	t.Helper()
 	injectCam(srv, "pan4", "HL_PAN4")
 	f.closed = make(chan struct{})
 	srv.lake = f
-	srv.openLake = func(_ context.Context, _ *wyzeapi.LakeSession, sdp string, _ lake.Renewer, _ zerolog.Logger) (lakeSession, string, error) {
-		f.offer = sdp
+	srv.openLake = func(_ context.Context, params *wyzeapi.LakeSession, sdp string, _ lake.Renewer, _ zerolog.Logger) (lakeSession, string, error) {
+		f.offer, f.audio = sdp, params.Audio
 		return f, "the answer", nil
 	}
 	mux := http.NewServeMux()
@@ -97,6 +112,93 @@ func TestShimLakeEndsWithGo2rtc(t *testing.T) {
 	}
 	_ = conn.Close()
 	waitFor(t, f.closed, "session still open after go2rtc left")
+}
+
+func TestShimLakeAudioSetting(t *testing.T) {
+	for _, on := range []bool{true, false} {
+		srv, _ := testServer(t)
+		f := &fakeLake{run: func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }}
+		conn, _ := dialLakeShimOn(t, srv, f, "/internal/wyze/lake/pan4", nil)
+		srv.camMgr.GetCamera("pan4").SetAudioOn(on)
+		exchangeLakeOffer(t, conn)
+		if f.audio != on {
+			t.Errorf("audio setting %t gave a session with audio %t", on, f.audio)
+		}
+	}
+}
+
+// Pan/tilt goes to the live session, and is refused with no session.
+func TestLakePTZ(t *testing.T) {
+	srv, _ := testServer(t)
+	srv.lakeRemote = lake.NewRemote(func(wyzeapi.CameraInfo) ([]wyzeapi.Waypoint, error) {
+		return []wyzeapi.Waypoint{{Horizontal: 7, Vertical: 8}}, nil
+	})
+	f := &fakeLake{
+		run:     func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() },
+		actions: make(chan string, 8),
+	}
+	conn, _ := dialLakeShimOn(t, srv, f, "/internal/wyze/lake/pan4", nil)
+	post := func(method, body string) int {
+		w := httptest.NewRecorder()
+		srv.handleAPICameraAction(w, httptest.NewRequest(method, "/api/cameras/pan4/ptz", strings.NewReader(body)))
+		return w.Code
+	}
+	if code := post("POST", `{"action":"move","direction":"left"}`); code != http.StatusConflict {
+		t.Errorf("no session: %d, want 409", code)
+	}
+	exchangeLakeOffer(t, conn)
+	deadline := time.Now().Add(5 * time.Second)
+	for post("POST", `{"action":"move","direction":"stop"}`) != http.StatusOK {
+		if time.Now().After(deadline) {
+			t.Fatal("the session never took a command")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	<-f.actions
+	for _, tc := range []struct {
+		method, body string
+		code         int
+		want         []string
+	}{
+		{"POST", `{"action":"move","direction":"left","speed":5}`, 200, []string{`camera-position::move-position {"direction":"left","step":1000}`}},
+		{"POST", `{"action":"step","direction":"up","degrees":1}`, 200, []string{`camera-position::move-position {"direction":"up","step":1000}`, `camera-position::stop-move-position {}`}},
+		{"POST", `{"action":"point","point":1}`, 200, []string{`camera-position::set-position {"horizontal":7,"vertical":8}`}},
+		{"POST", `{"action":"point","point":2}`, 404, nil},
+		{"POST", `{"action":"step","direction":"stop"}`, 400, nil},
+		{"POST", `{"action":"step","direction":"up","degrees":91}`, 400, nil},
+		{"POST", `{"action":"move","direction":"in"}`, 400, nil},
+		{"POST", `{"action":"home"}`, 501, nil},
+		{"POST", `{"action":"dance"}`, 400, nil},
+		{"GET", ``, 405, nil},
+	} {
+		if code := post(tc.method, tc.body); code != tc.code {
+			t.Errorf("%s %s: %d, want %d", tc.method, tc.body, code, tc.code)
+		}
+		for _, want := range tc.want {
+			if got := <-f.actions; got != want {
+				t.Errorf("%s: %s, want %s", tc.body, got, want)
+			}
+		}
+		if len(f.actions) != 0 {
+			t.Errorf("%s: extra action %s", tc.body, <-f.actions)
+		}
+	}
+}
+
+func TestRenderCamera_LakePTZ(t *testing.T) {
+	srv, _ := testServer(t)
+	injectCam(srv, "pan4", "HL_PAN4")
+	w := httptest.NewRecorder()
+	srv.handleCameraPage(w, httptest.NewRequest("GET", "/camera/pan4", nil))
+	body := w.Body.String()
+	for want, on := range map[string]bool{
+		`data-dir="left"`: true, `"action":"point","point":4`: true, `>Waypoint<`: true,
+		`data-ptz-home`: false, `class="ptz-speed"`: false, `"action":"cruise"`: false,
+	} {
+		if strings.Contains(body, want) != on {
+			t.Errorf("page has %s = %v, want %v", want, !on, on)
+		}
+	}
 }
 
 // The websocket closes with the Agora session, so go2rtc connects again.

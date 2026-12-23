@@ -184,8 +184,9 @@ func (o *offer) ortc() object {
 }
 
 // answer builds the SDP answer from the gateway's ORTC reply and the camera's
-// video stream. fingerprint is the edge's, for a reply that has none.
-func (o *offer) answer(ortc, stream object, fingerprint string) (string, error) {
+// streams. audio is nil for no audio. fingerprint is the edge's, for a reply
+// that has none.
+func (o *offer) answer(ortc, video, audio object, fingerprint string) (string, error) {
 	ice := obj(ortc["iceParameters"])
 	if fps := array(obj(ortc["dtlsParameters"])["fingerprints"]); len(fps) > 0 {
 		fp := obj(fps[0])
@@ -203,10 +204,10 @@ func (o *offer) answer(ortc, stream object, fingerprint string) (string, error) 
 			break
 		}
 	}
-	ssrc := num(stream["ssrcId"])
-	if ssrc == 0 {
+	if num(video["ssrcId"]) == 0 {
 		return "", errors.New("gateway reply: no video SSRC")
 	}
+	streams := map[string]object{"video": video, "audio": audio}
 
 	var sdp strings.Builder
 	line := func(format string, args ...any) { fmt.Fprintf(&sdp, format+"\r\n", args...) }
@@ -254,7 +255,9 @@ func (o *offer) answer(ortc, stream object, fingerprint string) (string, error) 
 				}
 			}
 		}
-		if m.kind == "video" {
+		stream := streams[m.kind]
+		ssrc := num(stream["ssrcId"])
+		if ssrc != 0 {
 			line("a=sendonly")
 		} else {
 			line("a=inactive")
@@ -264,10 +267,10 @@ func (o *offer) answer(ortc, stream object, fingerprint string) (string, error) 
 		for _, v := range codecs {
 			writeCodec(line, obj(v))
 		}
-		if m.kind == "video" {
-			line("a=msid:lake lake-video")
+		if ssrc != 0 {
+			line("a=msid:lake lake-%s", m.kind)
 			line("a=ssrc:%d cname:%s", ssrc, cmp.Or(str(stream["cname"]), "lake"))
-			line("a=ssrc:%d msid:lake lake-video", ssrc)
+			line("a=ssrc:%d msid:lake lake-%s", ssrc, m.kind)
 		}
 	}
 	return sdp.String(), nil

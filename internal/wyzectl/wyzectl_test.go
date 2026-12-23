@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -65,9 +66,17 @@ func TestClient_MethodRouting(t *testing.T) {
 		{"spotlight off", func(c *Client) error { return c.SetSpotlight(context.Background(), "cam", false) },
 			"/api/wyze/spotlight", `{"on":false}`},
 		{"ir_led on", func(c *Client) error { return c.SetIRLED(context.Background(), "cam", true) },
-			"/api/wyze/ir_led", `{"mode":1}`}, // 850nm long-range
+			"/api/wyze/ir_groups", `{"far":true,"near":false}`},
 		{"ir_led off", func(c *Client) error { return c.SetIRLED(context.Background(), "cam", false) },
-			"/api/wyze/ir_led", `{"mode":2}`}, // 940nm short-range
+			"/api/wyze/ir_groups", `{"far":false,"near":false}`},
+		{"night_trigger", func(c *Client) error { return c.SetNightTrigger(context.Background(), "cam", NightTriggerDusk) },
+			"/api/wyze/night_trigger", `{"trigger":"dusk"}`},
+		{"ir_range far", func(c *Client) error { return c.SetIRRange(context.Background(), "cam", IRRangeFar) },
+			"/api/wyze/ir_groups", `{"far":true,"near":false}`},
+		{"ir_range near", func(c *Client) error { return c.SetIRRange(context.Background(), "cam", IRRangeNear) },
+			"/api/wyze/ir_groups", `{"far":false,"near":true}`},
+		{"ir_range off", func(c *Client) error { return c.SetIRRange(context.Background(), "cam", IRRangeOff) },
+			"/api/wyze/ir_groups", `{"far":false,"near":false}`},
 		{"night_vision on", func(c *Client) error { return c.SetNightVision(context.Background(), "cam", NightVisionOn) },
 			"/api/wyze/night_vision", `{"mode":1}`},
 		{"night_vision off", func(c *Client) error { return c.SetNightVision(context.Background(), "cam", NightVisionOff) },
@@ -260,6 +269,96 @@ func TestClient_502_ClosedSession_CameraOffline(t *testing.T) {
 	c = newClient(srv.URL)
 	if _, err := c.GetParams(context.Background(), "cam"); err == nil || errors.Is(err, ErrCameraOffline) {
 		t.Errorf("err = %v, want a plain 502 error", err)
+	}
+}
+
+func TestSetIRLED_OneIRGroup(t *testing.T) {
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		got = append(got, r.URL.Path+" "+string(b))
+		if r.URL.Path == "/api/wyze/ir_groups" {
+			http.Error(w, "not supported", http.StatusNotImplemented)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	c := newClient(srv.URL)
+	for _, on := range []bool{true, false} {
+		if err := c.SetIRLED(context.Background(), "cam", on); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := []string{
+		`/api/wyze/ir_groups {"far":true,"near":false}`,
+		`/api/wyze/ir_led {"mode":1}`,
+		`/api/wyze/ir_led {"mode":2}`,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("requests %q\nwant %q", got, want)
+	}
+}
+
+func TestGetNightTrigger(t *testing.T) {
+	ctx := context.Background()
+	srv, got := newRecorder(t, http.StatusOK, `{"trigger":"dark"}`)
+	if v, err := newClient(srv.URL).GetNightTrigger(ctx, "cam"); err != nil || v != NightTriggerDark || len(*got) != 1 {
+		t.Errorf("GetNightTrigger = %q, %v, %d requests", v, err, len(*got))
+	}
+
+	// A camera without the setting is asked once, and still asked for
+	// its IR range.
+	srv, got = newRecorder(t, http.StatusNotImplemented, "not supported")
+	c := newClient(srv.URL)
+	for range 3 {
+		if _, err := c.GetNightTrigger(ctx, "cam"); err == nil {
+			t.Error("err = nil, want error")
+		}
+	}
+	_, _ = c.GetIRRange(ctx, "cam")
+	if len(*got) != 2 {
+		t.Errorf("%d requests, want 2", len(*got))
+	}
+}
+
+func TestGetIRRange(t *testing.T) {
+	ctx := context.Background()
+	for body, want := range map[string]IRRange{
+		`{"far":true,"near":true}`:   IRRangeFar,
+		`{"far":true,"near":false}`:  IRRangeFar,
+		`{"far":false,"near":true}`:  IRRangeNear,
+		`{"far":false,"near":false}`: IRRangeOff,
+	} {
+		srv, _ := newRecorder(t, http.StatusOK, body)
+		if got, err := newClient(srv.URL).GetIRRange(ctx, "cam"); err != nil || got != want {
+			t.Errorf("%s = %q, %v, want %q", body, got, err, want)
+		}
+	}
+
+	for _, tt := range []struct {
+		name   string
+		status int
+		body   string
+		want   int // requests from 5 calls
+	}{
+		{"no answer", http.StatusBadGateway, "timeout", optionalTries},
+		{"one IR group", http.StatusNotImplemented, "not supported", 1},
+		{"go2rtc without the endpoint", http.StatusNotFound, "404 page not found", 1},
+		{"no session", http.StatusNotFound, "src not found", 5},
+	} {
+		srv, got := newRecorder(t, tt.status, tt.body)
+		c := newClient(srv.URL)
+		for _, cl := range []*Client{c, c, c, c, c.Woken()} {
+			if _, err := cl.GetIRRange(ctx, "cam"); err == nil {
+				t.Errorf("%s: err = nil, want error", tt.name)
+			}
+		}
+		if len(*got) != tt.want {
+			t.Errorf("%s: %d requests, want %d", tt.name, len(*got), tt.want)
+		}
+		_, _ = c.GetIRRange(ctx, "other")
+		if len(*got) != tt.want+1 {
+			t.Errorf("%s: another camera was not asked", tt.name)
+		}
 	}
 }
 

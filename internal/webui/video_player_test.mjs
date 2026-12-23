@@ -114,6 +114,7 @@ const {
     bufferRate,
     seekTarget,
     holeSkip,
+    trimPoint,
 } = await import('./static/video-stream.js');
 
 const StreamEl = definedElements.get('video-rtc');
@@ -157,6 +158,8 @@ test('fallbackModeOnDecodeError drops mse and falls back cleanly', () => {
     assert.equal(fallbackModeOnDecodeError('webrtc,mse,hls,mjpeg'), 'webrtc,hls,mjpeg');
     assert.equal(fallbackModeOnDecodeError('mse,hls'), 'hls');
     assert.equal(fallbackModeOnDecodeError(''), 'webrtc,hls,mjpeg');
+    assert.equal(fallbackModeOnDecodeError('mse', false), 'webrtc,mjpeg');
+    assert.equal(fallbackModeOnDecodeError('webrtc,mse,hls,mjpeg', false), 'webrtc,mjpeg');
 });
 
 test('isSafariBrowser and resolveMode detect Safari/iOS WebKit without breaking Chrome/Firefox/Edge', () => {
@@ -216,26 +219,70 @@ test('video-rtc subclass onhls rewrites bridge-proxied playlists to /hls/hls/', 
     assert.ok(decoded.includes('http://192.168.60.13/hls/hls/playlist.m3u8?id=abc'), decoded);
 });
 
-test('video-rtc subclass video error handler falls back from MSE on MEDIA_ERR_DECODE (code 3)', () => {
+// withUserAgent runs fn with navigator.userAgent set to ua.
+function withUserAgent(ua, fn) {
+    const prev = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent: ua } });
+    try {
+        fn();
+    } finally {
+        if (prev) Object.defineProperty(globalThis, 'navigator', prev);
+        else delete globalThis.navigator;
+    }
+}
+
+const CHROME_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36';
+const SAFARI_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15';
+
+// failingPlayer returns an MSE player and a function that gives it a
+// media error with this code, on a new socket each time.
+function failingPlayer() {
     const el = new StreamEl();
-    el.mode = 'mse';
     el.oninit();
+    el.mode = 'mse';
     el.mseCodecs = 'video/mp4; codecs="avc1.640029,mp4a.40.2"';
-    el.ws = new globalThis.WebSocket('ws://localhost/ws?src=cam');
+    return [el, code => {
+        el.ws = new globalThis.WebSocket('ws://localhost/ws?src=cam');
+        el.video.error = { code, message: 'test' };
+        el.video.dispatchEvent('error');
+        assert.equal(el.ws.closed, true);
+    }];
+}
 
-    // Non-decode error (code 2) keeps mode intact and closes ws.
-    el.video.error = { code: 2, message: 'network' };
-    el.video.dispatchEvent('error');
+test('a media error that is not a decode error keeps MSE', () => withUserAgent(CHROME_UA, () => {
+    const [el, fail] = failingPlayer();
+    for (let i = 0; i < 5; i++) fail(2);
     assert.equal(el.mode, 'mse');
-    assert.equal(el.ws.closed, true);
+}));
 
-    // Decode error (code 3) strips MSE so next reconnect uses WebRTC/HLS.
-    el.ws = new globalThis.WebSocket('ws://localhost/ws?src=cam');
-    el.video.error = { code: 3, message: 'Media failed to decode' };
-    el.video.dispatchEvent('error');
+test('Chrome drops MSE only when decode errors repeat, and never uses HLS', () => withUserAgent(CHROME_UA, () => {
+    const realNow = Date.now;
+    let now = 1_000_000;
+    Date.now = () => now;
+    try {
+        const [el, fail] = failingPlayer();
+        for (let i = 0; i < 5; i++) {
+            fail(3);
+            assert.equal(el.mode, 'mse', 'one error in a minute is one bad frame');
+            now += 60_000;
+        }
+        fail(3);
+        now += 15_000;
+        fail(3);
+        assert.equal(el.mode, 'mse');
+        now += 15_000;
+        fail(3);
+        assert.equal(el.mode, 'webrtc,mjpeg');
+    } finally {
+        Date.now = realNow;
+    }
+}));
+
+test('Safari drops MSE on the first decode error and keeps HLS', () => withUserAgent(SAFARI_UA, () => {
+    const [el, fail] = failingPlayer();
+    fail(3);
     assert.equal(el.mode, 'webrtc,hls,mjpeg');
-    assert.equal(el.ws.closed, true);
-});
+}));
 
 test('video-rtc subclass MSE staging buffer grows beyond 2MB and resets cleanly past 8MB cap', () => {
     const appended = [];
@@ -403,6 +450,21 @@ test('video-stream watchdog preserves firstDialAt across auto-reconnects so DIAL
         globalThis.document.hidden = false;
     } finally {
         Date.now = realNow;
+    }
+});
+
+// Plays a stream as the browser does: remove() goes on to the next
+// keyframe, and the picture stops when its data is gone.
+test('the trim never removes the picture that plays now', () => {
+    for (const keyframe of [2, 4, 8]) {
+        let start = 0;
+        for (let end = 0; end < 120; end += 0.05) {
+            const t = Math.max(0, end - 2.5);
+            const cut = trimPoint(start, t);
+            if (cut > start) start = Math.ceil(cut / keyframe) * keyframe;
+            assert.ok(start <= t, `keyframes ${keyframe}s apart: removed up to ${start}, playing ${t}`);
+        }
+        assert.ok(start > 90, 'old data must go');
     }
 });
 

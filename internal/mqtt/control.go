@@ -9,6 +9,7 @@ import (
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/camcmd"
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
 )
 
@@ -56,6 +57,51 @@ func (c *Client) SetCameraControl(ctl cameraControl, sirenEnabled bool) {
 	}
 }
 
+// lakeControl turns a Lake camera through its live session. *lake.Remote
+// has it.
+type lakeControl interface {
+	Step(ctx context.Context, cam string, dir wyzectl.RotationDirection, deg int) error
+	GoToPoint(cam string, info wyzeapi.CameraInfo, n int) error
+}
+
+// SetLakeControl attaches the pan/tilt of the Lake cameras.
+func (c *Client) SetLakeControl(l lakeControl) {
+	c.lake = l
+}
+
+// lakeStepDegrees is how far rotary_action turns a Lake camera. A move with
+// no end would run to the travel limit.
+const lakeStepDegrees = 15
+
+// applyLakeSet runs the pan/tilt commands that a Lake camera takes.
+func (c *Client) applyLakeSet(ctx context.Context, camName string, info wyzeapi.CameraInfo, property, raw string) {
+	var err error
+	switch property {
+	case "rotary_action":
+		dir, _, ok := parseRotaryAction(raw)
+		if !ok {
+			c.rejectPayload(camName, property, raw)
+			return
+		}
+		err = c.lake.Step(ctx, camName, dir, lakeStepDegrees)
+	case "cruise_point":
+		n, convErr := strconv.Atoi(strings.TrimSpace(raw))
+		if convErr != nil || n < 1 {
+			c.rejectPayload(camName, property, raw)
+			return
+		}
+		if err = c.lake.GoToPoint(camName, info, n); err == nil {
+			c.publish(fmt.Sprintf("%s/%s/cruise_point", c.topic, camName), strconv.Itoa(n), true)
+		}
+	default:
+		c.log.Warn().Str("cam", camName).Str("property", property).Msg("a Lake camera does not take this command")
+		return
+	}
+	if err != nil {
+		c.log.Warn().Err(err).Str("cam", camName).Str("property", property).Msg("Lake pan/tilt failed")
+	}
+}
+
 // SetGwellControl attaches gwell-proxy's settings control.
 func (c *Client) SetGwellControl(g camcmd.Gwell) {
 	c.gwell = g
@@ -83,28 +129,34 @@ func (c *Client) applySetting(camName string, cam *camera.Camera, property, topi
 	}
 	c.runOrdered(camName, func() {
 		err := c.cmd.Set(ctx, target, property, raw, func(publish string) {
+			c.noteCloudSet(camName)
 			c.publish(fmt.Sprintf("%s/%s/%s", c.topic, camName, topic), publish, true)
 		})
 		if err != nil {
 			c.log.Warn().Err(err).Str("cam", camName).Str("property", property).Msg("camera setting failed")
+			return
 		}
+		c.rereadIR(camName, property)
 	})
 }
 
 func (c *Client) applyTutkSet(camName string, cam *camera.Camera, property, raw string) {
+	ctx := c.rootCtx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	info := cam.GetInfo()
+	if c.lake != nil && info.IsLakeStreamer() && info.IsPanCam() {
+		c.applyLakeSet(ctx, camName, info, property, raw)
+		return
+	}
 	if c.ctl == nil {
 		c.log.Warn().Str("cam", camName).Str("property", property).Msg("camera control client is not configured")
 		return
 	}
-	info := cam.GetInfo()
 	if !cam.UsesTUTK() {
 		c.log.Warn().Str("cam", camName).Str("property", property).Msg("command needs a live TUTK session")
 		return
-	}
-
-	ctx := c.rootCtx
-	if ctx == nil {
-		ctx = context.Background()
 	}
 
 	var err error

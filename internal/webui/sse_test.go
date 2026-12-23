@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -93,4 +94,28 @@ func TestSSEHub_SendJSON(t *testing.T) {
 func TestSSEHub_IsHandler(t *testing.T) {
 	hub := NewSSEHub(zerolog.Nop())
 	var _ http.HandlerFunc = hub.ServeHTTP
+}
+
+func TestSSE_OutlivesWriteTimeout(t *testing.T) {
+	// The server's WriteTimeout must not end the event stream: an event
+	// sent after it arrives.
+	srv, _ := testServer(t)
+	ts := httptest.NewUnstartedServer(srv.handler())
+	ts.Config.WriteTimeout = 100 * time.Millisecond
+	ts.Start()
+	defer ts.Close()
+
+	resp, err := http.Get(ts.URL + "/events")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	time.Sleep(300 * time.Millisecond)
+	srv.SSE().Send("late", "1")
+	srv.SSE().Close()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil || !strings.Contains(string(body), "event: late") {
+		t.Errorf("err = %v, body = %q", err, body)
+	}
 }

@@ -448,7 +448,10 @@ gh run watch <run-id> --exit-status
 ```
 
 **4. Push the release commit and open the PR.** Write the PR text to a
-file first.
+file first. A push that changes only the stable add-on and
+`BACKLOG_ANALYSIS.md` starts no edge build. If another push adds an
+`edge: publish ... [skip ci]` commit while the PR is open, the required
+check never starts: push one more commit without `[skip ci]`.
 
 ```bash
 git pull --rebase

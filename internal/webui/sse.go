@@ -60,6 +60,10 @@ func (h *SSEHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Connection", "keep-alive")
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 
+	// The server's WriteTimeout would end the stream, and the event
+	// written then is lost.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
+
 	ch := make(chan string, 64)
 
 	h.mu.Lock()

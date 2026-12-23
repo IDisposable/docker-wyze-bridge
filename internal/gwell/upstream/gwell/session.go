@@ -132,6 +132,10 @@ type SessionConfig struct {
 	OnStreaming func()
 }
 
+// ErrNoDeviceList means the server did not send the account's device
+// list. It does so when a session opens soon after another one.
+var ErrNoDeviceList = errors.New("no devices from InitInfoResp")
+
 // ErrStreamStalled is returned by Run when the stream loop sees no media
 // for SessionConfig.StallTimeout, or when its only transport (the TCP
 // relay) is gone.
@@ -474,7 +478,7 @@ func (s *Session) initInfo() error {
 	}
 
 	if len(s.devices) == 0 {
-		return fmt.Errorf("no devices from InitInfoResp")
+		return ErrNoDeviceList
 	}
 
 	// Select target device. A camera that is not in the list (offline) must

@@ -21,8 +21,10 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/gwellctl"
 	"github.com/IDisposable/docker-wyze-bridge/internal/hacore"
 	"github.com/IDisposable/docker-wyze-bridge/internal/issues"
+	"github.com/IDisposable/docker-wyze-bridge/internal/lake"
 	"github.com/IDisposable/docker-wyze-bridge/internal/lanresolve"
 	"github.com/IDisposable/docker-wyze-bridge/internal/mqtt"
+	"github.com/IDisposable/docker-wyze-bridge/internal/onvif"
 	"github.com/IDisposable/docker-wyze-bridge/internal/proc"
 	"github.com/IDisposable/docker-wyze-bridge/internal/recording"
 	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
@@ -205,7 +207,7 @@ func main() {
 	)
 
 	camMgr.OnProtocolFallback(func(camName, oldProtocol, newProtocol string, streak int) {
-		if newProtocol == "tutk" {
+		if newProtocol != "webrtc" {
 			issueReg.Resolve("camera/fallback/" + camName)
 			return
 		}
@@ -215,22 +217,24 @@ func main() {
 			Scope:    "camera",
 			Camera:   camName,
 			Message:  fmt.Sprintf("Auto-promoted %s → %s after %d consecutive failures", oldProtocol, newProtocol, streak),
-			Detail:   "Wyze's newer firmware disables TUTK on some models (notably HL_CAM4); the WebRTC path via mars-webcsrv still works. If WebRTC also fails to deliver video, the camera automatically demotes back to TUTK. Set TUTK_FALLBACK_THRESHOLD=0 to disable the auto-promotion.",
+			Detail:   "Wyze's newer firmware disables TUTK on some models (notably HL_CAM4), and a Gwell camera needs a direct LAN path to the bridge. The WebRTC path via mars-webcsrv can still work. If WebRTC also fails to deliver video, the camera goes back to its own protocol. Set TUTK_FALLBACK_THRESHOLD=0 to disable the auto-promotion.",
 		})
 	})
 
 	webuiLog := log.With().Str("c", "webui").Logger()
+	lakeRemote := lake.NewRemote(apiClient.GetWaypoints)
 	webServer := webui.NewServer(webui.Options{
-		Config:    cfg,
-		CameraMgr: camMgr,
-		Version:   Version,
-		Log:       webuiLog,
-		RootCtx:   ctx,
-		Issues:    issueReg,
-		Mars:      apiClient,
-		KVS:       kvsAdapter{api: apiClient},
-		Lake:      apiClient,
-		Cloud:     apiClient,
+		LakeRemote: lakeRemote,
+		Config:     cfg,
+		CameraMgr:  camMgr,
+		Version:    Version,
+		Log:        webuiLog,
+		RootCtx:    ctx,
+		Issues:     issueReg,
+		Mars:       apiClient,
+		KVS:        kvsAdapter{api: apiClient},
+		Lake:       apiClient,
+		Cloud:      apiClient,
 		AuthPhoneID: func() string {
 			if a := apiClient.Auth(); a != nil {
 				return a.PhoneID
@@ -300,9 +304,17 @@ func main() {
 		webServer.AddSidecar(webui.Sidecar{Name: "gwell_proxy", Label: "gwell-proxy", Restart: gwellProxy.Restart})
 	}
 
-	mqttClient := setupMQTT(ctx, cfg, camMgr, apiClient, go2rtcAPI, go2rtcMgr, gwellProxy)
+	mqttClient := setupMQTT(ctx, cfg, camMgr, apiClient, go2rtcAPI, go2rtcMgr, gwellProxy, lakeRemote)
 	webhookClient := setupWebhooks(cfg)
-	setupONVIF(ctx, cfg, camMgr, go2rtcAPI)
+	if srv := setupONVIF(ctx, cfg, state, apiClient, camMgr, go2rtcAPI, lakeRemote); srv != nil {
+		// The add-on is on the host network, so it knows its LAN address.
+		host := cfg.BridgeIP
+		if cfg.HAAddon {
+			host = onvif.LANHost(host)
+		}
+		user, _ := onvifCreds(cfg)
+		webServer.SetONVIF(webui.ONVIF{Host: host, User: user, Devices: srv.Devices, SetPort: srv.SetPort})
+	}
 
 	// A property set from the WebUI (flip, night vision) is mirrored to
 	// the MQTT state topic so HA's switches don't show the old value.
@@ -390,7 +402,7 @@ func main() {
 	if mqttClient != nil {
 		startedAt := time.Now()
 		go safe.Loop(ctx, "mqtt param poller", func(ctx context.Context) { mqttClient.RunParamPoller(ctx, 0) })
-		go safe.Loop(ctx, "mqtt cloud poller", func(ctx context.Context) { mqttClient.RunCloudPoller(ctx, 0) })
+		go safe.Loop(ctx, "mqtt cloud poller", mqttClient.RunCloudPoller)
 		go safe.Loop(ctx, "mqtt metrics", func(ctx context.Context) {
 			mqttClient.RunMetricsPublisher(ctx, 30*time.Second,
 				func() int { return int(time.Since(startedAt).Seconds()) },
@@ -531,7 +543,7 @@ func (h *gwellProxyHandle) Stop(ctx context.Context) error {
 	}
 }
 
-func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, apiClient *wyzeapi.Client, go2rtcAPI *go2rtcmgr.APIClient, go2rtcMgr *go2rtcmgr.Manager, gwellProxy *gwellProxyHandle) *mqtt.Client {
+func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, apiClient *wyzeapi.Client, go2rtcAPI *go2rtcmgr.APIClient, go2rtcMgr *go2rtcmgr.Manager, gwellProxy *gwellProxyHandle, lakeRemote *lake.Remote) *mqtt.Client {
 	if !cfg.MQTTEnabled {
 		return nil
 	}
@@ -563,6 +575,7 @@ func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, 
 	ctl := wyzectl.NewClient(ctlBase, mqttLog)
 	ctl.SetBasicAuth(go2rtcAPI.BasicAuthCreds())
 	mqttClient.SetCameraControl(ctl, cfg.SirenEnabled)
+	mqttClient.SetLakeControl(lakeRemote)
 	if cfg.GwellEnabled {
 		mqttClient.SetGwellControl(gwellctl.New(cfg.GwellProxyPort()))
 	}

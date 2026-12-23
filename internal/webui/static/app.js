@@ -10,6 +10,7 @@
     // SSE connection for real-time updates
     let eventSource = null;
     let reloadTimer = null;
+    let reconnectTimer = null;
 
     function connectSSE() {
         if (eventSource) {
@@ -17,6 +18,10 @@
         }
 
         eventSource = new EventSource(B + '/events');
+
+        // Events sent before the connection opened are lost: read the
+        // current state of each camera.
+        eventSource.onopen = syncCameras;
 
         eventSource.addEventListener('camera_state', function(e) {
             const data = JSON.parse(e.data);
@@ -91,9 +96,26 @@
         });
 
         eventSource.onerror = function() {
-            // Reconnect after a delay
-            setTimeout(connectSSE, 5000);
+            // Close it, or the browser reconnects too.
+            eventSource.close();
+            clearTimeout(reconnectTimer);
+            reconnectTimer = setTimeout(connectSSE, 3000);
         };
+    }
+
+    function syncCameras() {
+        if (!document.querySelector('[data-cam]')) return;
+        fetch(B + '/api/cameras')
+            .then(function(resp) { return resp.json(); })
+            .then(function(cams) {
+                cams.forEach(function(cam) {
+                    updateCameraState(cam.name, cam.state, cam.quality);
+                    updateVideoUI(cam);
+                    updateLanHint(cam.name, cam.lan_absent, cam.lan_sweep_misses);
+                });
+                refreshChips();
+            })
+            .catch(function(err) { console.error('Camera state read failed:', err); });
     }
 
     // Video badge (grid + detail page) and the detail page's last video
@@ -150,12 +172,24 @@
             badge.className = 'state-badge ' + state;
             if (degraded && state === 'streaming') badge.classList.add('degraded');
         }
+        if (state === 'streaming') addPlayer(card);
 
         // Update quality on detail page
         const qualityEl = document.getElementById('quality');
         if (qualityEl && quality) {
             qualityEl.textContent = quality;
         }
+    }
+
+    // A tile drawn before its camera connected has a still picture. Put
+    // the player in its place.
+    function addPlayer(card) {
+        const preview = card.querySelector('.camera-preview');
+        const tpl = preview && preview.querySelector('template.player');
+        if (!tpl) return;
+        const img = preview.querySelector('img');
+        if (img) img.remove();
+        tpl.replaceWith(tpl.content.cloneNode(true));
     }
 
     // Camera actions (used on detail page)
@@ -189,6 +223,17 @@
     // Marks the button of each property whose value matches the camera's,
     // and fills the number fields (bitrate, fps).
     function markSettings(settings) {
+        // irled and ir_range switch the same LEDs. Only a camera with far
+        // and near IR LEDs reports ir_range.
+        if (settings.ir_range) {
+            settings.irled = settings.ir_range === 'off' ? 'off' : 'on';
+            document.querySelectorAll('.ir-range').forEach(function(el) { el.hidden = false; });
+        } else if (settings.irled) {
+            settings.ir_range = settings.irled === 'off' ? 'off' : 'far';
+        }
+        if (settings.night_trigger) {
+            document.querySelectorAll('.night-trigger').forEach(function(el) { el.hidden = false; });
+        }
         document.querySelectorAll('.prop-btn, .act-btn[data-property]').forEach(function(btn) {
             const prop = btn.getAttribute('data-property');
             if (!(prop in settings)) return;
@@ -449,6 +494,37 @@
                     sel.value = btn.dataset.all;
                     chain = chain.then(function() { return send(sel); });
                 });
+            });
+        });
+    }
+
+    // ONVIF ports: save one, then load the page again for the new address.
+    function wireONVIFPorts() {
+        document.querySelectorAll('.onvif-port').forEach(function(form) {
+            form.addEventListener('submit', function(e) {
+                e.preventDefault();
+                const status = form.querySelector('.quality-status');
+                const btn = form.querySelector('button');
+                btn.disabled = true;
+                status.textContent = 'Saving…';
+                status.className = 'quality-status';
+                fetch(B + '/api/onvif/port', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ device: form.dataset.device, port: Number(form.elements.port.value) })
+                })
+                    .then(function(resp) {
+                        return resp.json().then(function(data) {
+                            if (!resp.ok) throw new Error(data.error || (resp.status + ' ' + resp.statusText));
+                            location.reload();
+                        });
+                    })
+                    .catch(function(err) {
+                        console.error('ONVIF port change failed:', err);
+                        status.textContent = String(err.message || err);
+                        status.className = 'quality-status failed';
+                        btn.disabled = false;
+                    });
             });
         });
     }
@@ -909,6 +985,7 @@
         wirePinForms();
         wireRulesForm();
         wireQualityTable();
+        wireONVIFPorts();
         wireLockButton();
         wireDragHandles();
         wireRotateButtons();
@@ -925,7 +1002,7 @@
         init();
     }
 
-    // ── Pan / tilt (camera detail page, TUTK pan cams only) ──────────
+    // ── Pan / tilt (camera detail page, TUTK and Lake pan cams) ──────
     // Press-and-hold: "move" on press, "stop" on release. The motor
     // keeps turning until stopped or it reaches a travel limit.
     function initPTZ() {
@@ -933,6 +1010,8 @@
         if (!box) return;
         var cam = box.getAttribute('data-cam');
         var posEl = box.querySelector('.ptz-pos');
+        // Only a TUTK camera has a speed, a home position and a position
+        // to read.
         var speedEl = box.querySelector('.ptz-speed input');
         var moving = null;
         var pending = [];   // cancel functions for hold timers not yet fired
@@ -959,6 +1038,7 @@
         }
 
         function refresh() {
+            if (!speedEl) return;
             fetch(B + '/api/cameras/' + cam + '/ptz').then(function(r) {
                 return r.ok ? r.json() : null;
             }).then(function(j) {
@@ -975,7 +1055,9 @@
         function start(dir) {
             if (moving === dir) return;
             moving = dir;
-            api({ action: 'move', direction: dir, speed: parseInt(speedEl.value, 10) }).catch(showError);
+            var body = { action: 'move', direction: dir };
+            if (speedEl) body.speed = parseInt(speedEl.value, 10);
+            api(body).catch(showError);
         }
 
         function stop() {

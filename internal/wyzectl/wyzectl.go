@@ -33,6 +33,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -56,6 +57,8 @@ type Client struct {
 	// from #123). Both empty = no auth header sent.
 	authUsername string
 	authPassword string
+
+	ir, night *support
 }
 
 // NewClient constructs a wyzectl Client. baseURL is the go2rtc HTTP
@@ -68,6 +71,8 @@ func NewClient(baseURL string, log zerolog.Logger) *Client {
 		baseURL:    baseURL,
 		httpClient: &http.Client{Timeout: 5 * time.Second},
 		log:        log,
+		ir:         &support{cams: map[string]supportState{}},
+		night:      &support{cams: map[string]supportState{}},
 	}
 }
 
@@ -160,20 +165,13 @@ func ParseNightVisionMode(raw string) (NightVisionMode, bool) {
 	return 0, false
 }
 
-// IRLEDMode toggles the camera IR LED wavelength / power.
-// Byte values match K10046SetIRLEDStatus (wyzecam
-// tutk_protocol.py:444).
-//
-// The naming reflects the actual optics: value 1 enables the 850nm
-// long-range IR LEDs; value 2 selects the 940nm short-range mode
-// (also colloquially "off" because it's used for close-up illumination
-// only). We surface as on/off in MQTT for user simplicity but expose
-// the raw modes here so callers can offer both if desired.
+// IRLEDMode is the K10046 value (wyzecam tutk_protocol.py:444). On a camera
+// with far and near IR LEDs it switches the far ones only (tested on a V3).
 type IRLEDMode byte
 
 const (
-	IRLEDLongRange  IRLEDMode = 1 // 850nm; MQTT "on"
-	IRLEDShortRange IRLEDMode = 2 // 940nm; MQTT "off"
+	IRLEDOn  IRLEDMode = 1
+	IRLEDOff IRLEDMode = 2
 )
 
 // SetSpotlight toggles the visible-light spotlight on hardware that has
@@ -184,15 +182,174 @@ func (c *Client) SetSpotlight(ctx context.Context, cam string, on bool) error {
 	return c.postJSON(ctx, cam, "spotlight", map[string]bool{"on": on})
 }
 
-// SetIRLED toggles the IR illuminator. Silent no-op on cameras without
-// IR LEDs. See IRLEDMode for the semantic mapping.
-// K10046SetIRLEDStatus, payload `[mode:1]` where 1=on (850nm), 2=off (940nm).
+// SetIRLED toggles the IR illuminator. On a camera with far and near IR
+// LEDs, on is far and off turns off both. Any other camera takes
+// K10046SetIRLEDStatus, payload `[mode:1]`, a silent no-op without IR LEDs.
 func (c *Client) SetIRLED(ctx context.Context, cam string, on bool) error {
-	mode := IRLEDShortRange
+	mode, r := IRLEDOff, IRRangeOff
 	if on {
-		mode = IRLEDLongRange
+		mode, r = IRLEDOn, IRRangeFar
+	}
+	if !c.ir.skip(cam) {
+		if err := c.SetIRRange(ctx, cam, r); err == nil || errors.Is(err, ErrCameraOffline) {
+			return err
+		}
 	}
 	return c.postJSON(ctx, cam, "ir_led", map[string]byte{"mode": byte(mode)})
+}
+
+// IRRange says which IR LEDs a camera with far and near LEDs uses.
+type IRRange string
+
+const (
+	IRRangeOff  IRRange = "off"
+	IRRangeNear IRRange = "near"
+	IRRangeFar  IRRange = "far"
+)
+
+// ParseIRRange accepts "off", "near" and "far".
+func ParseIRRange(raw string) (IRRange, bool) {
+	switch r := IRRange(raw); r {
+	case IRRangeOff, IRRangeNear, IRRangeFar:
+		return r, true
+	}
+	return "", false
+}
+
+// ErrNoIRRange is returned for a camera that does not report far and near
+// IR LEDs.
+var ErrNoIRRange = errors.New("wyzectl: camera has no far and near IR LEDs")
+
+// After optionalTries commands with no answer, the client does not ask a camera
+// for optionalRetry. Each unanswered command takes some seconds.
+const (
+	optionalTries = 3
+	optionalRetry = time.Hour
+)
+
+// support remembers which cameras answer an optional command. The copies
+// from Woken share it.
+type support struct {
+	mu   sync.Mutex
+	cams map[string]supportState
+}
+
+type supportState struct {
+	answers bool
+	fails   int
+	last    time.Time
+}
+
+func (s *support) skip(cam string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st := s.cams[cam]
+	return !st.answers && st.fails >= optionalTries && time.Since(st.last) < optionalRetry
+}
+
+// note records the result of an optional command. An error that says
+// nothing about the camera is not counted.
+func (s *support) note(cam string, err error) {
+	var transport *url.Error
+	fails := 0
+	switch {
+	case err == nil:
+	case errors.Is(err, ErrControlNotSupported), errors.Is(err, ErrModelNotSupported):
+		fails = optionalTries
+	case errors.Is(err, ErrCameraOffline), errors.As(err, &transport):
+		return
+	default:
+		fails = 1
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st := s.cams[cam]
+	s.cams[cam] = supportState{
+		answers: st.answers || err == nil,
+		fails:   st.fails + fails,
+		last:    time.Now(),
+	}
+}
+
+// NightTrigger says when automatic night vision switches on.
+type NightTrigger string
+
+const (
+	NightTriggerDusk NightTrigger = "dusk"
+	NightTriggerDark NightTrigger = "dark"
+)
+
+// ParseNightTrigger accepts "dusk" and "dark".
+func ParseNightTrigger(raw string) (NightTrigger, bool) {
+	switch v := NightTrigger(raw); v {
+	case NightTriggerDusk, NightTriggerDark:
+		return v, true
+	}
+	return "", false
+}
+
+// ErrNoNightTrigger is returned for a camera that does not report the
+// setting.
+var ErrNoNightTrigger = errors.New("wyzectl: camera has no night vision trigger")
+
+type nightTrigger struct {
+	Trigger NightTrigger `json:"trigger"`
+}
+
+// SetNightTrigger selects when automatic night vision switches on.
+// K10626, `[1]` dusk, `[2]` dark. go2rtc waits for the camera's reply.
+func (c *Client) SetNightTrigger(ctx context.Context, cam string, v NightTrigger) error {
+	err := c.postJSON(ctx, cam, "night_trigger", nightTrigger{v})
+	c.night.note(cam, err)
+	return err
+}
+
+// GetNightTrigger reads when automatic night vision switches on (K10624).
+func (c *Client) GetNightTrigger(ctx context.Context, cam string) (NightTrigger, error) {
+	if c.night.skip(cam) {
+		return "", ErrNoNightTrigger
+	}
+	var t nightTrigger
+	err := c.getJSON(ctx, cam, "night_trigger", &t)
+	c.night.note(cam, err)
+	if err != nil {
+		return "", err
+	}
+	return t.Trigger, nil
+}
+
+type irGroups struct {
+	Far  bool `json:"far"`
+	Near bool `json:"near"`
+}
+
+// SetIRRange turns on the far or the near IR LEDs, or turns off both.
+// K10622, `[2, 1, far, 2, near]`, 1 on, 2 off. go2rtc waits for the
+// camera's reply.
+func (c *Client) SetIRRange(ctx context.Context, cam string, r IRRange) error {
+	err := c.postJSON(ctx, cam, "ir_groups", irGroups{Far: r == IRRangeFar, Near: r == IRRangeNear})
+	c.ir.note(cam, err)
+	return err
+}
+
+// GetIRRange reads the far and near IR LEDs (K10620). Both on is far: the
+// near LEDs then make no visible difference.
+func (c *Client) GetIRRange(ctx context.Context, cam string) (IRRange, error) {
+	if c.ir.skip(cam) {
+		return "", ErrNoIRRange
+	}
+	var g irGroups
+	err := c.getJSON(ctx, cam, "ir_groups", &g)
+	c.ir.note(cam, err)
+	switch {
+	case err != nil:
+		return "", err
+	case g.Far:
+		return IRRangeFar, nil
+	case g.Near:
+		return IRRangeNear, nil
+	}
+	return IRRangeOff, nil
 }
 
 // SetNightVision picks on/off/auto.

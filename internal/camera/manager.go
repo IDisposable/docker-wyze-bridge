@@ -200,23 +200,7 @@ func (m *Manager) Discover(ctx context.Context) error {
 	}
 
 	// Filter out unsupported and user-filtered cameras.
-	// Gwell-protocol cameras only get into the registry when
-	// GWELL_ENABLED=true; gwell-proxy (spawned from cmd/wyze-bridge)
-	// owns their actual streaming via the /internal/wyze/* shim.
-	// When the flag is off, we preserve the pre-4.0 "skip" behavior
-	// so folks without GW_ cameras don't pay the subprocess cost.
-	var supported []wyzeapi.CameraInfo
-	for _, cam := range cameras {
-		if cam.IsGwell() && !m.cfg.GwellEnabled {
-			m.log.Debug().
-				Str("cam", cam.Nickname).
-				Str("model", cam.Model).
-				Msg("skipping Gwell camera (GWELL_ENABLED=false)")
-			continue
-		}
-		supported = append(supported, cam)
-	}
-
+	supported := m.supportedCameras(cameras)
 	filtered, dropped := m.applyRules(m.dropIgnored(m.filter.Apply(supported)))
 
 	m.log.Info().
@@ -254,6 +238,9 @@ func (m *Manager) Discover(ctx context.Context) error {
 				m.cfg.CamAudio(name),
 				m.cfg.CamRecord(name),
 			)
+			if m.needsGwellProxy(info) {
+				cam.SetForceWebRTC(true)
+			}
 			m.applyPinLocked(cam)
 			m.applyQualityLocked(cam)
 			m.cameras[name] = cam
@@ -340,15 +327,15 @@ func (m *Manager) ConnectAll(ctx context.Context) {
 // API. The stream URL is picked by protocol:
 //
 //   - TUTK: wyze:// source — go2rtc dials the camera directly.
-//   - WebRTC (GW_BE1 / GW_DBD / any Gwell model without a LAN IP):
+//   - WebRTC (GW_BE1, AN_RDB1, HL_BC, LD_CFP, and promoted cameras):
 //     webrtc:http://loopback/internal/wyze/webrtc/<cam>#format=wyze —
 //     go2rtc's native handler fetches the Wyze KVS signaling URL from
 //     our shim and dials Wyze's mars-webcsrv itself.
-//   - Lake (Pan v4, Bulb Cam Pan, Solar Cam Pan):
+//   - Lake (Pan v4, Bulb Cam Pan, Solar Cam Pan, Battery Video Doorbell):
 //     webrtc:ws://loopback/internal/wyze/lake/<cam>#format=lake, where
 //     our shim does the Agora signaling.
-//   - Gwell P2P (OG, Window Cam): http://loopback/stream/<MAC> on
-//     gwell-proxy, which serves the camera as MPEG-TS.
+//   - Gwell P2P (the GW_ models but GW_BE1): http://loopback/stream/<MAC>
+//     on gwell-proxy, which serves the camera as MPEG-TS.
 func (m *Manager) connectCamera(ctx context.Context, cam *Camera) {
 	if cam.streams.stopped.Load() {
 		return
@@ -516,7 +503,7 @@ func (m *Manager) HealthCheck(ctx context.Context) {
 			// never delivers frames. The current-protocol lookup is
 			// per-call (streamSourceFor is idempotent).
 			_, protocol := m.streamSourceFor(cam)
-			m.recordTUTKFailure(cam, protocol)
+			m.recordRouteFailure(cam, protocol)
 			continue
 		}
 		m.observeVideo(cam, info, now, true)
@@ -526,8 +513,10 @@ func (m *Manager) HealthCheck(ctx context.Context) {
 // RunDiscoveryLoop runs the discovery + connect + health check loop.
 func (m *Manager) RunDiscoveryLoop(ctx context.Context) {
 	// Initial discovery
+	var retryC <-chan time.Time
 	if err := m.Discover(ctx); err != nil {
 		m.log.Error().Err(err).Msg("initial discovery failed")
+		retryC = time.After(discoveryRetryWait(err))
 	}
 	m.ConnectAll(ctx)
 
@@ -562,8 +551,18 @@ func (m *Manager) RunDiscoveryLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-refreshTicker.C:
+			retryC = nil
 			if err := m.Discover(ctx); err != nil {
 				m.log.Error().Err(err).Msg("discovery refresh failed")
+				retryC = time.After(discoveryRetryWait(err))
+			}
+			m.ConnectAll(ctx)
+		case <-retryC:
+			retryC = nil
+			if err := m.Discover(ctx); err != nil {
+				m.log.Warn().Err(err).Msg("discovery retry failed")
+				retryC = time.After(discoveryRetryWait(err))
+				continue
 			}
 			m.ConnectAll(ctx)
 		case <-healthTicker.C:
@@ -577,6 +576,16 @@ func (m *Manager) RunDiscoveryLoop(ctx context.Context) {
 			m.RecheckLanIPs(ctx)
 		}
 	}
+}
+
+// discoveryRetry is the wait after a failed discovery, so a short Wyze
+// failure does not cost a full REFRESH_INTERVAL.
+const discoveryRetry = time.Minute
+
+// discoveryRetryWait is the wait before discovery runs again after err:
+// discoveryRetry, or longer when Wyze or a paused login asks for it.
+func discoveryRetryWait(err error) time.Duration {
+	return max(discoveryRetry, wyzeapi.BackoffWait(err))
 }
 
 // firstLanRecheck is how soon after startup the first LAN IP recheck
@@ -749,27 +758,47 @@ func (m *Manager) maybeReportChronic(camName string, errorCount int) {
 
 // promotedWebRTCDemoteThreshold is how many consecutive real WebRTC
 // failures a runtime-promoted camera tolerates (without ever having
-// delivered live video since promotion) before demoting back to TUTK.
-// Giving it 2 attempts covers a transient KVS signaling blip while
-// ensuring a wedged or TUTK-only camera isn't trapped on WebRTC until
-// the next process restart.
+// delivered live video since promotion) before demoting back to its own
+// route. Giving it 2 attempts covers a transient KVS signaling blip while
+// ensuring a wedged camera, or one with no WebRTC, isn't trapped on
+// WebRTC until the next process restart.
 const promotedWebRTCDemoteThreshold = 2
 
-// recordTUTKFailure bumps the camera's TUTK-fail streak and, if the
-// configured threshold is met, flips the camera to the WebRTC path.
-// Returns true if this call promoted the camera. Only counts when we're
-// currently attempting the TUTK protocol — WebRTC / Gwell paths,
-// already-promoted cameras and models with no WebRTC route are skipped.
-// Wyze's 2025-02 firmware
-// disabled TUTK on newer HL_CAM4 units without disabling the
-// mars-webcsrv KVS path, so promotion recovers those cameras without
-// operator intervention.
-func (m *Manager) recordTUTKFailure(cam *Camera, protocol string) bool {
-	return m.recordTUTKFailureAt(cam, protocol, time.Now())
+// supportedCameras drops the cameras that have no route. Without
+// gwell-proxy (GWELL_ENABLED=false) a Gwell camera has only WebRTC.
+func (m *Manager) supportedCameras(cameras []wyzeapi.CameraInfo) []wyzeapi.CameraInfo {
+	var out []wyzeapi.CameraInfo
+	for _, cam := range cameras {
+		if m.needsGwellProxy(cam) && !cam.HasWebRTCRoute() {
+			m.log.Debug().
+				Str("cam", cam.Nickname).
+				Str("model", cam.Model).
+				Msg("skipping Gwell camera (GWELL_ENABLED=false)")
+			continue
+		}
+		out = append(out, cam)
+	}
+	return out
 }
 
-func (m *Manager) recordTUTKFailureAt(cam *Camera, protocol string, now time.Time) bool {
-	if protocol != "tutk" {
+// needsGwellProxy says whether the camera streams through gwell-proxy
+// and GWELL_ENABLED=false turned that off.
+func (m *Manager) needsGwellProxy(info wyzeapi.CameraInfo) bool {
+	return !m.cfg.GwellEnabled && info.IsGwell() && !info.IsWebRTCStreamer()
+}
+
+// recordRouteFailure bumps the camera's fail streak on its own route
+// (TUTK or Gwell) and, if the configured threshold is met, flips the
+// camera to the WebRTC path. Returns true if this call promoted the
+// camera. WebRTC and Lake cameras, already-promoted cameras and models
+// with no WebRTC route are skipped. It recovers an HL_CAM4 whose firmware
+// has no TUTK, and a Gwell camera that the bridge cannot reach on the LAN.
+func (m *Manager) recordRouteFailure(cam *Camera, protocol string) bool {
+	return m.recordRouteFailureAt(cam, protocol, time.Now())
+}
+
+func (m *Manager) recordRouteFailureAt(cam *Camera, protocol string, now time.Time) bool {
+	if protocol != "tutk" && protocol != "gwell" {
 		return false
 	}
 	threshold := m.cfg.TUTKFallbackThreshold
@@ -788,7 +817,7 @@ func (m *Manager) recordTUTKFailureAt(cam *Camera, protocol string, now time.Tim
 	}
 	// A model not flagged NoWebRTC may still have no KVS URL from
 	// /v4/camera/get_streams. If promoted WebRTC delivers no video,
-	// recordPromotedWebRTCFailureAt demotes the camera back to TUTK.
+	// recordPromotedWebRTCFailureAt demotes the camera back.
 	if !cam.setForceWebRTCAt(true, now) {
 		return false
 	}
@@ -796,19 +825,20 @@ func (m *Manager) recordTUTKFailureAt(cam *Camera, protocol string, now time.Tim
 	m.log.Warn().
 		Str("cam", cam.Name()).
 		Str("model", cam.GetInfo().Model).
+		Str("protocol", protocol).
 		Int("streak", streak).
-		Msg("TUTK failing repeatedly, promoting camera to WebRTC")
+		Msg("stream failing repeatedly, promoting camera to WebRTC")
 	if m.onProtocolFallback != nil {
-		m.onProtocolFallback(cam.Name(), "tutk", "webrtc", streak)
+		m.onProtocolFallback(cam.Name(), protocol, "webrtc", streak)
 	}
 	return true
 }
 
 // recordPromotedWebRTCFailureAt tracks real failures on a camera that
-// was runtime-promoted from TUTK to WebRTC (never natively WebRTC).
+// was runtime-promoted to WebRTC (never natively WebRTC).
 // If promoted WebRTC has never delivered live video since promotion and
 // fails promotedWebRTCDemoteThreshold times, the camera is demoted back
-// to TUTK so a temporarily wedged or TUTK-only camera isn't trapped on
+// to its own route so a temporarily wedged camera isn't trapped on
 // WebRTC until a process restart. Once WebRTC delivers even one live
 // video poll after promotion, the camera stays on WebRTC.
 func (m *Manager) recordPromotedWebRTCFailureAt(cam *Camera, protocol string, now time.Time) bool {
@@ -818,6 +848,9 @@ func (m *Manager) recordPromotedWebRTCFailureAt(cam *Camera, protocol string, no
 	info := cam.GetInfo()
 	if info.IsWebRTCStreamer() {
 		return false // natively WebRTC (registry or MODEL_OVERRIDES)
+	}
+	if m.needsGwellProxy(info) {
+		return false // no other route
 	}
 
 	cam.mu.Lock()
@@ -840,14 +873,16 @@ func (m *Manager) recordPromotedWebRTCFailureAt(cam *Camera, protocol string, no
 	cam.tutkFailStreak = 0
 	cam.promotedWebRTCFailStreak = 0
 	cam.mu.Unlock()
+	_, _, own := cam.streamRoute()
 
 	m.log.Warn().
 		Str("cam", cam.Name()).
 		Str("model", info.Model).
 		Int("streak", streak).
-		Msg("promoted WebRTC failed to deliver video, demoting camera back to TUTK")
+		Str("protocol", own).
+		Msg("promoted WebRTC failed to deliver video, demoting camera back")
 	if m.onProtocolFallback != nil {
-		m.onProtocolFallback(cam.Name(), "webrtc", "tutk", streak)
+		m.onProtocolFallback(cam.Name(), "webrtc", own, streak)
 	}
 	return true
 }

@@ -410,11 +410,10 @@ func streamCamera(client *wyzeShimClient, cameraID string, sink io.Writer, stop 
 	}
 
 	// === SERIALIZED SECTION ===
-	// Only one camera does the P2P handshake at a time, so sessions on
-	// the P2P server do not interfere.
-	// Release the handshake lock as soon as this camera streams (or
-	// after cameraStagger at the latest) so the other cameras do not
-	// wait the full stagger on every reconnect.
+	// Only one camera does the P2P handshake at a time, handshakeGap
+	// after the previous one, so sessions on the P2P server do not
+	// interfere. Release the lock as soon as this camera streams or its
+	// session ends, or after cameraStagger at the latest.
 	var unlockOnce sync.Once
 	unlock := func() {
 		unlockOnce.Do(func() {
@@ -423,9 +422,10 @@ func streamCamera(client *wyzeShimClient, cameraID string, sink io.Writer, stop 
 		})
 	}
 	log.Printf("[%s] Waiting for connect lock...", cameraID)
-	connectMu.Lock()
-	// A panic must not keep the lock from the other cameras.
-	defer safe.OnPanic(unlock)
+	if !lockHandshake(cameraID, handshakes.videoReadyAt, stop) {
+		return false, nil
+	}
+	defer unlock()
 	log.Printf("[%s] Acquired connect lock, starting P2P session", cameraID)
 	handshakes.started(time.Now())
 	controlBrk.videoStarting()

@@ -76,9 +76,12 @@ configure the path, the bridge routes based on the model.
 - **TUTK** — go2rtc's built-in `wyze://` source. Direct LAN P2P (or
   cloud-relayed P2P if the camera is remote) for most of the fleet.
 - **Gwell P2P** — `gwell-proxy` sidecar handles Wyze's newer
-  Gwell/IoTVideo LAN-direct UDP protocol for the OG (`GW_GC1`) and
-  the Window Cam (`GW_WC`). Enabled by default (set
-  `GWELL_ENABLED=false` to opt out). go2rtc pulls each camera from
+  Gwell/IoTVideo LAN-direct UDP protocol. Used by each camera with a
+  `GW_` ID except the Doorbell Pro, also when its ID is not in the
+  table. If a camera fails here again and again and Wyze has WebRTC for
+  it, the bridge moves it to WebRTC. Enabled by default; with
+  `GWELL_ENABLED=false` these cameras use WebRTC, and the OG is
+  skipped. go2rtc pulls each camera from
   gwell-proxy as MPEG-TS on loopback port 5081 (`GWELL_PORT`). The
   camera session starts with the first viewer and stops 45 s after
   the last one leaves (`GWELL_LINGER`), so the first picture takes some
@@ -91,11 +94,12 @@ configure the path, the bridge routes based on the model.
   (`GW_GC1_80482C8E1563`) or the bare 12-hex MAC (`80482C8E1563`).
 - **WebRTC (KVS)** — go2rtc's native `#format=wyze` handler dials
   Wyze's `wyze-mars-webcsrv.wyzecam.com` signaling server itself and
-  speaks AWS-KVS WebRTC. Used by doorbells, OG 3X, Pan Duo, and
-  Floodlight Pro.
+  speaks AWS-KVS WebRTC. Used by the Doorbell Pro and Pro 2, the Bulb
+  Cam, and Floodlight Pro.
 - **Lake (Agora)**: the bridge does the Agora signaling, and go2rtc's
   `#format=lake` handler receives the video from the Agora gateway. Used
-  by the Pan v4, the Bulb Cam Pan and the Solar Cam Pan (see
+  by the Pan v4, the Bulb Cam Pan, the Solar Cam Pan and the Battery
+  Video Doorbell (see
   [Lake cameras](#lake-cameras-hl_pan4-hl_bcp-me_wco3)).
 
 | Camera | Wyze ID | Path | Status |
@@ -114,17 +118,19 @@ configure the path, the bridge routes based on the model.
 | Wyze Cam Pan Pro (2K) | `HL_PANP` | TUTK | Should work |
 | Wyze Cam Pan v4 | `HL_PAN4` | Lake (Agora) | Not tested yet, 4K HEVC (see [Lake cameras](#lake-cameras-hl_pan4-hl_bcp-me_wco3)) |
 | Wyze Bulb Cam Pan | `HL_BCP` | Lake (Agora) | Not tested yet, 2K HEVC |
-| Wyze Solar Cam Pan | `ME_WCO3` | Lake (Agora) | Not tested yet ([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)) |
-| Wyze Cam Pan Duo | `GW_DUO` | WebRTC | Confirmed on FW 1.0.0.154 |
+| Wyze Solar Cam Pan | `ME_WCO3` | Lake (Agora) | Video confirmed ([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)) |
+| Wyze Cam Pan Duo | `GW_DUO` | Gwell P2P / WebRTC | Confirmed ([#177](https://github.com/IDisposable/docker-wyze-bridge/issues/177)): both lenses in one 2304x2592 picture. `MODEL_OVERRIDES=GW_DUO:is_webrtc=true` selects WebRTC |
+| Wyze Cam Pan Lite | `GW_PANOG` | Gwell P2P | Not tested yet |
 | Wyze Cam Outdoor | `WVOD1` | TUTK via base station | Should work |
 | Wyze Cam Outdoor V2 | `HL_WCO2` | TUTK | Should work |
-| Wyze Cam Doorbell V1 | `WYZEDB3` | TUTK | Needs support in go2rtc |
+| Wyze Cam Doorbell V1 | `WYZEDB3` | TUTK | Fixed in go2rtc in 5.7.0, not tested yet ([#101](https://github.com/IDisposable/docker-wyze-bridge/issues/101)) |
 | Wyze Cam Doorbell V2 (2K) | `HL_DB2` | TUTK | Confirmed |
 | Wyze Video Doorbell Pro | `GW_BE1` | WebRTC | **Confirmed 2026-04-20** |
 | Wyze Video Doorbell Pro 2 | `AN_RDB1` | WebRTC | Expected (same lineage) |
-| Wyze Video Doorbell Duo | `GW_DBD` | WebRTC | Expected (same lineage) |
+| Wyze Video Doorbell Duo | `GW_DBD` | Gwell P2P | Not tested yet. WebRTC connects but gives no video ([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170)) |
+| Wyze Battery Video Doorbell | `ME_DB1` | Lake (Agora) | Not tested yet ([#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162)) |
 | Wyze Cam OG | `GW_GC1` | Gwell P2P | Confirmed (FW 1.1.0.123) |
-| Wyze Cam OG Telephoto 3X | `GW_GC2` | WebRTC | Unconfirmed |
+| Wyze Cam OG Telephoto 3X | `GW_GC2` | Gwell P2P | Not tested yet |
 | Wyze Window Cam | `GW_WC` | Gwell P2P | LAN-direct |
 | Wyze Battery Cam Pro | `AN_RSCW` | — | Not supported |
 | Wyze Cam Floodlight Pro (2K) | `LD_CFP` | WebRTC | Confirmed |
@@ -203,8 +209,13 @@ picture can take 20 s or more.
 - **Bundled go2rtc only.** An external go2rtc (`GO2RTC_URL`) must be the
   [IDisposable/go2rtc](https://github.com/IDisposable/go2rtc) fork on the
   same host.
-- **Video only.** There is no audio, talk-back, or pan and tilt control
-  on this path.
+- **Audio.** The camera's sound is in the stream. It is not tested on
+  hardware yet. `AUDIO=false` or `AUDIO_<CAM>=false` leaves it out.
+  There is no talk-back on this path.
+- **Pan and tilt while the stream runs.** The commands go through the
+  live session, so open the live view first. The camera does not report
+  its position: a step is a short turn, there is no home position, and
+  the cruise points are the waypoints saved in the Wyze app.
 - **4K packet loss.** If a 4K stream breaks up, make the UDP receive
   buffer of the Docker host larger:
   `sysctl -w net.core.rmem_default=2097152 net.core.rmem_max=2097152`.
@@ -214,6 +225,9 @@ Three more flags tune it: `lake_resolution` (the top resolution value of
 the camera, `2k` when not set), `lake_wakeup=true` for a battery camera,
 and `lake_sealed=true` for a camera that ignores plain commands and gives
 no video.
+
+`MODEL_OVERRIDES=<MODEL>:is_battery=true` adds the battery level sensor to a
+model that the bridge does not know as a battery camera.
 
 ### Cameras whose LAN IP changed (`discovery timeout`)
 
@@ -306,14 +320,23 @@ discovery entities:
 |---|---|---|
 | Stop / Start (stream), Restart Stream | All cameras | go2rtc |
 | HD / SD, Audio on / off | All cameras | go2rtc |
-| Flip horizontal, flip vertical, status light, IR LED, motion tagging, bitrate, FPS, Take photo | TUTK cameras | the camera's TUTK session |
-| Night vision (auto / on / off) | TUTK cameras, the Cam Pan Duo and the OG | TUTK, or a Gwell control session (some seconds, up to about a minute) |
+| Flip horizontal, flip vertical, bitrate, FPS, Take photo | TUTK cameras | the camera's TUTK session |
+| Status light, IR LED, motion tagging | TUTK cameras, and the devicemgmt models but the OG and OG 3X. No IR LED on Floodlight Pro | the camera's TUTK session, or the Wyze cloud for a devicemgmt model |
+| Auto night vision turns on at dusk / dark | A TUTK camera that reports the setting (V3, V4), when the live view is open | the camera's TUTK session |
+| IR range (far / near / off) | A TUTK camera that reports far and near IR LEDs, when the live view is open | the camera's TUTK session |
+| Night vision (auto / on / off) | TUTK cameras, the devicemgmt models but the OG 3X, and the Cam Pan Duo | TUTK, the Wyze cloud for a devicemgmt model, or a Gwell control session (some seconds, up to about a minute) |
 | Motion detection | TUTK cameras, and all cameras through the cloud | TUTK first, then the Wyze cloud |
-| Notifications | Cameras that are not devicemgmt models | Wyze cloud |
-| Spotlight | A camera with its own light (Floodlight V2, Bulb Cam) or a light accessory, not the garage door controller | TUTK first, then the Wyze cloud |
-| Siren | TUTK cameras, with `SIREN_ENABLED=true` | TUTK first, then the Wyze cloud |
-| Power on / off, **⟲ Reboot camera** | All cameras | Wyze cloud |
-| Pan cruise, motion tracking, cruise point 1 to 4 | Pan cameras over TUTK | the camera's TUTK session |
+| Notifications | All cameras | Wyze cloud |
+| Spotlight | A camera with its own light or a light accessory, not the garage door controller | TUTK first, then the Wyze cloud |
+| Siren | TUTK cameras, and the devicemgmt models with a siren, with `SIREN_ENABLED=true` | TUTK first, then the Wyze cloud |
+| Power on / off | All cameras | Wyze cloud |
+| **⟲ Reboot camera** | All cameras but the OG and OG 3X | Wyze cloud |
+| Pan cruise, motion tracking | Pan cameras over TUTK | the camera's TUTK session |
+| Cruise point 1 to 4 | Pan cameras over TUTK, Lake cameras | the camera's TUTK or Lake session |
+
+The devicemgmt models are the newer cameras that take their cloud
+commands from another Wyze service: Pan v4, Bulb Cam Pan, Solar Cam Pan,
+Battery Cam Pro, Floodlight Pro, OG and OG 3X.
 
 A change made here goes to the camera's MQTT state topic, so Home
 Assistant stays in step. Green means the camera took the command, red
@@ -338,7 +361,7 @@ REST, all `POST /api/cameras/{name}/...`:
 | `power` | `{"state":"on"}` or `{"state":"off"}` |
 | `audio` | `{"enabled":true}` |
 | `photo` | none |
-| `ptz` | `{"action":"cruise","on":true}`, `{"action":"tracking","on":false}`, `{"action":"point","point":2}`, and the pan/tilt actions |
+| `ptz` | `{"action":"cruise","on":true}`, `{"action":"tracking","on":false}`, `{"action":"point","point":2}`, and the pan/tilt actions. A Lake camera takes `move`, `step` and `point` |
 | `reboot` | none |
 
 `GET /api/cameras/{name}/settings` reads the TUTK settings (live
@@ -531,24 +554,47 @@ Camera names are normalized: lowercase, spaces replaced with underscores
 
 ### ONVIF
 
-Set `ONVIF_ENABLED=true` to serve each camera as its own ONVIF device.
-With Docker port mapping, also publish 8600 (ONVIF) and 1984 (the
-snapshot URI). WS-Discovery needs host networking.
-All cameras share one port; each camera has its own path:
+The bridge can serve each camera as its own ONVIF device, with one stream.
+You add each camera to your NVR as a separate device.
 
-```text
-http://HOST:8600/onvif/<camera_name>/device_service
-```
+Turn it on in one of these places:
 
-A client that takes one camera per ONVIF device sees every camera.
+- **Docker:** `ONVIF_ENABLED=true` in the `environment` section of
+  `docker-compose.yml`. With port mapping, also publish 8600 (ONVIF), 8554
+  (RTSP) and 1984 (snapshots).
+- **Home Assistant add-on:** **Configuration** tab, section **onvif**,
+  **Enable ONVIF**. The add-on uses the option names in the table.
 
-| Setting | Default | Purpose |
-| ------- | ------- | ------- |
-| `ONVIF_ENABLED` | `false` | Turn the ONVIF devices on |
-| `ONVIF_PORT` | `8600` | Port for all cameras |
-| `ONVIF_PORT_<CAM>` | | A port of its own for one camera, at `/onvif/device_service`. Use it for a client that ignores the path |
-| `ONVIF_DISCOVERY` | `true` | Answer WS-Discovery on UDP 3702 and announce each device |
-| `ONVIF_USERNAME` / `ONVIF_PASSWORD` | | ONVIF user. Empty uses the first `STREAM_AUTH` user, else the WebUI user when `BRIDGE_AUTH` is on, else no auth |
+A camera with a substream (`SUBSTREAM`, `SUBSTREAM_WIDTH`) is two devices:
+`<camera_name>` and `<camera_name>_sub`.
+
+How to add a camera depends on what your NVR accepts:
+
+| The NVR | What to do |
+| ------- | ---------- |
+| Finds ONVIF devices on the network | Nothing more. Discovery needs host networking, and the NVR on the same network as the bridge |
+| Takes a full URL | Use `http://HOST:8600/onvif/<camera_name>/device_service`. All cameras share the port |
+| Takes only a host and a port | Set `ONVIF_CAMERA_PORTS=true`. Each device then has a port of its own: use `HOST:8601`, `HOST:8602` and so on |
+
+The WebUI's Settings page lists all the ONVIF devices with their ports, and a
+camera's page shows its own. The startup log has them too (`ONVIF device up`).
+
+`ONVIF_CAMERA_PORTS` uses the free ports from `ONVIF_PORT` + 1 up: 8601 with
+the default 8600. The bridge saves them, so a camera keeps its port when you
+add or remove another camera. To use another port, change it on the Settings
+page; it works without a restart. The bridge refuses a port that it uses itself
+(WebUI, RTSP, WebRTC and so on). A port that `ONVIF_PORT_<CAM>` sets can only
+be changed in the configuration. With Docker port mapping, publish a range,
+such as `8601-8620:8601-8620`.
+
+| Environment variable | Add-on option | Default | Purpose |
+| -------------------- | ------------- | ------- | ------- |
+| `ONVIF_ENABLED` | `onvif.enabled` | `false` | Turn the ONVIF devices on |
+| `ONVIF_CAMERA_PORTS` | `onvif.camera_ports` | `false` | Give each device a port of its own, at `/onvif/device_service` |
+| `ONVIF_PORT` | `onvif.port` | `8600` | Port for all cameras |
+| `ONVIF_PORT_<CAM>` | `onvif_port` in `camera.options` | | Set the port of one device yourself. For a substream, `<CAM>` ends in `_SUB` |
+| `ONVIF_DISCOVERY` | `onvif.discovery` | `true` | Answer WS-Discovery on UDP 3702 and announce each device |
+| `ONVIF_USERNAME`, `ONVIF_PASSWORD` | `onvif.username`, `onvif.password` | | ONVIF user. Empty uses the first `STREAM_AUTH` user, else the WebUI user when `BRIDGE_AUTH` is on, else no auth |
 
 Each device has:
 
@@ -559,12 +605,8 @@ Each device has:
 - one profile with the stream URI `rtsp://HOST:8554/<camera_name>` and
   the snapshot URI `http://HOST:1984/api/frame.jpeg?src=<camera_name>`,
 - PTZ for pan cameras on TUTK: continuous, absolute and relative moves,
-  stop, home and status. Pan/tilt needs an open stream.
-
-WS-Discovery and `GetServices` give each device's full URL, so a
-client that discovers the cameras needs no path. Add a camera by hand
-with its full URL. If the client takes only a host and a port, give the
-camera `ONVIF_PORT_<CAM>`.
+  stop, home and status. Pan/tilt needs an open stream. Lake cameras
+  have continuous moves and stop only.
 
 Auth is WS-Security UsernameToken (digest or text) or HTTP Basic.
 PasswordDigest tokens must have a `Created` timestamp within five
@@ -574,8 +616,51 @@ Clients use the same user for RTSP and the snapshot, so keep it the
 same as the `STREAM_AUTH` user. When the ONVIF user is the RTSP user
 (`STREAM_AUTH` with one user and no camera list), the stream URI
 carries it, `rtsp://user:pass@HOST:8554/<camera_name>`, for clients
-such as UniFi Protect that do not send it to RTSP on their own. The
-startup log lists each camera's URL (`ONVIF device up`).
+such as UniFi Protect that do not send it to RTSP on their own.
+
+#### UniFi Protect
+
+**Protect takes one camera from each IP address.** It knows a camera by the
+network MAC address of its IP address, not by the MAC or serial number that the
+ONVIF device gives. A second device on the bridge's address, also on another
+port, replaces the first one in Protect. We
+[reported this to Ubiquiti](https://community.ui.com/questions/Protect-treats-all-ONVIF-cameras-at-one-IP-address-as-one-camera-and-overwrites-the-adopted-one/71677934-e655-4907-a34e-eab0e2e2c9e0).
+
+**Do not adopt a camera from Protect's list of found cameras.** All the devices
+of the bridge have one address there, and Protect then changes between them:
+the name, the picture and the thumbnail are of different cameras. Add the
+camera by its port, as below. `ONVIF_DISCOVERY` can stay on for other NVRs. If
+Protect still changes between cameras, turn it off.
+
+To add one camera:
+
+1. In the bridge, turn on `ONVIF_ENABLED` and `ONVIF_CAMERA_PORTS`. Protect
+   asks for a user: set `ONVIF_USERNAME` and `ONVIF_PASSWORD`, or leave them
+   empty if you use `STREAM_AUTH`. Restart the bridge.
+2. For a camera that sends H.265, such as a Lake camera, also set
+   `SUBSTREAM_WIDTH_<CAM>=1280` (add-on: `substream_width` in
+   `camera.options`). Its `_sub` device is then H.264, 1280 wide.
+3. Open **Settings** in the WebUI and find the camera under **ONVIF
+   devices**. Note its host and port. Use the substream for an H.265 camera.
+4. In Protect, turn on **Settings > General > Discover 3rd-Party Cameras**.
+5. If you adopted a camera of the bridge from the list, remove it.
+6. On Protect's **UniFi Devices** page, use the help icon (question mark),
+   then **try advanced adoption**, with the host and port from step 3 and the
+   ONVIF user.
+
+Protect shows "Invalid credentials" for port 8600 also when the user is
+correct: that port needs the camera's path, which Protect does not take.
+Do not add port 1984: that is go2rtc's ONVIF server, which gives all streams in
+one device, and Protect then changes between the streams. Confirmed with
+Protect 7.4 and a Cam V3, on the main stream and on the substream.
+
+For more cameras, each one needs an IP address with a MAC address of its own.
+With Docker, that is one bridge container for each camera on a `macvlan`
+network, with a fixed `mac_address` and `FILTER_NAMES` set to that camera. We
+have not tested this. The Home Assistant add-on has one address, so it can give
+Protect one camera.
+
+#### Limits
 
 WS-Discovery needs host networking (`network_mode: host`). The profile
 reports the nominal size of the quality (1920x1080 for HD, 640x360 for
@@ -584,7 +669,7 @@ events yet. A camera renamed in the Wyze app gets a new path; its UUID
 stays the same.
 
 go2rtc also has an ONVIF server, at
-`http://HOST:1984/onvif/device_service`. It is one device with every
+`http://HOST:1984/onvif/device_service`. It is one device with every camera's
 stream as a profile, no WS-Discovery and no PTZ. Its user is the
 single `STREAM_AUTH` user with no camera list, else
 `GO2RTC_API_USERNAME`, else the first `STREAM_AUTH` user.
@@ -713,9 +798,9 @@ SUBSTREAM_WIDTH_DOORBELL=480  # substream width for this camera, 0 = none
 SUBSTREAM_GARAGE=true      # SD channel substream for this camera
 ```
 
-With audio off, a TUTK camera's stream has no audio track and no
-intercom. The audio switch (WebUI, MQTT) restarts a streaming TUTK
-camera's stream.
+With audio off, a TUTK or Lake camera's stream has no audio track and no
+intercom. The audio switch (WebUI, MQTT) restarts a streaming TUTK or
+Lake camera's stream.
 
 Quality can also be set per camera at runtime: the **Video quality**
 table on the Settings page, the HD / SD buttons on a camera's page,
@@ -838,7 +923,7 @@ for that camera and use `SUBSTREAM_WIDTH_<CAM>`. For Frigate detect,
 which watches all the time, `SUBSTREAM` costs the host nothing. A
 WebRTC substream is lower than the main stream only when the main
 stream asks for a profile, such as `2k` on the Bulb Cam. Gwell
-P2P cameras (`GW_GC1`, `GW_GC2`, `GW_WC`) have no `SUBSTREAM`. The V1
+P2P cameras (each `GW_` ID except `GW_BE1`) have no `SUBSTREAM`. The V1
 (`WYZEC1`) streams only 1080p, so it has no `SUBSTREAM` either; use
 `SUBSTREAM_WIDTH_<CAM>`.
 
@@ -1010,7 +1095,7 @@ warning to the log. The registry feeds three surfaces:
 
 Current categories that report:
 
-- **`auth`** — Wyze API login or token refresh failed (bad credentials, MFA without a configured `WYZE_TOTP_KEY`, Wyze cloud down). Cleared automatically when the next attempt succeeds.
+- **`auth`** — Wyze API login or token refresh failed (bad credentials, MFA without a configured `WYZE_TOTP_KEY`, Wyze cloud down). The bridge waits between failed logins (30 s, doubled to 15 min; the time Wyze gives for a rate limit). Cleared automatically when the next attempt succeeds. A restart of the bridge ends the wait.
 - **`config`** — invalid `RECORD_PATH` / `RECORD_FILE_NAME` template (missing strftime tokens), malformed `RECORD_CMD` override, etc.
 - **`record_cmd/<cam>`** — a per-camera `RECORD_CMD` template failed to parse; bridge fell back to the built-in argv.
 - **`camera/chronic/<cam>`** — a camera has failed to connect ≥10 consecutive times (stuck in error state behind a 5-minute backoff). Cleared when that camera next reaches `streaming`.
@@ -1024,8 +1109,8 @@ view.
 
 **How does this work?**
 For TUTK cameras, go2rtc speaks Wyze's P2P protocol directly (no SDK).
-For OG cameras, a small `gwell-proxy` sidecar handles the Gwell/IoTVideo
-handshake. For doorbell-lineage cameras (Doorbell Pro, Doorbell Duo),
+For Gwell cameras (OG, Pan Duo, Doorbell Duo), a small `gwell-proxy`
+sidecar handles the Gwell/IoTVideo handshake. For the Doorbell Pro,
 go2rtc's built-in Wyze WebRTC handler calls our internal shim for the
 KVS signaling URL and dials Wyze's server itself. The bridge
 orchestrates auth, discovery, MQTT, and the WebUI.
@@ -1033,7 +1118,7 @@ orchestrates auth, discovery, MQTT, and the WebUI.
 **Does it use internet bandwidth when streaming?**
 For TUTK and Gwell cameras on the same LAN: effectively zero — media
 flows directly between the camera and the bridge over UDP. For WebRTC
-cameras (Doorbell Pro / Duo): the signaling goes through Wyze's cloud,
+cameras (Doorbell Pro): the signaling goes through Wyze's cloud,
 and media may route through Wyze's AWS TURN servers if the direct path
 can't be negotiated.
 
@@ -1044,9 +1129,9 @@ WebRTC cameras need the internet every session to fetch the signaling
 URL from Wyze.
 
 **Why isn't `GW_BE1` / `GW_DBD` "supported" on upstream mrlt8?**
-Upstream is TUTK-only; doorbell-lineage cameras don't expose TUTK at
-all. We handle them via Wyze's cloud WebRTC path, which upstream
-doesn't implement.
+Upstream is TUTK-only, and these cameras do not stream over TUTK. We use
+Wyze's cloud WebRTC path for the Doorbell Pro and Gwell P2P for the
+Doorbell Duo; upstream has neither.
 
 **What about Battery Cam Pro?**
 Not yet. Uses a different protocol than any of the three we handle.

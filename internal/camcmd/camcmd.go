@@ -6,9 +6,10 @@
 // power, P5 online, P1047 and P1001 motion detection (P1029 on the
 // Outdoor Cam), P1056 the spotlight or floodlight accessory, and the
 // siren_on / siren_off actions. Night vision, IR LED, flip, status
-// light, motion tagging, bitrate and fps have no known cloud command,
-// so Set sends them only through go2rtc's local TUTK session, with
-// Sender.Wake so go2rtc dials a camera that has no viewer. A camera
+// light, motion tagging, bitrate and fps have no known P-id, so Set
+// sends them only through go2rtc's local TUTK session, with Sender.Wake
+// so go2rtc dials a camera that has no viewer. A devicemgmt camera takes
+// some of them from the cloud (CameraInfo.HasCloudSetting). A camera
 // with Gwell settings (CameraInfo.GwellLenses) takes night vision
 // through gwell-proxy.
 package camcmd
@@ -30,6 +31,8 @@ import (
 type Local interface {
 	SetNightVision(ctx context.Context, cam string, mode wyzectl.NightVisionMode) error
 	SetIRLED(ctx context.Context, cam string, on bool) error
+	SetIRRange(ctx context.Context, cam string, r wyzectl.IRRange) error
+	SetNightTrigger(ctx context.Context, cam string, v wyzectl.NightTrigger) error
 	SetHorizontalFlip(ctx context.Context, cam string, on bool) error
 	SetVerticalFlip(ctx context.Context, cam string, on bool) error
 	SetSpotlight(ctx context.Context, cam string, on bool) error
@@ -51,6 +54,7 @@ type Gwell interface {
 type Cloud interface {
 	SetProperty(cam wyzeapi.CameraInfo, pid, pvalue string) error
 	RunAction(cam wyzeapi.CameraInfo, action string) error
+	SetDeviceSetting(cam wyzeapi.CameraInfo, name, value string) error
 }
 
 // Target is the camera a setting goes to.
@@ -78,8 +82,8 @@ var (
 	ErrGarageDongle = errors.New("camera has the garage door controller on P1056; no cloud spotlight")
 )
 
-// value is a parsed setting: on/off as 1/2, a night vision mode or a
-// number.
+// value is a parsed setting: on/off as 1/2, a night vision mode, a number,
+// or a word that is only in publish.
 type value struct {
 	n       int
 	publish string
@@ -106,6 +110,18 @@ var settings = map[string]setting{
 		parse: parseSwitch,
 		local: func(ctx context.Context, l Local, cam string, v value) error {
 			return l.SetIRLED(ctx, cam, v.n == 1)
+		},
+	},
+	"night_trigger": {
+		parse: parseNightTrigger,
+		local: func(ctx context.Context, l Local, cam string, v value) error {
+			return l.SetNightTrigger(ctx, cam, wyzectl.NightTrigger(v.publish))
+		},
+	},
+	"ir_range": {
+		parse: parseIRRange,
+		local: func(ctx context.Context, l Local, cam string, v value) error {
+			return l.SetIRRange(ctx, cam, wyzectl.IRRange(v.publish))
 		},
 	},
 	"hor_flip": {
@@ -146,11 +162,15 @@ var settings = map[string]setting{
 			if info.Model == "HL_BC" {
 				return c.RunAction(info, onOff(v, "floodlight_on", "floodlight_off"))
 			}
-			// P1056 is the door on a camera with the garage controller.
-			if info.HasGarageDongle() {
+			switch info.LightPID() {
+			case "P1056":
+				return c.SetProperty(info, "P1056", strconv.Itoa(v.n))
+			case "":
+				// P1056 is the door on a camera with the garage controller.
 				return ErrGarageDongle
 			}
-			return c.SetProperty(info, "P1056", strconv.Itoa(v.n))
+			// The cloud shows this light and does not switch it.
+			return wyzeapi.ErrNotSupported
 		},
 	},
 	"siren": {
@@ -254,6 +274,15 @@ func (s *Sender) Set(ctx context.Context, t Target, property, raw string, applie
 			}
 		}
 	}
+	if t.Info.HasCloudSetting(property) {
+		spec.cloud = func(c Cloud, info wyzeapi.CameraInfo, v value) error {
+			word := onOff(v, "on", "off")
+			if property == "night_vision" {
+				word = v.publish
+			}
+			return c.SetDeviceSetting(info, property, word)
+		}
+	}
 	local := s.Local
 	if spec.cloud == nil && s.Wake != nil {
 		local = s.Wake
@@ -264,6 +293,9 @@ func (s *Sender) Set(ctx context.Context, t Target, property, raw string, applie
 		if !tutk && t.LightStream != "" {
 			name, tutk = t.LightStream, true
 		}
+	}
+	if property == "spotlight" && t.Info.AccessoryBesideLight() {
+		local = nil
 	}
 	tried := false
 	if spec.local != nil && local != nil && tutk {
@@ -290,6 +322,7 @@ func (s *Sender) Set(ctx context.Context, t Target, property, raw string, applie
 			if !tried {
 				return err
 			}
+		case errors.Is(err, wyzeapi.ErrNotSupported):
 		case err != nil:
 			tried = true
 			errs = append(errs, fmt.Errorf("cloud: %w", err))
@@ -348,6 +381,16 @@ func parseNightVision(raw string) (value, bool) {
 		return value{}, false
 	}
 	return value{int(m), m.String()}, true
+}
+
+func parseNightTrigger(raw string) (value, bool) {
+	t, ok := wyzectl.ParseNightTrigger(strings.ToLower(strings.TrimSpace(raw)))
+	return value{publish: string(t)}, ok
+}
+
+func parseIRRange(raw string) (value, bool) {
+	r, ok := wyzectl.ParseIRRange(strings.ToLower(strings.TrimSpace(raw)))
+	return value{publish: string(r)}, ok
 }
 
 func parseNumber(min, max int) func(string) (value, bool) {

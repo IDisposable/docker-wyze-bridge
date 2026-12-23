@@ -54,6 +54,7 @@ type LakeSession struct {
 
 	Resolution string // camera::resolution value of the top resolution
 	Sealed     bool   // the camera takes encrypted data stream commands only
+	Audio      bool   // the receiver wants the camera's audio; set by the caller
 }
 
 // GetLakeSession makes a Lake session for a camera.
@@ -186,6 +187,12 @@ func lakeStreamParams(resp map[string]any) (map[string]any, error) {
 	if p := getString(stream, "provider"); p != lakeProvider {
 		return nil, fmt.Errorf("get-streams: provider %q, not lake", p)
 	}
+	// A sleeping battery camera reports iot-state 0, so only iot-power
+	// says that the camera is off.
+	property, _ := stream["property"].(map[string]any)
+	if on := optBool(property["iot-device::iot-power"]); on != nil && !*on {
+		return nil, errors.New("the camera is off; turn it on first")
+	}
 	params, _ := stream["params"].(map[string]any)
 	if mode := getInt(params, "encryption_mode"); mode != lakeEncryptionMode {
 		return nil, fmt.Errorf("get-streams: encryption mode %d is not supported", mode)
@@ -223,12 +230,9 @@ func (c *Client) lakePost(ctx context.Context, auth *AuthState, path, appInfo st
 	}
 
 	start := time.Now()
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.send(req)
 	if err != nil {
-		if c.metrics != nil {
-			c.metrics.record(url, 0, time.Since(start), true)
-		}
-		return nil, fmt.Errorf("%s: %w", path, classifyNetworkError(err))
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	defer resp.Body.Close()
 

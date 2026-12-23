@@ -19,30 +19,54 @@ runs no FFmpeg for it. The protocol is in
 
 **Left to do:**
 
-- A hardware test of each model.
-- Try Lake on `ME_DB1` ([#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162))
-  when a user with the doorbell can test.
+- A hardware test of `HL_PAN4` and `HL_BCP`, and of audio and pan and tilt
+  on each model. `ME_WCO3` gives video (#141).
+- The real speed of a turn: a step uses 30 ms for each degree, which is a
+  guess.
+- A hardware test of `ME_DB1` ([#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162)).
+  The bridge offers H.265 only; a camera that sends H.264 gives no video.
+
+## Gwell for the `GW_` cameras
+
+Each `GW_` model but `GW_BE1` streams through gwell-proxy. `GW_DUO`
+([#177](https://github.com/IDisposable/docker-wyze-bridge/issues/177)) and
+`GW_GC1` work on hardware. Left to do: a hardware test of `GW_DBD`
+([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170)),
+`GW_PANOG` ([#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184)),
+`GW_GC2` and `GW_WC`.
+
+## Next: more substreams
+
+- **Full-size H.264 substream.** A third kind of `<cam>_sub`, set for each
+  camera: `ffmpeg:<cam>#video=h264#audio=copy`, with the size and frame rate
+  of the main stream. It is for an H.265 camera and an NVR that needs H.264,
+  such as UniFi Protect. The encoder runs only while someone watches, and
+  the ONVIF `_sub` device needs no change.
+  - The encoder settings need a bitrate and an H.264 level that fit 2K
+    and 4K.
+  - Measure the CPU load of 2K and 4K on a small host.
+  - A camera has one substream: this one or a small one.
 
 ## Later
 
-- **Devicemgmt settings.** The cloud settings of `LD_CFP`, `AN_RSCW`,
-  `GW_GC1`, `GW_GC2`, `HL_PAN4` and `ME_WCO3` are on a different Wyze service,
-  with a different request signature. The bridge has no client for it, so
-  these cameras have no notifications, siren or light control through the
-  cloud.
+- **Devicemgmt settings.** The cloud controls of `LD_CFP`, `AN_RSCW`,
+  `GW_GC1`, `GW_GC2`, `HL_PAN4`, `HL_BCP` and `ME_WCO3` are written from
+  other projects' research. They need a hardware test.
 - **microSD downloads** ([#167](https://github.com/IDisposable/docker-wyze-bridge/pull/167)).
   Needs the RDT client of
   [AlexxIT/go2rtc#2637](https://github.com/AlexxIT/go2rtc/pull/2637), which is
   on the `sd-download` branch of the go2rtc fork.
 - **Pan v1 on TUTK SDK 3.1.10**
   ([#203](https://github.com/IDisposable/docker-wyze-bridge/issues/203)).
-  The login works, then the camera gives an unknown reply. Needs a packet
-  capture of a client that works.
+  The camera uses the newer TUTK commands (`Session25`), but its version
+  number is below the one that go2rtc looked for. The fix is in the go2rtc
+  fork (`a2ac15e7`) and needs a hardware test.
 
 ## Waits on others
 
 - **Doorbell V1** (`WYZEDB3`,
   [#101](https://github.com/IDisposable/docker-wyze-bridge/issues/101),
   [#168](https://github.com/IDisposable/docker-wyze-bridge/issues/168)).
-  The DTLS handshake fails. Upstream:
-  [AlexxIT/go2rtc#2097](https://github.com/AlexxIT/go2rtc/issues/2097).
+  The go2rtc of 5.7.0 has fixes for the DTLS handshake
+  ([AlexxIT/go2rtc#2097](https://github.com/AlexxIT/go2rtc/issues/2097)).
+  Needs a hardware test.

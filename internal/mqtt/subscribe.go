@@ -101,7 +101,7 @@ func (c *Client) dispatchSet(camName, property, value string) {
 			c.camMgr.SetAudio(c.rootCtx, camName, on)
 			c.publish(fmt.Sprintf("%s/%s/audio", c.topic, camName), value, true)
 		})
-	case "night_vision", "irled", "status_light", "motion_detection", "motion_tagging", "notifications",
+	case "night_vision", "night_trigger", "irled", "ir_range", "status_light", "motion_detection", "motion_tagging", "notifications",
 		"hor_flip", "ver_flip", "bitrate", "fps", "spotlight":
 		c.applySetting(camName, cam, property, property, value)
 	case "alarm", "siren":
@@ -168,6 +168,10 @@ func (c *Client) handlePowerCommand(_ paho.Client, msg paho.Message) {
 			c.camMgr.StopStream(c.rootCtx, camName)
 		})
 	case "restart":
+		if !cam.GetInfo().HasCloudReboot() {
+			c.log.Warn().Str("cam", camName).Msg("the Wyze cloud has no reboot for this camera")
+			return
+		}
 		safe.Go(safe.Name{"restart", camName}, func() { c.camMgr.RestartStream(c.rootCtx, camName) })
 		if c.wyzeAPI != nil {
 			info := cam.GetInfo()
@@ -271,5 +275,6 @@ func (c *Client) cloudPower(cam *camera.Camera, power string) {
 		return
 	}
 	cam.SetPower(power)
+	c.noteCloudSet(cam.Name())
 	c.PublishPower(cam.Name(), power)
 }

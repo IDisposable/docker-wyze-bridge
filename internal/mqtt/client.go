@@ -35,12 +35,16 @@ type Client struct {
 	ctl     cameraControl
 	cmd     *camcmd.Sender
 	gwell   camcmd.Gwell
+	lake    lakeControl
 	// reader reads settings from a live session; wokenReader also dials
 	// a camera with no viewer. polling holds the cameras with a poll
 	// read waiting (readback.go).
 	reader       paramReader
 	wokenReader  paramReader
 	polling      sync.Map
+	irRange      sync.Map // names of the cameras that reported far and near IR LEDs
+	nightTrigger sync.Map // names of the cameras that reported night_trigger
+	cloudSets    sync.Map // camera name to the time of the last set (cloudstate.go)
 	publishHook  func(topic, payload string, retained bool)
 	sirenEnabled bool
 	bridgeIP     string

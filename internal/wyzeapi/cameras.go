@@ -109,6 +109,9 @@ func (c *Client) GetCameraList() ([]CameraInfo, error) {
 		cam.Dongle = getString(params, "dongle_product_model")
 		cam.SignalStrength = optInt(params, "signal_strength")
 		cam.RSSI = optInt(params, "rssi")
+		if cam.HasBattery() {
+			cam.Battery = optInt(params, "electricity")
+		}
 
 		// Extract thumbnail
 		if thumbs, ok := params["camera_thumbnails"].(map[string]any); ok {
@@ -124,6 +127,7 @@ func (c *Client) GetCameraList() ([]CameraInfo, error) {
 		if cam.LanIP == "" {
 			if ip := gwellLanIPOverride(cam.MAC); ip != "" {
 				cam.LanIP = ip
+				cam.LanIPFixed = true
 			}
 		}
 
@@ -147,19 +151,16 @@ func (c *Client) GetCameraList() ([]CameraInfo, error) {
 		//  - TUTK cameras: need P2PID + LanIP + ENR + MAC + Model.
 		//    LanIP comes straight from the Wyze cloud response and is
 		//    non-empty for online cameras.
-		//  - Gwell cameras (GW_BE1/GC1/GC2/DBD/WC): Wyze returns an empty
-		//    LanIP — the actual IP is recovered by the proxy during P2P
-		//    discovery. P2PID is just the device MAC echoed back. Require
-		//    MAC + ENR + Model only.
-		//  - WebRTC/KVS cameras (LD_CFP Floodlight Pro, GW_BE1/DBD/AN_RDB1):
+		//  - Gwell cameras (GW_ models): Wyze returns an empty LanIP;
+		//    gwell-proxy finds the IP during P2P discovery. P2PID is the
+		//    device MAC, and no ENR is used. Require MAC + Model only.
+		//  - WebRTC/KVS cameras (LD_CFP Floodlight Pro, GW_BE1, AN_RDB1):
 		//    Wyze serves them per-session via get_streams; no LAN IP or
 		//    useful P2PID. Require MAC + Model only.
 		//  - Lake cameras: the same, over Agora.
 		var missing bool
 		switch {
-		case cam.IsGwell():
-			missing = cam.MAC == "" || cam.ENR == "" || cam.Model == ""
-		case cam.IsLakeStreamer(), cam.IsWebRTCStreamer():
+		case cam.IsGwell(), cam.IsLakeStreamer(), cam.IsWebRTCStreamer():
 			missing = cam.MAC == "" || cam.Model == ""
 		default:
 			missing = cam.P2PID == "" || cam.LanIP == "" || cam.ENR == "" || cam.MAC == "" || cam.Model == ""
@@ -262,8 +263,12 @@ func macSuffix(mac string, ordinal int) string {
 	return strings.ToLower(hexOnly[len(hexOnly)-4:])
 }
 
-// SetProperty sets a device property via the Wyze cloud API.
+// SetProperty sets a device property via the Wyze cloud API. A devicemgmt
+// camera gets the setting that takes the place of the P-id.
 func (c *Client) SetProperty(cam CameraInfo, pid, pvalue string) error {
+	if cam.UsesDeviceMgmt() {
+		return c.deviceMgmtSet(cam, strings.ToUpper(pid), pvalue)
+	}
 	_, err := c.withFreshAuth(func(auth *AuthState) (map[string]any, error) {
 		payload := authenticatedPayload(auth, "set_device_Info")
 		payload["device_mac"] = cam.MAC

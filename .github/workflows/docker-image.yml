@@ -4,6 +4,13 @@ on:
   push:
     branches: [dev, main]
     tags: ['v*.*.*']
+    # The release commit on dev starts no edge build. The build's
+    # "[skip ci]" publish commit would become the head of the release PR,
+    # and GitHub starts no required check for such a head. Tags ignore
+    # this filter.
+    paths-ignore:
+      - 'home_assistant/wyze_bridge/**'
+      - 'BACKLOG_ANALYSIS.md'
   pull_request:
     branches: [dev, main]
   workflow_dispatch:

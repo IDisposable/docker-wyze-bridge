@@ -175,11 +175,13 @@ type Config struct {
 	// ONVIF server: one device per camera, all on ONVIFPort under
 	// /onvif/<cam_name>/. ONVIFUsername empty means the stream or
 	// bridge user (cmd/wyze-bridge/onvif.go).
-	ONVIFEnabled   bool
-	ONVIFPort      int
-	ONVIFDiscovery bool
-	ONVIFUsername  string
-	ONVIFPassword  string
+	ONVIFEnabled bool
+	ONVIFPort    int
+	// ONVIFCameraPorts gives each device a port of its own above ONVIFPort.
+	ONVIFCameraPorts bool
+	ONVIFDiscovery   bool
+	ONVIFUsername    string
+	ONVIFPassword    string
 
 	// Per-camera overrides keyed by normalized camera name (UPPER_CASE)
 	CamOverrides map[string]CamOverride
@@ -309,14 +311,12 @@ func Load() (*Config, error) {
 		LogLevel:        parseLogLevel(env("LOG_LEVEL", "info")),
 		ForceIOTCDetail: envBool("FORCE_IOTC_DETAIL", false),
 
-		// Gwell (IoTVideo) P2P sidecar for OG-family cameras
-		// (GW_GC1 / GW_GC2). Doorbell-lineage Gwell models
-		// (GW_BE1 / GW_DBD) stream via go2rtc's native Wyze WebRTC
-		// handler instead and don't need gwell-proxy at all; see
-		// internal/wyzeapi/models.go IsWebRTCStreamer. Default on:
-		// the sidecar starts with the bridge and is idle until go2rtc
-		// asks it for an OG camera. GWELL_ENABLED=false skips Gwell
-		// cameras in discovery and does not start the sidecar.
+		// Gwell (IoTVideo) P2P sidecar for the GW_ cameras except the
+		// Doorbell Pro (GW_BE1); see internal/wyzeapi/models.go.
+		// Default on: the sidecar starts with the bridge and is idle
+		// until go2rtc asks it for a camera. GWELL_ENABLED=false does
+		// not start the sidecar: a Gwell camera then uses WebRTC, or
+		// is skipped when it has no WebRTC route.
 		GwellEnabled:        envBool("GWELL_ENABLED", true),
 		GwellBinary:         env("GWELL_BINARY", ""),
 		GwellPort:           envInt("GWELL_PORT", DefaultGwellPort),
@@ -333,6 +333,7 @@ func Load() (*Config, error) {
 		Substream:           envBool("SUBSTREAM", false),
 		ONVIFEnabled:        envBool("ONVIF_ENABLED", false),
 		ONVIFPort:           envInt("ONVIF_PORT", 8600),
+		ONVIFCameraPorts:    envBool("ONVIF_CAMERA_PORTS", false),
 		ONVIFDiscovery:      envBool("ONVIF_DISCOVERY", true),
 		ONVIFUsername:       env("ONVIF_USERNAME", ""),
 		ONVIFPassword:       env("ONVIF_PASSWORD", ""),

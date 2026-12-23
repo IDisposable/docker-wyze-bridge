@@ -23,6 +23,7 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/gwellctl"
 	"github.com/IDisposable/docker-wyze-bridge/internal/hacore"
 	"github.com/IDisposable/docker-wyze-bridge/internal/issues"
+	"github.com/IDisposable/docker-wyze-bridge/internal/lake"
 	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
@@ -84,6 +85,7 @@ type Server struct {
 	onPropertySet PropertySetObserver
 	lanResolver   LanResolverInfo
 	gwellPanics   atomic.Pointer[func() PanicSummary]
+	onvif         atomic.Pointer[ONVIF]
 	// sidecars are the restart buttons on the metrics page; see sidecars.go.
 	sidecarMu sync.Mutex
 	sidecars  []Sidecar
@@ -101,7 +103,9 @@ type Server struct {
 	kvs       KVSStreamProvider
 	lake      LakeProvider
 	openLake  lakeOpener
-	issues    *issues.Registry // optional
+	// lakeRemote has the live Lake sessions, for pan/tilt.
+	lakeRemote *lake.Remote
+	issues     *issues.Registry // optional
 	// Metrics data sources — all optional so tests and partial-setup
 	// paths (bring-up before every subsystem wires in) stay legal.
 	recMgr   RecordingObserver
@@ -168,6 +172,7 @@ type Options struct {
 	Mars        MarsTokenMinter   // optional; nil → CameraToken endpoint returns 503
 	KVS         KVSStreamProvider // optional; nil → KVS shim returns 503
 	Lake        LakeProvider      // optional; when nil, the Lake shim returns 503
+	LakeRemote  *lake.Remote      // optional; pan/tilt of the Lake cameras, shared with MQTT and ONVIF
 	AuthPhoneID func() string     // optional; nil → empty ClientId in KVS payload
 	Cloud       CloudCommander    // optional; nil → camera property/reboot endpoints return 503
 }
@@ -191,6 +196,7 @@ func (s *Server) SetLanResolver(r LanResolverInfo) {
 type CloudCommander interface {
 	SetProperty(cam wyzeapi.CameraInfo, pid, pvalue string) error
 	RunAction(cam wyzeapi.CameraInfo, action string) error
+	SetDeviceSetting(cam wyzeapi.CameraInfo, name, value string) error
 }
 
 // NewServer constructs a Server from Options. go2rtc, metrics
@@ -211,7 +217,11 @@ func NewServer(opts Options) *Server {
 		kvs:         opts.KVS,
 		lake:        opts.Lake,
 		openLake:    openLake,
+		lakeRemote:  opts.LakeRemote,
 		authPhoneID: opts.AuthPhoneID,
+	}
+	if s.lakeRemote == nil {
+		s.lakeRemote = lake.NewRemote(nil)
 	}
 	if s.rootCtx == nil {
 		s.rootCtx = context.Background()
@@ -344,6 +354,9 @@ func (rw *responseWriter) WriteHeader(code int) {
 	rw.ResponseWriter.WriteHeader(code)
 }
 
+// Unwrap gives http.ResponseController the underlying ResponseWriter.
+func (rw *responseWriter) Unwrap() http.ResponseWriter { return rw.ResponseWriter }
+
 // Flush passes through to the underlying ResponseWriter's Flusher.
 // Required for SSE — without this, the type assertion `w.(http.Flusher)`
 // in the SSE handler fails and returns 500.
@@ -392,6 +405,7 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/layout", s.auth.Wrap(s.handleAPILayout))
 	mux.HandleFunc("/api/settings", s.auth.Wrap(s.handleAPISettings))
 	mux.HandleFunc("/api/excluded", s.auth.Wrap(s.handleAPIExcluded))
+	mux.HandleFunc("/api/onvif/port", s.auth.Wrap(s.handleAPIONVIFPort))
 	mux.HandleFunc("/api/snapshot/", s.auth.Wrap(s.handleSnapshot))
 	mux.HandleFunc("/api/streams", s.auth.Wrap(s.handleStreamsM3U8))
 	mux.HandleFunc("/api/streams/", s.auth.Wrap(s.handleStreamM3U8))

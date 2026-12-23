@@ -21,9 +21,17 @@ current Go rewrite implementation plan.
 	camera).
 - The bridge reads each camera's cloud properties with `get_property_list`
 	every 5 min (first read 30s after start) and publishes notifications, siren,
-	light and, for a camera with no TUTK session, motion detection. Devicemgmt
-	models (`LD_CFP`, `AN_RSCW`, `GW_GC1`, `GW_GC2`, `HL_PAN4`, `ME_WCO3`) are
-	skipped: their settings are on a Wyze service the bridge has no client for.
+	light and, for a camera with no TUTK session, motion detection.
+- Devicemgmt models (`LD_CFP`, `AN_RSCW`, `GW_GC1`, `GW_GC2`, `HL_PAN4`,
+	`HL_BCP`, `ME_WCO3`) have their settings on another Wyze service. For them
+	the same poll uses `get_iot_prop` and also publishes power and, for a battery
+	camera, the battery level. The commands go to that service too.
+- For `LD_CFP`, `HL_PAN4`, `HL_BCP` and `ME_WCO3` a second request reads night
+	vision, IR lights, status light and motion tagging every 5 min.
+- A devicemgmt model with a light and no battery (`LD_CFP`, `GW_GC1`,
+	`HL_PAN4`, `HL_BCP`) is read every 25s, to see a light that motion turns
+	on. The cloud shows a change after about 3s, so the bridge does not read a
+	camera for 10s after a command.
 
 Legend used in this document:
 
@@ -96,32 +104,37 @@ property is set from the WebUI's camera controls
 | Topic | Payload | HA entity type | Notes |
 |---|---|---|---|
 | `{topic}/{cam}/state` | `connected` / `disconnected` | availability | Core streaming state |
-| `{topic}/{cam}/power` | `on` / `off` | switch | The Wyze cloud `power_switch` from the device list (1 on, 0 off), published at each refresh that changes it (`REFRESH_INTERVAL`, or Rediscover). Without it, `on` while streaming |
+| `{topic}/{cam}/power` | `on` / `off` | switch | The Wyze cloud `power_switch` from the device list (1 on, 0 off), published at each refresh that changes it (`REFRESH_INTERVAL`, or Rediscover). Without it, `on` while streaming. Devicemgmt models: also `iot-power`, every 5 min |
 | `{topic}/{cam}/quality` | `hd` / `sd` | select | Configurable via `set` |
 | `{topic}/{cam}/audio` | `true` / `false` | switch | |
-| `{topic}/{cam}/night_vision` | `auto` / `on` / `off` | select | `param_info` 2: `3`/`1`/`2` |
+| `{topic}/{cam}/night_vision` | `auto` / `on` / `off` | select | `param_info` 2: `3`/`1`/`2`. Devicemgmt models: `night-shot` |
 | `{topic}/{cam}/net_mode` | `lan` / `p2p` | sensor | |
-| `{topic}/{cam}/irled` | `1` / `2` | switch | `param_info` 50; `1`=on, `2`=off |
-| `{topic}/{cam}/status_light` | `1` / `2` | switch | `param_info` 1; `1`=on, `2`=off |
+| `{topic}/{cam}/irled` | `1` / `2` | switch | `param_info` 50; `1`=on, `2`=off. A camera with `ir_range`: `1` for near and far. Devicemgmt models: `infrared-mode` |
+| `{topic}/{cam}/ir_range` | `off` / `near` / `far` | select | K10620, for a camera that reports far and near IR LEDs |
+| `{topic}/{cam}/night_trigger` | `dusk` / `dark` | select | K10624, when automatic night vision switches on; for a camera that reports it |
+| `{topic}/{cam}/status_light` | `1` / `2` | switch | `param_info` 1; `1`=on, `2`=off. Devicemgmt models: `indicator-light` |
 | `{topic}/{cam}/motion` | `1` / `2` | binary_sensor | `1`=motion, `2`=clear |
-| `{topic}/{cam}/motion_detection` | `1` / `2` | switch | `param_info` 13; `1`=on, `2`=off. A camera with no TUTK session: cloud `P1047` (`P1029` on `WVOD1`, `HL_WCO2`) every 5 min |
-| `{topic}/{cam}/notifications` | `1` / `2` | switch | Cloud `P1` (`1` on, `0` off), read every 5 min. No entity on devicemgmt models (`LD_CFP`, `AN_RSCW`, `GW_GC1`, `GW_GC2`, `HL_PAN4`, `ME_WCO3`) |
-| `{topic}/{cam}/motion_tagging` | `1` / `2` | switch | `param_info` 21; `1`=on, `2`=off |
+| `{topic}/{cam}/motion_detection` | `1` / `2` | switch | `param_info` 13; `1`=on, `2`=off. A camera with no TUTK session: cloud `P1047` (`P1029` on `WVOD1`, `HL_WCO2`) every 5 min. Devicemgmt models: `motion-detect-recording` |
+| `{topic}/{cam}/notifications` | `1` / `2` | switch | Cloud `P1` (`1` on, `0` off), read every 5 min. Devicemgmt models: `push-switch` |
+| `{topic}/{cam}/motion_tagging` | `1` / `2` | switch | `param_info` 21; `1`=on, `2`=off. Devicemgmt models: `motion-tag` |
 | `{topic}/{cam}/bitrate` | integer (kbps) | number | `param_info` 3; range 1 to 1000 |
 | `{topic}/{cam}/fps` | integer | number | `param_info` 5; range 1 to 30 |
 | `{topic}/{cam}/res` | integer (camera resolution code) | none | `param_info` 4, or K10050 `res` |
 | `{topic}/{cam}/wifi` | integer, unit not known | sensor | Device list `signal_strength`, each 30s from the last refresh. Only when the device list has it |
 | `{topic}/{cam}/rssi` | integer (dBm) | sensor | Device list `rssi`, each 30s from the last refresh. Only when the device list has it |
+| `{topic}/{cam}/battery` | integer (percent) | sensor | Battery cameras only (`WVOD1`, `HL_WCO2`, `AN_RSCW`, `ME_WCO3`, `GW_BE1`, `GW_DBD`, or `MODEL_OVERRIDES` `is_battery=true`). Device list `electricity`, and `battery-level` every 5 min on `AN_RSCW` and `ME_WCO3` |
 | `{topic}/{cam}/hor_flip` | `1` / `2` | switch | `param_info` 6; `1`=normal, `2`=flipped |
 | `{topic}/{cam}/ver_flip` | `1` / `2` | switch | `param_info` 7; `1`=normal, `2`=flipped. The Wyze app's Rotate 180 sets both to `2` |
-| `{topic}/{cam}/alarm` | `on` / `off` | siren | Cloud `P1049` (`1` on, `2` off), read every 5 min |
-| `{topic}/{cam}/spotlight` | `on` / `off` | switch | Cloud `P1056` (`1` on, `2` off), read every 5 min. Not on a camera with the garage door controller (`HL_CGDC`) |
+| `{topic}/{cam}/alarm` | `on` / `off` | siren | Cloud `P1049` (`1` on, `2` off), read every 5 min. Devicemgmt models: siren `state` |
+| `{topic}/{cam}/spotlight` | `on` / `off` | switch | Cloud `P1056` (`1` on, `2` off), read every 5 min. Not on a camera with the garage door controller (`HL_CGDC`). `HL_CAM4`: `P1063` (`1` on, `2` off), every 25s; a write to it does not switch the light. Devicemgmt models: `on` of the spotlight or the floodlight, every 25s without a battery |
 | `{topic}/{cam}/recording` | `ON` / `OFF` | switch | Bridge-managed recording |
 | `{topic}/{cam}/camera_info` | JSON object | — | `{ip, model, fw_version, mac}` |
 | `{topic}/{cam}/stream_info` | JSON object | — | `{rtsp_url, webrtc_url, hls_url}`, and `rtsp_sub_url` when the camera has a substream |
 | `{topic}/{cam}/thumbnail` | binary JPEG | camera | From snapshot manager |
 
 ### Pan-cam additional topics (IsPanCam)
+
+A Lake pan camera has only `cruise_point`.
 
 | Topic | Payload | HA entity type | Notes |
 |---|---|---|---|
@@ -141,10 +154,12 @@ property is set from the WebUI's camera controls
 | `quality` | `hd` / `sd` | `camera.Manager.SetQuality` + reconnect |
 | `audio` | `true` / `false` | `camera.Manager.SetAudio`: a streaming TUTK camera reconnects, with `audio=false` in its URL when off |
 | `night_vision` | `auto` / `on` / `off` | Local K10042 |
-| `irled` | `on` / `off` / `1` / `2` | Local K10046 |
+| `irled` | `on` / `off` / `1` / `2` | Local K10046. A camera with far and near IR LEDs: K10622, `on` is far, `off` turns off both |
+| `ir_range` | `off` / `near` / `far` | Local K10622. Fails on a camera that does not answer it |
+| `night_trigger` | `dusk` / `dark` | Local K10626. Fails on a camera that does not answer it |
 | `hor_flip` | `on` / `off` / `1` / `2` | Local K10052. `on` and `2` flip the image; `off` and `1` make it normal |
 | `ver_flip` | `on` / `off` / `1` / `2` | Local K10052. `on` and `2` flip the image; `off` and `1` make it normal |
-| `spotlight` | `on` / `off` | Local K10646, then cloud `P1056` (`HL_BC`: `floodlight_on` / `floodlight_off`). No cloud write with the garage door controller (`HL_CGDC`), where `P1056` is the door. `HL_CFL2` and `HL_BC`: local K10790 with `wake=control`, so go2rtc opens a commands-only session when no viewer holds one; for an `HL_BC` (WebRTC) it goes to the `<cam>_tutk` stream. The cloud command is still sent, but it does not move these lights |
+| `spotlight` | `on` / `off` | Local K10646, then cloud `P1056` (`HL_BC`: `floodlight_on` / `floodlight_off`). No cloud write with the garage door controller (`HL_CGDC`), where `P1056` is the door. `HL_CFL2` and `HL_BC`: local K10790 with `wake=control`, so go2rtc opens a commands-only session when no viewer holds one; for an `HL_BC` (WebRTC) it goes to the `<cam>_tutk` stream. The cloud command is still sent, but it does not move these lights. `HL_CAM4`: the same path with local K10822, and no cloud command; with a light accessory, cloud `P1056` only, for the accessory |
 | `alarm` | `on` / `off` | Local K10630, then cloud `siren_on` / `siren_off`. Needs `SIREN_ENABLED=true` |
 | `motion_detection` | `on` / `off` / `1` / `2` | Local K10202 or K10206 (by model), then cloud `P1047` and `P1001` (`1` / `0`); `WVOD1` and `HL_WCO2`: cloud `P1029` alone |
 | `notifications` | `on` / `off` / `1` / `2` | Cloud `P1` (`1` / `0`) |
@@ -158,18 +173,35 @@ fork's `/api/wyze/*` control endpoints and needs a TUTK camera with a
 live session. For properties with both local and cloud routes, the cloud
 command follows the local one; local is tried only when the camera has
 a live session, so a camera with no viewer goes to the cloud at once.
-Properties with no cloud route are only available to TUTK cameras;
+Properties with no cloud route for the camera need a TUTK camera;
 they send `wake=1`, so go2rtc dials a camera with no viewer for the
 command (up to 45s). The state topic updates when a command path
 succeeds. Cloud IDs come from wyze-sdk and wyzeapy: `P1` notifications,
 `P3` power, `P5` online.
+
+A devicemgmt model gets these cloud commands in place of the P-ids
+(`internal/wyzeapi/devicemgmt.go`; power, siren, spotlight, notifications
+and motion detection as in wyzeapy and jfarmer08/wyze-api):
+
+| Setting | Command |
+|---|---|
+| `power` | `iot-device` function `wakeup` / `sleep` |
+| `alarm` | `siren` function `siren-on` / `siren-off`. Not on `HL_BCP` |
+| `spotlight` | `spotlight` property `on` (`AN_RSCW`, `HL_PAN4`, `ME_WCO3`, `GW_GC1`) or `floodlight` property `on` (`LD_CFP`, `HL_BCP`): `1` / `0`, a JSON boolean on `HL_BCP` and `ME_WCO3`. Tested on `GW_GC1` only |
+| `notifications` | `toggle-management` `ge.push_switch` |
+| `motion_detection` | `toggle-management` `ge.motion_detect_recording` |
+| `power` `restart` | `iot-device` function `restart`. Not on the OG models. Not tested |
+| `night_vision` | `camera` property `night-shot`: `"auto"`, `"on"` or `"off"`. Not on the OG models. Not tested |
+| `irled` | `camera` property `infrared-mode`, a JSON boolean. Not on `LD_CFP` or the OG models. Not tested |
+| `status_light` | `indicator-light` property `on`, a JSON boolean (`LD_CFP`, `HL_PAN4`, `HL_BCP`), or `mode`, `"on"` or `"off"` (`AN_RSCW`, `ME_WCO3`). Not tested |
+| `motion_tagging` | `motion-detection` property `motion-tag`, a JSON boolean. Not on the OG models. Not tested |
 
 ### Dedicated command topics
 
 | Topic | Payload | Action |
 |---|---|---|
 | `{topic}/{cam}/state/set` | `start` / `stop` | Start or disable camera stream |
-| `{topic}/{cam}/power/set` | `on` / `off` / `restart` | `on`: cloud `power_on`, then start the stream. `off`: stop the stream, then cloud `power_off`. `restart`: cloud `restart` and reconnect |
+| `{topic}/{cam}/power/set` | `on` / `off` / `restart` | `on`: cloud `power_on`, then start the stream. `off`: stop the stream, then cloud `power_off`. `restart`: cloud `restart` and reconnect; refused on `GW_GC1` and `GW_GC2` |
 | `{topic}/{cam}/snapshot/take` | any | Trigger snapshot |
 | `{topic}/{cam}/stream/restart` | any | `camera.Manager.RestartStream`: drop and open the stream. The camera keeps running |
 | `{topic}/{cam}/record/set` | `start`/`ON`/`1`/`true` → start, else stop | Toggle bridge recording |
@@ -186,7 +218,7 @@ publishes each one on its state topic. TUTK cameras only.
 | `camera_info` | none | Re-publish camera_info JSON |
 | `update_snapshot` | none | Take a snapshot |
 | `cruise_points` | K11010 GetCruisePoints | Pan cameras. Live session only, no wake |
-| `status_light`, `night_vision`, `bitrate`, `res`, `fps`, `hor_flip`, `ver_flip`, `motion_detection`, `motion_tagging`, `irled`, `param_info` | K10020 CheckCameraParams, then K10050 GetVideoParam when K10020 has no bitrate or resolution | Publishes all of them |
+| `status_light`, `night_vision`, `bitrate`, `res`, `fps`, `hor_flip`, `ver_flip`, `motion_detection`, `motion_tagging`, `irled`, `ir_range`, `night_trigger`, `param_info` | K10020 CheckCameraParams, K10620 for `ir_range`, K10624 for `night_trigger`, then K10050 GetVideoParam when K10020 has no bitrate or resolution | Publishes all of them. After 3 reads with no K10620 answer, the bridge does not ask that camera for an hour |
 
 Other properties have no readback and are ignored.
 
@@ -202,6 +234,10 @@ Other properties have no readback and are ignored.
 | `{topic}/{cam}/set/cruise_point` | `1`–`4` | K11010GetCruisePoints, then K11018SetPTZPosition to that point |
 | `{topic}/{cam}/set/cruise_points` | JSON list of `{vertical, horizontal, time}` | K11012SetCruisePoints. `time` is the wait in seconds; `0` or no `time` is 10 |
 | `{topic}/{cam}/set/ptz_position` | position | K11018SetPTZPosition |
+
+A Lake pan camera takes two of these, and only while its stream runs:
+`rotary_action` (one step of about 15 degrees) and `cruise_point` (a
+waypoint of the Wyze app).
 
 ---
 
@@ -223,6 +259,8 @@ All entities use availability from `{topic}/{cam}/state` (connected/disconnected
 | `audio` | `switch` | `{base}audio` | `{base}set/audio` | `payload_on=true`, `payload_off=false` |
 | `night_vision` | `select` | `{base}night_vision` | `{base}set/night_vision` | options: `auto`, `on`, `off` |
 | `ir` | `switch` | `{base}irled` | `{base}set/irled` | `payload_on=1`, `payload_off=2` |
+| `ir_range` | `select` | `{base}ir_range` | `{base}set/ir_range` | options: `off`, `near`, `far`. Sent when the camera first reports far and near IR LEDs |
+| `night_trigger` | `select` | `{base}night_trigger` | `{base}set/night_trigger` | options: `dusk`, `dark`. Sent when the camera first reports it |
 | `status_light` | `switch` | `{base}status_light` | `{base}set/status_light` | `payload_on=1`, `payload_off=2` |
 | `alarm` | `siren` | `{base}alarm` | `{base}set/alarm` | `payload_on=1`, `payload_off=2` |
 | `motion` | `binary_sensor` | `{base}motion` | — | `payload_on=1`, `payload_off=2` |
@@ -235,6 +273,8 @@ All entities use availability from `{topic}/{cam}/state` (connected/disconnected
 | `flip_vertical` | `switch` | `{base}ver_flip` | `{base}set/ver_flip` | `payload_on=2`, `payload_off=1` |
 | `res` | `sensor` | `{base}res` | — | diagnostic |
 | `signal` | `sensor` | `{base}wifi` | — | diagnostic |
+| `battery` | `sensor` | `{base}battery` | — | diagnostic, device_class=battery; battery cameras only |
+| `spotlight` | `switch` | `{base}spotlight` | `{base}set/spotlight` | Not on a camera with no light (`ModelSpec.NoLight`, no light accessory) or with the garage door controller |
 | `recording` | `switch` | `{base}recording` | `{base}record/set` | Bridge-managed; `payload_on=start`, `state_on=ON` |
 
 ### Pan-cam only (`IsPanCam`)
@@ -269,9 +309,12 @@ base class. Verified across 9 request/response pairs in the source.
 | ver_flip | 7 | — | K10052 VerticalFlip | `[0,0,0,0,0,v]` (6 bytes; vertical at [5]) | Shares opcode 10052 |
 | motion_detection | P13 | K10200 GetMotionAlarm | K10202 (WYZEDB3/WVOD1/HL_WCO2/WYZEC1) or K10206 SetMotionAlarm | `[value:1, 0]` | Model-branched SET |
 | motion_tagging | P21 | K10290 GetMotionTagging | K10292 SetMotionTagging | `[value:1]` | |
-| irled | P50 | K10044 GetIRLEDStatus | K10046 SetIRLEDStatus | `[status:1]` (1=850nm long-range/on, 2=940nm short-range/off) | |
+| irled | P50 | K10044 GetIRLEDStatus | K10046 SetIRLEDStatus | `[status:1]` (1=on, 2=off) | A camera with far and near IR LEDs: K10046 and P50 are the far LEDs only; K10044 is 1 when any IR LED is on |
+| night_trigger | none | K10624: `[trigger:1]` | K10626; the K10627 reply is `[1]` | `[trigger:1]` (1=dusk, 2=dark) | Applies when night vision is auto |
+| ir_range | none | K10620: `[count:1]`, then count x `[id:1, state:1]` | K10622; the K10623 reply repeats the payload | `[2, 1, far, 2, near]` (1=on, 2=off) | Cameras with far and near IR LEDs |
 | alarm (siren) | — | K10632 GetAlarmFlashing | K10630 SetAlarmFlashing | `[value:1, value:1]` (**value duplicated, 2 bytes**) | Fires both siren AND flashing LED — no separate opcode |
 | spotlight | — | K10640 GetSpotlightStatus | K10646 SetSpotlightStatus | `[status:1]` (1=on, 2=off) | WYZEC3L / floodlight lineage only |
+| spotlight (`HL_CAM4`) | — | K10820 getWhiteLightInfo: `realSwitch` 1=on, 2=off | K10822 setAccessoriesInfo | `{"whiteLightInfo":{"temSwitch":1}}` (1=on, 2=off) | Built-in light |
 | spotlight (`HL_CFL2`, `HL_BC`) | — | K10788 getIntegratedFloodlightInfo | K10790 setIntegratedFloodlightInfo | `{"floodlightInfo":{"protocolVersion":"1","switchActionType":"1","switch":"1"}}` (1=on, 2=off) | Integrated light. From jdeath/WYZE-HL_CFL2-LightToggle |
 | take_photo | — | — | K10058 TakePhoto | `[1]` (always) | To SD card; separate BOA retrieval |
 | pan_cruise | — | K11014 GetCruise | K11016 SetCruise | `[value:1]` | |
@@ -338,7 +381,7 @@ Fork PR to correct all 7 tracked in `DOCS/fork-control-plane-patch.md`.
 | SET: irled, status_light, motion_detection, motion_tagging, bitrate, fps, hor_flip, ver_flip | Implemented |
 | Property publish mirror for the above SET commands | Implemented. The readback poll corrects it from the camera |
 | HA discovery: stream, power, reboot, update_snapshot, ir, status_light, motion_detection, motion_tagging, bitrate, fps, flip_h/v, recording | Phase 1 |
-| Notifications (`set/notifications`, discovery entity) | Deferred |
+| Notifications (`set/notifications`, discovery entity) | Implemented |
 
 ## Phase 2: TUTK control-plane (in progress, targets 4.7)
 
@@ -363,10 +406,13 @@ Confidence rating per command family:
 | Command | Wyze opcode | Confidence | Notes |
 |---|---|---|---|
 | SET `night_vision` (on/off/auto) | K10042 | HW-verified: V3 | 1/2/3 |
-| SET `ir_led` (on/off) | K10046 | HW-verified: V3 | 1/2 (850nm / 940nm) |
+| SET `ir_led` (on/off) | K10046 | HW-verified: V3 4.36.17.43 | 1=far LEDs on, 2=far LEDs off. The near LEDs do not change |
+| GET / SET `night_trigger` | K10624 / K10626 | HW-verified: V3 4.36.17.43, V4 4.52.17.26 | dusk, dark |
+| GET / SET `ir_groups` (far, near) | K10620 / K10622 | HW-verified: V3 4.36.17.43. Read only: V4 | far, near, off |
 | SET `hor_flip` (on/off) | K10052 (h at [4]) | HW-verified: V3, V4. `1` normal, `2` flipped | |
 | SET `ver_flip` (on/off) | K10052 (v at [5]) | HW-verified: V3, V4. `1` normal, `2` flipped | |
 | SET `spotlight` (on/off) | K10646 | HW-verified: WYZEC3L | Silent no-op on plain V3 |
+| SET `spotlight` (`HL_CAM4`) | K10822 | HW-verified: HL_CAM4 4.52.17.26 | JSON body. K10646, K10790, K12060 and cloud writes to `P1056` or `P1063` have no effect |
 | SET `spotlight` (`HL_CFL2`, `HL_BC`) | K10790 | Third party: `HL_CFL2` (jdeath), `HL_BC` (SecKatie/ha-wyzeapi#1038). Not tested with this bridge | JSON body |
 | SET `siren` (on/off) | K10630 | HW-verified: V3 | See safety note below |
 | CMD `take_photo` | K10058 | HW-verified: V3 | |

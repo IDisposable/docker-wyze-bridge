@@ -327,7 +327,7 @@ func TestConnectCamera_ResolverOnlyForLANDialed(t *testing.T) {
 	r := &scriptedResolver{result: lanresolve.Result{IP: "10.9.9.9", Verified: true, Source: "sweep"}}
 	mgr, _ := newLanIPTestManager(t, r)
 
-	doorbell := NewCamera(wyzeapi.CameraInfo{Name: "front_door", Model: "GW_DBD", MAC: "GW_DBD_80482C0D6B01"}, "hd", true, false)
+	doorbell := NewCamera(wyzeapi.CameraInfo{Name: "front_door", Model: "GW_BE1", MAC: "GW_BE1_80482C0D6B01"}, "hd", true, false)
 	window := NewCamera(wyzeapi.CameraInfo{Name: "window", Model: "GW_WC", MAC: "AABBCCDDEEFF", LanIP: "10.0.0.5"}, "hd", true, false)
 	promoted := newV3("v4", "10.0.0.6")
 	promoted.SetForceWebRTC(true)
@@ -516,7 +516,7 @@ func TestRecheckLanIPs_SkipsNonStreamingNonTUTKAndCheckErrors(t *testing.T) {
 	errored := newV3("errored", "10.0.0.2")
 	errored.SetState(StateError)
 	offline := newV3("offline", "10.0.0.3")
-	doorbell := NewCamera(wyzeapi.CameraInfo{Name: "bell", Model: "GW_DBD", MAC: "GW_DBD_80482C0D6B01"}, "hd", true, false)
+	doorbell := NewCamera(wyzeapi.CameraInfo{Name: "bell", Model: "GW_BE1", MAC: "GW_BE1_80482C0D6B01"}, "hd", true, false)
 	doorbell.SetState(StateStreaming)
 	for _, c := range []*Camera{errored, offline, doorbell} {
 		mgr.cameras[c.Name()] = c
@@ -771,5 +771,30 @@ func TestResolveLanIP_NoSweepForACameraHeardRecently(t *testing.T) {
 	}
 	if calls[0].NoSweep || !calls[1].NoSweep || calls[2].NoSweep {
 		t.Errorf("NoSweep = %v %v %v, want false true false", calls[0].NoSweep, calls[1].NoSweep, calls[2].NoSweep)
+	}
+}
+
+func TestLanIPFixed_IsNeverSearched(t *testing.T) {
+	// An address from GWELL_LAN_IPS is the operator's: no sweep at
+	// connect or at the recheck, and no "not on this LAN?" hint, also
+	// when the camera's network MAC is not the one in its device ID.
+	r := &scriptedResolver{result: lanresolve.Result{Source: "unverified", Misses: 2}}
+	mgr, _ := newLanIPTestManager(t, r)
+	cam := NewCamera(wyzeapi.CameraInfo{
+		Name: "front_door", Model: "GW_GC1", MAC: "GW_GC1_80482C8E1563",
+		LanIP: "192.168.1.221", LanIPFixed: true,
+	}, "hd", true, false)
+	mgr.cameras[cam.Name()] = cam
+
+	mgr.connectCamera(context.Background(), cam)
+	mgr.RecheckLanIPs(context.Background())
+	if n := len(r.resolveCalls()); n != 0 {
+		t.Errorf("resolver ran %d times", n)
+	}
+	if cam.Snapshot().LanAbsent || cam.GetInfo().LanIP != "192.168.1.221" {
+		t.Errorf("absent = %v, ip = %s", cam.Snapshot().LanAbsent, cam.GetInfo().LanIP)
+	}
+	if cam.PinnedIP() != "" {
+		t.Error("the detail page must not offer to clear an address from the config")
 	}
 }

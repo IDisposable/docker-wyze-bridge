@@ -6,7 +6,7 @@ description: >-
 slug: wyze_bridge
 url: https://github.com/IDisposable/docker-wyze-bridge
 image: ghcr.io/idisposable/docker-wyze-bridge-homeassistant
-version: 5.7.0
+version: 5.8.0
 stage: stable
 arch:
   - amd64
@@ -71,15 +71,15 @@ schema:
     email: email?
     password: password?
     api_id: str?
-    api_key: str?
-    totp_key: str?
+    api_key: password?
+    totp_key: password?
   bridge:
     ip: 'match(^($|[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$))?'
     auth: bool?
     username: str?
     password: password?
-    api_token: str?
-    stream_auth: str?
+    api_token: password?
+    stream_auth: password?
     go2rtc_url: url?
     stun_server: str?
   camera:
@@ -148,6 +148,7 @@ schema:
   onvif:
     enabled: bool?
     port: port?
+    camera_ports: bool?
     discovery: bool?
     username: str?
     password: password?
@@ -177,6 +178,7 @@ schema:
         lake_resolution: str?
         lake_sealed: bool?
         lake_wakeup: bool?
+        is_battery: bool?
   go2rtc:
     api_port: port?
     api_username: str?

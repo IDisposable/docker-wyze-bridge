@@ -210,7 +210,7 @@ func TestRecordStreamError(t *testing.T) {
 	r := &scriptedResolver{result: lanresolve.Result{Verified: true, Source: "cloud"}, checkOK: true}
 	mgr, _ := newLanIPTestManager(t, r)
 	cam := streamingV3(t, mgr, "side_garage", "10.0.0.1")
-	bell := NewCamera(wyzeapi.CameraInfo{Name: "front_door", Model: "GW_DBD", MAC: "GW_DBD_80482C0D6B01"}, "hd", true, false)
+	bell := NewCamera(wyzeapi.CameraInfo{Name: "front_door", Model: "GW_BE1", MAC: "GW_BE1_80482C0D6B01"}, "hd", true, false)
 	bell.SetState(StateStreaming)
 	mgr.cameras["front_door"] = bell
 
@@ -422,7 +422,7 @@ func TestRestartIfFrozen_ReplacesSilentConnectedStream(t *testing.T) {
 }
 
 func TestRestartIfFrozen_ReplacesSilentConnectedWebRTCStream(t *testing.T) {
-	// A WebRTC/KVS camera (e.g. HL_CAM4 or GW_DBD) can negotiate SDP —
+	// A WebRTC/KVS camera (e.g. HL_CAM4 or GW_BE1) can negotiate SDP;
 	// giving go2rtc a connected producer with a video receiver — yet
 	// deliver 0 bytes or stall mid-stream. Two quiet polls with viewers
 	// attached must replace the stream via PUT (never DELETE) and fire
@@ -515,7 +515,7 @@ func TestRestartIfFrozen_WebRTCMidStreamFreezeWhileAudioContinues(t *testing.T) 
 	mgr, _ := newLanIPTestManager(t, nil)
 	mgr.SetGo2RTCAPI(go2rtcmgr.NewAPIClient(srv.URL, zerolog.Nop()))
 
-	cam := NewCamera(wyzeapi.CameraInfo{Name: "front_bell", Model: "GW_DBD", MAC: "GW_DBD_80482C0D6B01"}, "hd", true, false)
+	cam := NewCamera(wyzeapi.CameraInfo{Name: "front_bell", Model: "GW_BE1", MAC: "GW_BE1_80482C0D6B01"}, "hd", true, false)
 	cam.SetState(StateStreaming)
 	mgr.cameras[cam.Name()] = cam
 

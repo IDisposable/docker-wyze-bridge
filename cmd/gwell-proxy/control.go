@@ -22,11 +22,12 @@ var errControlOpenPanic = errors.New("control session open panicked")
 // once a video handshake starts. See DOCS/DESIGN.md 4.4.
 const (
 	ctlMaxAge = 60 * time.Second
-	// The server gives a session no device list when it opens within
-	// about 15 s of the account's previous handshake.
-	ctlHandshakeGap = 18 * time.Second
-	ctlCloseGap     = 12 * time.Second
-	ctlOpenTimeout  = 10 * time.Second
+	// The server gives a session no device list when it opens too soon
+	// after the account's previous handshake: refused after 18.0 s, never
+	// refused after 22.5 s.
+	handshakeGap   = 23 * time.Second
+	ctlCloseGap    = 12 * time.Second
+	ctlOpenTimeout = 10 * time.Second
 
 	ctlReadWait       = 8 * time.Second
 	ctlWriteWait      = 6 * time.Second
@@ -74,15 +75,43 @@ func (c *handshakeClock) closed(t time.Time) {
 	c.mu.Unlock()
 }
 
-// readyAt is the first time a control handshake can start.
-func (c *handshakeClock) readyAt() time.Time {
+// videoReadyAt is the first time a video handshake can start.
+func (c *handshakeClock) videoReadyAt() time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	t := c.last.Add(ctlHandshakeGap)
+	return c.last.Add(handshakeGap)
+}
+
+// controlReadyAt is the first time a control handshake can start.
+func (c *handshakeClock) controlReadyAt() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	t := c.last.Add(handshakeGap)
 	if u := c.lastClose.Add(ctlCloseGap); u.After(t) {
 		t = u
 	}
 	return t
+}
+
+// lockHandshake waits until readyAt and takes connectMu. It returns
+// false, without the lock, when done closes first.
+func lockHandshake(name string, readyAt func() time.Time, done <-chan struct{}) bool {
+	for {
+		if wait := time.Until(readyAt()); wait > 0 {
+			log.Printf("[%s] waiting %s to space handshakes", name, wait.Round(time.Second))
+			select {
+			case <-done:
+				return false
+			case <-time.After(wait):
+			}
+		}
+		connectMu.Lock()
+		// Another handshake can start during the wait.
+		if time.Until(readyAt()) <= 0 {
+			return true
+		}
+		connectMu.Unlock()
+	}
 }
 
 type controlBroker struct {
@@ -124,20 +153,8 @@ func openControl(client *wyzeShimClient) func(ctx context.Context, camID string)
 			handshakes.started(time.Now())
 		}
 		_, server, _ := getSharedState()
-		for {
-			if wait := time.Until(handshakes.readyAt()); wait > 0 {
-				log.Printf("[control] waiting %s to space handshakes", wait.Round(time.Second))
-				select {
-				case <-ctx.Done():
-					return nil, ctx.Err()
-				case <-time.After(wait):
-				}
-			}
-			connectMu.Lock()
-			if time.Until(handshakes.readyAt()) <= 0 {
-				break
-			}
-			connectMu.Unlock()
+		if !lockHandshake("control", handshakes.controlReadyAt, ctx.Done()) {
+			return nil, ctx.Err()
 		}
 		defer connectMu.Unlock()
 		handshakes.started(time.Now())
@@ -246,7 +263,15 @@ func (b *controlBroker) acquire(ctx context.Context, camID string) (controlConn,
 		// request waits on it.
 		var s controlConn
 		err := errControlOpenPanic
-		safe.Call("control open", func() { s, err = b.open(ctx, camID) })
+		safe.Call("control open", func() {
+			s, err = b.open(ctx, camID)
+			if errors.Is(err, gwell.ErrNoDeviceList) && ctx.Err() == nil {
+				// The handshake came too soon after another one. open
+				// waits for the spacing again.
+				log.Printf("[control] no device list, trying the handshake again")
+				s, err = b.open(ctx, camID)
+			}
+		})
 		b.mu.Lock()
 		b.opening = nil
 		close(done)

@@ -18,9 +18,9 @@ Four streaming paths, chosen per-camera from the model ID:
 | Path | Used for | How |
 | ---- | -------- | --- |
 | **TUTK** | Most models (V1, V2, V3, V3 Pro, V4, Doorbell v2, Pan V1/V2/V3/Pro, Floodlight v1/v2, Outdoor v1/v2) | go2rtc's built-in `wyze://` source speaks Wyze's pure-Go TUTK P2P. LAN-direct UDP; no binary SDK. |
-| **Gwell P2P** | OG family (`GW_GC1`, `GW_GC2`) | `gwell-proxy` sidecar handles the Gwell/IoTVideo handshake and serves H.264 as MPEG-TS that go2rtc pulls (4.3). |
-| **WebRTC (KVS)** | Doorbell lineage (`GW_BE1` Doorbell Pro, `GW_DBD` Doorbell Duo) | go2rtc's native `#format=wyze` source fetches the signaling URL + ICE servers from our loopback shim (`/internal/wyze/webrtc/<cam>`, which calls Wyze's `/v4/camera/get_streams`) and dials `wyze-mars-webcsrv.wyzecam.com` itself. No sidecar. The shim serves any camera with a MAC and a model, so a temporary go2rtc stream can try WebRTC on a TUTK camera; its errors are JSON `{"result": ...}`, because go2rtc decodes the body before the status. |
-| **Lake (Agora)** | Pan v4 (`HL_PAN4`), Bulb Cam Pan (`HL_BCP`), Solar Cam Pan (`ME_WCO3`) | The bridge holds the Agora gateway session (`internal/lake`), and go2rtc's `#format=lake` source receives the video from the gateway (4.5). No sidecar. |
+| **Gwell P2P** | Each `GW_` code but `GW_BE1`, also one that is not registered | `gwell-proxy` sidecar handles the Gwell/IoTVideo handshake and serves H.264 as MPEG-TS that go2rtc pulls (4.3). |
+| **WebRTC (KVS)** | Doorbell Pro (`GW_BE1`), Doorbell Pro 2 (`AN_RDB1`), Bulb Cam (`HL_BC`), Floodlight Pro (`LD_CFP`) | go2rtc's native `#format=wyze` source fetches the signaling URL + ICE servers from our loopback shim (`/internal/wyze/webrtc/<cam>`, which calls Wyze's `/v4/camera/get_streams`) and dials `wyze-mars-webcsrv.wyzecam.com` itself. No sidecar. The shim serves any camera with a MAC and a model, so a temporary go2rtc stream can try WebRTC on a TUTK camera; its errors are JSON `{"result": ...}`, because go2rtc decodes the body before the status. |
+| **Lake (Agora)** | Pan v4 (`HL_PAN4`), Bulb Cam Pan (`HL_BCP`), Solar Cam Pan (`ME_WCO3`), Battery Video Doorbell (`ME_DB1`) | The bridge holds the Agora gateway session (`internal/lake`), and go2rtc's `#format=lake` source receives the video from the gateway (4.5). No sidecar. |
 
 The bridge orchestrates: Wyze API auth, camera discovery, go2rtc
 subprocess + stream registration (via API, not YAML), MQTT
@@ -214,7 +214,7 @@ bridge sends `night_vision` for such a camera (MQTT `set`, the detail
 page) to `PUT /control/<MAC>/nightvision` on gwell-proxy's loopback
 port, and publishes the value only when gwell-proxy replies 200.
 The frame layouts and the timing come from PR #195, which proved them
-on a GW_DUO. The OG layout is not verified on a camera.
+on a GW_DUO. The OG layout is verified on firmware 1.1.0.123.
 
 **Own session.** The P2P server answers settings traffic only on the
 account's newest session. A video session stops getting ACKs as soon
@@ -225,10 +225,15 @@ request. A session takes no new request after 60 s or once a video
 handshake starts. A request that gets no ACK runs once more on a new
 session.
 
-**Handshake spacing.** A session that opens within about 15 s of the
-account's previous handshake gets no device list. A control handshake
-waits until 18 s after the latest handshake of any kind and 12 s
-after the latest control session closed, and runs under `connectMu`.
+**Handshake spacing.** A session that opens within about 20 s of the
+account's previous handshake gets no device list. Each handshake, for
+video or control, waits until 23 s after the latest one, and runs under
+`connectMu`. With several Gwell cameras, each one after the first thus
+starts 23 s later. A control handshake also waits until 12 s after the
+latest control session closed.
+The spacing is counted from the start of a handshake, so a slow video
+handshake can still leave too little time. When the server sends no
+device list, the open waits for the spacing and runs once more.
 
 **Frames.** A 0xB7 reads the `ProWritable` data object; the 0xB8
 reply is JSON, often zipped with QuickLZ 1.5.0 level 2 and split into
@@ -284,6 +289,18 @@ polls the other.
 **Session upkeep.** The gateway gets a ping every 3 s, the viewer command
 that keeps the camera publishing every 12 s, and a new token after 40 min.
 
+**Audio.** The SDP answer must have the SSRC of each track, so the join
+waits up to 2 s for the camera's audio after its video. With no audio in
+that time, or with `AUDIO` off, the audio track is `inactive` and the video
+goes on. An audio change in the WebUI or MQTT starts the stream again.
+
+**Pan and tilt.** `lake.Remote` holds the running session of each camera
+and sends the commands on it as `data_stream` actions. With no session a
+command returns `wyzectl.ErrCameraOffline`. A move runs until the stop
+command. The camera reports no position, so a step is a move of 30 ms for
+each degree, then a stop. A point is a waypoint of the Wyze app, read from
+the cloud (`internal/wyzeapi/waypoint.go`).
+
 **Late packets.** Repairs can arrive hundreds of packets late. The
 `#format=lake` client has an SRTP replay window of 4096 packets and puts
 the video packets in order before the track gets them.
@@ -321,6 +338,10 @@ Auth endpoint: `POST https://auth-prod.api.wyze.com/api/user/login`
 Requests must include an HMAC signature derived from the API Key/ID. The exact signing scheme is documented in the existing Python `wyze_api.py` and must be ported to Go.
 
 Token is refreshed when `ExpiresAt - 5 minutes < now`. `AuthState` is persisted to `$STATE_DIR/auth.json` to survive container restarts without re-auth.
+
+**Login back-off (`backoff.go`).** A failed login or refresh pauses the next one: 30 s, doubled to 15 min. A rate limit (HTTP 429) pauses for the time Wyze gives, 24 h at most, or 15 min, and a rate-limited refresh does not go on to a login. A request with no reply from Wyze does not count. During the pause a call that needs a login returns `LoginPausedError` with no request. A successful login resets it. The pause is in memory only.
+
+**Rate limits (`ratelimit.go`).** Each request to Wyze goes through `Client.send`, so all callers share one pause. A 429 (or a 503 with `Retry-After`) pauses its host for `Retry-After`, else until `X-RateLimit-Reset-By`, else 1 min, doubled to 15 min when the next request gets one too. An answer with `X-RateLimit-Remaining` at 10 or less (a tenth of `X-RateLimit-Limit`, when that is lower) is used, and then its host and path pause until the reset. During a pause a call returns `RateLimitError` with no request, also for a command from the user.
 
 #### 5.1.2 Camera Discovery
 
@@ -392,7 +413,7 @@ const (
 )
 ```
 
-Pan/tilt, cruise points, and other commands require the TUTK command channel (K1xxxx messages), which go2rtc does not expose via API. These are explicitly out of scope for Phases 1-3.
+**Devicemgmt models (`devicemgmt.go`).** `LD_CFP`, `AN_RSCW`, `GW_GC1`, `GW_GC2`, `HL_PAN4`, `HL_BCP` and `ME_WCO3` accept the calls above and ignore them. Their commands and state are on `devicemgmt-service-beta.wyze.com`. `Client.SetProperty` and `Client.RunAction` send the matching command for these models, so the callers do not change; a command that the service does not have returns `ErrNotSupported`. `Client.SetDeviceSetting` writes night vision, IR lights, status light and motion tagging (`CameraInfo.HasCloudSetting`), which have no P-id. `Client.GetDeviceState` and `Client.GetDeviceSettings` read the state for the MQTT cloud poll, in two requests: Wyze can refuse a whole request for one property that the camera does not have. `deviceMgmtModels` has the capability names and ids of each model.
 
 ### 5.2 go2rtc Manager (`internal/go2rtcmgr/`)
 
@@ -636,6 +657,8 @@ The bridge status topics are retained and sent on connect and on the metrics tic
 {topic}/{cam}/set/audio               "true" | "false"
 {topic}/{cam}/set/night_vision        "auto" | "on" | "off"
 {topic}/{cam}/set/irled               "on" | "off"
+{topic}/{cam}/set/ir_range            "off" | "near" | "far"
+{topic}/{cam}/set/night_trigger       "dusk" | "dark"
 {topic}/{cam}/set/status_light        "on" | "off"
 {topic}/{cam}/set/motion_detection    "on" | "off"
 {topic}/{cam}/set/motion_tagging      "on" | "off"
@@ -700,7 +723,7 @@ Published on startup and on camera add/remove to `{dtopic}/...`:
 ```goat
 GET  /                           Camera grid — all cameras with status + stream links
 GET  /camera/{name}              Single camera page with live player
-GET  /settings                   Camera rules page (network scope, name / MAC / model lists)
+GET  /settings                   Camera rules page (network scope, name / MAC / model lists), quality table, ONVIF devices with their ports
 
 GET  /api/cameras                JSON: all cameras
 GET  /api/cameras/{name}         JSON: one camera
@@ -715,7 +738,7 @@ POST /api/cameras/{name}/stream   body: {"action":"start"|"stop"}; the same as M
 POST /api/cameras/{name}/power    body: {"state":"on"|"off"}; Wyze cloud power_on/power_off, then start/stop the stream; mirrored to MQTT power
 POST /api/cameras/{name}/photo    Photo to the microSD card over the TUTK session (MQTT set/take_photo); 501 for non-TUTK
 GET  /api/cameras/{name}/ptz      Current pan/tilt position
-POST /api/cameras/{name}/ptz      body: {"action":"move"|"step"|"goto"|"home"|"cruise"|"tracking"|"point",...}; cruise/tracking take "on", point takes "point" (stored cruise point, 1-based)
+POST /api/cameras/{name}/ptz      body: {"action":"move"|"step"|"goto"|"home"|"cruise"|"tracking"|"point",...}; cruise/tracking take "on", point takes "point" (stored cruise point, 1-based). Lake cameras: move, step, point; no GET
 POST /api/cameras/{name}/reboot   Reboot the camera itself (Wyze run_action "restart"), then re-register the stream
 POST /api/cameras/{name}/pin      body: {"ip":"192.168.4.151"} — pin the LAN address (TUTK only; "" unpins); persisted by MAC
 POST /api/cameras/{name}/ignore   Drop the camera + remember its MAC (persisted; see 5.3.2)
@@ -723,6 +746,7 @@ GET  /api/ignored                JSON: the ignore list
 POST /api/ignored/{mac}/restore  Take a MAC off the ignore list + rediscover (async)
 GET  /api/settings               Runtime camera rules: {"scope":"any"|"local","subnets":[cidr...],"names":[...],"macs":[...],"models":[...],"block":bool}
 PUT  /api/settings               Replace them (POST accepted too); validated, persisted in the state file, applied by an immediate discovery
+POST /api/onvif/port             body: {"device":"<cam>"|"<cam>_sub","port":8610}; port 0 is automatic. Needs ONVIF_CAMERA_PORTS; 409 for a port that is taken, that the bridge or a sidecar uses, or that ONVIF_PORT_<CAM> sets. Saved in the state file, no restart
 GET  /api/excluded               Cameras the rules dropped at the last discovery, with the reason for each
 GET  /api/layout                 {"order":[names...],"locked":bool,"rotation":{name:deg}} — dashboard tile arrangement
 PUT  /api/layout                 Replace it (POST accepted too); persisted in the state file. rotation: 0/90/180/270, view only
@@ -1090,7 +1114,7 @@ FILTER_BLOCKS       bool     invert: listed cameras are excluded
 
 # ── Camera Defaults ───────────────────────────────────────────────────────────
 QUALITY             string   "hd" | "sd", default "hd"
-AUDIO               bool     default true; false adds audio=false to a TUTK camera's wyze:// URL
+AUDIO               bool     default true; false adds audio=false to a TUTK camera's wyze:// URL, and a Lake session does not subscribe to audio
 HA_STREAM_CAMERAS   bool     add-on only: a Generic Camera in HA per camera, with its RTSP stream, default false
 
 # ── LAN IP resolution (TUTK cameras; see 5.3.1) ───────────────────────────────
@@ -1126,7 +1150,7 @@ LAKE_LINGER         duration Lake session time after the last viewer; 0 = end at
 GWELL_LINGER        duration Gwell P2P session time after the last viewer; 0 = end at once; default 45s
 WEBRTC_PROFILE      string   KVS profile for WebRTC cameras, e.g. "2k"; "none" = no request; unset = the model's HDProfile at quality hd (HL_BC: "2k")
 WEBRTC_PROFILE_{CAM_NAME}  string
-ONVIF_PORT_{CAM_NAME}      int      a port of its own for one camera, at /onvif/device_service
+ONVIF_PORT_{CAM_NAME}      int      a port of its own for one camera, at /onvif/device_service; {CAM_NAME}_SUB for its substream
 SUBSTREAM_WIDTH     int      adds <cam>_sub, transcoded by go2rtc's ffmpeg to this width on demand; 0 = off
 SUBSTREAM_WIDTH_{CAM_NAME} int      per camera; 0 = no substream for this camera
 SUBSTREAM           bool     adds <cam>_sub from the SD channel (TUTK) or the main stream (WebRTC: a copy, or a 640 transcode when it has a profile; Lake: a 640 transcode) when SUBSTREAM_WIDTH is 0; default false
@@ -1135,6 +1159,7 @@ SUBSTREAM_{CAM_NAME} bool    per camera
 # ── ONVIF (see 5.10) ─────────────────────────────────────────────────────────
 ONVIF_ENABLED       bool     one ONVIF device per camera, default false
 ONVIF_PORT          int      port for all cameras, at /onvif/<cam_name>/, default 8600
+ONVIF_CAMERA_PORTS  bool     a port of its own above ONVIF_PORT for each device, default false
 ONVIF_DISCOVERY     bool     WS-Discovery on UDP 3702, default true
 ONVIF_USERNAME      string   empty = first STREAM_AUTH user, else BRIDGE_USERNAME when BRIDGE_AUTH, else no auth
 ONVIF_PASSWORD      string
@@ -1181,13 +1206,16 @@ client that takes one camera per device sees every camera. `cmd/wyze-bridge/onvi
 
 | Item | Value |
 | ---- | ----- |
-| Address | All cameras on `ONVIF_PORT` at `/onvif/<cam_name or MAC>/<service>`; XAddrs carry the path. `ONVIF_PORT_<CAM>` adds a port of its own at `/onvif/<service>`, for clients that ignore the path; then the XAddrs point there. A busy own port leaves the camera on the shared port. |
-| Services | Device (ver10), Media (ver10), Media2 (ver20), PTZ (ver20, pan cameras on TUTK only). Dispatch is by the namespace of the body element, so any service path works. |
+| Address | All cameras on `ONVIF_PORT` at `/onvif/<cam_name or MAC>/<service>`; XAddrs carry the path. `ONVIF_PORT_<CAM>` adds a port of its own at `/onvif/<service>`, for clients that ignore the path; then the XAddrs point there. `ONVIF_CAMERA_PORTS` does that for each device: the first free port above `ONVIF_PORT` (a range of 200), saved by MAC in the state file (`onvif_ports`), because an NVR keeps the address. The Settings page can change it (`Server.SetPort`). It is off by default: with Docker port mapping, an XAddr on a port that is not published does not work. A busy own port leaves the camera on the shared port. |
+| Substream | A camera with a substream has a second device, `<cam>_sub`, with the same rules (`ONVIF_PORT_<CAM>_SUB`). A profile on the main device is not enough: UniFi Protect takes any profile of a device. It has its own UUID, serial number and MAC: `SubMAC` flips the locally administered bit. Pan/tilt goes to the camera, and is off when the substream is the SD channel of a TUTK camera, which does not open the main session. |
+| UniFi Protect | It knows a camera by the network (ARP) MAC of its IP address and ignores the MAC of `GetNetworkInterfaces`. One bridge address is one camera there: a second device, also on another port, replaces the first. A camera adopted from its list of found cameras changes between our devices, so the docs tell users to add the camera by its port. More cameras need an IP address and a MAC each (macvlan). |
+| Services | Device (ver10), Media (ver10), Media2 (ver20), PTZ (ver20, pan cameras on TUTK or Lake). Dispatch is by the namespace of the body element, so any service path works. |
 | Identity | UUID v5 of the MAC; serial number and `GetNetworkInterfaces` HwAddress are the MAC. |
 | Profile | One profile, `main`. Stream URI is go2rtc RTSP; snapshot URI is go2rtc `/api/frame.jpeg`. Resolution is nominal: 1920x1080 HD, 640x360 SD. |
+| Host in URIs | The host the client dialed; in a ProbeMatch, the local address on the route to the client. Not `BRIDGE_IP`: it can be a public name for remote WebRTC viewers, and ONVIF is for the LAN |
 | Stream URI user | `go2rtcmgr.RTSPCreds` gives the RTSP user (one `STREAM_AUTH` entry, no camera list). When it is also the ONVIF user, the URI carries it (`rtsp://user:pass@host`), for clients such as UniFi Protect that do not send it to RTSP. The caller already authenticated with it. Never with an external go2rtc. |
 | Auth | WS-Security UsernameToken (digest or text) or HTTP Basic. The ONVIF core pre-auth operations (`GetSystemDateAndTime`, `GetCapabilities`, `GetServices`, `GetServiceCapabilities`, `GetHostname`, `GetWsdlUrl`) need none. |
-| PTZ | Through `wyzectl` to go2rtc's `/api/wyze/*`. ContinuousMove takes the larger velocity axis and speed 1-9, and stops after its Timeout (default 5 s). Generic space x = -1 is full left (Wyze horizontal 359), y = 1 is full up (Wyze vertical 0). No presets. |
+| PTZ | Through `wyzectl` to go2rtc's `/api/wyze/*`. ContinuousMove takes the larger velocity axis and speed 1-9, and stops after its Timeout (default 5 s). Generic space x = -1 is full left (Wyze horizontal 359), y = 1 is full up (Wyze vertical 0). No presets. A Lake camera goes to `lake.Remote`, which has ContinuousMove and Stop only. |
 | WS-Discovery | UDP 3702 on 239.255.255.250. One ProbeMatch per device for an ONVIF probe, Hello when a device comes up, Bye when it goes. Needs host networking. |
 | Sync | The device list follows the camera manager every 15 s. |
 
@@ -1286,7 +1314,9 @@ README.md                      landing page
 Three-stage Alpine build: compile the `IDisposable/go2rtc` fork
 (`GO2RTC_REF`) plus `video-rtc.js`, build our two Go binaries
 (`wyze-bridge`, `gwell-proxy`), then assemble a runtime image with
-ffmpeg bundled. Multi-arch via `TARGETARCH` (`amd64`, `arm64`).
+ffmpeg bundled. Multi-arch (`amd64`, `arm64`): the Go stages run on the
+build host's platform and cross-compile for `TARGETARCH`. Only the
+runtime stage needs an emulator for a foreign platform.
 `GO2RTC_REF` in `docker/Dockerfile` is the commit for release builds.
 Edge and beta builds, `cycle.sh` and the devcontainer use the head of
 the fork's `edge` branch. See `docker/Dockerfile` for the current

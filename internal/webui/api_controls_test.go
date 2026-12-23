@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -45,6 +46,10 @@ func (f *fakeCloud) RunAction(cam wyzeapi.CameraInfo, action string) error {
 	}
 	f.actions = append(f.actions, cam.Name+":"+action)
 	return nil
+}
+
+func (f *fakeCloud) SetDeviceSetting(cam wyzeapi.CameraInfo, name, value string) error {
+	return f.SetProperty(cam, name, value)
 }
 
 func (f *fakeCloud) propCalls() []string {
@@ -184,6 +189,12 @@ func TestHandleAPICameraAction_Reboot(t *testing.T) {
 	if w.Code != http.StatusBadGateway {
 		t.Errorf("cloud failure: %d, want 502", w.Code)
 	}
+	cloud.fail = fmt.Errorf("devicemgmt restart: %w", wyzeapi.ErrNotSupported)
+	w = httptest.NewRecorder()
+	srv.handleAPICameraAction(w, httptest.NewRequest("POST", "/api/cameras/kitchen/reboot", nil))
+	if w.Code != http.StatusNotImplemented {
+		t.Errorf("no reboot command: %d, want 501", w.Code)
+	}
 	srv.cloud = nil
 	w = httptest.NewRecorder()
 	srv.handleAPICameraAction(w, httptest.NewRequest("POST", "/api/cameras/kitchen/reboot", nil))
@@ -230,6 +241,44 @@ func TestRenderCamera_NoTUTKSettings(t *testing.T) {
 	}
 }
 
+func TestRenderCamera_DeviceMgmt(t *testing.T) {
+	// The siren needs SIREN_ENABLED.
+	srv, _ := testServer(t)
+	srv.cloud = &fakeCloud{}
+	cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "pan", Model: "HL_PAN4", MAC: "AABBCCDDEEFF"}, "hd", true, false)
+	srv.camMgr.InjectCamera("pan", cam)
+	for _, siren := range []bool{false, true} {
+		srv.cfg.SirenEnabled = siren
+		w := httptest.NewRecorder()
+		srv.handleCameraPage(w, httptest.NewRequest("GET", "/camera/pan", nil))
+		body := w.Body.String()
+		for want, on := range map[string]bool{
+			`data-property="notifications"`: true,
+			`data-property="spotlight"`:     true,
+			`data-property="siren"`:         siren,
+			`data-property="night_vision"`:  true,
+			`data-property="irled"`:         true,
+			`data-property="status_light"`:  true,
+			`data-property="hor_flip"`:      false,
+			`class="reboot-btn`:             true,
+		} {
+			if strings.Contains(body, want) != on {
+				t.Errorf("siren enabled %v: page has %s = %v, want %v", siren, want, !on, on)
+			}
+		}
+	}
+
+	og := camera.NewCamera(wyzeapi.CameraInfo{Name: "og", Model: "GW_GC1", MAC: "AABBCCDDEE01"}, "hd", true, false)
+	srv.camMgr.InjectCamera("og", og)
+	w := httptest.NewRecorder()
+	srv.handleCameraPage(w, httptest.NewRequest("GET", "/camera/og", nil))
+	for _, not := range []string{`class="reboot-btn`, `data-property="status_light"`, `data-property="irled"`} {
+		if strings.Contains(w.Body.String(), not) {
+			t.Errorf("OG page has %s", not)
+		}
+	}
+}
+
 func TestRenderCamera_Spotlight(t *testing.T) {
 	// The spotlight buttons render for a camera with its own light or a
 	// light accessory, also over WebRTC, and not for the garage
@@ -243,7 +292,9 @@ func TestRenderCamera_Spotlight(t *testing.T) {
 		{wyzeapi.CameraInfo{Name: "bulb", Model: "HL_BC", MAC: "AABBCCDDEE11"}, true},
 		{wyzeapi.CameraInfo{Name: "yard", Model: "HL_CAM3P", MAC: "AABBCCDDEE12", Dongle: "HL_CFL"}, true},
 		{wyzeapi.CameraInfo{Name: "garage", Model: "HL_CAM3P", MAC: "AABBCCDDEE13", Dongle: "HL_CGDC"}, false},
-		{wyzeapi.CameraInfo{Name: "hall", Model: "HL_CAM4", MAC: "AABBCCDDEE14"}, false},
+		{wyzeapi.CameraInfo{Name: "hall", Model: "HL_CAM4", MAC: "AABBCCDDEE14"}, true},
+		{wyzeapi.CameraInfo{Name: "gate", Model: "HL_CAM4", MAC: "AABBCCDDEE15", Dongle: "HL_CGDC"}, true},
+		{wyzeapi.CameraInfo{Name: "den", Model: "HL_PAN3", MAC: "AABBCCDDEE16"}, false},
 	} {
 		cam := camera.NewCamera(tc.info, "hd", true, false)
 		cam.SetState(camera.StateStreaming)

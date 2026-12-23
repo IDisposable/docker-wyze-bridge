@@ -24,6 +24,9 @@ const (
 // resolution is what the profile reports. The bridge does not probe
 // the stream, so it is the nominal size of the quality.
 func (c Camera) resolution() (int, int) {
+	if c.Width > 0 {
+		return c.Width, c.Width * 9 / 16 &^ 1
+	}
 	if c.SD {
 		return 640, 360
 	}

@@ -8,7 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"strconv"
+	"strings"
 	"time"
 )
 
@@ -53,8 +53,18 @@ func wyzeErrorHint(code string) string {
 
 // classifyNetworkError wraps a net/http transport error with a hint
 // that distinguishes DNS failures, timeouts, connection refused,
-// etc. so the operator can act on what they see in the log.
+// etc. so the operator can act on what they see in the log. The result
+// is a *networkError.
 func classifyNetworkError(err error) error {
+	return &networkError{describeNetworkError(err)}
+}
+
+// networkError is a request that got no reply from Wyze.
+type networkError struct{ error }
+
+func (e *networkError) Unwrap() error { return e.error }
+
+func describeNetworkError(err error) error {
 	if _, ok := errors.AsType[*net.DNSError](err); ok {
 		return fmt.Errorf("Wyze cloud DNS lookup failed (%v) — check network / DNS resolver", err)
 	}
@@ -107,9 +117,14 @@ func (c *Client) withFreshAuth(call func(auth *AuthState) (map[string]any, error
 type RateLimitError struct {
 	Remaining int
 	ResetBy   string
+	// RetryAfter is the wait Wyze asked for, or 0.
+	RetryAfter time.Duration
 }
 
 func (e *RateLimitError) Error() string {
+	if e.ResetBy == "" {
+		return fmt.Sprintf("Wyze cloud rate limit; wait %s", e.wait().Round(time.Second))
+	}
 	return fmt.Sprintf("rate limited: %d remaining, reset by %s", e.Remaining, e.ResetBy)
 }
 
@@ -133,12 +148,9 @@ func (c *Client) postJSON(url string, headers map[string]string, body map[string
 	c.log.Trace().Str("url", url).RawJSON("body", jsonBody).Interface("headers", headers).Msg("POST (json)")
 
 	start := time.Now()
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.send(req)
 	if err != nil {
-		if c.metrics != nil {
-			c.metrics.record(url, 0, time.Since(start), true)
-		}
-		return nil, classifyNetworkError(err)
+		return nil, err
 	}
 	defer resp.Body.Close()
 
@@ -151,7 +163,11 @@ func (c *Client) postJSON(url string, headers map[string]string, body map[string
 
 // postRaw sends a raw string body POST request and validates the response.
 func (c *Client) postRaw(url string, headers map[string]string, body string) (map[string]any, error) {
-	req, err := http.NewRequest("POST", url, bytes.NewReader([]byte(body)))
+	return c.sendRaw(http.MethodPost, url, headers, body)
+}
+
+func (c *Client) sendRaw(method, url string, headers map[string]string, body string) (map[string]any, error) {
+	req, err := http.NewRequest(method, url, strings.NewReader(body))
 	if err != nil {
 		return nil, fmt.Errorf("new request: %w", err)
 	}
@@ -160,15 +176,12 @@ func (c *Client) postRaw(url string, headers map[string]string, body string) (ma
 		req.Header.Set(k, v)
 	}
 
-	c.log.Trace().Str("url", url).Msg("POST (raw)")
+	c.log.Trace().Str("url", url).Msg(method + " (raw)")
 
 	start := time.Now()
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.send(req)
 	if err != nil {
-		if c.metrics != nil {
-			c.metrics.record(url, 0, time.Since(start), true)
-		}
-		return nil, classifyNetworkError(err)
+		return nil, err
 	}
 	defer resp.Body.Close()
 
@@ -180,17 +193,6 @@ func (c *Client) postRaw(url string, headers map[string]string, body string) (ma
 }
 
 func (c *Client) validateResponse(resp *http.Response) (map[string]any, error) {
-	// Check rate limiting
-	if remaining := resp.Header.Get("X-RateLimit-Limit"); remaining != "" {
-		n, _ := strconv.Atoi(remaining)
-		if n > 0 && n <= 10 {
-			return nil, &RateLimitError{
-				Remaining: n,
-				ResetBy:   resp.Header.Get("X-RateLimit-Reset-By"),
-			}
-		}
-	}
-
 	bodyBytes, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, fmt.Errorf("read body: %w", err)
@@ -239,11 +241,16 @@ func (c *Client) validateResponse(resp *http.Response) (map[string]any, error) {
 		}
 	}
 
+	// toggle-management has no code; its status and errors are in the body.
+	if status := getInt(result, "status"); status >= 400 {
+		if strings.Contains(string(bodyBytes), "InvalidTokenError") {
+			return nil, &WyzeAPIError{Code: "2001", Message: "access token expired", Method: resp.Request.Method, Path: resp.Request.URL.Path}
+		}
+		return nil, fmt.Errorf("Wyze cloud status %d (%s): %.200s", status, resp.Request.URL.Path, bodyBytes)
+	}
+
 	if resp.StatusCode >= 500 {
 		return nil, fmt.Errorf("Wyze cloud HTTP %d (%s) — cloud is degraded, will retry", resp.StatusCode, http.StatusText(resp.StatusCode))
-	}
-	if resp.StatusCode == http.StatusTooManyRequests {
-		return nil, fmt.Errorf("Wyze cloud HTTP 429 (rate limited) — back off and retry")
 	}
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
 		return nil, fmt.Errorf("Wyze cloud HTTP %d (%s) — check WYZE_API_ID / WYZE_API_KEY, account may be locked", resp.StatusCode, http.StatusText(resp.StatusCode))

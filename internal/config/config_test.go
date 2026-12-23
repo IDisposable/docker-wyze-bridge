@@ -118,12 +118,13 @@ func TestCamONVIFPort(t *testing.T) {
 	t.Setenv("ONVIF_PORT", "8700")
 	t.Setenv("ONVIF_PORT_GARAGE", "8650")
 	t.Setenv("ONVIF_PORT_PORCH", "nope")
+	t.Setenv("ONVIF_CAMERA_PORTS", "true")
 
 	cfg, err := Load()
 	if err != nil {
 		t.Fatalf("Load() error: %v", err)
 	}
-	if cfg.ONVIFPort != 8700 || cfg.ONVIFEnabled || !cfg.ONVIFDiscovery {
+	if cfg.ONVIFPort != 8700 || cfg.ONVIFEnabled || !cfg.ONVIFDiscovery || !cfg.ONVIFCameraPorts {
 		t.Errorf("globals: port=%d enabled=%v discovery=%v", cfg.ONVIFPort, cfg.ONVIFEnabled, cfg.ONVIFDiscovery)
 	}
 	if p, ok := cfg.CamONVIFPort("garage"); !ok || p != 8650 {

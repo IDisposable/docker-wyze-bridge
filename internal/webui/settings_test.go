@@ -3,9 +3,11 @@ package webui
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -14,6 +16,8 @@ import (
 	"github.com/rs/zerolog"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
+	"github.com/IDisposable/docker-wyze-bridge/internal/config"
+	"github.com/IDisposable/docker-wyze-bridge/internal/onvif"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 )
 
@@ -236,13 +240,118 @@ func TestRenderIndex_ExcludedStrip(t *testing.T) {
 	}
 }
 
+func TestSettingsPage_ONVIF(t *testing.T) {
+	srv, _ := testServer(t)
+	injectStreamingCamera(srv, "garage")
+	injectStreamingCamera(srv, "porch")
+	page := func() string {
+		w := httptest.NewRecorder()
+		srv.handleSettingsPage(w, httptest.NewRequest("GET", "/settings", nil))
+		return w.Body.String()
+	}
+	if body := page(); !strings.Contains(body, "ONVIF is off") || strings.Contains(body, `id="onvif-table"`) {
+		t.Error("with ONVIF off the page should say so")
+	}
+	devices := func() map[string]string {
+		return map[string]string{
+			"garage":     "8601/onvif/device_service",
+			"garage_sub": "8602/onvif/device_service",
+			"porch":      "8600/onvif/porch/device_service",
+		}
+	}
+	srv.SetONVIF(ONVIF{Host: "192.0.2.10", Devices: devices})
+	if !strings.Contains(page(), "No ONVIF user is set") {
+		t.Error("the page should say that there is no login")
+	}
+	srv.SetONVIF(ONVIF{Host: "192.0.2.10", User: "nvr", Devices: devices})
+	body := page()
+	if !strings.Contains(body, "The NVR must log in as <code>nvr</code>") {
+		t.Error("the page should name the ONVIF user")
+	}
+	if strings.Contains(body, "onvif-port") {
+		t.Error("ports need ONVIF_CAMERA_PORTS")
+	}
+	table := between(body, `id="onvif-table"`, "</table>")
+	for _, want := range []string{
+		`data-url="192.0.2.10:8601"`, `>192.0.2.10:8602</code>`, "(substream)",
+		`>http://192.0.2.10:8601/onvif/device_service</code>`,
+		`>http://192.0.2.10:8600/onvif/porch/device_service</code>`,
+	} {
+		if !strings.Contains(table, want) {
+			t.Errorf("no %q in:\n%s", want, table)
+		}
+	}
+	if strings.Count(table, "needs the full address") != 1 || strings.Contains(table, ">192.0.2.10:8600<") {
+		t.Errorf("a camera on the shared port has no host and port of its own:\n%s", table)
+	}
+}
+
+func TestONVIFPort(t *testing.T) {
+	srv, _ := testServer(t)
+	injectStreamingCamera(srv, "garage")
+	post := func(body string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		srv.handleAPIONVIFPort(w, httptest.NewRequest("POST", "/api/onvif/port", strings.NewReader(body)))
+		return w
+	}
+	if w := post(`{"device":"garage","port":8610}`); w.Code != http.StatusConflict {
+		t.Errorf("ONVIF off: %d", w.Code)
+	}
+
+	port, fixed := 8601, 8650
+	srv.cfg.ONVIFCameraPorts = true
+	srv.cfg.CamOverrides = map[string]config.CamOverride{"GARAGE_SUB": {ONVIFPort: &fixed}}
+	srv.SetONVIF(ONVIF{
+		Host: "192.0.2.10",
+		Devices: func() map[string]string {
+			return map[string]string{
+				"garage":     strconv.Itoa(port) + "/onvif/device_service",
+				"garage_sub": "8650/onvif/device_service",
+			}
+		},
+		SetPort: func(device string, p int) error {
+			switch {
+			case device != "garage":
+				return onvif.ErrNoDevice
+			case p == 8600:
+				return errors.New("port 8600 is the port for all cameras")
+			}
+			port = p
+			return nil
+		},
+	})
+	if w := post(`{"device":"garage","port":8610}`); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"port":8610`) {
+		t.Errorf("change: %d %s", w.Code, w.Body.String())
+	}
+	for body, code := range map[string]int{
+		`{"device":"garage","port":8600}`: http.StatusConflict,
+		`{"device":"attic","port":8611}`:  http.StatusNotFound,
+		`{"device":"garage"}`:             http.StatusBadRequest,
+		`{`:                               http.StatusBadRequest,
+	} {
+		if w := post(body); w.Code != code {
+			t.Errorf("%s: %d, want %d", body, w.Code, code)
+		}
+	}
+
+	w := httptest.NewRecorder()
+	srv.handleSettingsPage(w, httptest.NewRequest("GET", "/settings", nil))
+	table := between(w.Body.String(), `id="onvif-table"`, "</table>")
+	if !strings.Contains(table, `data-device="garage"`) || !strings.Contains(table, `value="8610"`) {
+		t.Errorf("no port field for garage:\n%s", table)
+	}
+	if strings.Contains(table, `data-device="garage_sub"`) || !strings.Contains(table, "8650 <small>set in the configuration") {
+		t.Errorf("a port from the configuration must be read-only:\n%s", table)
+	}
+}
+
 func TestSettingsPage_QualityTable(t *testing.T) {
 	// One select per TUTK camera, preset to the saved choice; a camera
 	// that picks its own quality (a doorbell) gets a note instead; a
 	// change POSTs to the camera's quality action and "" means default.
 	srv, _ := testServer(t)
 	injectStreamingCamera(srv, "garage")
-	door := camera.NewCamera(wyzeapi.CameraInfo{Name: "front_door", Model: "GW_DBD", MAC: "AABBCCDDEEFF", Nickname: "Front door"}, "hd", true, false)
+	door := camera.NewCamera(wyzeapi.CameraInfo{Name: "front_door", Model: "GW_BE1", MAC: "AABBCCDDEEFF", Nickname: "Front door"}, "hd", true, false)
 	srv.camMgr.InjectCamera("front_door", door)
 
 	post := func(name, body string) *httptest.ResponseRecorder {

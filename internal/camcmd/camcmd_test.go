@@ -28,6 +28,12 @@ func (f *fakeLocal) SetNightVision(_ context.Context, cam string, m wyzectl.Nigh
 func (f *fakeLocal) SetIRLED(_ context.Context, cam string, on bool) error {
 	return f.hit(fmt.Sprintf("%s:irled=%v", cam, on))
 }
+func (f *fakeLocal) SetNightTrigger(_ context.Context, cam string, v wyzectl.NightTrigger) error {
+	return f.hit(fmt.Sprintf("%s:night_trigger=%s", cam, v))
+}
+func (f *fakeLocal) SetIRRange(_ context.Context, cam string, r wyzectl.IRRange) error {
+	return f.hit(fmt.Sprintf("%s:ir_range=%s", cam, r))
+}
 func (f *fakeLocal) SetHorizontalFlip(_ context.Context, cam string, on bool) error {
 	return f.hit(fmt.Sprintf("%s:hor_flip=%v", cam, on))
 }
@@ -70,6 +76,11 @@ func (f *fakeCloud) RunAction(_ wyzeapi.CameraInfo, action string) error {
 	return f.fail
 }
 
+func (f *fakeCloud) SetDeviceSetting(_ wyzeapi.CameraInfo, name, value string) error {
+	f.calls = append(f.calls, name+"="+value)
+	return f.fail
+}
+
 func send(t *testing.T, s *Sender, tgt Target, prop, raw string) ([]string, error) {
 	t.Helper()
 	var published []string
@@ -89,6 +100,9 @@ func TestSetRoutes(t *testing.T) {
 	}{
 		{"night_vision", "auto", []string{"garage:night_vision=3"}, nil, "auto", ""},
 		{"irled", "on", []string{"garage:irled=true"}, nil, "1", ""},
+		{"ir_range", "Near", []string{"garage:ir_range=near"}, nil, "near", ""},
+		{"ir_range", "off", []string{"garage:ir_range=off"}, nil, "off", ""},
+		{"night_trigger", "Dusk", []string{"garage:night_trigger=dusk"}, nil, "dusk", ""},
 		{"hor_flip", "OFF", []string{"garage:hor_flip=false"}, nil, "1", ""},
 		{"hor_flip", "on", []string{"garage:hor_flip=true"}, nil, "2", ""},
 		{"ver_flip", "1", []string{"garage:ver_flip=false"}, nil, "1", ""},
@@ -123,6 +137,35 @@ func TestSetRoutes(t *testing.T) {
 		if len(pub) != 1 || pub[0] != c.publish {
 			t.Errorf("%s=%s: published %v, want [%s]", c.prop, c.raw, pub, c.publish)
 		}
+	}
+}
+
+func TestSetDeviceSetting(t *testing.T) {
+	for _, c := range []struct {
+		model, prop, raw string
+		tutk             bool
+		local, cloud     []string
+		publish          string
+	}{
+		{"HL_PAN4", "night_vision", "auto", false, nil, []string{"night_vision=auto"}, "auto"},
+		{"HL_BCP", "irled", "off", false, nil, []string{"irled=off"}, "2"},
+		{"ME_WCO3", "status_light", "1", false, nil, []string{"status_light=on"}, "1"},
+		{"AN_RSCW", "motion_tagging", "on", true, []string{"cam:motion_tagging=true"}, []string{"motion_tagging=on"}, "1"},
+	} {
+		l, wake, cl := &fakeLocal{}, &fakeLocal{}, &fakeCloud{}
+		s := &Sender{Local: l, Wake: wake, Cloud: cl, Log: zerolog.Nop()}
+		pub, err := send(t, s, Target{Name: "cam", Info: wyzeapi.CameraInfo{Model: c.model}, TUTK: c.tutk}, c.prop, c.raw)
+		if err != nil || !slices.Equal(pub, []string{c.publish}) {
+			t.Errorf("%s %s: %v, published %v", c.model, c.prop, err, pub)
+		}
+		if !slices.Equal(l.calls, c.local) || len(wake.calls) != 0 || !slices.Equal(cl.calls, c.cloud) {
+			t.Errorf("%s %s: local %v wake %v cloud %v", c.model, c.prop, l.calls, wake.calls, cl.calls)
+		}
+	}
+	// The floodlight has no IR setting in the cloud.
+	s := &Sender{Cloud: &fakeCloud{}, Log: zerolog.Nop()}
+	if _, err := send(t, s, Target{Name: "cam", Info: wyzeapi.CameraInfo{Model: "LD_CFP"}}, "irled", "on"); !errors.Is(err, ErrNoRoute) {
+		t.Errorf("LD_CFP irled: %v, want ErrNoRoute", err)
 	}
 }
 
@@ -204,6 +247,19 @@ func TestSetRefuses(t *testing.T) {
 	}
 }
 
+func TestSetCloudNotSupported(t *testing.T) {
+	// A command the cloud does not have for the camera is no route, and
+	// not a failure of a local command that worked.
+	s := &Sender{Cloud: &fakeCloud{fail: wyzeapi.ErrNotSupported}, Log: zerolog.Nop()}
+	if _, err := send(t, s, Target{Name: "bulb"}, "siren", "on"); !errors.Is(err, ErrNoRoute) {
+		t.Errorf("cloud only: err = %v, want ErrNoRoute", err)
+	}
+	s.Local = &fakeLocal{}
+	if pub, err := send(t, s, tutk, "siren", "on"); err != nil || len(pub) != 1 {
+		t.Errorf("local: published %v, err %v", pub, err)
+	}
+}
+
 func FuzzParse(f *testing.F) {
 	f.Add("night_vision", "auto")
 	f.Add("hor_flip", " ON ")
@@ -247,6 +303,34 @@ func TestSpotlightLocalLightUsesLightSender(t *testing.T) {
 	}
 	if want := []string{"P1056=1", "floodlight_on", "floodlight_on"}; !slices.Equal(cl.calls, want) {
 		t.Errorf("cloud calls %v, want %v", cl.calls, want)
+	}
+}
+
+func TestSpotlightV4(t *testing.T) {
+	v4 := func(dongle string) Target {
+		return Target{Name: "gate", Info: wyzeapi.CameraInfo{Model: "HL_CAM4", Dongle: dongle}, TUTK: true}
+	}
+	for _, tt := range []struct {
+		dongle       string
+		light, cloud []string
+	}{
+		{"", []string{"gate:spotlight=true"}, nil},
+		{"HL_CGDC", []string{"gate:spotlight=true"}, nil},
+		{"HL_CAM3SS", nil, []string{"P1056=1"}},
+	} {
+		l, light, cl := &fakeLocal{}, &fakeLocal{}, &fakeCloud{}
+		s := &Sender{Local: l, Light: light, Cloud: cl, Log: zerolog.Nop()}
+		if _, err := send(t, s, v4(tt.dongle), "spotlight", "on"); err != nil {
+			t.Fatalf("dongle %q: %v", tt.dongle, err)
+		}
+		if !slices.Equal(light.calls, tt.light) || !slices.Equal(cl.calls, tt.cloud) || len(l.calls) != 0 {
+			t.Errorf("dongle %q: light %v, cloud %v, local %v; want %v, %v, none", tt.dongle, light.calls, cl.calls, l.calls, tt.light, tt.cloud)
+		}
+	}
+
+	s := &Sender{Light: &fakeLocal{fail: errors.New("offline")}, Cloud: &fakeCloud{}, Log: zerolog.Nop()}
+	if published, err := send(t, s, v4(""), "spotlight", "on"); err == nil || len(published) != 0 {
+		t.Errorf("failed local command: published %q, err %v; want an error and no state", published, err)
 	}
 }
 

@@ -156,6 +156,16 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, cam *cam
 			settings[sp.property] = v
 		}
 	}
+	if v, err := ctl.GetIRRange(ctx, cam.Name()); err == nil {
+		// Param 50 is the far LEDs only on this camera.
+		settings["ir_range"], settings["irled"] = string(v), "on"
+		if v == wyzectl.IRRangeOff {
+			settings["irled"] = "off"
+		}
+	}
+	if v, err := ctl.GetNightTrigger(ctx, cam.Name()); err == nil {
+		settings["night_trigger"] = string(v)
+	}
 	writeJSON(w, map[string]any{"status": "ok", "camera": cam.Name(), "settings": settings})
 }
 
