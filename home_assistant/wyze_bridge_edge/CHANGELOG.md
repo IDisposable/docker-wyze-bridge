@@ -79,6 +79,10 @@ Edge builds are numbered `5.8.0-edgeYYYYMMDDHHMM`.
 	camera page turn the V4's own light on and off. They had no effect
 	before. The switch also shows a light that motion or the Wyze app
 	turns on, up to 25 seconds late.
+- **IR range**: a camera with far and near IR LEDs has an IR Range select
+	(`off`, `near`, `far`) in Home Assistant and buttons on its page. They
+	show after the camera's first live view. The IR switch still works: on
+	is the far LEDs, and off turns off both.
 - **No Spotlight switch on a camera with no light**: it is gone from
 	Cam v1, Cam v2, Pan v1, Pan v2 and Pan v3, unless the camera has a
 	light accessory.
