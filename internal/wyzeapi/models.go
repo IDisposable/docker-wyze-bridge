@@ -32,6 +32,9 @@ type ModelSpec struct {
 	// (K10790). The cloud accepts the command and the light does not
 	// change.
 	LocalLight bool
+	// Light: a built-in light that takes the same command as a light
+	// accessory. LocalLight and the devicemgmt models do not need it.
+	Light bool
 	// NoLight: no built-in light. An accessory can still add one.
 	NoLight bool
 	// PortSweep: the camera does not answer discovery on UDP 32761, so
@@ -68,7 +71,7 @@ var modelRegistry = map[string]ModelSpec{
 	"WYZEC1":         {Name: "V1", FixedResolution: true, NoLight: true},
 	"WYZEC1-JZ":      {Name: "V2", NoLight: true},
 	"WYZE_CAKP2JFUS": {Name: "V3", NoWebRTC: true},
-	"HL_CAM4":        {Name: "V4"},
+	"HL_CAM4":        {Name: "V4", Light: true},
 	"HL_CAM3P":       {Name: "V3 Pro"},
 	"WYZECP1_JEF":    {Name: "Pan", IsPan: true, NoLight: true},
 	"HL_PAN2":        {Name: "Pan V2", IsPan: true, NoLight: true},
@@ -270,7 +273,10 @@ func (c CameraInfo) HasGarageDongle() bool {
 // HasLight says whether the camera has a light the spotlight command
 // switches: its own light, or a light accessory.
 func (c CameraInfo) HasLight() bool {
-	return c.HasLocalLight() || c.HasCloudLight() || (c.Dongle != "" && !c.HasGarageDongle())
+	if c.HasLocalLight() || c.HasCloudLight() {
+		return true
+	}
+	return !c.HasGarageDongle() && (c.Dongle != "" || modelRegistry[c.Model].Light)
 }
 
 // MayHaveLight is false when the camera certainly has no light. The Cam v3

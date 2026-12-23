@@ -64,6 +64,8 @@ Edge builds are numbered `5.8.0-edgeYYYYMMDDHHMM`.
 	video. go2rtc now uses the newer command format when the camera's
 	login reply asks for it. Not tested on hardware yet, so please report,
 	also if a camera that worked before gives no video now.
+- **V4 spotlight**: the camera page has Spotlight On and Off, as the
+	Home Assistant switch does. Not tested on hardware yet.
 - **No Spotlight switch on a camera with no light**: it is gone from
 	Cam v1, Cam v2, Pan v1, Pan v2 and Pan v3, unless the camera has a
 	light accessory.
