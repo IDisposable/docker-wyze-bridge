@@ -1314,7 +1314,9 @@ README.md                      landing page
 Three-stage Alpine build: compile the `IDisposable/go2rtc` fork
 (`GO2RTC_REF`) plus `video-rtc.js`, build our two Go binaries
 (`wyze-bridge`, `gwell-proxy`), then assemble a runtime image with
-ffmpeg bundled. Multi-arch via `TARGETARCH` (`amd64`, `arm64`).
+ffmpeg bundled. Multi-arch (`amd64`, `arm64`): the Go stages run on the
+build host's platform and cross-compile for `TARGETARCH`. Only the
+runtime stage needs an emulator for a foreign platform.
 `GO2RTC_REF` in `docker/Dockerfile` is the commit for release builds.
 Edge and beta builds, `cycle.sh` and the devcontainer use the head of
 the fork's `edge` branch. See `docker/Dockerfile` for the current
