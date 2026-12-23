@@ -1,5 +1,146 @@
 # Changelog
 
+## 5.8.0
+
+The go2rtc fork pin moves from `b8b4713` to `c40482e`.
+
+**Breaking**
+
+- **Gwell for each camera with a `GW_` model code**: Pan Duo, Doorbell
+	Duo, OG 3X and Cam Pan Lite now stream directly on your LAN, as the
+	OG does. So does a `GW_` model that the bridge does not know. The
+	Doorbell Pro stays on WebRTC. The Pan Duo now shows both lenses in one
+	picture ([#177](https://github.com/IDisposable/docker-wyze-bridge/issues/177)).
+	If Gwell fails 5 times, the bridge tries WebRTC. We could test only the
+	OG here, so please report how yours works, above all the Doorbell Duo
+	([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170))
+	and the Cam Pan Lite
+	([#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184)).
+	To put the Pan Duo back on WebRTC, set `is_webrtc` for `GW_DUO` in
+	**Model Overrides**.
+- **`GWELL_ENABLED` off**: a Gwell camera now uses WebRTC. Only the OG is
+	skipped, because it has no WebRTC.
+
+**Changes**
+
+- **Login back-off**: after a failed Wyze login the bridge waits before
+	it tries again, 30 s at first and 15 minutes at most. When Wyze
+	limits the bridge, it waits for the time that Wyze gives. Wyze can
+	block your address when a login fails again and again.
+- **Rate limits**: when Wyze limits a request, all requests to that
+	Wyze server wait, not only the login. This includes your commands, for
+	one minute at first. The bridge also sees Wyze's warning before the
+	limit now; it read the wrong header.
+- **Recording restart**: after a long recording ends, it starts again in
+	2 seconds. The wait grew with each restart and never became shorter.
+- **Cloud controls for the newer cameras**: power, siren, light,
+	notifications and motion detection now work on Pan v4, Bulb Cam Pan,
+	Solar Cam Pan, Battery Cam Pro, Floodlight Pro, OG and OG 3X. Before,
+	Wyze accepted these commands and the camera did nothing. Their state
+	is read every 25 seconds, or every 5 minutes for a battery camera and
+	the OG 3X. We could not test most of these models, so please report
+	how yours works.
+- **More settings for the newer cameras**: night vision, status light,
+	motion tagging and Reboot now work through the Wyze cloud on Pan v4,
+	Bulb Cam Pan, Solar Cam Pan, Battery Cam Pro and Floodlight Pro. So
+	does the IR switch, but not on Floodlight Pro. We know no reboot
+	command for the OG and the OG 3X, so their Reboot button is gone. Not
+	tested on hardware yet, so please report how yours works.
+- **Pan and tilt for Pan v4, Bulb Cam Pan and Solar Cam Pan**: the
+	arrow buttons in the live view, the Cruise Point select in Home
+	Assistant (the waypoints saved in the Wyze app) and ONVIF moves. Open
+	the live view first. We have none of these cameras, so please report
+	how yours works, and how far one step turns it.
+- **Sound for Pan v4, Bulb Cam Pan and Solar Cam Pan**: the stream now
+	has the camera's audio. To leave it out, turn off **Audio** for the
+	camera. Not tested on hardware yet, so please report how yours works.
+- **ONVIF device for the substream**
+	([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)):
+	with ONVIF on, a camera that has a substream is also an ONVIF device
+	named `<camera>_sub`, with that stream only. It is for an NVR that does
+	not play H.265 or does not let you select a stream, such as UniFi
+	Protect. An NVR that uses discovery shows the new devices too.
+	UniFi Protect takes only one camera from each IP address: a second
+	one from the bridge replaces the first. Add it by its port. If you
+	adopt one from the list of found cameras, Protect changes between them.
+- **ONVIF port for each camera**: turn on **Camera Ports** in the
+	**onvif** section and each ONVIF device gets a port of its own. They
+	start one above the ONVIF **Port**: 8601 with the default 8600. It is
+	for an NVR that takes only a host and a port. **Settings** in the
+	WebUI lists the ONVIF devices, and you can change their ports there. A
+	port that the bridge uses itself, such as 5080, is refused.
+- **ONVIF gives the LAN address**: the bridge put **Host IP** in the ONVIF
+	and stream addresses. With a public name there, an NVR on the LAN went
+	through the router and failed on a port that the router does not
+	forward. A client now gets the address it used itself.
+- **ONVIF Device Manager live video**: with **Stream Auth** on and a
+	special character in the password (such as `@`, `!` or `#`), it showed
+	thumbnails but NO SIGNAL for live video. go2rtc now accepts the login
+	as that program sends it.
+- **Battery level**: a Home Assistant sensor for Outdoor, Outdoor V2,
+	Battery Cam Pro, Solar Cam Pan, Doorbell Pro and Doorbell Duo.
+	For another battery model, set `is_battery` in **Model Overrides**.
+- **Camera list retry**: when the camera list fails to load, the bridge
+	tries again after one minute, not after **REFRESH_INTERVAL**.
+- **A camera that is off**: the error for a Lake camera now says so.
+- **OG spotlight**
+	([#213](https://github.com/IDisposable/docker-wyze-bridge/issues/213)):
+	the OG has a Spotlight switch in Home Assistant and on its page. The
+	switch also shows a light that motion or a Wyze rule turns on, up to
+	25 seconds late. It can miss a light that is on for less time.
+- **Pan v1 and other cameras with TUTK SDK 3.1**
+	([#203](https://github.com/IDisposable/docker-wyze-bridge/issues/203)):
+	the login worked, but the camera ignored each command and gave no
+	video. go2rtc now uses the newer command format when the camera's
+	login reply asks for it. Not tested on hardware yet, so please report,
+	also if a camera that worked before gives no video now.
+- **Secrets are hidden**: the Configuration tab shows the Wyze API key,
+	the TOTP key, the REST API token and Stream Auth as passwords, with a
+	button to reveal them.
+- **V4 spotlight**: the Home Assistant switch and the new buttons on the
+	camera page turn the V4's own light on and off. They had no effect
+	before. The switch also shows a light that motion or the Wyze app
+	turns on, up to 25 seconds late.
+- **IR range**: a camera with far and near IR LEDs has an IR Range select
+	(`off`, `near`, `far`) in Home Assistant and buttons on its page. They
+	show after the camera's first live view. The IR switch still works: on
+	is the far LEDs, and off turns off both.
+- **Night vision at dusk or in the dark**: a V3 or V4 has a Night Vision
+	Trigger select (`dusk`, `dark`) in Home Assistant and buttons on its
+	page. It says when night vision on Auto switches on. They show after
+	the camera's first live view.
+- **Battery Video Doorbell** (`ME_DB1`,
+	[#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162)):
+	it streams over Lake, like the Pan v4. Not tested on hardware yet, so
+	please report how yours works.
+- **OG night vision**: the first click could fail with a red button just
+	after the live view opened. The bridge now tries again by itself, so
+	that click can take about 30 seconds.
+- **Two or more Gwell cameras at once**: Wyze refuses a second connection
+	within about 20 seconds of the first. The second camera then failed
+	and waited before it tried again. The bridge now starts them 23
+	seconds apart, so on a page with several of them the video comes one
+	camera after the other.
+- **A camera that stayed black on the camera page**: after one bad video
+	frame, Chrome could try to connect every 15 seconds and never show the
+	camera again until you reloaded the page. It now starts to play again.
+- **Short stops with a spinner on the camera page**: the page deleted
+	video that it was about to show. This stopped OG and Doorbell Pro
+	about every 10 seconds, and other cameras when Wi-Fi lost a part of
+	the video.
+- **A camera with no picture after a restart**: when you opened the
+	camera page before a camera was connected, its tile stayed black
+	until you reloaded the page. The video now starts by itself.
+- **Late status on the camera page**: the page lost its connection for
+	status changes about every minute, and could miss a change. It now
+	keeps the connection, and reads the status again after a break.
+- **Manual IPs for Gwell cameras**: the bridge no longer searches your
+	network for a camera that has a manual IP, and no longer shows "Not
+	on this LAN?" for it.
+- **No Spotlight switch on a camera with no light**: it is gone from
+	Cam v1, Cam v2, Pan v1, Pan v2 and Pan v3, unless the camera has a
+	light accessory.
+
 ## 5.7.0
 
 The go2rtc fork pin moves from `4119660` to `b8b4713`.
