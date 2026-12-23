@@ -230,6 +230,9 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 	if _, ok := c.irRange.Load(name); ok {
 		c.publishIRRange(name, mac, info.Nickname, device)
 	}
+	if _, ok := c.nightTrigger.Load(name); ok {
+		c.publishNightTrigger(name, mac, info.Nickname, device)
+	}
 	if info.IsPanCam() {
 		c.publishPanControls(name, mac, info.Nickname, device)
 	}
@@ -360,13 +363,21 @@ func (c *Client) publishTutkControls(name, mac, nickname string, device map[stri
 }
 
 func (c *Client) publishIRRange(name, mac, nickname string, device map[string]any) {
-	c.publishDiscoveryConfig(fmt.Sprintf("%s/select/%s_ir_range/config", c.dtopic, mac), map[string]any{
-		"name":                  nickname + " IR Range",
-		"unique_id":             "wyze_" + mac + "_ir_range",
-		"state_topic":           fmt.Sprintf("%s/%s/ir_range", c.topic, name),
-		"command_topic":         fmt.Sprintf("%s/%s/set/ir_range", c.topic, name),
-		"options":               []string{"off", "near", "far"},
-		"icon":                  "mdi:led-on",
+	c.publishSelect(name, mac, "ir_range", nickname+" IR Range", "mdi:led-on", []string{"off", "near", "far"}, device)
+}
+
+func (c *Client) publishNightTrigger(name, mac, nickname string, device map[string]any) {
+	c.publishSelect(name, mac, "night_trigger", nickname+" Night Vision Trigger", "mdi:weather-sunset-down", []string{"dusk", "dark"}, device)
+}
+
+func (c *Client) publishSelect(name, mac, property, label, icon string, options []string, device map[string]any) {
+	c.publishDiscoveryConfig(fmt.Sprintf("%s/select/%s_%s/config", c.dtopic, mac, property), map[string]any{
+		"name":                  label,
+		"unique_id":             "wyze_" + mac + "_" + property,
+		"state_topic":           fmt.Sprintf("%s/%s/%s", c.topic, name, property),
+		"command_topic":         fmt.Sprintf("%s/%s/set/%s", c.topic, name, property),
+		"options":               options,
+		"icon":                  icon,
 		"availability_topic":    fmt.Sprintf("%s/%s/state", c.topic, name),
 		"payload_available":     "connected",
 		"payload_not_available": "disconnected",
@@ -522,6 +533,7 @@ func (c *Client) RemoveDiscovery(mac string) {
 		{"switch", "_audio"},
 		{"switch", "_irled"},
 		{"select", "_ir_range"},
+		{"select", "_night_trigger"},
 		{"switch", "_status_light"},
 		{"switch", "_motion_detection"},
 		{"switch", "_motion_tagging"},

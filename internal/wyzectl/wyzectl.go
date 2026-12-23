@@ -58,7 +58,7 @@ type Client struct {
 	authUsername string
 	authPassword string
 
-	ir *irSupport
+	ir, night *support
 }
 
 // NewClient constructs a wyzectl Client. baseURL is the go2rtc HTTP
@@ -71,7 +71,8 @@ func NewClient(baseURL string, log zerolog.Logger) *Client {
 		baseURL:    baseURL,
 		httpClient: &http.Client{Timeout: 5 * time.Second},
 		log:        log,
-		ir:         &irSupport{cams: map[string]irState{}},
+		ir:         &support{cams: map[string]supportState{}},
+		night:      &support{cams: map[string]supportState{}},
 	}
 }
 
@@ -219,42 +220,42 @@ func ParseIRRange(raw string) (IRRange, bool) {
 // IR LEDs.
 var ErrNoIRRange = errors.New("wyzectl: camera has no far and near IR LEDs")
 
-// After irTries commands with no answer, the client does not ask a camera
-// for irRetry. Each unanswered command takes some seconds.
+// After optionalTries commands with no answer, the client does not ask a camera
+// for optionalRetry. Each unanswered command takes some seconds.
 const (
-	irTries = 3
-	irRetry = time.Hour
+	optionalTries = 3
+	optionalRetry = time.Hour
 )
 
-// irSupport remembers which cameras answer K10620 and K10622. The copies
+// support remembers which cameras answer an optional command. The copies
 // from Woken share it.
-type irSupport struct {
+type support struct {
 	mu   sync.Mutex
-	cams map[string]irState
+	cams map[string]supportState
 }
 
-type irState struct {
+type supportState struct {
 	answers bool
 	fails   int
 	last    time.Time
 }
 
-func (s *irSupport) skip(cam string) bool {
+func (s *support) skip(cam string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st := s.cams[cam]
-	return !st.answers && st.fails >= irTries && time.Since(st.last) < irRetry
+	return !st.answers && st.fails >= optionalTries && time.Since(st.last) < optionalRetry
 }
 
-// note records the result of an ir_groups request. An error that says
+// note records the result of an optional command. An error that says
 // nothing about the camera is not counted.
-func (s *irSupport) note(cam string, err error) {
+func (s *support) note(cam string, err error) {
 	var transport *url.Error
 	fails := 0
 	switch {
 	case err == nil:
 	case errors.Is(err, ErrControlNotSupported), errors.Is(err, ErrModelNotSupported):
-		fails = irTries
+		fails = optionalTries
 	case errors.Is(err, ErrCameraOffline), errors.As(err, &transport):
 		return
 	default:
@@ -263,11 +264,58 @@ func (s *irSupport) note(cam string, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st := s.cams[cam]
-	s.cams[cam] = irState{
+	s.cams[cam] = supportState{
 		answers: st.answers || err == nil,
 		fails:   st.fails + fails,
 		last:    time.Now(),
 	}
+}
+
+// NightTrigger says when automatic night vision switches on.
+type NightTrigger string
+
+const (
+	NightTriggerDusk NightTrigger = "dusk"
+	NightTriggerDark NightTrigger = "dark"
+)
+
+// ParseNightTrigger accepts "dusk" and "dark".
+func ParseNightTrigger(raw string) (NightTrigger, bool) {
+	switch v := NightTrigger(raw); v {
+	case NightTriggerDusk, NightTriggerDark:
+		return v, true
+	}
+	return "", false
+}
+
+// ErrNoNightTrigger is returned for a camera that does not report the
+// setting.
+var ErrNoNightTrigger = errors.New("wyzectl: camera has no night vision trigger")
+
+type nightTrigger struct {
+	Trigger NightTrigger `json:"trigger"`
+}
+
+// SetNightTrigger selects when automatic night vision switches on.
+// K10626, `[1]` dusk, `[2]` dark. go2rtc waits for the camera's reply.
+func (c *Client) SetNightTrigger(ctx context.Context, cam string, v NightTrigger) error {
+	err := c.postJSON(ctx, cam, "night_trigger", nightTrigger{v})
+	c.night.note(cam, err)
+	return err
+}
+
+// GetNightTrigger reads when automatic night vision switches on (K10624).
+func (c *Client) GetNightTrigger(ctx context.Context, cam string) (NightTrigger, error) {
+	if c.night.skip(cam) {
+		return "", ErrNoNightTrigger
+	}
+	var t nightTrigger
+	err := c.getJSON(ctx, cam, "night_trigger", &t)
+	c.night.note(cam, err)
+	if err != nil {
+		return "", err
+	}
+	return t.Trigger, nil
 }
 
 type irGroups struct {

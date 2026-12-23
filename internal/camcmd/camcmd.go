@@ -32,6 +32,7 @@ type Local interface {
 	SetNightVision(ctx context.Context, cam string, mode wyzectl.NightVisionMode) error
 	SetIRLED(ctx context.Context, cam string, on bool) error
 	SetIRRange(ctx context.Context, cam string, r wyzectl.IRRange) error
+	SetNightTrigger(ctx context.Context, cam string, v wyzectl.NightTrigger) error
 	SetHorizontalFlip(ctx context.Context, cam string, on bool) error
 	SetVerticalFlip(ctx context.Context, cam string, on bool) error
 	SetSpotlight(ctx context.Context, cam string, on bool) error
@@ -109,6 +110,12 @@ var settings = map[string]setting{
 		parse: parseSwitch,
 		local: func(ctx context.Context, l Local, cam string, v value) error {
 			return l.SetIRLED(ctx, cam, v.n == 1)
+		},
+	},
+	"night_trigger": {
+		parse: parseNightTrigger,
+		local: func(ctx context.Context, l Local, cam string, v value) error {
+			return l.SetNightTrigger(ctx, cam, wyzectl.NightTrigger(v.publish))
 		},
 	},
 	"ir_range": {
@@ -374,6 +381,11 @@ func parseNightVision(raw string) (value, bool) {
 		return value{}, false
 	}
 	return value{int(m), m.String()}, true
+}
+
+func parseNightTrigger(raw string) (value, bool) {
+	t, ok := wyzectl.ParseNightTrigger(strings.ToLower(strings.TrimSpace(raw)))
+	return value{publish: string(t)}, ok
 }
 
 func parseIRRange(raw string) (value, bool) {

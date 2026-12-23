@@ -69,6 +69,8 @@ func TestClient_MethodRouting(t *testing.T) {
 			"/api/wyze/ir_groups", `{"far":true,"near":false}`},
 		{"ir_led off", func(c *Client) error { return c.SetIRLED(context.Background(), "cam", false) },
 			"/api/wyze/ir_groups", `{"far":false,"near":false}`},
+		{"night_trigger", func(c *Client) error { return c.SetNightTrigger(context.Background(), "cam", NightTriggerDusk) },
+			"/api/wyze/night_trigger", `{"trigger":"dusk"}`},
 		{"ir_range far", func(c *Client) error { return c.SetIRRange(context.Background(), "cam", IRRangeFar) },
 			"/api/wyze/ir_groups", `{"far":true,"near":false}`},
 		{"ir_range near", func(c *Client) error { return c.SetIRRange(context.Background(), "cam", IRRangeNear) },
@@ -296,6 +298,28 @@ func TestSetIRLED_OneIRGroup(t *testing.T) {
 	}
 }
 
+func TestGetNightTrigger(t *testing.T) {
+	ctx := context.Background()
+	srv, got := newRecorder(t, http.StatusOK, `{"trigger":"dark"}`)
+	if v, err := newClient(srv.URL).GetNightTrigger(ctx, "cam"); err != nil || v != NightTriggerDark || len(*got) != 1 {
+		t.Errorf("GetNightTrigger = %q, %v, %d requests", v, err, len(*got))
+	}
+
+	// A camera without the setting is asked once, and still asked for
+	// its IR range.
+	srv, got = newRecorder(t, http.StatusNotImplemented, "not supported")
+	c := newClient(srv.URL)
+	for range 3 {
+		if _, err := c.GetNightTrigger(ctx, "cam"); err == nil {
+			t.Error("err = nil, want error")
+		}
+	}
+	_, _ = c.GetIRRange(ctx, "cam")
+	if len(*got) != 2 {
+		t.Errorf("%d requests, want 2", len(*got))
+	}
+}
+
 func TestGetIRRange(t *testing.T) {
 	ctx := context.Background()
 	for body, want := range map[string]IRRange{
@@ -316,7 +340,7 @@ func TestGetIRRange(t *testing.T) {
 		body   string
 		want   int // requests from 5 calls
 	}{
-		{"no answer", http.StatusBadGateway, "timeout", irTries},
+		{"no answer", http.StatusBadGateway, "timeout", optionalTries},
 		{"one IR group", http.StatusNotImplemented, "not supported", 1},
 		{"go2rtc without the endpoint", http.StatusNotFound, "404 page not found", 1},
 		{"no session", http.StatusNotFound, "src not found", 5},

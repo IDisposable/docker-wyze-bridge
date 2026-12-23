@@ -18,6 +18,7 @@ type paramReader interface {
 	GetParams(ctx context.Context, cam string) (map[string]any, error)
 	GetVideoParam(ctx context.Context, cam string) (wyzectl.VideoParam, error)
 	GetIRRange(ctx context.Context, cam string) (wyzectl.IRRange, error)
+	GetNightTrigger(ctx context.Context, cam string) (wyzectl.NightTrigger, error)
 }
 
 // paramFormat turns a K10020 or K10050 value into the payload of the
@@ -91,6 +92,7 @@ func (c *Client) readParams(ctx context.Context, r paramReader, camName string) 
 		return err
 	}
 	hasRange := c.readIRRange(ctx, r, camName)
+	c.readNightTrigger(ctx, r, camName)
 	published := make(map[string]bool, len(paramTopics))
 	for id, v := range params {
 		pt, ok := paramTopics[id]
@@ -151,6 +153,25 @@ func (c *Client) readIRRange(ctx context.Context, r paramReader, camName string)
 	c.publish(fmt.Sprintf("%s/%s/ir_range", c.topic, camName), string(v), true)
 	c.publish(fmt.Sprintf("%s/%s/irled", c.topic, camName), irled, true)
 	return true
+}
+
+// readNightTrigger publishes night_trigger for a camera that reports it,
+// and the Home Assistant select at the first report.
+func (c *Client) readNightTrigger(ctx context.Context, r paramReader, camName string) {
+	v, err := r.GetNightTrigger(ctx, camName)
+	if err != nil {
+		if !errors.Is(err, wyzectl.ErrNoNightTrigger) {
+			c.log.Debug().Err(err).Str("cam", camName).Msg("K10624 night vision trigger read failed")
+		}
+		return
+	}
+	if _, known := c.nightTrigger.LoadOrStore(camName, true); !known {
+		if cam := c.camMgr.GetCamera(camName); cam != nil {
+			info := cam.GetInfo()
+			c.publishNightTrigger(camName, info.MAC, info.Nickname, haDeviceFromInfo(info))
+		}
+	}
+	c.publish(fmt.Sprintf("%s/%s/night_trigger", c.topic, camName), string(v), true)
 }
 
 // rereadIR reads the settings again after an IR command: irled and
@@ -259,7 +280,8 @@ func (c *Client) handleGetCommand(camName, property string) {
 
 // readable says whether property comes back from readParams.
 func readable(property string) bool {
-	if property == "param_info" || property == "ir_range" {
+	switch property {
+	case "param_info", "ir_range", "night_trigger":
 		return true
 	}
 	for _, pt := range paramTopics {

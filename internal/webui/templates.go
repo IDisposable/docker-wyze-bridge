@@ -753,6 +753,11 @@ const cameraHTML = `<!DOCTYPE html>
                 <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="night_vision" data-value="on">On</button>
                 <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="night_vision" data-value="off">Off</button>
                 {{end}}
+                {{if .TUTKSettings}}
+                <span class="control-label night-trigger" hidden>Auto turns on at</span>
+                <button type="button" class="prop-btn night-trigger" data-cam="{{.Name}}" data-property="night_trigger" data-value="dusk" title="Night vision on Auto switches on early, at dusk" hidden>Dusk</button>
+                <button type="button" class="prop-btn night-trigger" data-cam="{{.Name}}" data-property="night_trigger" data-value="dark" title="Night vision on Auto switches on when it is dark" hidden>Dark</button>
+                {{end}}
                 {{if .Spotlight}}
                 <span class="control-label">Spotlight</span>
                 <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="spotlight" data-value="on">On</button>

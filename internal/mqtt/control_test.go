@@ -82,6 +82,10 @@ func (f *fakeControl) SetIRRange(_ context.Context, cam string, r wyzectl.IRRang
 	f.settings = append(f.settings, fmt.Sprintf("%s:ir_range=%s", cam, r))
 	return nil
 }
+func (f *fakeControl) SetNightTrigger(_ context.Context, cam string, v wyzectl.NightTrigger) error {
+	f.settings = append(f.settings, fmt.Sprintf("%s:night_trigger=%s", cam, v))
+	return nil
+}
 func (f *fakeControl) SetHorizontalFlip(context.Context, string, bool) error { return nil }
 func (f *fakeControl) SetVerticalFlip(context.Context, string, bool) error   { return nil }
 func (f *fakeControl) SetStatusLight(_ context.Context, cam string, on bool) error {

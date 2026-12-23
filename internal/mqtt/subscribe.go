@@ -101,7 +101,7 @@ func (c *Client) dispatchSet(camName, property, value string) {
 			c.camMgr.SetAudio(c.rootCtx, camName, on)
 			c.publish(fmt.Sprintf("%s/%s/audio", c.topic, camName), value, true)
 		})
-	case "night_vision", "irled", "ir_range", "status_light", "motion_detection", "motion_tagging", "notifications",
+	case "night_vision", "night_trigger", "irled", "ir_range", "status_light", "motion_detection", "motion_tagging", "notifications",
 		"hor_flip", "ver_flip", "bitrate", "fps", "spotlight":
 		c.applySetting(camName, cam, property, property, value)
 	case "alarm", "siren":

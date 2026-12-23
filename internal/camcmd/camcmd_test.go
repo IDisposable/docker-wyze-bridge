@@ -28,6 +28,9 @@ func (f *fakeLocal) SetNightVision(_ context.Context, cam string, m wyzectl.Nigh
 func (f *fakeLocal) SetIRLED(_ context.Context, cam string, on bool) error {
 	return f.hit(fmt.Sprintf("%s:irled=%v", cam, on))
 }
+func (f *fakeLocal) SetNightTrigger(_ context.Context, cam string, v wyzectl.NightTrigger) error {
+	return f.hit(fmt.Sprintf("%s:night_trigger=%s", cam, v))
+}
 func (f *fakeLocal) SetIRRange(_ context.Context, cam string, r wyzectl.IRRange) error {
 	return f.hit(fmt.Sprintf("%s:ir_range=%s", cam, r))
 }
@@ -99,6 +102,7 @@ func TestSetRoutes(t *testing.T) {
 		{"irled", "on", []string{"garage:irled=true"}, nil, "1", ""},
 		{"ir_range", "Near", []string{"garage:ir_range=near"}, nil, "near", ""},
 		{"ir_range", "off", []string{"garage:ir_range=off"}, nil, "off", ""},
+		{"night_trigger", "Dusk", []string{"garage:night_trigger=dusk"}, nil, "dusk", ""},
 		{"hor_flip", "OFF", []string{"garage:hor_flip=false"}, nil, "1", ""},
 		{"hor_flip", "on", []string{"garage:hor_flip=true"}, nil, "2", ""},
 		{"ver_flip", "1", []string{"garage:ver_flip=false"}, nil, "1", ""},

@@ -422,7 +422,7 @@ func TestRestartIfFrozen_ReplacesSilentConnectedStream(t *testing.T) {
 }
 
 func TestRestartIfFrozen_ReplacesSilentConnectedWebRTCStream(t *testing.T) {
-	// A WebRTC/KVS camera (e.g. HL_CAM4 or GW_BE1) can negotiate SDP; 
+	// A WebRTC/KVS camera (e.g. HL_CAM4 or GW_BE1) can negotiate SDP;
 	// giving go2rtc a connected producer with a video receiver — yet
 	// deliver 0 bytes or stall mid-stream. Two quiet polls with viewers
 	// attached must replace the stream via PUT (never DELETE) and fire

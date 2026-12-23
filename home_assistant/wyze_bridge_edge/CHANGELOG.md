@@ -83,6 +83,10 @@ Edge builds are numbered `5.8.0-edgeYYYYMMDDHHMM`.
 	(`off`, `near`, `far`) in Home Assistant and buttons on its page. They
 	show after the camera's first live view. The IR switch still works: on
 	is the far LEDs, and off turns off both.
+- **Night vision at dusk or in the dark**: a V3 or V4 has a Night Vision
+	Trigger select (`dusk`, `dark`) in Home Assistant and buttons on its
+	page. It says when night vision on Auto switches on. They show after
+	the camera's first live view.
 - **Gwell for each camera with a `GW_` model code**: Pan Duo, Doorbell
 	Duo, OG 3X and Cam Pan Lite now stream directly on your LAN, as the
 	OG does. So does a `GW_` model that the bridge does not know. The

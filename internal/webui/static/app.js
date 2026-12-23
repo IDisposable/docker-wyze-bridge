@@ -197,6 +197,9 @@
         } else if (settings.irled) {
             settings.ir_range = settings.irled === 'off' ? 'off' : 'far';
         }
+        if (settings.night_trigger) {
+            document.querySelectorAll('.night-trigger').forEach(function(el) { el.hidden = false; });
+        }
         document.querySelectorAll('.prop-btn, .act-btn[data-property]').forEach(function(btn) {
             const prop = btn.getAttribute('data-property');
             if (!(prop in settings)) return;

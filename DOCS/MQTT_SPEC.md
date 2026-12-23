@@ -111,6 +111,7 @@ property is set from the WebUI's camera controls
 | `{topic}/{cam}/net_mode` | `lan` / `p2p` | sensor | |
 | `{topic}/{cam}/irled` | `1` / `2` | switch | `param_info` 50; `1`=on, `2`=off. A camera with `ir_range`: `1` for near and far. Devicemgmt models: `infrared-mode` |
 | `{topic}/{cam}/ir_range` | `off` / `near` / `far` | select | K10620, for a camera that reports far and near IR LEDs |
+| `{topic}/{cam}/night_trigger` | `dusk` / `dark` | select | K10624, when automatic night vision switches on; for a camera that reports it |
 | `{topic}/{cam}/status_light` | `1` / `2` | switch | `param_info` 1; `1`=on, `2`=off. Devicemgmt models: `indicator-light` |
 | `{topic}/{cam}/motion` | `1` / `2` | binary_sensor | `1`=motion, `2`=clear |
 | `{topic}/{cam}/motion_detection` | `1` / `2` | switch | `param_info` 13; `1`=on, `2`=off. A camera with no TUTK session: cloud `P1047` (`P1029` on `WVOD1`, `HL_WCO2`) every 5 min. Devicemgmt models: `motion-detect-recording` |
@@ -155,6 +156,7 @@ A Lake pan camera has only `cruise_point`.
 | `night_vision` | `auto` / `on` / `off` | Local K10042 |
 | `irled` | `on` / `off` / `1` / `2` | Local K10046. A camera with far and near IR LEDs: K10622, `on` is far, `off` turns off both |
 | `ir_range` | `off` / `near` / `far` | Local K10622. Fails on a camera that does not answer it |
+| `night_trigger` | `dusk` / `dark` | Local K10626. Fails on a camera that does not answer it |
 | `hor_flip` | `on` / `off` / `1` / `2` | Local K10052. `on` and `2` flip the image; `off` and `1` make it normal |
 | `ver_flip` | `on` / `off` / `1` / `2` | Local K10052. `on` and `2` flip the image; `off` and `1` make it normal |
 | `spotlight` | `on` / `off` | Local K10646, then cloud `P1056` (`HL_BC`: `floodlight_on` / `floodlight_off`). No cloud write with the garage door controller (`HL_CGDC`), where `P1056` is the door. `HL_CFL2` and `HL_BC`: local K10790 with `wake=control`, so go2rtc opens a commands-only session when no viewer holds one; for an `HL_BC` (WebRTC) it goes to the `<cam>_tutk` stream. The cloud command is still sent, but it does not move these lights. `HL_CAM4`: the same path with local K10822, and no cloud command; with a light accessory, cloud `P1056` only, for the accessory |
@@ -216,7 +218,7 @@ publishes each one on its state topic. TUTK cameras only.
 | `camera_info` | none | Re-publish camera_info JSON |
 | `update_snapshot` | none | Take a snapshot |
 | `cruise_points` | K11010 GetCruisePoints | Pan cameras. Live session only, no wake |
-| `status_light`, `night_vision`, `bitrate`, `res`, `fps`, `hor_flip`, `ver_flip`, `motion_detection`, `motion_tagging`, `irled`, `ir_range`, `param_info` | K10020 CheckCameraParams, K10620 for `ir_range`, then K10050 GetVideoParam when K10020 has no bitrate or resolution | Publishes all of them. After 3 reads with no K10620 answer, the bridge does not ask that camera for an hour |
+| `status_light`, `night_vision`, `bitrate`, `res`, `fps`, `hor_flip`, `ver_flip`, `motion_detection`, `motion_tagging`, `irled`, `ir_range`, `night_trigger`, `param_info` | K10020 CheckCameraParams, K10620 for `ir_range`, K10624 for `night_trigger`, then K10050 GetVideoParam when K10020 has no bitrate or resolution | Publishes all of them. After 3 reads with no K10620 answer, the bridge does not ask that camera for an hour |
 
 Other properties have no readback and are ignored.
 
@@ -258,6 +260,7 @@ All entities use availability from `{topic}/{cam}/state` (connected/disconnected
 | `night_vision` | `select` | `{base}night_vision` | `{base}set/night_vision` | options: `auto`, `on`, `off` |
 | `ir` | `switch` | `{base}irled` | `{base}set/irled` | `payload_on=1`, `payload_off=2` |
 | `ir_range` | `select` | `{base}ir_range` | `{base}set/ir_range` | options: `off`, `near`, `far`. Sent when the camera first reports far and near IR LEDs |
+| `night_trigger` | `select` | `{base}night_trigger` | `{base}set/night_trigger` | options: `dusk`, `dark`. Sent when the camera first reports it |
 | `status_light` | `switch` | `{base}status_light` | `{base}set/status_light` | `payload_on=1`, `payload_off=2` |
 | `alarm` | `siren` | `{base}alarm` | `{base}set/alarm` | `payload_on=1`, `payload_off=2` |
 | `motion` | `binary_sensor` | `{base}motion` | — | `payload_on=1`, `payload_off=2` |
@@ -307,6 +310,7 @@ base class. Verified across 9 request/response pairs in the source.
 | motion_detection | P13 | K10200 GetMotionAlarm | K10202 (WYZEDB3/WVOD1/HL_WCO2/WYZEC1) or K10206 SetMotionAlarm | `[value:1, 0]` | Model-branched SET |
 | motion_tagging | P21 | K10290 GetMotionTagging | K10292 SetMotionTagging | `[value:1]` | |
 | irled | P50 | K10044 GetIRLEDStatus | K10046 SetIRLEDStatus | `[status:1]` (1=on, 2=off) | A camera with far and near IR LEDs: K10046 and P50 are the far LEDs only; K10044 is 1 when any IR LED is on |
+| night_trigger | none | K10624: `[trigger:1]` | K10626; the K10627 reply is `[1]` | `[trigger:1]` (1=dusk, 2=dark) | Applies when night vision is auto |
 | ir_range | none | K10620: `[count:1]`, then count x `[id:1, state:1]` | K10622; the K10623 reply repeats the payload | `[2, 1, far, 2, near]` (1=on, 2=off) | Cameras with far and near IR LEDs |
 | alarm (siren) | — | K10632 GetAlarmFlashing | K10630 SetAlarmFlashing | `[value:1, value:1]` (**value duplicated, 2 bytes**) | Fires both siren AND flashing LED — no separate opcode |
 | spotlight | — | K10640 GetSpotlightStatus | K10646 SetSpotlightStatus | `[status:1]` (1=on, 2=off) | WYZEC3L / floodlight lineage only |
@@ -403,6 +407,7 @@ Confidence rating per command family:
 |---|---|---|---|
 | SET `night_vision` (on/off/auto) | K10042 | HW-verified: V3 | 1/2/3 |
 | SET `ir_led` (on/off) | K10046 | HW-verified: V3 4.36.17.43 | 1=far LEDs on, 2=far LEDs off. The near LEDs do not change |
+| GET / SET `night_trigger` | K10624 / K10626 | HW-verified: V3 4.36.17.43, V4 4.52.17.26 | dusk, dark |
 | GET / SET `ir_groups` (far, near) | K10620 / K10622 | HW-verified: V3 4.36.17.43. Read only: V4 | far, near, off |
 | SET `hor_flip` (on/off) | K10052 (h at [4]) | HW-verified: V3, V4. `1` normal, `2` flipped | |
 | SET `ver_flip` (on/off) | K10052 (v at [5]) | HW-verified: V3, V4. `1` normal, `2` flipped | |

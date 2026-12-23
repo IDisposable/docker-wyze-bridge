@@ -163,6 +163,9 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, cam *cam
 			settings["irled"] = "off"
 		}
 	}
+	if v, err := ctl.GetNightTrigger(ctx, cam.Name()); err == nil {
+		settings["night_trigger"] = string(v)
+	}
 	writeJSON(w, map[string]any{"status": "ok", "camera": cam.Name(), "settings": settings})
 }
 

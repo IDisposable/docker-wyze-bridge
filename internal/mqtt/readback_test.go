@@ -20,6 +20,16 @@ type fakeReader struct {
 	reads  int
 	vpHits int
 	ir     wyzectl.IRRange
+	night  wyzectl.NightTrigger
+}
+
+func (f *fakeReader) GetNightTrigger(context.Context, string) (wyzectl.NightTrigger, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.night == "" {
+		return "", wyzectl.ErrNoNightTrigger
+	}
+	return f.night, nil
 }
 
 func (f *fakeReader) GetIRRange(context.Context, string) (wyzectl.IRRange, error) {
@@ -98,6 +108,44 @@ func TestReadParams(t *testing.T) {
 	}
 	if r.vpHits != 0 || got()["wyze/v3/bitrate"] != "120" {
 		t.Errorf("K10050 reads = %d, bitrate %q", r.vpHits, got()["wyze/v3/bitrate"])
+	}
+}
+
+func TestNightTrigger(t *testing.T) {
+	cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "v3", Model: "WYZE_CAKP2JFUS", MAC: "AABB"}, "hd", true, false)
+	ctl := &fakeControl{}
+	c := testClient(cam, ctl, false)
+	got := capture(c)
+	config := c.dtopic + "/select/AABB_night_trigger/config"
+	r := &fakeReader{params: map[string]any{"2": float64(3)}}
+	c.reader = r
+
+	// A camera that does not report the setting gets no select.
+	if err := c.readParams(context.Background(), r, "v3"); err != nil {
+		t.Fatal(err)
+	}
+	c.PublishDiscovery(cam)
+	if g := got(); g[config] != "" || g["wyze/v3/night_trigger"] != "" {
+		t.Errorf("published for a camera without the setting: %v", g)
+	}
+
+	r.night = wyzectl.NightTriggerDark
+	if err := c.readParams(context.Background(), r, "v3"); err != nil {
+		t.Fatal(err)
+	}
+	if g := got(); g[config] == "" || g["wyze/v3/night_trigger"] != "dark" {
+		t.Errorf("published %v", g)
+	}
+	got = capture(c)
+	c.PublishDiscovery(cam)
+	if got()[config] == "" {
+		t.Error("discovery does not repeat the select")
+	}
+
+	c.dispatchSet("v3", "night_trigger", "dusk")
+	settle(t, c, "v3")
+	if !slices.Equal(ctl.settings, []string{"v3:night_trigger=dusk"}) || got()["wyze/v3/night_trigger"] != "dusk" {
+		t.Errorf("sent %v, published %v", ctl.settings, got())
 	}
 }
 

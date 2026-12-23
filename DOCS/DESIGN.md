@@ -656,6 +656,7 @@ The bridge status topics are retained and sent on connect and on the metrics tic
 {topic}/{cam}/set/night_vision        "auto" | "on" | "off"
 {topic}/{cam}/set/irled               "on" | "off"
 {topic}/{cam}/set/ir_range            "off" | "near" | "far"
+{topic}/{cam}/set/night_trigger       "dusk" | "dark"
 {topic}/{cam}/set/status_light        "on" | "off"
 {topic}/{cam}/set/motion_detection    "on" | "off"
 {topic}/{cam}/set/motion_tagging      "on" | "off"

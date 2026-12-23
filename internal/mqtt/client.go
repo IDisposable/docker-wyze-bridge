@@ -43,6 +43,7 @@ type Client struct {
 	wokenReader  paramReader
 	polling      sync.Map
 	irRange      sync.Map // names of the cameras that reported far and near IR LEDs
+	nightTrigger sync.Map // names of the cameras that reported night_trigger
 	cloudSets    sync.Map // camera name to the time of the last set (cloudstate.go)
 	publishHook  func(topic, payload string, retained bool)
 	sirenEnabled bool

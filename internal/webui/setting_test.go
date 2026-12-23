@@ -26,6 +26,10 @@ func TestHandleSettings_MapsParams(t *testing.T) {
 			w.Write([]byte(`{"far":false,"near":true}`))
 			return
 		}
+		if r.URL.Path == "/api/wyze/night_trigger" {
+			w.Write([]byte(`{"trigger":"dusk"}`))
+			return
+		}
 		query = r.URL.Path + "?" + r.URL.RawQuery
 		w.Write([]byte(`{"1":2,"2":3,"3":120,"5":20,"6":1,"7":2,"13":1,"21":0,"50":2}`))
 	}))
@@ -50,7 +54,7 @@ func TestHandleSettings_MapsParams(t *testing.T) {
 	want := map[string]string{
 		"hor_flip": "off", "ver_flip": "on", "night_vision": "auto",
 		"status_light": "off", "motion_detection": "on", "irled": "on",
-		"bitrate": "120", "fps": "20", "ir_range": "near",
+		"bitrate": "120", "fps": "20", "ir_range": "near", "night_trigger": "dusk",
 	}
 	if len(body.Settings) != len(want) {
 		t.Errorf("settings = %v, want %v", body.Settings, want)
