@@ -623,7 +623,14 @@ such as UniFi Protect that do not send it to RTSP on their own.
 **Protect takes one camera from each IP address.** It knows a camera by the
 network MAC address of its IP address, not by the MAC or serial number that the
 ONVIF device gives. A second device on the bridge's address, also on another
-port, replaces the first one in Protect.
+port, replaces the first one in Protect. We
+[reported this to Ubiquiti](https://community.ui.com/questions/Protect-treats-all-ONVIF-cameras-at-one-IP-address-as-one-camera-and-overwrites-the-adopted-one/71677934-e655-4907-a34e-eab0e2e2c9e0).
+
+**Do not adopt a camera from Protect's list of found cameras.** All the devices
+of the bridge have one address there, and Protect then changes between them:
+the name, the picture and the thumbnail are of different cameras. Add the
+camera by its port, as below. `ONVIF_DISCOVERY` can stay on for other NVRs. If
+Protect still changes between cameras, turn it off.
 
 To add one camera:
 
@@ -636,9 +643,10 @@ To add one camera:
 3. Open **Settings** in the WebUI and find the camera under **ONVIF
    devices**. Note its host and port. Use the substream for an H.265 camera.
 4. In Protect, turn on **Settings > General > Discover 3rd-Party Cameras**.
-5. On Protect's **UniFi Devices** page, adopt the camera from the list. If it
-   is not there, use the help icon (question mark), then **try advanced
-   adoption**, with the host and port from step 3 and the ONVIF user.
+5. If you adopted a camera of the bridge from the list, remove it.
+6. On Protect's **UniFi Devices** page, use the help icon (question mark),
+   then **try advanced adoption**, with the host and port from step 3 and the
+   ONVIF user.
 
 Protect shows "Invalid credentials" for port 8600 also when the user is
 correct: that port needs the camera's path, which Protect does not take.
