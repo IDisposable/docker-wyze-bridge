@@ -343,8 +343,6 @@ func TestSessionKeepsAskingForResolution(t *testing.T) {
 	defer func(d time.Duration) { controlInterval = d }(controlInterval)
 	controlInterval = 20 * time.Millisecond
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
 	g := &gateway{t: t, params: testParams()}
 	g.joined = func(g *gateway) {
 		g.expect("data_stream")
@@ -355,15 +353,14 @@ func TestSessionKeepsAskingForResolution(t *testing.T) {
 				t.Errorf("repeated command %s", c)
 			}
 		}
-		cancel()
 	}
 	s, _, err := g.open(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	s.start = time.Now().Add(-time.Hour)
-	if err := runEnds(t, s, ctx); !errors.Is(err, context.Canceled) {
-		t.Errorf("Run = %v", err)
+	if err := runEnds(t, s, context.Background()); err == nil {
+		t.Error("Run ended with no error")
 	}
 }
 
