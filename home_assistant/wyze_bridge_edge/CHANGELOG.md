@@ -14,6 +14,27 @@ Edge builds are numbered `5.9.0-edgeYYYYMMDDHHMM`.
 	The bridge converts the video only while someone watches, but this
 	uses much CPU. On a small host, set the camera's **Substream Width** to
 	1280 instead.
+- **Full resolution on the Doorbell V1**
+	([#101](https://github.com/IDisposable/docker-wyze-bridge/issues/101)):
+	quality `hd` gave 640x480. It is now 1728x1296, and `sd` is 640x480.
+- **Sound of the Bulb Cam Pan**
+	([#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161)):
+	the stream had a silent audio track, which also stopped Frigate
+	recordings. It now has the camera's sound. If you set **Audio** to off
+	for this, you can turn it on again.
+- **Siren of the Bulb Cam Pan**, when **Siren** is on in the options. It
+	works only while the camera's stream runs. Not tested on hardware yet.
+- **Lake cameras keep the top resolution**
+	([#215](https://github.com/IDisposable/docker-wyze-bridge/pull/215)):
+	a Bulb Cam Pan could go down to 640x360 hours into a stream and stay
+	there. The bridge now asks for the top resolution every 12 seconds.
+- **H.265 cameras in the web page**: a browser that does not play H.265
+	showed no picture. The page now plays the camera's substream there. If
+	the camera has none, its page says which option to set.
+- **Battery level on the camera page**, for a camera with a battery
+	([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)).
+- **Commands in the debug log**: the log now shows each setting that you
+	change.
 
 ## 5.8.0-edge
 
