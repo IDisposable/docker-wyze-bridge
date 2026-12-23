@@ -114,7 +114,7 @@ configure the path, the bridge routes based on the model.
 | Wyze Cam Pan Pro (2K) | `HL_PANP` | TUTK | Should work |
 | Wyze Cam Pan v4 | `HL_PAN4` | Lake (Agora) | Not tested yet, 4K HEVC (see [Lake cameras](#lake-cameras-hl_pan4-hl_bcp-me_wco3)) |
 | Wyze Bulb Cam Pan | `HL_BCP` | Lake (Agora) | Not tested yet, 2K HEVC |
-| Wyze Solar Cam Pan | `ME_WCO3` | Lake (Agora) | Not tested yet ([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)) |
+| Wyze Solar Cam Pan | `ME_WCO3` | Lake (Agora) | Video confirmed ([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)) |
 | Wyze Cam Pan Duo | `GW_DUO` | WebRTC | Confirmed on FW 1.0.0.154 |
 | Wyze Cam Outdoor | `WVOD1` | TUTK via base station | Should work |
 | Wyze Cam Outdoor V2 | `HL_WCO2` | TUTK | Should work |
@@ -203,7 +203,9 @@ picture can take 20 s or more.
 - **Bundled go2rtc only.** An external go2rtc (`GO2RTC_URL`) must be the
   [IDisposable/go2rtc](https://github.com/IDisposable/go2rtc) fork on the
   same host.
-- **Video only.** There is no audio or talk-back on this path.
+- **Audio.** The camera's sound is in the stream. It is not tested on
+  hardware yet. `AUDIO=false` or `AUDIO_<CAM>=false` leaves it out.
+  There is no talk-back on this path.
 - **Pan and tilt while the stream runs.** The commands go through the
   live session, so open the live view first. The camera does not report
   its position: a step is a short turn, there is no home position, and
@@ -726,9 +728,9 @@ SUBSTREAM_WIDTH_DOORBELL=480  # substream width for this camera, 0 = none
 SUBSTREAM_GARAGE=true      # SD channel substream for this camera
 ```
 
-With audio off, a TUTK camera's stream has no audio track and no
-intercom. The audio switch (WebUI, MQTT) restarts a streaming TUTK
-camera's stream.
+With audio off, a TUTK or Lake camera's stream has no audio track and no
+intercom. The audio switch (WebUI, MQTT) restarts a streaming TUTK or
+Lake camera's stream.
 
 Quality can also be set per camera at runtime: the **Video quality**
 table on the Settings page, the HD / SD buttons on a camera's page,

@@ -54,6 +54,7 @@ type LakeSession struct {
 
 	Resolution string // camera::resolution value of the top resolution
 	Sealed     bool   // the camera takes encrypted data stream commands only
+	Audio      bool   // the receiver wants the camera's audio; set by the caller
 }
 
 // GetLakeSession makes a Lake session for a camera.

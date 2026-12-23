@@ -150,7 +150,7 @@ configuration:
             description: hd or sd
           audio:
             name: Audio
-            description: Stream audio for this camera. Off, a TUTK camera has no audio track and no intercom
+            description: Stream audio for this camera. Off, a TUTK or Lake camera has no audio track and no intercom
           record:
             name: Record
             description: Record this camera, whatever Record All Cameras says

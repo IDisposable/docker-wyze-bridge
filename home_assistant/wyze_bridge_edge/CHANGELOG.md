@@ -29,6 +29,9 @@ Edge builds are numbered `5.8.0-edgeYYYYMMDDHHMM`.
 	Assistant (the waypoints saved in the Wyze app) and ONVIF moves. Open
 	the live view first. We have none of these cameras, so please report
 	how yours works, and how far one step turns it.
+- **Sound for Pan v4, Bulb Cam Pan and Solar Cam Pan**: the stream now
+	has the camera's audio. To leave it out, turn off **Audio** for the
+	camera. Not tested on hardware yet, so please report how yours works.
 - **Battery level**: a Home Assistant sensor for Outdoor, Outdoor V2,
 	Battery Cam Pro, Solar Cam Pan, Doorbell Pro and Doorbell Duo.
 	For another battery model, set `is_battery` in **Model Overrides**.

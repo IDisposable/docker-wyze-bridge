@@ -19,7 +19,8 @@ runs no FFmpeg for it. The protocol is in
 
 **Left to do:**
 
-- A hardware test of each model, with pan and tilt.
+- A hardware test of `HL_PAN4` and `HL_BCP`, and of audio and pan and tilt
+  on each model. `ME_WCO3` gives video (#141).
 - The real speed of a turn: a step uses 30 ms for each degree, which is a
   guess.
 - Try Lake on `ME_DB1` ([#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162))

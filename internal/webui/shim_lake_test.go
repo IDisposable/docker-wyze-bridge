@@ -23,6 +23,7 @@ type fakeLake struct {
 	closed chan struct{}
 	offer  string
 	model  string
+	audio  bool
 
 	actions chan string
 }
@@ -56,8 +57,8 @@ func dialLakeShimOn(t *testing.T, srv *Server, f *fakeLake, path string, header 
 	injectCam(srv, "pan4", "HL_PAN4")
 	f.closed = make(chan struct{})
 	srv.lake = f
-	srv.openLake = func(_ context.Context, _ *wyzeapi.LakeSession, sdp string, _ lake.Renewer, _ zerolog.Logger) (lakeSession, string, error) {
-		f.offer = sdp
+	srv.openLake = func(_ context.Context, params *wyzeapi.LakeSession, sdp string, _ lake.Renewer, _ zerolog.Logger) (lakeSession, string, error) {
+		f.offer, f.audio = sdp, params.Audio
 		return f, "the answer", nil
 	}
 	mux := http.NewServeMux()
@@ -111,6 +112,19 @@ func TestShimLakeEndsWithGo2rtc(t *testing.T) {
 	}
 	_ = conn.Close()
 	waitFor(t, f.closed, "session still open after go2rtc left")
+}
+
+func TestShimLakeAudioSetting(t *testing.T) {
+	for _, on := range []bool{true, false} {
+		srv, _ := testServer(t)
+		f := &fakeLake{run: func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }}
+		conn, _ := dialLakeShimOn(t, srv, f, "/internal/wyze/lake/pan4", nil)
+		srv.camMgr.GetCamera("pan4").SetAudioOn(on)
+		exchangeLakeOffer(t, conn)
+		if f.audio != on {
+			t.Errorf("audio setting %t gave a session with audio %t", on, f.audio)
+		}
+	}
 }
 
 // Pan/tilt goes to the live session, and is refused with no session.

@@ -105,7 +105,8 @@ func TestAnswer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	answer, err := o.answer(decode(t, testORTC), object{"uid": 7.0, "ssrcId": 4000000000.0}, "")
+	video := object{"uid": 7.0, "ssrcId": 4000000000.0}
+	answer, err := o.answer(decode(t, testORTC), video, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,10 +127,19 @@ func TestAnswer(t *testing.T) {
 		t.Error("answer has an extension that is not in the offer")
 	}
 
-	if _, err := o.answer(decode(t, testORTC), object{}, ""); err == nil {
+	answer, err = o.answer(decode(t, testORTC), video, object{"uid": 7.0, "ssrcId": 43.0}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, audio, _ := strings.Cut(answer, "m=audio ")
+	if strings.Contains(answer, "a=inactive") || !strings.Contains(audio, "a=sendonly\r\n") || !strings.Contains(audio, "a=ssrc:43 msid:lake lake-audio\r\n") {
+		t.Errorf("answer with audio:\n%s", answer)
+	}
+
+	if _, err := o.answer(decode(t, testORTC), object{}, nil, ""); err == nil {
 		t.Error("no error without an SSRC")
 	}
-	if _, err := o.answer(object{}, object{"ssrcId": 1.0}, ""); err == nil {
+	if _, err := o.answer(object{}, object{"ssrcId": 1.0}, nil, ""); err == nil {
 		t.Error("no error without transport values")
 	}
 }
@@ -453,6 +463,116 @@ func TestSessionEndsWithContext(t *testing.T) {
 	case <-left:
 	case <-time.After(5 * time.Second):
 		t.Error("the gateway socket is still open")
+	}
+}
+
+func (g *gateway) audio(uid, ssrc int) {
+	g.send("on_add_audio_stream", object{"uid": uid, "audio": true, "ssrcId": ssrc})
+}
+
+// expectAudio checks the next audio subscription.
+func (g *gateway) expectAudio(uid, ssrc int64) {
+	for {
+		m := g.expect("subscribe")
+		if m == nil {
+			return
+		}
+		sub := obj(m["_message"])
+		if sub["stream_type"] != "audio" {
+			continue
+		}
+		if num(sub["stream_id"]) != uid || num(sub["ssrcId"]) != ssrc {
+			g.t.Errorf("audio subscribe %v", sub)
+		}
+		return
+	}
+}
+
+// viewerUID is another viewer, who talks to the camera.
+const viewerUID = 54321
+
+func TestSessionAudio(t *testing.T) {
+	old := audioTimeout
+	audioTimeout = 100 * time.Millisecond
+	defer func() { audioTimeout = old }()
+	for name, announce := range map[string]func(g *gateway){
+		"before the video": func(g *gateway) { g.audio(cameraUID, 43); g.cameraOnline(); g.expectAudio(cameraUID, 43) },
+		"after the video":  func(g *gateway) { g.cameraOnline(); g.audio(cameraUID, 43); g.expectAudio(cameraUID, 43) },
+		"another viewer": func(g *gateway) {
+			g.audio(viewerUID, 99)
+			g.cameraOnline()
+			g.audio(cameraUID, 43)
+			g.expectAudio(cameraUID, 43)
+		},
+		"other camera uid": func(g *gateway) {
+			g.audio(viewerUID, 99)
+			g.cameraOnline()
+			g.audio(4, 98)
+			g.audio(3, 43)
+			g.expectAudio(3, 43)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			params := testParams()
+			params.Audio = true
+			g := &gateway{t: t, params: params}
+			g.joined = func(g *gateway) {
+				announce(g)
+				// The camera starts its audio again.
+				g.audio(viewerUID, 99)
+				g.audio(cameraUID, 43)
+				g.expectAudio(cameraUID, 43)
+				g.send("on_user_offline", object{"uid": cameraUID})
+				for range g.in {
+				}
+			}
+			s, answer, err := g.open(nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(answer, "a=ssrc:42 ") || !strings.Contains(answer, "a=ssrc:43 ") {
+				t.Errorf("answer:\n%s", answer)
+			}
+			if err := runEnds(t, s, context.Background()); !errors.Is(err, errPublisherLeft) {
+				t.Errorf("Run = %v", err)
+			}
+		})
+	}
+}
+
+// A camera with no audio still gives its video, and a session that wants no
+// audio does not subscribe to it.
+func TestSessionNoAudio(t *testing.T) {
+	old := audioTimeout
+	audioTimeout = 50 * time.Millisecond
+	defer func() { audioTimeout = old }()
+	for name, wanted := range map[string]bool{"camera has none": true, "not wanted": false} {
+		t.Run(name, func(t *testing.T) {
+			params := testParams()
+			params.Audio = wanted
+			g := &gateway{t: t, params: params}
+			g.joined = func(g *gateway) {
+				if wanted {
+					g.audio(viewerUID, 99)
+				} else {
+					g.audio(cameraUID, 43)
+				}
+				g.cameraOnline()
+				for m := range g.in {
+					if obj(m["_message"])["stream_type"] == "audio" {
+						t.Error("subscribed to audio")
+					}
+				}
+			}
+			s, answer, err := g.open(nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			if !strings.Contains(answer, "a=ssrc:42 ") || !strings.Contains(answer, "a=inactive") {
+				t.Errorf("answer:\n%s", answer)
+			}
+		})
 	}
 }
 

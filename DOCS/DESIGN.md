@@ -284,6 +284,11 @@ polls the other.
 **Session upkeep.** The gateway gets a ping every 3 s, the viewer command
 that keeps the camera publishing every 12 s, and a new token after 40 min.
 
+**Audio.** The SDP answer must have the SSRC of each track, so the join
+waits up to 2 s for the camera's audio after its video. With no audio in
+that time, or with `AUDIO` off, the audio track is `inactive` and the video
+goes on. An audio change in the WebUI or MQTT starts the stream again.
+
 **Pan and tilt.** `lake.Remote` holds the running session of each camera
 and sends the commands on it as `data_stream` actions. With no session a
 command returns `wyzectl.ErrCameraOffline`. A move runs until the stop
@@ -1101,7 +1106,7 @@ FILTER_BLOCKS       bool     invert: listed cameras are excluded
 
 # ── Camera Defaults ───────────────────────────────────────────────────────────
 QUALITY             string   "hd" | "sd", default "hd"
-AUDIO               bool     default true; false adds audio=false to a TUTK camera's wyze:// URL
+AUDIO               bool     default true; false adds audio=false to a TUTK camera's wyze:// URL, and a Lake session does not subscribe to audio
 HA_STREAM_CAMERAS   bool     add-on only: a Generic Camera in HA per camera, with its RTSP stream, default false
 
 # ── LAN IP resolution (TUTK cameras; see 5.3.1) ───────────────────────────────

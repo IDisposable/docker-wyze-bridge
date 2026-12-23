@@ -69,6 +69,23 @@ does that signaling in Go, so go2rtc receives plain WebRTC/SRTP:
   3840x2160 on `HL_PAN4`. `HL_BCP` accepts `2k` but stays at 640x360; `2.5k`
   gives 2560x1440.
 
+### Audio
+
+The gateway announces the camera's audio with `on_add_audio_stream`
+(`uid`, `audio`, `ssrcId`), as it does for video. The Agora Web SDK 4.24.0
+subscribes with the video's `subscribe` message and `stream_type: "audio"`.
+The camera needs no command: ha-wyzeapi#1041 played the sound of an
+`HL_PAN4` this way. The channel can also have the audio of another viewer
+who talks to the camera, and the camera's audio can have another `uid` than
+its video: 1 and 3 on `HL_BCP` (wyze-bridge-unifi). The bridge takes the audio
+with the `uid` of the video. If there is none after 2 s, it takes the lowest
+`uid` below 10000, because viewers use higher ones.
+
+### Codec
+
+The camera sends only H.265 on `HL_PAN4` (ClaudeWyze4Sln) and `HL_BCP`
+(wyze-bridge-unifi), so H.264 needs a transcode. Not known for `ME_WCO3`.
+
 ### Sealed data stream
 
 `HL_BCP` ignores `data_stream` payloads that are not sealed as the Agora Web
@@ -121,6 +138,8 @@ in the same units.
 - Which codec does `ME_WCO3` send? The browser played it through Agora's
   Web SDK, so probably H.264 or VP8. Not verified. The bridge offers only
   H.265 to the gateway.
+- Which audio codec does each camera send? The bridge offers Opus, G.711
+  and G.722.
 - Does a mains-powered `ME_WCO3` need the wakeup call?
 - Does `ME_DB1` use Lake?
 - Does `ME_WCO3` need the sealed data stream?
@@ -134,4 +153,5 @@ in the same units.
 - [SecKatie/ha-wyzeapi#1041](https://github.com/SecKatie/ha-wyzeapi/pull/1041): pan and tilt actions and waypoints for `HL_PAN4`.
 - [#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161): Go Lake receiver for `HL_PAN4` (`internal/wyzeapi/lake.go`, `internal/lake/`, `DOCS/LAKE_RECEIVER.md`).
 - [t0nyz0#2](https://github.com/t0nyz0/docker-wyze-bridge/pull/2): `HL_BCP` on top of #161 (sealed data stream, resolution per model).
+- [turbogizzmo/wyze-bridge-unifi](https://github.com/turbogizzmo/wyze-bridge-unifi/tree/main/agora-lake): `HL_BCP` with the Agora Python SDK, to UniFi Protect.
 - Protocol research named in #161: alphabin/ClaudeWyze4Sln, mitchross/homelab-images#8, Jezza34000/homeassistant_petkit.
