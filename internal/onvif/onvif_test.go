@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha1"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -630,6 +631,71 @@ func TestCameraPorts(t *testing.T) {
 	stop(s, fourth)
 	if fourth[front] != own[front] || fourth[garage.Name] == own[front] || fourth[garage.Name] <= base {
 		t.Fatalf("ports %v, own %v", fourth, own)
+	}
+}
+
+func TestSetPort(t *testing.T) {
+	var saved map[string]int
+	fixed := freePort(t)
+	cams := append([]Camera{{Name: "fixed", MAC: "AABBCCDDEE09"}}, testCams...)
+	s := newTestServer(t, cams, "", "", func(c *Config) {
+		c.CameraPorts = true
+		c.SavePorts = func(m map[string]int) { saved = m }
+		c.OwnPort = func(name string) (int, bool) { return fixed, name == "fixed" }
+	})
+	portOf := func(name string) int {
+		p, _, _ := strings.Cut(s.Devices()[name], "/")
+		n, _ := strconv.Atoi(p)
+		return n
+	}
+	garage, front := portOf("garage"), portOf("front_door")
+
+	next := freePort(t)
+	if err := s.SetPort("garage", next); err != nil {
+		t.Fatal(err)
+	}
+	if portOf("garage") != next || saved[normalizeMAC(testCams[1].MAC)] != next {
+		t.Errorf("port %d, saved %v, want %d", portOf("garage"), saved, next)
+	}
+	if code, _ := post(t, devURL(t, s, "garage"), soapReq(nsDevice, `<x:GetSystemDateAndTime/>`, "")); code != http.StatusOK {
+		t.Errorf("the new port answers %d", code)
+	}
+	if _, err := http.Get("http://127.0.0.1:" + strconv.Itoa(garage)); err == nil {
+		t.Error("the old port is still open")
+	}
+
+	busy, err := net.Listen("tcp", ":0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busy.Close()
+	for name, tc := range map[string]struct {
+		device string
+		port   int
+	}{
+		"another camera's": {"garage", front},
+		"a fixed one":      {"garage", fixed},
+		"the shared one":   {"garage", s.cfg.Port},
+		"busy":             {"garage", busy.Addr().(*net.TCPAddr).Port},
+		"out of range":     {"garage", 65536},
+		"fixed device":     {"fixed", freePort(t)},
+	} {
+		if err := s.SetPort(tc.device, tc.port); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+	if err := s.SetPort("attic", next); !errors.Is(err, ErrNoDevice) {
+		t.Errorf("unknown device: %v", err)
+	}
+	if portOf("garage") != next || portOf("front_door") != front || portOf("fixed") != fixed {
+		t.Errorf("a refused change moved a device: %v", s.Devices())
+	}
+
+	if err := s.SetPort("garage", 0); err != nil {
+		t.Fatal(err)
+	}
+	if p := portOf("garage"); p <= s.cfg.Port || p > s.cfg.Port+maxCameraPorts || p == front {
+		t.Errorf("automatic port %d, shared %d", p, s.cfg.Port)
 	}
 }
 

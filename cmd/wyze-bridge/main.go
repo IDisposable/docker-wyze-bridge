@@ -313,7 +313,7 @@ func main() {
 			host = onvif.LANHost(host)
 		}
 		user, _ := onvifCreds(cfg)
-		webServer.SetONVIF(host, user != "", srv.Devices)
+		webServer.SetONVIF(webui.ONVIF{Host: host, User: user, Devices: srv.Devices, SetPort: srv.SetPort})
 	}
 
 	// A property set from the WebUI (flip, night vision) is mirrored to

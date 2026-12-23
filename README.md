@@ -572,9 +572,10 @@ camera's page shows its own. The startup log has them too (`ONVIF device up`).
 
 `ONVIF_CAMERA_PORTS` uses the free ports from `ONVIF_PORT` + 1 up: 8601 with
 the default 8600. The bridge saves them, so a camera keeps its port when you
-add or remove another camera. If you change `ONVIF_PORT`, a camera whose port
-is no longer in the 200 ports above it gets a new one. With Docker port
-mapping, publish a range, such as `8601-8620:8601-8620`.
+add or remove another camera. To use another port, change it on the Settings
+page; it works without a restart. A port that `ONVIF_PORT_<CAM>` sets can only
+be changed in the configuration. With Docker port mapping, publish a range,
+such as `8601-8620:8601-8620`.
 
 | Environment variable | Add-on option | Default | Purpose |
 | -------------------- | ------------- | ------- | ------- |
@@ -609,6 +610,13 @@ such as UniFi Protect that do not send it to RTSP on their own.
 
 #### UniFi Protect
 
+**Protect takes one camera from each IP address.** It knows a camera by the
+network MAC address of its IP address, not by the MAC or serial number that the
+ONVIF device gives. A second device on the bridge's address, also on another
+port, replaces the first one in Protect.
+
+To add one camera:
+
 1. In the bridge, turn on `ONVIF_ENABLED` and `ONVIF_CAMERA_PORTS`. Protect
    asks for a user: set `ONVIF_USERNAME` and `ONVIF_PASSWORD`, or leave them
    empty if you use `STREAM_AUTH`. Restart the bridge.
@@ -624,9 +632,15 @@ such as UniFi Protect that do not send it to RTSP on their own.
 
 Protect shows "Invalid credentials" for port 8600 also when the user is
 correct: that port needs the camera's path, which Protect does not take.
-Do steps 3 to 5 again for each camera. Do not add port 1984: that is go2rtc's
-ONVIF server, which gives all streams in one device, and Protect then changes
-between the streams. Confirmed with Protect 7.4 and a Cam V3 on its own port.
+Do not add port 1984: that is go2rtc's ONVIF server, which gives all streams in
+one device, and Protect then changes between the streams. Confirmed with
+Protect 7.4 and a Cam V3, on the main stream and on the substream.
+
+For more cameras, each one needs an IP address with a MAC address of its own.
+With Docker, that is one bridge container for each camera on a `macvlan`
+network, with a fixed `mac_address` and `FILTER_NAMES` set to that camera. We
+have not tested this. The Home Assistant add-on has one address, so it can give
+Protect one camera.
 
 #### Limits
 

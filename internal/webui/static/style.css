@@ -589,6 +589,16 @@ main.settings { max-width: 960px; }
 .excluded-table code.copy-btn { cursor: pointer; word-break: break-all; }
 .excluded-table code.copy-btn:hover { color: var(--accent-bright); }
 .excluded-table code.copied { color: var(--success); }
+.onvif-port input { width: 6em; }
+.onvif-port input, .onvif-port button {
+    padding: 0.25rem 0.6rem;
+    font: inherit;
+    font-size: 0.82rem;
+    color: var(--text);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+}
 .ignored.excluded summary small a { color: var(--accent-bright); }
 .quality-all { font-size: 0.85rem; color: var(--text-dim); display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
 .quality-all button, .quality-table select {

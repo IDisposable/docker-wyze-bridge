@@ -2,12 +2,14 @@ package webui
 
 import (
 	"encoding/json"
+	"errors"
 	"html/template"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
+	"github.com/IDisposable/docker-wyze-bridge/internal/onvif"
 	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 )
@@ -112,6 +114,41 @@ func (s *Server) handleAPIExcluded(w http.ResponseWriter, r *http.Request) {
 		list = []camera.Excluded{}
 	}
 	writeJSON(w, list)
+}
+
+// handleAPIONVIFPort serves POST /api/onvif/port: {"device":"<cam>" or
+// "<cam>_sub","port":8610}. Port 0 is automatic. The reply has the port the
+// device has now.
+func (s *Server) handleAPIONVIFPort(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSONError(w, http.StatusMethodNotAllowed, "POST required")
+		return
+	}
+	info := s.onvif.Load()
+	if info == nil || info.SetPort == nil {
+		writeJSONError(w, http.StatusConflict, "ONVIF is off")
+		return
+	}
+	var body struct {
+		Device string `json:"device"`
+		Port   *int   `json:"port"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body); err != nil || body.Device == "" || body.Port == nil {
+		writeJSONError(w, http.StatusBadRequest, "device and port required")
+		return
+	}
+	if err := info.SetPort(body.Device, *body.Port); err != nil {
+		code := http.StatusConflict
+		if errors.Is(err, onvif.ErrNoDevice) {
+			code = http.StatusNotFound
+		}
+		writeJSONError(w, code, err.Error())
+		return
+	}
+	now, _, _ := strings.Cut(info.Devices()[body.Device], "/")
+	port, _ := strconv.Atoi(now)
+	s.recordCommand(body.Device, "ONVIF port "+now)
+	writeJSON(w, map[string]any{"device": body.Device, "port": port})
 }
 
 // handleSettingsPage renders /settings.

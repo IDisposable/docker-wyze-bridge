@@ -7,6 +7,7 @@ package onvif
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"net"
 	"net/http"
@@ -84,6 +85,8 @@ type Server struct {
 	ptz    atomic.Pointer[ptzHolder]
 	nonces nonceCache
 	lost   sync.Map // clients that asked for no camera, so the warning shows once
+
+	saveMu sync.Mutex // taken before mu
 
 	mu      sync.Mutex
 	shared  *http.Server
@@ -246,9 +249,97 @@ func (s *Server) Devices() map[string]string {
 // Sync adds a device for each new camera, updates the known ones and
 // removes the devices of cameras that are gone.
 func (s *Server) Sync() {
-	if ports := s.sync(); ports != nil && s.cfg.SavePorts != nil {
-		s.cfg.SavePorts(ports)
+	if s.sync() {
+		s.savePorts()
 	}
+}
+
+// savePorts stores the current ports. saveMu keeps two saves in order.
+func (s *Server) savePorts() {
+	if s.cfg.SavePorts == nil {
+		return
+	}
+	s.saveMu.Lock()
+	defer s.saveMu.Unlock()
+	s.mu.Lock()
+	ports := maps.Clone(s.ports)
+	s.mu.Unlock()
+	s.cfg.SavePorts(ports)
+}
+
+// ErrNoDevice is the SetPort error for a name with no ONVIF device.
+var ErrNoDevice = errors.New("no such ONVIF device")
+
+// SetPort moves a device to another port of its own and saves it. Port 0
+// goes back to the next free port. It needs CameraPorts.
+func (s *Server) SetPort(name string, port int) error {
+	switch {
+	case !s.cfg.CameraPorts:
+		return errors.New("ONVIF_CAMERA_PORTS is off")
+	case port < 0 || port > 65535:
+		return fmt.Errorf("port %d is not between 1 and 65535", port)
+	case port == s.cfg.Port:
+		return fmt.Errorf("port %d is the port for all cameras", port)
+	case s.ownPort(name) != 0:
+		return fmt.Errorf("the configuration sets the port of %s", name)
+	}
+	for _, c := range s.cfg.Cameras() {
+		if port != 0 && s.ownPort(c.Name) == port {
+			return fmt.Errorf("port %d belongs to %s", port, c.Name)
+		}
+	}
+	if err := s.changePort(name, port); err != nil {
+		return err
+	}
+	s.sync()
+	s.savePorts()
+	return nil
+}
+
+// changePort puts the new port in s.ports, for sync to open.
+func (s *Server) changePort(name string, port int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var key string
+	for k, d := range s.devices {
+		if d.camera().Name == name {
+			key = k
+		}
+	}
+	d := s.devices[key]
+	if d == nil {
+		return ErrNoDevice
+	}
+	if port == 0 {
+		// Close the old port first, so that it is free for the choice.
+		if d.own != nil {
+			_ = d.own.Close()
+			d.own = nil
+			d.setPort(0)
+		}
+		d.want = 0
+		delete(s.ports, key)
+		return nil
+	}
+	if port == d.ownPort() {
+		return nil
+	}
+	for k, p := range s.ports {
+		if p != port || k == key {
+			continue
+		}
+		if other := s.devices[k]; other != nil {
+			return fmt.Errorf("port %d belongs to %s", port, other.camera().Name)
+		}
+		delete(s.ports, k) // of a camera that is gone
+	}
+	ln, err := net.Listen("tcp", ":"+strconv.Itoa(port))
+	if err != nil {
+		return fmt.Errorf("port %d is not free: %w", port, err)
+	}
+	_ = ln.Close()
+	s.ports[key] = port
+	return nil
 }
 
 // ownPort is the port the user gave the camera, or 0.
@@ -269,7 +360,7 @@ const maxCameraPorts = 200
 // when the range is full, and must run with s.mu held.
 func (s *Server) cameraPort(key string, taken map[int]bool) (port int, isNew bool) {
 	last := min(s.cfg.Port+maxCameraPorts, 65535)
-	if p := s.ports[key]; p > s.cfg.Port && p <= last && !taken[p] {
+	if p := s.ports[key]; p > 0 && p != s.cfg.Port && !taken[p] {
 		return p, false
 	}
 	used := maps.Clone(taken)
@@ -291,9 +382,8 @@ func (s *Server) cameraPort(key string, taken map[int]bool) (port int, isNew boo
 	return 0, false
 }
 
-// sync does the work of Sync. It returns the CameraPorts ports when they
-// changed, else nil.
-func (s *Server) sync() map[string]int {
+// sync does the work of Sync. It reports if it gave a device a new port.
+func (s *Server) sync() (newPorts bool) {
 	cams := s.cfg.Cameras()
 	sort.Slice(cams, func(i, j int) bool { return cams[i].Name < cams[j].Name })
 	taken := make(map[int]bool)
@@ -306,7 +396,6 @@ func (s *Server) sync() map[string]int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	newPorts := false
 	seen := make(map[string]bool, len(cams))
 	for _, c := range cams {
 		k := normalizeMAC(c.MAC)
@@ -364,10 +453,7 @@ func (s *Server) sync() map[string]int {
 			s.removeDevice(k, d)
 		}
 	}
-	if !newPorts {
-		return nil
-	}
-	return maps.Clone(s.ports)
+	return newPorts
 }
 
 // openOwnPort must run with s.mu held.

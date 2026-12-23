@@ -739,6 +739,7 @@ GET  /api/ignored                JSON: the ignore list
 POST /api/ignored/{mac}/restore  Take a MAC off the ignore list + rediscover (async)
 GET  /api/settings               Runtime camera rules: {"scope":"any"|"local","subnets":[cidr...],"names":[...],"macs":[...],"models":[...],"block":bool}
 PUT  /api/settings               Replace them (POST accepted too); validated, persisted in the state file, applied by an immediate discovery
+POST /api/onvif/port             body: {"device":"<cam>"|"<cam>_sub","port":8610}; port 0 is automatic. Needs ONVIF_CAMERA_PORTS; 409 for a port that is taken or set by ONVIF_PORT_<CAM>. Saved in the state file, no restart
 GET  /api/excluded               Cameras the rules dropped at the last discovery, with the reason for each
 GET  /api/layout                 {"order":[names...],"locked":bool,"rotation":{name:deg}} — dashboard tile arrangement
 PUT  /api/layout                 Replace it (POST accepted too); persisted in the state file. rotation: 0/90/180/270, view only
@@ -1198,8 +1199,9 @@ client that takes one camera per device sees every camera. `cmd/wyze-bridge/onvi
 
 | Item | Value |
 | ---- | ----- |
-| Address | All cameras on `ONVIF_PORT` at `/onvif/<cam_name or MAC>/<service>`; XAddrs carry the path. `ONVIF_PORT_<CAM>` adds a port of its own at `/onvif/<service>`, for clients that ignore the path; then the XAddrs point there. `ONVIF_CAMERA_PORTS` does that for each device: the first free port above `ONVIF_PORT` (a range of 200), saved by MAC in the state file (`onvif_ports`), because an NVR keeps the address. It is off by default: with Docker port mapping, an XAddr on a port that is not published does not work. A busy own port leaves the camera on the shared port. |
+| Address | All cameras on `ONVIF_PORT` at `/onvif/<cam_name or MAC>/<service>`; XAddrs carry the path. `ONVIF_PORT_<CAM>` adds a port of its own at `/onvif/<service>`, for clients that ignore the path; then the XAddrs point there. `ONVIF_CAMERA_PORTS` does that for each device: the first free port above `ONVIF_PORT` (a range of 200), saved by MAC in the state file (`onvif_ports`), because an NVR keeps the address. The Settings page can change it (`Server.SetPort`). It is off by default: with Docker port mapping, an XAddr on a port that is not published does not work. A busy own port leaves the camera on the shared port. |
 | Substream | A camera with a substream has a second device, `<cam>_sub`, with the same rules (`ONVIF_PORT_<CAM>_SUB`). A profile on the main device is not enough: UniFi Protect takes any profile of a device. It has its own UUID, serial number and MAC: `SubMAC` flips the locally administered bit. Pan/tilt goes to the camera, and is off when the substream is the SD channel of a TUTK camera, which does not open the main session. |
+| UniFi Protect | It knows a camera by the network (ARP) MAC of its IP address and ignores the MAC of `GetNetworkInterfaces`. One bridge address is one camera there: a second device, also on another port, replaces the first. More cameras need an IP address and a MAC each (macvlan). |
 | Services | Device (ver10), Media (ver10), Media2 (ver20), PTZ (ver20, pan cameras on TUTK or Lake). Dispatch is by the namespace of the body element, so any service path works. |
 | Identity | UUID v5 of the MAC; serial number and `GetNetworkInterfaces` HwAddress are the MAC. |
 | Profile | One profile, `main`. Stream URI is go2rtc RTSP; snapshot URI is go2rtc `/api/frame.jpeg`. Resolution is nominal: 1920x1080 HD, 640x360 SD. |

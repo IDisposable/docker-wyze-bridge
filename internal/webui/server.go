@@ -85,7 +85,7 @@ type Server struct {
 	onPropertySet PropertySetObserver
 	lanResolver   LanResolverInfo
 	gwellPanics   atomic.Pointer[func() PanicSummary]
-	onvif         atomic.Pointer[onvifInfo]
+	onvif         atomic.Pointer[ONVIF]
 	// sidecars are the restart buttons on the metrics page; see sidecars.go.
 	sidecarMu sync.Mutex
 	sidecars  []Sidecar
@@ -401,6 +401,7 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/layout", s.auth.Wrap(s.handleAPILayout))
 	mux.HandleFunc("/api/settings", s.auth.Wrap(s.handleAPISettings))
 	mux.HandleFunc("/api/excluded", s.auth.Wrap(s.handleAPIExcluded))
+	mux.HandleFunc("/api/onvif/port", s.auth.Wrap(s.handleAPIONVIFPort))
 	mux.HandleFunc("/api/snapshot/", s.auth.Wrap(s.handleSnapshot))
 	mux.HandleFunc("/api/streams", s.auth.Wrap(s.handleStreamsM3U8))
 	mux.HandleFunc("/api/streams/", s.auth.Wrap(s.handleStreamM3U8))

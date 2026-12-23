@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"html/template"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -286,22 +287,22 @@ func videoTitle(snap camera.Snapshot) string {
 	}
 }
 
-// onvifInfo is where the ONVIF devices are: devices has "<port><path>" of
-// the device service by stream name.
-type onvifInfo struct {
-	host    string
-	login   bool // clients need the ONVIF user
-	devices func() map[string]string
+// ONVIF is what the WebUI needs from the ONVIF server.
+type ONVIF struct {
+	Host string // address of the devices; empty is the bridge's
+	User string // ONVIF user; empty is no login
+	// Devices has "<port><path>" of the device service by stream name.
+	Devices func() map[string]string
+	// SetPort gives a device another port; 0 is automatic.
+	SetPort func(device string, port int) error
 }
 
-// SetONVIF attaches the list of ONVIF devices. An empty host uses the
-// bridge's.
-func (s *Server) SetONVIF(host string, login bool, devices func() map[string]string) {
-	s.onvif.Store(&onvifInfo{host, login, devices})
-}
+// SetONVIF attaches the ONVIF server.
+func (s *Server) SetONVIF(o ONVIF) { s.onvif.Store(&o) }
 
 // onvifURL is the device service of one ONVIF device.
 type onvifURL struct {
+	Device  string // stream name
 	URL     string
 	Sub     bool // the substream's device
 	OwnPort bool // the port is enough to find it
@@ -313,8 +314,8 @@ func (s *Server) onvifURLs(bridgeHost, name string) []onvifURL {
 	if info == nil {
 		return nil
 	}
-	host := cmp.Or(info.host, bridgeHost)
-	byName := info.devices()
+	host := cmp.Or(info.Host, bridgeHost)
+	byName := info.Devices()
 	var urls []onvifURL
 	for _, sub := range []bool{false, true} {
 		n := name
@@ -323,6 +324,7 @@ func (s *Server) onvifURLs(bridgeHost, name string) []onvifURL {
 		}
 		if d, ok := byName[n]; ok {
 			urls = append(urls, onvifURL{
+				Device:  n,
 				URL:     "http://" + host + ":" + d,
 				Sub:     sub,
 				OwnPort: strings.HasSuffix(d, "/onvif/device_service"),
@@ -335,14 +337,18 @@ func (s *Server) onvifURLs(bridgeHost, name string) []onvifURL {
 // onvifRow is one ONVIF device on the Settings page. HostPort is empty for a
 // device that has no port of its own.
 type onvifRow struct {
+	Device   string
 	Camera   string
+	Port     string
+	Fixed    bool         // the configuration sets the port
 	HostPort template.URL // marked safe: a host with a port looks like a URL scheme
 	URL      string
 }
 
 // onvifCard is the ONVIF part of the Settings page.
 type onvifCard struct {
-	Login bool
+	User  string
+	Ports bool // the ports can be changed here
 	Rows  []onvifRow
 }
 
@@ -357,18 +363,20 @@ func (s *Server) onvifCard(bridgeHost string) *onvifCard {
 	for _, cam := range s.camMgr.Cameras() {
 		nick := cmp.Or(cam.GetInfo().Nickname, cam.Name())
 		for _, u := range s.onvifURLs(bridgeHost, cam.Name()) {
-			row := onvifRow{Camera: nick, URL: u.URL}
+			row := onvifRow{Device: u.Device, Camera: nick, URL: u.URL}
+			_, row.Fixed = s.cfg.CamONVIFPort(u.Device)
 			if u.Sub {
 				row.Camera += " (substream)"
 			}
 			if u.OwnPort {
 				hostPort, _, _ := strings.Cut(strings.TrimPrefix(u.URL, "http://"), "/")
 				row.HostPort = template.URL(hostPort)
+				_, row.Port, _ = net.SplitHostPort(hostPort)
 			}
 			rows = append(rows, row)
 		}
 	}
-	return &onvifCard{Login: info.login, Rows: rows}
+	return &onvifCard{User: info.User, Ports: s.cfg.ONVIFCameraPorts, Rows: rows}
 }
 
 // rtspSubURL is the substream URL, or "" when there is none.
@@ -827,15 +835,16 @@ const settingsHTML = `<!DOCTYPE html>
         <section class="settings-card" id="onvif-card">
             <h2>ONVIF devices <small>(click to copy)</small></h2>
             {{with .ONVIFInfo}}
-            <p class="settings-intro">Add each camera to your NVR as its own device. An NVR that takes only a host and a port needs a port for each camera: turn on <code>ONVIF_CAMERA_PORTS</code> (add-on: <b>Camera Ports</b> in the <b>onvif</b> section).</p>
-            <p class="settings-note">{{if .Login}}The NVR must log in: enter the ONVIF user and password in its own fields, not in the address.{{else}}No ONVIF user is set, so anyone on the network can use these devices.{{end}}</p>
+            <p class="settings-intro">Add each camera to your NVR as its own device. An NVR that takes only a host and a port needs a port for each camera: turn on <code>ONVIF_CAMERA_PORTS</code> (add-on: <b>Camera Ports</b> in the <b>onvif</b> section). UniFi Protect takes only one camera from each IP address: a second one from this bridge replaces the first.</p>
+            <p class="settings-note">{{if .User}}The NVR must log in as <code>{{.User}}</code>, with that user's password from the configuration. Enter them in the NVR's own fields, not in the address.{{else}}No ONVIF user is set, so anyone on the network can use these devices.{{end}}</p>
+            {{if .Ports}}<p class="settings-note">A changed port works right away and is saved. Change the address in the NVR too. An empty port picks the next free one.</p>{{end}}
             <table class="excluded-table" id="onvif-table">
-                <thead><tr><th>Camera</th><th>Host and port</th><th>Full address</th></tr></thead>
+                <thead><tr><th>Camera</th>{{if .Ports}}<th>Port</th>{{end}}<th>Host and port</th><th>Full address</th></tr></thead>
                 <tbody>
                 {{range .Rows}}
-                <tr><td>{{.Camera}}</td><td>{{if .HostPort}}<code class="copy-btn" data-url="{{.HostPort}}" title="Click to copy">{{.HostPort}}</code>{{else}}needs the full address{{end}}</td><td><code class="copy-btn" data-url="{{.URL}}" title="Click to copy">{{.URL}}</code></td></tr>
+                <tr><td>{{.Camera}}</td>{{if $.ONVIFInfo.Ports}}<td>{{if .Fixed}}{{.Port}} <small>set in the configuration</small>{{else}}<form class="onvif-port" data-device="{{.Device}}" autocomplete="off"><input type="number" name="port" min="1" max="65535" value="{{.Port}}" aria-label="ONVIF port of {{.Camera}}"> <button type="submit">Save</button> <span class="quality-status" aria-live="polite"></span></form>{{end}}</td>{{end}}<td>{{if .HostPort}}<code class="copy-btn" data-url="{{.HostPort}}" title="Click to copy">{{.HostPort}}</code>{{else}}needs the full address{{end}}</td><td><code class="copy-btn" data-url="{{.URL}}" title="Click to copy">{{.URL}}</code></td></tr>
                 {{else}}
-                <tr class="empty"><td colspan="3">No ONVIF devices yet.</td></tr>
+                <tr class="empty"><td colspan="{{if .Ports}}4{{else}}3{{end}}">No ONVIF devices yet.</td></tr>
                 {{end}}
                 </tbody>
             </table>

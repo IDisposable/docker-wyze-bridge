@@ -453,6 +453,37 @@
         });
     }
 
+    // ONVIF ports: save one, then load the page again for the new address.
+    function wireONVIFPorts() {
+        document.querySelectorAll('.onvif-port').forEach(function(form) {
+            form.addEventListener('submit', function(e) {
+                e.preventDefault();
+                const status = form.querySelector('.quality-status');
+                const btn = form.querySelector('button');
+                btn.disabled = true;
+                status.textContent = 'Saving…';
+                status.className = 'quality-status';
+                fetch(B + '/api/onvif/port', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ device: form.dataset.device, port: Number(form.elements.port.value) })
+                })
+                    .then(function(resp) {
+                        return resp.json().then(function(data) {
+                            if (!resp.ok) throw new Error(data.error || (resp.status + ' ' + resp.statusText));
+                            location.reload();
+                        });
+                    })
+                    .catch(function(err) {
+                        console.error('ONVIF port change failed:', err);
+                        status.textContent = String(err.message || err);
+                        status.className = 'quality-status failed';
+                        btn.disabled = false;
+                    });
+            });
+        });
+    }
+
     function refreshExcluded() {
         const tbody = document.querySelector('#excluded-table tbody');
         if (!tbody) return;
@@ -909,6 +940,7 @@
         wirePinForms();
         wireRulesForm();
         wireQualityTable();
+        wireONVIFPorts();
         wireLockButton();
         wireDragHandles();
         wireRotateButtons();

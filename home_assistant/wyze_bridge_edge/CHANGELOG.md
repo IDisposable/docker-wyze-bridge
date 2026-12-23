@@ -38,11 +38,13 @@ Edge builds are numbered `5.8.0-edgeYYYYMMDDHHMM`.
 	named `<camera>_sub`, with that stream only. It is for an NVR that does
 	not play H.265 or does not let you select a stream, such as UniFi
 	Protect. An NVR that uses discovery shows the new devices too.
+	UniFi Protect takes only one camera from each IP address: a second
+	one from the bridge replaces the first.
 - **ONVIF port for each camera**: turn on **Camera Ports** in the
 	**onvif** section and each ONVIF device gets a port of its own. They
 	start one above the ONVIF **Port**: 8601 with the default 8600. It is
 	for an NVR that takes only a host and a port. **Settings** in the
-	WebUI lists the ONVIF devices with their ports.
+	WebUI lists the ONVIF devices, and you can change their ports there.
 - **ONVIF gives the LAN address**: the bridge put **Host IP** in the ONVIF
 	and stream addresses. With a public name there, an NVR on the LAN went
 	through the router and failed on a port that the router does not
