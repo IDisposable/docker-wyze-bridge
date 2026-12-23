@@ -35,6 +35,21 @@ Each `GW_` model but `GW_BE1` streams through gwell-proxy. `GW_DUO`
 `GW_PANOG` ([#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184)),
 `GW_GC2` and `GW_WC`.
 
+## Next, after 5.8.0
+
+- **H.264 from an H.265 camera.** A setting for each camera, off by
+  default, that adds `ffmpeg:<cam>#video=h264` as the second source of its
+  go2rtc stream. `rtsp://HOST:8554/<cam>?video=h264&audio` then gives
+  full-size H.264, and the encoder runs only while someone watches. Tested
+  with go2rtc and test video.
+  - ONVIF gives out that address when the setting is on, for an NVR such as
+    UniFi Protect.
+  - The camera status code must handle a stream with two sources.
+  - A request for an audio codec that the camera does not have starts the
+    encoder for about a second.
+  - Measure the CPU load of 2K and 4K on a small host.
+  - No H.265 output.
+
 ## Later
 
 - **Devicemgmt settings.** The cloud controls of `LD_CFP`, `AN_RSCW`,
