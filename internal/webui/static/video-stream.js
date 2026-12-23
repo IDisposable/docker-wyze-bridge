@@ -528,6 +528,12 @@ if (typeof customElements !== 'undefined' && !customElements.get('video-rtc')) {
             this.markProgress();
             if (!soft) this.stallMs = Math.min(this.stallMs * 2, STALL_MAX_MS);
         }
+
+        // reconnect restarts at once with the stall backoff at its start.
+        reconnect() {
+            this.stallMs = STALL_MS;
+            this.restart(true);
+        }
     });
 
     setInterval(() => {

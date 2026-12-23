@@ -82,6 +82,12 @@ func (m *Manager) reRegister(ctx context.Context, go2rtc *go2rtcmgr.APIClient, c
 // camera exactly as it was: the last verified override if there is
 // one, otherwise the cloud IP — never worse than the old behavior.
 func (m *Manager) resolveLanIP(ctx context.Context, cam *Camera) bool {
+	return m.resolveLan(ctx, cam, false)
+}
+
+// resolveLan is resolveLanIP; now sweeps although the camera's last
+// sweeps missed.
+func (m *Manager) resolveLan(ctx context.Context, cam *Camera, now bool) bool {
 	r := m.lanResolver()
 	if r == nil {
 		return false
@@ -111,6 +117,8 @@ func (m *Manager) resolveLanIP(ctx context.Context, cam *Camera) bool {
 		CloudIP: cloud,
 		LastIP:  resolved,
 		NoSweep: cam.heardWithin(dozeWindow, time.Now()),
+
+		SkipBackoff: now,
 	})
 	log := m.log.With().
 		Str("cam", cam.Name()).

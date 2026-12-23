@@ -17,8 +17,9 @@ import (
 var loopPanicDelay = 5 * time.Second
 
 // sessionLoop runs a camera's P2P sessions until stop closes. Each P2P
-// session writes its H.264 bytes to a new writer from newSink.
-type sessionLoop func(cameraID string, newSink func() io.Writer, stop <-chan struct{})
+// session writes its H.264 bytes to a new writer from newSink. A value
+// on wake ends the wait before the next session.
+type sessionLoop func(cameraID string, newSink func() io.Writer, stop, wake <-chan struct{})
 
 // hub is one camera's stream: the readers and the P2P session loop that
 // feeds them. The loop runs while the hub has readers, and for linger
@@ -30,6 +31,7 @@ type hub struct {
 	fps    int
 	now    func() time.Time
 	stats  *camStats
+	wake   chan struct{}
 
 	mu      sync.Mutex
 	readers map[*reader]struct{}
@@ -56,7 +58,17 @@ func newHub(id string, loop sessionLoop, linger time.Duration, fps int) *hub {
 		fps:     fps,
 		now:     time.Now,
 		stats:   statsFor(id),
+		wake:    make(chan struct{}),
 		readers: map[*reader]struct{}{},
+	}
+}
+
+// reconnect ends the loop's wait before the next session. It does
+// nothing at any other time.
+func (h *hub) reconnect() {
+	select {
+	case h.wake <- struct{}{}:
+	default:
 	}
 }
 
@@ -142,7 +154,7 @@ func (h *hub) startLocked() {
 				return
 			default:
 			}
-			if !safe.Call(safe.Name{h.id, "session loop"}, func() { h.loop(h.id, newSink, stop) }) {
+			if !safe.Call(safe.Name{h.id, "session loop"}, func() { h.loop(h.id, newSink, stop, h.wake) }) {
 				return
 			}
 			select {
@@ -207,6 +219,7 @@ var cameraIDPattern = regexp.MustCompile(`^[0-9A-Z_]{1,64}$`)
 func (p *proxy) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /stream/{cam}", p.serveStream)
+	mux.HandleFunc("POST /stream/{cam}/reconnect", p.reconnect)
 	if p.ctl != nil {
 		p.controlRoutes(mux)
 	}
@@ -250,6 +263,23 @@ func (p *proxy) known(id string) (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+// reconnect serves POST /stream/<cameraID>/reconnect. A camera that has
+// no hub waits for nothing, so that is no error.
+func (p *proxy) reconnect(w http.ResponseWriter, r *http.Request) {
+	id := strings.ToUpper(r.PathValue("cam"))
+	if !cameraIDPattern.MatchString(id) {
+		http.Error(w, "bad camera id", http.StatusBadRequest)
+		return
+	}
+	p.mu.Lock()
+	h := p.hubs[id]
+	p.mu.Unlock()
+	if h != nil {
+		h.reconnect()
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (p *proxy) serveStream(w http.ResponseWriter, r *http.Request) {

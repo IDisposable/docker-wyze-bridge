@@ -577,7 +577,9 @@ func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, 
 	mqttClient.SetCameraControl(ctl, cfg.SirenEnabled)
 	mqttClient.SetLakeControl(lakeRemote)
 	if cfg.GwellEnabled {
-		mqttClient.SetGwellControl(gwellctl.New(cfg.GwellProxyPort()))
+		gwellCtl := gwellctl.New(cfg.GwellProxyPort())
+		mqttClient.SetGwellControl(gwellCtl)
+		camMgr.SetGwellReconnect(gwellCtl.Reconnect)
 	}
 	camMgr.OnPowerChange(func(cam *camera.Camera, power string) {
 		if mqttClient.IsConnected() {

@@ -33,6 +33,9 @@ Edge builds are numbered `5.9.0-edgeYYYYMMDDHHMM`.
 	the camera has none, its page says which option to set.
 - **Battery level on the camera page**, for a camera with a battery
 	([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)).
+- **Reconnect button on the dashboard**: a tile with no video shows it.
+	The bridge then looks for the camera and connects at once, without the
+	retry wait. **Restart Stream** on the camera page does the same.
 - **Commands in the debug log**: the log now shows each setting that you
 	change.
 

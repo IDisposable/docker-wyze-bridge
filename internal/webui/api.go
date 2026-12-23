@@ -119,7 +119,8 @@ func (s *Server) handleAPICameraAction(w http.ResponseWriter, r *http.Request) {
 
 	switch {
 	case action == "restart" && r.Method == "POST":
-		s.camMgr.RestartStream(reqCtx, name)
+		// rootCtx: a page that closes must not stop the reconnect halfway.
+		s.camMgr.RestartStream(s.rootCtx, name)
 		writeJSON(w, map[string]string{"status": "ok"})
 
 	case action == "quality" && r.Method == "POST":

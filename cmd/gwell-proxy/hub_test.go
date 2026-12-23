@@ -24,7 +24,7 @@ type fakeCamera struct {
 	delay   time.Duration // before the first frame, like a handshake
 }
 
-func (c *fakeCamera) loop(_ string, newSink func() io.Writer, stop <-chan struct{}) {
+func (c *fakeCamera) loop(_ string, newSink func() io.Writer, stop, _ <-chan struct{}) {
 	c.starts.Add(1)
 	c.running.Add(1)
 	defer c.running.Add(-1)
@@ -205,7 +205,7 @@ func TestServeStream_UnknownCamera(t *testing.T) {
 }
 
 func TestHubPublish_SlowReaderSkipsToKey(t *testing.T) {
-	h := newHub("SLOW", func(string, func() io.Writer, <-chan struct{}) {}, time.Second, 15)
+	h := newHub("SLOW", func(string, func() io.Writer, <-chan struct{}, <-chan struct{}) {}, time.Second, 15)
 	r := &reader{frames: make(chan frame, 2), needKey: true}
 	h.readers[r] = struct{}{}
 
@@ -229,6 +229,47 @@ func TestHubPublish_SlowReaderSkipsToKey(t *testing.T) {
 	}
 }
 
+// POST reconnect ends the wait of a loop, and is no error for a camera
+// that has no loop.
+func TestReconnect(t *testing.T) {
+	woken := make(chan struct{})
+	p := &proxy{hubs: map[string]*hub{}}
+	h := newHub("AABBCCDDEEFF", func(_ string, _ func() io.Writer, stop, wake <-chan struct{}) {
+		select {
+		case <-stop:
+		case <-wake:
+			close(woken)
+			<-stop
+		}
+	}, time.Hour, 15)
+	p.hubs[h.id] = h
+	h.attach()
+	defer h.shutdown()
+
+	post := func(id string) int {
+		w := httptest.NewRecorder()
+		p.routes().ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/stream/"+id+"/reconnect", nil))
+		return w.Code
+	}
+	waitFor(t, "the loop to wake", func() bool {
+		if code := post("aabbccddeeff"); code != http.StatusNoContent {
+			t.Fatalf("status %d", code)
+		}
+		select {
+		case <-woken:
+			return true
+		default:
+			return false
+		}
+	})
+	if code := post("112233445566"); code != http.StatusNoContent {
+		t.Errorf("unknown camera: %d", code)
+	}
+	if code := post("a-b"); code != http.StatusBadRequest {
+		t.Errorf("bad id: %d", code)
+	}
+}
+
 func TestHub_SessionLoopPanicRunsAgain(t *testing.T) {
 	old := loopPanicDelay
 	loopPanicDelay = time.Millisecond
@@ -238,7 +279,7 @@ func TestHub_SessionLoopPanicRunsAgain(t *testing.T) {
 
 	var runs atomic.Int32
 	again := make(chan struct{})
-	h := newHub("PANIC", func(_ string, _ func() io.Writer, stop <-chan struct{}) {
+	h := newHub("PANIC", func(_ string, _ func() io.Writer, stop, _ <-chan struct{}) {
 		if runs.Add(1) == 1 {
 			panic("bad packet")
 		}

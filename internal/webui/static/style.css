@@ -219,6 +219,29 @@ main { padding: 1.5rem; max-width: 1600px; margin: 0 auto; }
     z-index: 2;
 }
 
+/* Only a tile with no video shows its Reconnect button. */
+.reconnect-btn {
+    display: none;
+    position: absolute;
+    bottom: 0.6rem;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 4;
+    padding: 0.4rem 0.9rem;
+    border: 1px solid var(--warning);
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.7);
+    color: #fff;
+    font-size: 0.8rem;
+    font-weight: 650;
+    cursor: pointer;
+}
+.reconnect-btn:hover { background: var(--warning); color: #1a1407; }
+.reconnect-btn:disabled { opacity: 0.6; cursor: wait; }
+.camera-preview:has(.video-badge.no_video) .reconnect-btn,
+.camera-preview:has(.state-badge.error) .reconnect-btn,
+.camera-preview:has(.state-badge.offline) .reconnect-btn { display: block; }
+
 /* Badges. State (right) is what go2rtc accepted; video (left) is
    whether frames are actually arriving. */
 .state-badge,

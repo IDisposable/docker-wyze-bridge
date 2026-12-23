@@ -256,6 +256,17 @@ func (c *Camera) retryBackoff() time.Duration {
 	return d
 }
 
+// resetRetry starts the retry waits of the camera from the beginning.
+// The restart that the caller does counts as the last one.
+func (c *Camera) resetRetry(now time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.ErrorCount = 0
+	c.videoFailStreak = 0
+	c.stuckPolls = 0
+	c.lastRestart = now
+}
+
 // freshConnectError reports a failed dial nothing has healed: the
 // last error was a connect failure, no video has arrived since, and
 // it's recent enough that something is still asking and still not

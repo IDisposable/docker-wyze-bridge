@@ -565,6 +565,7 @@ const indexHTML = `<!DOCTYPE html>
                     <span class="state-badge {{.StateClass}}" data-cam="{{.Name}}" title="{{.VideoTitle}}">{{.State}}</span>
                     <span class="video-badge {{.Video}}" data-cam="{{.Name}}" title="{{.VideoTitle}}">{{videoLabel .Video}}</span>
                     <a class="camera-preview-overlay" href="{{$.BasePath}}/camera/{{.Name}}" aria-label="{{.Nickname}} details"></a>
+                    <button type="button" class="reconnect-btn" data-cam="{{.Name}}" title="Connect to the camera now, without the retry wait">Reconnect</button>
                 </div>
                 <a href="{{$.BasePath}}/camera/{{.Name}}" class="camera-info">
                     <h3>{{.Nickname}}</h3>

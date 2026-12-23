@@ -721,6 +721,39 @@
         });
     }
 
+    // Reconnect button on a tile with no video: the server starts its
+    // retry waits again and connects now, then the player does the same.
+    // The button stays off for a while, because a connect takes some
+    // seconds to give a picture.
+    function wireReconnectButtons() {
+        document.querySelectorAll('.reconnect-btn').forEach(function(btn) {
+            btn.addEventListener('click', function(e) {
+                e.preventDefault();
+                const cam = btn.getAttribute('data-cam');
+                if (!cam || btn.disabled) return;
+                btn.disabled = true;
+                btn.textContent = 'Reconnecting…';
+                const done = function(wait) {
+                    setTimeout(function() {
+                        btn.disabled = false;
+                        btn.textContent = 'Reconnect';
+                    }, wait);
+                };
+                fetch(B + '/api/cameras/' + cam + '/restart', { method: 'POST' })
+                    .then(function(resp) {
+                        if (!resp.ok) throw new Error(resp.status + ' ' + resp.statusText);
+                        const player = btn.parentElement.querySelector('video-rtc');
+                        if (player && player.reconnect) player.reconnect();
+                        done(15000);
+                    })
+                    .catch(function(err) {
+                        console.error('Reconnect failed:', err);
+                        done(0);
+                    });
+            });
+        });
+    }
+
     // Ignore button: POST /api/cameras/{name}/ignore after a confirm.
     // The server drops the camera and persists its MAC; the SSE
     // camera_removed event takes the card off the grid, and the page
@@ -978,6 +1011,7 @@
         wireSnapButtons();
         wireRecordButtons();
         wireIgnoreButtons();
+        wireReconnectButtons();
         wireRestoreButtons();
         wirePropertyButtons();
         loadSettings();

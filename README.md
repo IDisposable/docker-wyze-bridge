@@ -346,7 +346,9 @@ current values; with no live stream they stay unmarked. Siren on,
 power off and reboot ask first. Power off stops the stream; power on
 starts it. Reboot restarts the camera (the stream drops for about a
 minute) and re-registers the go2rtc stream. Restart Stream only
-re-registers the stream. A cruise point is one stored in the Wyze app.
+re-registers the stream, and starts the retry waits of the camera from
+the beginning. On the dashboard, a tile with no video has a **Reconnect**
+button that does the same. A cruise point is one stored in the Wyze app.
 
 The metrics page has a **Restart** button for go2rtc and, when it
 runs, gwell-proxy (MQTT `bridge/<sidecar>/restart`). A go2rtc restart

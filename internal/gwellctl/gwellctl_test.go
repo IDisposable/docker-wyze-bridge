@@ -12,6 +12,24 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
 )
 
+func TestReconnect(t *testing.T) {
+	status, path := http.StatusNoContent, ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path = r.Method + " " + r.URL.Path
+		w.WriteHeader(status)
+	}))
+	defer srv.Close()
+	c := New(0)
+	c.base = srv.URL
+	if err := c.Reconnect(context.Background(), "AABB"); err != nil || path != "POST /stream/AABB/reconnect" {
+		t.Fatalf("%q %v", path, err)
+	}
+	status = http.StatusBadRequest
+	if err := c.Reconnect(context.Background(), "AABB"); err == nil {
+		t.Fatal("no error for a 400")
+	}
+}
+
 func TestSetNightVision(t *testing.T) {
 	var got struct {
 		Mode   string `json:"mode"`

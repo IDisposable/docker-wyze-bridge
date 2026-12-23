@@ -165,6 +165,9 @@ go2rtc pulls each OG camera from gwell-proxy as MPEG-TS over HTTP:
 `http://127.0.0.1:<GWELL_PORT>/stream/<MAC>`. The first reader starts
 the camera's P2P session, later readers share it, and the session stops
 `GWELL_LINGER` (45 s) after the last reader leaves.
+`POST /stream/<MAC>/reconnect` ends the wait before the next P2P session
+(10 s, doubled to 1 minute at most when the handshake fails). It always
+replies 204 for a valid MAC.
 
 **Why MPEG-TS, not raw H.264.** Gwell frames carry no timestamps.
 go2rtc stamps a raw Annex B source with its arrival time, and the OG
@@ -727,7 +730,7 @@ GET  /settings                   Camera rules page (network scope, name / MAC / 
 
 GET  /api/cameras                JSON: all cameras
 GET  /api/cameras/{name}         JSON: one camera
-POST /api/cameras/{name}/restart Force reconnect
+POST /api/cameras/{name}/restart Force reconnect now; starts every retry wait of the camera again (not the Wyze login back-off)
 POST /api/cameras/{name}/quality body: {"quality":"hd"|"sd"}
 POST /api/cameras/{name}/audio   body: {"enabled":true|false}
 POST /api/cameras/{name}/record  body: {"action":"start"|"stop"} — toggles ffmpeg recorder

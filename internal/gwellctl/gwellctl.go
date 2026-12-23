@@ -1,5 +1,6 @@
 // Package gwellctl is the bridge's client for gwell-proxy's control
-// API (/control/<cameraID>/...). gwell-proxy sends the setting over a
+// API (/control/<cameraID>/... and /stream/<cameraID>/reconnect).
+// gwell-proxy sends a setting over a
 // short Gwell control session and replies when a read from the camera
 // shows the new value.
 package gwellctl
@@ -40,6 +41,27 @@ func lensMode(m wyzectl.NightVisionMode) (string, error) {
 		return m.String(), nil
 	}
 	return "", fmt.Errorf("gwellctl: bad night vision mode %d", m)
+}
+
+// Reconnect ends gwell-proxy's wait before it connects to camera mac
+// again. It does nothing when the camera streams or has no viewer.
+func (c *Client) Reconnect(ctx context.Context, mac string) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		c.base+"/stream/"+url.PathEscape(mac)+"/reconnect", nil)
+	if err != nil {
+		return err
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("gwellctl: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		return fmt.Errorf("gwellctl: reconnect %s: %d", mac, resp.StatusCode)
+	}
+	return nil
 }
 
 // SetNightVision sets every lens of camera mac to mode. It returns nil

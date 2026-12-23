@@ -489,6 +489,20 @@ test('video-stream watchdog preserves firstDialAt across auto-reconnects so DIAL
     }
 });
 
+test('reconnect starts the stall backoff again and dials at once', () => {
+    const el = new (definedElements.get('video-rtc'))();
+    el.oninit();
+    el.wsURL = 'ws://localhost/ws?src=cam';
+    el.onconnect();
+    const base = el.stallMs;
+    el.restart();
+    assert.ok(el.stallMs > base);
+    el.firstDialAt = 0;
+    el.reconnect();
+    assert.equal(el.stallMs, base);
+    assert.ok(el.firstDialAt > 0);
+});
+
 // Plays a stream as the browser does: remove() goes on to the next
 // keyframe, and the picture stops when its data is gone.
 test('the trim never removes the picture that plays now', () => {
