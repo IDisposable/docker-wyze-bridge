@@ -35,7 +35,7 @@ Each `GW_` model but `GW_BE1` streams through gwell-proxy. `GW_DUO`
 `GW_PANOG` ([#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184)),
 `GW_GC2` and `GW_WC`.
 
-## Next, after 5.8.0
+## Next: more substreams
 
 - **Full-size H.264 substream.** A third kind of `<cam>_sub`, set for each
   camera: `ffmpeg:<cam>#video=h264#audio=copy`, with the size and frame rate
