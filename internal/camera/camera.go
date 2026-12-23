@@ -358,6 +358,17 @@ func (c *Camera) PinnedIP() string {
 	return c.pinnedIP
 }
 
+// fixedIP returns the address the operator set, on the detail page or in
+// GWELL_LAN_IPS, or "" when there is none.
+func (c *Camera) fixedIP() string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if c.pinnedIP == "" && c.Info.LanIPFixed {
+		return c.Info.LanIP
+	}
+	return c.pinnedIP
+}
+
 // SetPinnedIP pins (or with "" unpins) the camera's address. Returns
 // true when the effective address — what GetInfo and StreamURL report
 // — actually changed. The resolver's override is kept underneath so

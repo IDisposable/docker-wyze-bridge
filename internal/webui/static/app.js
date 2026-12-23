@@ -10,6 +10,7 @@
     // SSE connection for real-time updates
     let eventSource = null;
     let reloadTimer = null;
+    let reconnectTimer = null;
 
     function connectSSE() {
         if (eventSource) {
@@ -17,6 +18,10 @@
         }
 
         eventSource = new EventSource(B + '/events');
+
+        // Events sent before the connection opened are lost: read the
+        // current state of each camera.
+        eventSource.onopen = syncCameras;
 
         eventSource.addEventListener('camera_state', function(e) {
             const data = JSON.parse(e.data);
@@ -91,9 +96,26 @@
         });
 
         eventSource.onerror = function() {
-            // Reconnect after a delay
-            setTimeout(connectSSE, 5000);
+            // Close it, or the browser reconnects too.
+            eventSource.close();
+            clearTimeout(reconnectTimer);
+            reconnectTimer = setTimeout(connectSSE, 3000);
         };
+    }
+
+    function syncCameras() {
+        if (!document.querySelector('[data-cam]')) return;
+        fetch(B + '/api/cameras')
+            .then(function(resp) { return resp.json(); })
+            .then(function(cams) {
+                cams.forEach(function(cam) {
+                    updateCameraState(cam.name, cam.state, cam.quality);
+                    updateVideoUI(cam);
+                    updateLanHint(cam.name, cam.lan_absent, cam.lan_sweep_misses);
+                });
+                refreshChips();
+            })
+            .catch(function(err) { console.error('Camera state read failed:', err); });
     }
 
     // Video badge (grid + detail page) and the detail page's last video
@@ -150,12 +172,24 @@
             badge.className = 'state-badge ' + state;
             if (degraded && state === 'streaming') badge.classList.add('degraded');
         }
+        if (state === 'streaming') addPlayer(card);
 
         // Update quality on detail page
         const qualityEl = document.getElementById('quality');
         if (qualityEl && quality) {
             qualityEl.textContent = quality;
         }
+    }
+
+    // A tile drawn before its camera connected has a still picture. Put
+    // the player in its place.
+    function addPlayer(card) {
+        const preview = card.querySelector('.camera-preview');
+        const tpl = preview && preview.querySelector('template.player');
+        if (!tpl) return;
+        const img = preview.querySelector('img');
+        if (img) img.remove();
+        tpl.replaceWith(tpl.content.cloneNode(true));
     }
 
     // Camera actions (used on detail page)

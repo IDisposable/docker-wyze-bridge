@@ -127,6 +127,7 @@ func (c *Client) GetCameraList() ([]CameraInfo, error) {
 		if cam.LanIP == "" {
 			if ip := gwellLanIPOverride(cam.MAC); ip != "" {
 				cam.LanIP = ip
+				cam.LanIPFixed = true
 			}
 		}
 

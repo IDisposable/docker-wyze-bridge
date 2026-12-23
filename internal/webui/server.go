@@ -354,6 +354,9 @@ func (rw *responseWriter) WriteHeader(code int) {
 	rw.ResponseWriter.WriteHeader(code)
 }
 
+// Unwrap gives http.ResponseController the underlying ResponseWriter.
+func (rw *responseWriter) Unwrap() http.ResponseWriter { return rw.ResponseWriter }
+
 // Flush passes through to the underlying ResponseWriter's Flusher.
 // Required for SSE — without this, the type assertion `w.(http.Flusher)`
 // in the SSE handler fails and returns 500.

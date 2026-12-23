@@ -121,6 +121,15 @@ Edge builds are numbered `5.8.0-edgeYYYYMMDDHHMM`.
 - **A camera that stayed black on the camera page**: after one bad video
 	frame, Chrome could try to connect every 15 seconds and never show the
 	camera again until you reloaded the page. It now starts to play again.
+- **A camera with no picture after a restart**: when you opened the
+	camera page before a camera was connected, its tile stayed black
+	until you reloaded the page. The video now starts by itself.
+- **Late status on the camera page**: the page lost its connection for
+	status changes about every minute, and could miss a change. It now
+	keeps the connection, and reads the status again after a break.
+- **Manual IPs for Gwell cameras**: the bridge no longer searches your
+	network for a camera that has a manual IP, and no longer shows "Not
+	on this LAN?" for it.
 - **No Spotlight switch on a camera with no light**: it is gone from
 	Cam v1, Cam v2, Pan v1, Pan v2 and Pan v3, unless the camera has a
 	light accessory.

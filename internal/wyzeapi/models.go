@@ -239,11 +239,13 @@ func parseBoolFlag(v string) bool {
 
 // CameraInfo holds discovered camera information from the Wyze API.
 type CameraInfo struct {
-	Name        string `json:"name"`
-	Nickname    string `json:"nickname"`
-	Model       string `json:"model"`
-	MAC         string `json:"mac"`
-	LanIP       string `json:"lan_ip"`
+	Name     string `json:"name"`
+	Nickname string `json:"nickname"`
+	Model    string `json:"model"`
+	MAC      string `json:"mac"`
+	LanIP    string `json:"lan_ip"`
+	// LanIPFixed: LanIP is the operator's, from GWELL_LAN_IPS.
+	LanIPFixed  bool   `json:"lan_ip_fixed,omitempty"`
 	P2PID       string `json:"p2p_id"`
 	ENR         string `json:"enr"`
 	ParentENR   string `json:"parent_enr,omitempty"`

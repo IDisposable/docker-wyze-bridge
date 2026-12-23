@@ -127,9 +127,9 @@ func TestVideoPlayerJS(t *testing.T) {
 	if err != nil {
 		t.Skip("node not installed; skipping JS player unit tests")
 	}
-	cmd := exec.Command(node, "--test", "video_player_test.mjs")
+	cmd := exec.Command(node, "--test", "video_player_test.mjs", "app_test.mjs")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		t.Fatalf("node --test video_player_test.mjs failed: %v\n%s", err, out)
+		t.Fatalf("node --test failed: %v\n%s", err, out)
 	}
 }
