@@ -21,9 +21,14 @@ Edge builds are numbered `5.8.0-edgeYYYYMMDDHHMM`.
 	Solar Cam Pan, Battery Cam Pro, Floodlight Pro, OG and OG 3X. Before,
 	Wyze accepted these commands and the camera did nothing. Their state
 	is read every 25 seconds, or every 5 minutes for a battery camera and
-	the OG 3X. These cameras have no reboot command, so
-	their Reboot button is gone. We could not test most of these models,
-	so please report how yours works.
+	the OG 3X. We could not test most of these models, so please report
+	how yours works.
+- **More settings for the newer cameras**: night vision, status light,
+	motion tagging and Reboot now work through the Wyze cloud on Pan v4,
+	Bulb Cam Pan, Solar Cam Pan, Battery Cam Pro and Floodlight Pro. So
+	does the IR switch, but not on Floodlight Pro. We know no reboot
+	command for the OG and the OG 3X, so their Reboot button is gone. Not
+	tested on hardware yet, so please report how yours works.
 - **Pan and tilt for Pan v4, Bulb Cam Pan and Solar Cam Pan**: the
 	arrow buttons in the live view, the Cruise Point select in Home
 	Assistant (the waypoints saved in the Wyze app) and ONVIF moves. Open
@@ -38,11 +43,14 @@ Edge builds are numbered `5.8.0-edgeYYYYMMDDHHMM`.
 	named `<camera>_sub`, with that stream only. It is for an NVR that does
 	not play H.265 or does not let you select a stream, such as UniFi
 	Protect. An NVR that uses discovery shows the new devices too.
+	UniFi Protect takes only one camera from each IP address: a second
+	one from the bridge replaces the first.
 - **ONVIF port for each camera**: turn on **Camera Ports** in the
 	**onvif** section and each ONVIF device gets a port of its own. They
 	start one above the ONVIF **Port**: 8601 with the default 8600. It is
-	for an NVR that takes only a host and a port. The camera page in the
-	WebUI now shows the ONVIF addresses.
+	for an NVR that takes only a host and a port. **Settings** in the
+	WebUI lists the ONVIF devices, and you can change their ports there. A
+	port that the bridge uses itself, such as 5080, is refused.
 - **ONVIF gives the LAN address**: the bridge put **Host IP** in the ONVIF
 	and stream addresses. With a public name there, an NVR on the LAN went
 	through the router and failed on a port that the router does not
@@ -67,8 +75,10 @@ Edge builds are numbered `5.8.0-edgeYYYYMMDDHHMM`.
 - **Secrets are hidden**: the Configuration tab shows the Wyze API key,
 	the TOTP key, the REST API token and Stream Auth as passwords, with a
 	button to reveal them.
-- **V4 spotlight**: the camera page has Spotlight On and Off, as the
-	Home Assistant switch does. Not tested on hardware yet.
+- **V4 spotlight**: the Home Assistant switch and the new buttons on the
+	camera page turn the V4's own light on and off. They had no effect
+	before. The switch also shows a light that motion or the Wyze app
+	turns on, up to 25 seconds late.
 - **No Spotlight switch on a camera with no light**: it is gone from
 	Cam v1, Cam v2, Pan v1, Pan v2 and Pan v3, unless the camera has a
 	light accessory.
