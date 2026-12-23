@@ -70,6 +70,10 @@
 // Decode errors. One bad frame gives MEDIA_ERR_DECODE, and a new MSE
 // connection plays again. Only DECODE_MAX errors in DECODE_WINDOW_MS
 // mean that the browser cannot play the stream over MSE.
+//
+// H.265 cameras. A player with data-hevc has an H.265 stream. A browser
+// that cannot play it gives a black picture and no error, so the player
+// takes the data-h264 stream instead, or shows the hint on the page.
 // NOTE: docker/Dockerfile overwrites video-rtc.js with upstream go2rtc's
 // vanilla copy at build time, so video-stream.js must only import VideoRTC
 // from ./video-rtc.js and keep all bridge-side fixes in this subclass.
@@ -144,6 +148,21 @@ export function isSafariBrowser(ua = '') {
 export function resolveMode(attrMode, ua = '') {
     if (!isSafariBrowser(ua)) return attrMode || null;
     return fallbackModeOnDecodeError(attrMode || 'webrtc,mse,hls,mjpeg');
+}
+
+const HEVC_MP4 = 'video/mp4; codecs="hvc1.1.6.L153.B0"';
+
+// playsHEVC says whether the browser plays H.265 in one of the modes of a
+// VideoRTC mode string. win and video are the window and a <video>.
+export function playsHEVC(mode, win, video) {
+    const modes = (mode || 'webrtc,mse,hls,mjpeg').split(',').map(m => m.trim());
+    const mse = win.ManagedMediaSource || win.MediaSource;
+    if (modes.includes('mse') && mse && mse.isTypeSupported(HEVC_MP4)) return true;
+    const rtc = win.RTCRtpReceiver;
+    const caps = modes.includes('webrtc') && rtc && rtc.getCapabilities && rtc.getCapabilities('video');
+    if (caps && caps.codecs.some(c => /\/h265$/i.test(c.mimeType))) return true;
+    // Chrome says "maybe" for HLS and then fails on our data.
+    return modes.includes('hls') && isSafariBrowser((win.navigator || {}).userAgent) && !!video.canPlayType(HEVC_MP4);
 }
 
 // bufferRate maps the rate video-rtc asks for (seconds buffered ahead)
@@ -251,10 +270,22 @@ if (typeof customElements !== 'undefined' && !customElements.get('video-rtc')) {
                 // non-Safari browsers. Safari/WebKit drops MSE via resolveMode
                 // to avoid MEDIA_ERR_DECODE loops.
                 this.applyEffectiveMode();
-                this.src = newValue;
+                this.src = this.playableSrc(newValue);
                 this.markProgress();
             };
             if (wait > 0) setTimeout(apply, wait); else apply();
+        }
+
+        // playableSrc returns src, or the H.264 stream for a browser that
+        // does not play the camera's H.265.
+        playableSrc(src) {
+            if (!this.hasAttribute('data-hevc')) return src;
+            if (playsHEVC(this.mode, window, document.createElement('video'))) return src;
+            const h264 = this.getAttribute('data-h264');
+            if (h264) return h264;
+            const hint = document.getElementById('hevc-hint');
+            if (hint) hint.hidden = false;
+            return src;
         }
 
         oninit() {

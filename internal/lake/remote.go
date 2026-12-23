@@ -115,6 +115,14 @@ func (r *Remote) Step(ctx context.Context, cam string, dir wyzectl.RotationDirec
 	return r.do(cam, actionStop, object{})
 }
 
+// SetSiren starts or stops the siren.
+func (r *Remote) SetSiren(_ context.Context, cam string, on bool) error {
+	if on {
+		return r.do(cam, "siren::siren-on", object{})
+	}
+	return r.do(cam, "siren::siren-off", object{})
+}
+
 // GoToPoint moves cam to waypoint n of the Wyze app, from 1.
 func (r *Remote) GoToPoint(cam string, info wyzeapi.CameraInfo, n int) error {
 	r.mu.Lock()

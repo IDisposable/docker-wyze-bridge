@@ -241,6 +241,41 @@ func TestRenderCamera_NoTUTKSettings(t *testing.T) {
 	}
 }
 
+func TestRenderHEVC(t *testing.T) {
+	// A Lake camera sends H.265: its player knows it, and has the substream
+	// for a browser that does not play it.
+	srv, _ := testServer(t)
+	level := 87
+	srv.camMgr.InjectCamera("pan", camera.NewCamera(wyzeapi.CameraInfo{Name: "pan", Model: "ME_WCO3", MAC: "AABBCCDDEEFF", Battery: &level}, "hd", true, false))
+	srv.camMgr.InjectCamera("den", camera.NewCamera(wyzeapi.CameraInfo{Name: "den", Model: "WYZE_CAKP2JFUS", MAC: "AABBCCDDEE01"}, "hd", true, false))
+	page := func(path string, h http.HandlerFunc) string {
+		w := httptest.NewRecorder()
+		h(w, httptest.NewRequest("GET", path, nil))
+		return w.Body.String()
+	}
+	const player, plain = `<video-rtc data-hevc data-h264="/ws?src=pan_sub" src="/ws?src=pan"`, `<video-rtc data-hevc src="/ws?src=pan"`
+	for _, tt := range []struct {
+		codec, external, want string
+	}{
+		{"", "", plain},
+		{"h264", "", player},
+		{"h264", "http://go2rtc:1984", plain},
+	} {
+		srv.cfg.SubstreamCodec, srv.cfg.Go2RTCURL = tt.codec, tt.external
+		for path, h := range map[string]http.HandlerFunc{"/camera/pan": srv.handleCameraPage, "/": srv.handleIndex} {
+			if body := page(path, h); !strings.Contains(body, tt.want) {
+				t.Errorf("codec %q, external %q: %s has no %s", tt.codec, tt.external, path, tt.want)
+			}
+		}
+	}
+	if body := page("/camera/pan", srv.handleCameraPage); !strings.Contains(body, `id="hevc-hint" hidden`) || !strings.Contains(body, "<td>87%</td>") {
+		t.Error("the page has no H.265 hint or no battery level")
+	}
+	if body := page("/camera/den", srv.handleCameraPage); strings.Contains(body, "hevc") || strings.Contains(body, "Battery") {
+		t.Error("H.265 or battery on the page of a V3")
+	}
+}
+
 func TestRenderCamera_DeviceMgmt(t *testing.T) {
 	// The siren needs SIREN_ENABLED.
 	srv, _ := testServer(t)

@@ -60,6 +60,12 @@ type ModelSpec struct {
 	// LakeWakeup: the cloud must wake the camera before it joins the
 	// channel.
 	LakeWakeup bool
+	// LakeAudioUID: the Agora uid that sends the camera's sound, when it is
+	// not the uid of the video. 0 is the same uid.
+	LakeAudioUID int
+	// LakeSiren: the camera takes its siren command on the live Lake
+	// session, not from the cloud.
+	LakeSiren bool
 	// Battery: the camera can run on a battery and reports its level.
 	Battery bool
 }
@@ -76,9 +82,10 @@ var modelRegistry = map[string]ModelSpec{
 	"HL_PAN3":        {Name: "Pan V3", IsPan: true, NoLight: true},
 	"HL_PANP":        {Name: "Pan Pro", IsPan: true},
 	// Lake cameras: 2k gives 3840x2160 on HL_PAN4. HL_BCP stays at
-	// 640x360 with 2k; 2.5k gives 2560x1440.
+	// 640x360 with 2k; 2.5k gives 2560x1440. HL_BCP sends video as uid 1
+	// and sound as uid 3; uid 1 has an audio stream too, with no packets.
 	"HL_PAN4": {Name: "Pan v4", IsLake: true, IsPan: true},
-	"HL_BCP":  {Name: "Bulb Cam Pan", IsLake: true, IsPan: true, LakeResolution: "2.5k", LakeSealed: true},
+	"HL_BCP":  {Name: "Bulb Cam Pan", IsLake: true, IsPan: true, LakeResolution: "2.5k", LakeSealed: true, LakeAudioUID: 3, LakeSiren: true},
 	"ME_WCO3": {Name: "Solar Cam Pan", IsLake: true, IsPan: true, LakeWakeup: true, Battery: true},
 	"ME_DB1":  {Name: "Battery Video Doorbell", IsLake: true, IsDoorbell: true, LakeResolution: "hd", LakeWakeup: true, Battery: true},
 	"HL_CFL2": {Name: "Floodlight V2", LocalLight: true, PortSweep: true},
@@ -324,6 +331,12 @@ func (c CameraInfo) AccessoryBesideLight() bool {
 // is true: it is not known if the camera reports a Spotlight Kit.
 func (c CameraInfo) MayHaveLight() bool {
 	return c.HasLight() || !c.HasGarageDongle() && !ModelSpecFor(c.Model).NoLight
+}
+
+// HasLakeSiren says whether the camera has a siren that only its live Lake
+// session switches.
+func (c CameraInfo) HasLakeSiren() bool {
+	return ModelSpecFor(c.Model).LakeSiren
 }
 
 // HasBattery says whether the camera can run on a battery, so its battery

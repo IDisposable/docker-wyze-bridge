@@ -116,14 +116,14 @@ configure the path, the bridge routes based on the model.
 | Wyze Cam Pan V2 | `HL_PAN2` | TUTK | Should work |
 | Wyze Cam Pan V3 | `HL_PAN3` | TUTK | Mostly working |
 | Wyze Cam Pan Pro (2K) | `HL_PANP` | TUTK | Should work |
-| Wyze Cam Pan v4 | `HL_PAN4` | Lake (Agora) | Not tested yet, 4K HEVC (see [Lake cameras](#lake-cameras-hl_pan4-hl_bcp-me_wco3)) |
-| Wyze Bulb Cam Pan | `HL_BCP` | Lake (Agora) | Not tested yet, 2K HEVC |
-| Wyze Solar Cam Pan | `ME_WCO3` | Lake (Agora) | Video confirmed ([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)) |
+| Wyze Cam Pan v4 | `HL_PAN4` | Lake (Agora) | Confirmed, 4K HEVC ([#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161), see [Lake cameras](#lake-cameras-hl_pan4-hl_bcp-me_wco3)) |
+| Wyze Bulb Cam Pan | `HL_BCP` | Lake (Agora) | Confirmed, 2K HEVC ([#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161)) |
+| Wyze Solar Cam Pan | `ME_WCO3` | Lake (Agora) | Confirmed ([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)) |
 | Wyze Cam Pan Duo | `GW_DUO` | Gwell P2P / WebRTC | Confirmed ([#177](https://github.com/IDisposable/docker-wyze-bridge/issues/177)): both lenses in one 2304x2592 picture. `MODEL_OVERRIDES=GW_DUO:is_webrtc=true` selects WebRTC |
 | Wyze Cam Pan Lite | `GW_PANOG` | Gwell P2P | Not tested yet |
 | Wyze Cam Outdoor | `WVOD1` | TUTK via base station | Should work |
 | Wyze Cam Outdoor V2 | `HL_WCO2` | TUTK | Should work |
-| Wyze Cam Doorbell V1 | `WYZEDB3` | TUTK | Fixed in go2rtc in 5.7.0, not tested yet ([#101](https://github.com/IDisposable/docker-wyze-bridge/issues/101)) |
+| Wyze Cam Doorbell V1 | `WYZEDB3` | TUTK | Confirmed, 1728x1296 at quality `hd` ([#101](https://github.com/IDisposable/docker-wyze-bridge/issues/101)) |
 | Wyze Cam Doorbell V2 (2K) | `HL_DB2` | TUTK | Confirmed |
 | Wyze Video Doorbell Pro | `GW_BE1` | WebRTC | **Confirmed 2026-04-20** |
 | Wyze Video Doorbell Pro 2 | `AN_RDB1` | WebRTC | Expected (same lineage) |
@@ -205,13 +205,13 @@ picture can take 20 s or more.
 - **HEVC.** The cameras send H.265: up to 3840x2160 on the Pan v4 and
   2560x1440 on the Bulb Cam Pan. Not all browsers play it. For an H.264
   stream, use `<cam>_sub`: set `SUBSTREAM_CODEC_<CAM>=h264` for the full
-  size, or `SUBSTREAM=true` or `SUBSTREAM_WIDTH` for a small one.
+  size, or `SUBSTREAM=true` or `SUBSTREAM_WIDTH` for a small one. The
+  WebUI plays `<cam>_sub` in a browser that does not play H.265.
 - **Bundled go2rtc only.** An external go2rtc (`GO2RTC_URL`) must be the
   [IDisposable/go2rtc](https://github.com/IDisposable/go2rtc) fork on the
   same host.
-- **Audio.** The camera's sound is in the stream. It is not tested on
-  hardware yet. `AUDIO=false` or `AUDIO_<CAM>=false` leaves it out.
-  There is no talk-back on this path.
+- **Audio.** The camera's sound is in the stream. `AUDIO=false` or
+  `AUDIO_<CAM>=false` leaves it out. There is no talk-back on this path.
 - **Pan and tilt while the stream runs.** The commands go through the
   live session, so open the live view first. The camera does not report
   its position: a step is a short turn, there is no home position, and
@@ -328,7 +328,7 @@ discovery entities:
 | Motion detection | TUTK cameras, and all cameras through the cloud | TUTK first, then the Wyze cloud |
 | Notifications | All cameras | Wyze cloud |
 | Spotlight | A camera with its own light or a light accessory, not the garage door controller | TUTK first, then the Wyze cloud |
-| Siren | TUTK cameras, and the devicemgmt models with a siren, with `SIREN_ENABLED=true` | TUTK first, then the Wyze cloud |
+| Siren | TUTK cameras, and the devicemgmt models with a siren, with `SIREN_ENABLED=true`. The Bulb Cam Pan only while its stream runs | TUTK first, then the Wyze cloud. The Lake session for the Bulb Cam Pan |
 | Power on / off | All cameras | Wyze cloud |
 | **⟲ Reboot camera** | All cameras but the OG and OG 3X | Wyze cloud |
 | Pan cruise, motion tracking | Pan cameras over TUTK | the camera's TUTK session |

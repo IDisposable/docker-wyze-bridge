@@ -116,7 +116,8 @@ func TestDeviceMgmtDiscovery(t *testing.T) {
 	}{
 		{"ME_WCO3", true, true, true, true},
 		{"ME_WCO3", false, true, false, true},
-		{"HL_BCP", true, true, false, false},
+		{"HL_BCP", true, true, true, false},
+		{"HL_BCP", false, true, false, false},
 	} {
 		c, got := recordingClient()
 		c.sirenEnabled = tt.sirenEnabled

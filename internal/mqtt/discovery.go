@@ -250,7 +250,7 @@ func (c *Client) publishCloudControls(name, mac string, info wyzeapi.CameraInfo,
 	if info.HasCloudLight() {
 		c.publishSpotlight(name, mac, info.Nickname, device)
 	}
-	if info.HasCloudSiren() && c.sirenEnabled {
+	if (info.HasCloudSiren() || info.HasLakeSiren()) && c.sirenEnabled {
 		c.publishSiren(name, mac, info.Nickname, device)
 	}
 }

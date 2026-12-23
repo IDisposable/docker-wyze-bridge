@@ -50,6 +50,12 @@ type Gwell interface {
 	SetNightVision(ctx context.Context, mac string, lenses int, mode wyzectl.NightVisionMode) error
 }
 
+// Lake is the control of a Lake camera over its live session. *lake.Remote
+// has it.
+type Lake interface {
+	SetSiren(ctx context.Context, cam string, on bool) error
+}
+
 // Cloud is the Wyze cloud control. *wyzeapi.Client has it.
 type Cloud interface {
 	SetProperty(cam wyzeapi.CameraInfo, pid, pvalue string) error
@@ -245,6 +251,8 @@ type Sender struct {
 	// Gwell sends Gwell settings for a camera that does not stream over
 	// TUTK.
 	Gwell Gwell
+	// Lake sends the siren of a camera with HasLakeSiren.
+	Lake  Lake
 	Cloud Cloud
 	Log   zerolog.Logger
 }
@@ -314,6 +322,14 @@ func (s *Sender) Set(ctx context.Context, t Target, property, raw string, applie
 			mark()
 		}
 	}
+	if property == "siren" && s.Lake != nil && t.Info.HasLakeSiren() {
+		tried = true
+		if err := s.Lake.SetSiren(ctx, t.Name, v.n == 1); err != nil {
+			errs = append(errs, fmt.Errorf("lake: %w", err))
+		} else {
+			mark()
+		}
+	}
 	if spec.cloud != nil && s.Cloud != nil {
 		err := spec.cloud(s.Cloud, t.Info, v)
 		switch {
@@ -339,6 +355,9 @@ func (s *Sender) Set(ctx context.Context, t Target, property, raw string, applie
 	case len(errs) > 0:
 		s.Log.Warn().Err(errors.Join(errs...)).Str("cam", t.Name).Str("property", property).
 			Msg("camera setting applied on one path only")
+	default:
+		s.Log.Debug().Str("cam", t.Name).Str("property", property).Str("value", v.publish).
+			Msg("camera setting applied")
 	}
 	return nil
 }

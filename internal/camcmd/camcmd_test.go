@@ -334,6 +334,35 @@ func TestSpotlightV4(t *testing.T) {
 	}
 }
 
+type fakeLake struct {
+	calls []string
+	fail  error
+}
+
+func (f *fakeLake) SetSiren(_ context.Context, cam string, on bool) error {
+	f.calls = append(f.calls, fmt.Sprintf("%s=%t", cam, on))
+	return f.fail
+}
+
+func TestSirenOverLake(t *testing.T) {
+	l := &fakeLake{}
+	s := &Sender{Lake: l, Log: zerolog.Nop()}
+	bulb := Target{Name: "bulb", Info: wyzeapi.CameraInfo{Model: "HL_BCP"}}
+	pub, err := send(t, s, bulb, "siren", "on")
+	if err != nil || !slices.Equal(pub, []string{"on"}) || !slices.Equal(l.calls, []string{"bulb=true"}) {
+		t.Fatalf("err %v published %v calls %v", err, pub, l.calls)
+	}
+	l.fail = wyzectl.ErrCameraOffline
+	if pub, err := send(t, s, bulb, "siren", "off"); !errors.Is(err, wyzectl.ErrCameraOffline) || len(pub) != 0 {
+		t.Errorf("no session: err %v published %v", err, pub)
+	}
+	l.calls = nil
+	pan := Target{Name: "pan", Info: wyzeapi.CameraInfo{Model: "HL_PAN4"}}
+	if _, err := send(t, s, pan, "siren", "on"); !errors.Is(err, ErrNoRoute) || len(l.calls) != 0 {
+		t.Errorf("Pan v4: err %v calls %v", err, l.calls)
+	}
+}
+
 type fakeGwell struct {
 	calls []string
 	fail  error

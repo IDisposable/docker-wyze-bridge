@@ -55,6 +55,7 @@ type LakeSession struct {
 	Resolution string // camera::resolution value of the top resolution
 	Sealed     bool   // the camera takes encrypted data stream commands only
 	Audio      bool   // the receiver wants the camera's audio; set by the caller
+	AudioUID   int    // the Agora uid of the camera's audio; 0 is the video's
 }
 
 // GetLakeSession makes a Lake session for a camera.
@@ -77,6 +78,7 @@ func (c *Client) GetLakeSession(ctx context.Context, mac, model string) (*LakeSe
 		session.Resolution = lakeDefaultResolution
 	}
 	session.Sealed = spec.LakeSealed
+	session.AudioUID = spec.LakeAudioUID
 	return session, nil
 }
 

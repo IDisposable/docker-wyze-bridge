@@ -37,6 +37,8 @@ func TestRemoteCommands(t *testing.T) {
 		r.RotateByAction(ctx, "pan", wyzectl.RotationStop, 5),
 		r.Step(ctx, "pan", wyzectl.RotationUp, 1),
 		r.GoToPoint("pan", info, 2),
+		r.SetSiren(ctx, "pan", true),
+		r.SetSiren(ctx, "pan", false),
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -46,6 +48,8 @@ func TestRemoteCommands(t *testing.T) {
 		`camera-position::move-position {"direction":"up","step":1000}`,
 		`camera-position::stop-move-position {}`,
 		`camera-position::set-position {"horizontal":1000,"vertical":600}`,
+		`siren::siren-on {}`,
+		`siren::siren-off {}`,
 	}
 	if !slices.Equal(a.calls, want) {
 		t.Errorf("calls %v\nwant %v", a.calls, want)

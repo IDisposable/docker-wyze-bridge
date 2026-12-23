@@ -27,6 +27,7 @@ func (s *Server) setCameraProperty(cam *camera.Camera, property, raw string) (st
 		sender.Cloud = s.cloud
 	}
 	sender.Gwell = s.gwell
+	sender.Lake = s.lakeRemote
 	info := cam.GetInfo()
 	target := camcmd.Target{Name: cam.Name(), Info: info, TUTK: cam.UsesTUTK()}
 	if s.camMgr != nil {
@@ -55,8 +56,9 @@ func (s *Server) setCameraProperty(cam *camera.Camera, property, raw string) (st
 	}
 }
 
-// recordCommand adds a camera command to the event log.
+// recordCommand adds a camera command to the event log and the debug log.
 func (s *Server) recordCommand(cam, msg string) {
+	s.log.Debug().Str("cam", cam).Str("command", msg).Msg("command from the WebUI or the API")
 	if evLog := s.Events(); evLog != nil {
 		evLog.Record(Event{Kind: "command", Camera: cam, Message: msg})
 	}

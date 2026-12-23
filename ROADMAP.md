@@ -19,10 +19,9 @@ runs no FFmpeg for it. The protocol is in
 
 **Left to do:**
 
-- A hardware test of `HL_PAN4` and `HL_BCP`, and of audio and pan and tilt
-  on each model. `ME_WCO3` gives video (#141).
-- The real speed of a turn: a step uses 30 ms for each degree, which is a
-  guess.
+- A test of the sound: `HL_BCP` with the audio of `uid` 3, and `HL_PAN4` and
+  `ME_WCO3` by ear. Video and pan and tilt work on the three models.
+- A test of the `HL_BCP` siren, which goes over the live session.
 - A hardware test of `ME_DB1` ([#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162)).
   The bridge offers H.265 only; a camera that sends H.264 gives no video.
 
@@ -48,7 +47,9 @@ the camera. Left to do:
 
 - **Devicemgmt settings.** The cloud controls of `LD_CFP`, `AN_RSCW`,
   `GW_GC1`, `GW_GC2`, `HL_PAN4`, `HL_BCP` and `ME_WCO3` are written from
-  other projects' research. They need a hardware test.
+  other projects' research. `GW_GC1`, `HL_PAN4` and `HL_BCP` work on
+  hardware, and night vision and the status light on `ME_WCO3`. The others
+  need a test.
 - **microSD downloads** ([#167](https://github.com/IDisposable/docker-wyze-bridge/pull/167)).
   Needs the RDT client of
   [AlexxIT/go2rtc#2637](https://github.com/AlexxIT/go2rtc/pull/2637), which is
@@ -64,6 +65,5 @@ the camera. Left to do:
 - **Doorbell V1** (`WYZEDB3`,
   [#101](https://github.com/IDisposable/docker-wyze-bridge/issues/101),
   [#168](https://github.com/IDisposable/docker-wyze-bridge/issues/168)).
-  The go2rtc of 5.7.0 has fixes for the DTLS handshake
-  ([AlexxIT/go2rtc#2097](https://github.com/AlexxIT/go2rtc/issues/2097)).
-  Needs a hardware test.
+  Streams since 5.8.0, but quality `hd` gave 640x480. The go2rtc fork now
+  asks for 1728x1296. Needs a test of that size and of `sd`.

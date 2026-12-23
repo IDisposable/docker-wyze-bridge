@@ -309,6 +309,32 @@ func (f *fakeLakeControl) GoToPoint(cam string, info wyzeapi.CameraInfo, n int) 
 	return nil
 }
 
+func (f *fakeLakeControl) SetSiren(_ context.Context, cam string, on bool) error {
+	f.calls = append(f.calls, fmt.Sprintf("%s siren %t", cam, on))
+	return nil
+}
+
+// The Lake control reaches the siren in either order of the two setters.
+func TestLakeSiren(t *testing.T) {
+	for _, lakeFirst := range []bool{true, false} {
+		cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "bulb", MAC: "AABB", Model: "HL_BCP"}, "hd", true, false)
+		ctl := &fakeControl{}
+		c := testClient(cam, ctl, true)
+		published := map[string]string{}
+		c.publishHook = func(topic, payload string, _ bool) { published[topic] = payload }
+		l := &fakeLakeControl{}
+		c.SetLakeControl(l)
+		if lakeFirst {
+			c.SetCameraControl(ctl, true)
+		}
+		c.dispatchSet("bulb", "alarm", "on")
+		settle(t, c, "bulb")
+		if !slices.Equal(l.calls, []string{"bulb siren true"}) || published["wyze/bulb/alarm"] != "on" {
+			t.Errorf("lake first %v: calls %v, published %v", lakeFirst, l.calls, published)
+		}
+	}
+}
+
 func TestLakePanCommands(t *testing.T) {
 	c, published := recordingClient()
 	l := &fakeLakeControl{}

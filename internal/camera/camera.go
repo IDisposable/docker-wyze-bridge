@@ -318,10 +318,21 @@ func (c *Camera) SetPower(power string) {
 	c.Info.Power = power
 }
 
+// SetBattery records the battery level in percent from a cloud state read.
+func (c *Camera) SetBattery(percent int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.Info.Battery = &percent
+}
+
 // UpdateInfo updates the camera info (e.g., after re-discovery with new IP).
 func (c *Camera) UpdateInfo(info wyzeapi.CameraInfo) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if info.Battery == nil {
+		// The device list does not have the level of each camera.
+		info.Battery = c.Info.Battery
+	}
 	c.Info = info
 }
 

@@ -68,6 +68,8 @@ func (s *Server) renderIndex(w http.ResponseWriter, r *http.Request) {
 		WebRTCURL   string
 		SnapshotURL string
 		Go2RTCURL   string
+		HEVC        bool   // the stream is H.265, which not all browsers play
+		H264URL     string // the substream's Go2RTCURL for such a browser, or empty
 	}
 
 	var cams []camData
@@ -108,6 +110,8 @@ func (s *Server) renderIndex(w http.ResponseWriter, r *http.Request) {
 			WebRTCURL:   fmt.Sprintf("http://%s:%d/api/webrtc?src=%s", bridgeIP, s.cfg.Go2RTCAPIPort, name),
 			SnapshotURL: fmt.Sprintf("%s/api/snapshot/%s", basePath, name),
 			Go2RTCURL:   fmt.Sprintf("%s/ws?src=%s", basePath, name),
+			HEVC:        snap.Info.IsLakeStreamer(),
+			H264URL:     s.h264URL(snap.Info, name, basePath),
 		})
 	}
 
@@ -158,6 +162,29 @@ func (s *Server) renderIndex(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// h264URL is the player URL of an H.264 substream of a camera whose own
+// stream is H.265 (Lake), or empty. In external go2rtc mode that substream is
+// a copy, so it is H.265 too.
+func (s *Server) h264URL(info wyzeapi.CameraInfo, name, basePath string) string {
+	if !info.IsLakeStreamer() || s.cfg.Go2RTCURL != "" || !s.camMgr.HasSubstream(name) {
+		return ""
+	}
+	return fmt.Sprintf("%s/ws?src=%s%s", basePath, name, go2rtcmgr.SubstreamSuffix)
+}
+
+// batteryLabel is the battery level for the camera page, or empty for a
+// camera with no battery.
+func batteryLabel(info wyzeapi.CameraInfo) string {
+	switch {
+	case !info.HasBattery():
+		return ""
+	case info.Battery == nil:
+		return "not reported"
+	default:
+		return fmt.Sprintf("%d%%", *info.Battery)
+	}
+}
+
 // renderCamera renders the single camera detail page.
 func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camera.Camera) {
 	bridgeIP := s.displayHost(r)
@@ -194,6 +221,9 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 		"RTSPSubURL": rtspSubURL(s.camMgr.HasSubstream(name), bridgeIP, s.cfg.Go2RTCRTSPPort, name),
 		"ONVIFURLs":  s.onvifURLs(bridgeIP, name),
 		"Go2RTCURL":  fmt.Sprintf("%s/ws?src=%s", basePath, name),
+		"HEVC":       snap.Info.IsLakeStreamer(),
+		"H264URL":    s.h264URL(snap.Info, name, basePath),
+		"Battery":    batteryLabel(snap.Info),
 		"BridgeIP":   bridgeIP,
 		// Network box: how the LAN resolver found (or didn't find) the
 		// camera. Only TUTK cameras are dialed on the LAN; the others
@@ -228,7 +258,7 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 		"Power":           s.cloud != nil,
 		"PowerState":      snap.Info.Power,
 		"Reboot":          snap.Info.HasCloudReboot(),
-		"Siren": s.cfg.SirenEnabled && (protocolFor(snap.Info, snap.ForceWebRTC) == "tutk" ||
+		"Siren": s.cfg.SirenEnabled && (protocolFor(snap.Info, snap.ForceWebRTC) == "tutk" || snap.Info.HasLakeSiren() ||
 			(s.cloud != nil && snap.Info.HasCloudSiren())),
 	}
 
@@ -526,11 +556,11 @@ const indexHTML = `<!DOCTYPE html>
                 <button type="button" class="rotate-btn" data-cam="{{.Name}}" title="Rotate the picture a quarter turn (this page only)" aria-label="Rotate picture">⟳</button>
                 <div class="camera-preview" data-rot="{{.Rotation}}">
                     {{if eq .State "streaming"}}
-                    <video-rtc src="{{.Go2RTCURL}}" data-poster="{{.SnapshotURL}}" mode="mse" buffer="2.5" muted></video-rtc>
+                    <video-rtc{{if .HEVC}} data-hevc{{end}}{{with .H264URL}} data-h264="{{.}}"{{end}} src="{{.Go2RTCURL}}" data-poster="{{.SnapshotURL}}" mode="mse" buffer="2.5" muted></video-rtc>
                     {{else}}
                     <img src="{{.SnapshotURL}}" alt="{{.Nickname}}" loading="lazy"
                          onerror="this.style.display='none'">
-                    <template class="player"><video-rtc src="{{.Go2RTCURL}}" data-poster="{{.SnapshotURL}}" mode="mse" buffer="2.5" muted></video-rtc></template>
+                    <template class="player"><video-rtc{{if .HEVC}} data-hevc{{end}}{{with .H264URL}} data-h264="{{.}}"{{end}} src="{{.Go2RTCURL}}" data-poster="{{.SnapshotURL}}" mode="mse" buffer="2.5" muted></video-rtc></template>
                     {{end}}
                     <span class="state-badge {{.StateClass}}" data-cam="{{.Name}}" title="{{.VideoTitle}}">{{.State}}</span>
                     <span class="video-badge {{.Video}}" data-cam="{{.Name}}" title="{{.VideoTitle}}">{{videoLabel .Video}}</span>
@@ -618,9 +648,12 @@ const cameraHTML = `<!DOCTYPE html>
     </header>
     <main class="camera-detail">
         <div class="player-container" data-rot="{{.Rotation}}">
-            <video-rtc src="{{.Go2RTCURL}}"></video-rtc>
+            <video-rtc{{if .HEVC}} data-hevc{{end}}{{with .H264URL}} data-h264="{{.}}"{{end}} src="{{.Go2RTCURL}}"></video-rtc>
         </div>
         <div class="camera-meta">
+            {{if .HEVC}}
+            <div class="lan-hint" id="hevc-hint" hidden>This camera sends H.265, which this browser does not play. Set Substream Codec to h264 for this camera (<code>SUBSTREAM_CODEC_&lt;CAM&gt;=h264</code>), and this page plays the substream.</div>
+            {{end}}
             {{if .PTZ}}
             <div class="ptz" data-cam="{{.Name}}">
                 <h3>Pan / Tilt <small class="ptz-pos" aria-live="polite"></small></h3>
@@ -670,6 +703,7 @@ const cameraHTML = `<!DOCTYPE html>
                 <tr><td>IP</td><td class="cam-ip" data-cam="{{.Name}}">{{.IP}}</td></tr>
                 <tr><td>MAC</td><td>{{.MAC}}</td></tr>
                 <tr><td>Firmware</td><td>{{.FWVersion}}</td></tr>
+                {{if .Battery}}<tr><td>Battery</td><td>{{.Battery}}</td></tr>{{end}}
                 <tr><td>Alerts</td><td><a href="{{.BasePath}}/alerts?camera={{.Name}}">View motion/sound alerts</a></td></tr>
             </table>
             <h3 class="controls-title">Network <small>(where the bridge thinks this camera is)</small></h3>

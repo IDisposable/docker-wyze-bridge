@@ -55,18 +55,25 @@ func (c *Client) SetCameraControl(ctl cameraControl, sirenEnabled bool) {
 	if c.gwell != nil {
 		c.cmd.Gwell = c.gwell
 	}
+	if c.lake != nil {
+		c.cmd.Lake = c.lake
+	}
 }
 
-// lakeControl turns a Lake camera through its live session. *lake.Remote
+// lakeControl controls a Lake camera through its live session. *lake.Remote
 // has it.
 type lakeControl interface {
+	camcmd.Lake
 	Step(ctx context.Context, cam string, dir wyzectl.RotationDirection, deg int) error
 	GoToPoint(cam string, info wyzeapi.CameraInfo, n int) error
 }
 
-// SetLakeControl attaches the pan/tilt of the Lake cameras.
+// SetLakeControl attaches the pan/tilt and the siren of the Lake cameras.
 func (c *Client) SetLakeControl(l lakeControl) {
 	c.lake = l
+	if c.cmd != nil {
+		c.cmd.Lake = l
+	}
 }
 
 // lakeStepDegrees is how far rotary_action turns a Lake camera. A move with

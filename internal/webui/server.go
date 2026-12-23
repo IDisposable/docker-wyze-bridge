@@ -103,7 +103,7 @@ type Server struct {
 	kvs       KVSStreamProvider
 	lake      LakeProvider
 	openLake  lakeOpener
-	// lakeRemote has the live Lake sessions, for pan/tilt.
+	// lakeRemote has the live Lake sessions, for pan/tilt and the siren.
 	lakeRemote *lake.Remote
 	issues     *issues.Registry // optional
 	// Metrics data sources — all optional so tests and partial-setup
