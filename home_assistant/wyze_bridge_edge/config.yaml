@@ -7,7 +7,7 @@ description: >-
 slug: wyze_bridge_edge
 url: https://github.com/IDisposable/docker-wyze-bridge/tree/dev
 image: ghcr.io/idisposable/docker-wyze-bridge-homeassistant-edge
-version: 5.7.0-edge202612220629
+version: 5.8.0-edge202612230003
 stage: experimental
 arch:
   - amd64
@@ -178,6 +178,7 @@ schema:
         lake_resolution: str?
         lake_sealed: bool?
         lake_wakeup: bool?
+        is_battery: bool?
   go2rtc:
     api_port: port?
     api_username: str?

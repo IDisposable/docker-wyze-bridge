@@ -1,5 +1,55 @@
 # Changelog
 
+## 5.8.0-edge
+
+Edge builds are numbered `5.8.0-edgeYYYYMMDDHHMM`.
+
+**Changes**
+
+- **Login back-off**: after a failed Wyze login the bridge waits before
+	it tries again, 30 s at first and 15 minutes at most. When Wyze
+	limits the bridge, it waits for the time that Wyze gives. Wyze can
+	block your address when a login fails again and again.
+- **Rate limits**: when Wyze limits a request, all requests to that
+	Wyze server wait, not only the login. This includes your commands, for
+	one minute at first. The bridge also sees Wyze's warning before the
+	limit now; it read the wrong header.
+- **Recording restart**: after a long recording ends, it starts again in
+	2 seconds. The wait grew with each restart and never became shorter.
+- **Cloud controls for the newer cameras**: power, siren, light,
+	notifications and motion detection now work on Pan v4, Bulb Cam Pan,
+	Solar Cam Pan, Battery Cam Pro, Floodlight Pro, OG and OG 3X. Before,
+	Wyze accepted these commands and the camera did nothing. Their state
+	is read every 25 seconds, or every 5 minutes for a battery camera and
+	the OG 3X. These cameras have no reboot command, so
+	their Reboot button is gone. We could not test most of these models,
+	so please report how yours works.
+- **Pan and tilt for Pan v4, Bulb Cam Pan and Solar Cam Pan**: the
+	arrow buttons in the live view, the Cruise Point select in Home
+	Assistant (the waypoints saved in the Wyze app) and ONVIF moves. Open
+	the live view first. We have none of these cameras, so please report
+	how yours works, and how far one step turns it.
+- **Battery level**: a Home Assistant sensor for Outdoor, Outdoor V2,
+	Battery Cam Pro, Solar Cam Pan, Doorbell Pro and Doorbell Duo.
+	For another battery model, set `is_battery` in **Model Overrides**.
+- **Camera list retry**: when the camera list fails to load, the bridge
+	tries again after one minute, not after **REFRESH_INTERVAL**.
+- **A camera that is off**: the error for a Lake camera now says so.
+- **OG spotlight**
+	([#213](https://github.com/IDisposable/docker-wyze-bridge/issues/213)):
+	the OG has a Spotlight switch in Home Assistant and on its page. The
+	switch also shows a light that motion or a Wyze rule turns on, up to
+	25 seconds late. It can miss a light that is on for less time.
+- **Pan v1 and other cameras with TUTK SDK 3.1**
+	([#203](https://github.com/IDisposable/docker-wyze-bridge/issues/203)):
+	the login worked, but the camera ignored each command and gave no
+	video. go2rtc now uses the newer command format when the camera's
+	login reply asks for it. Not tested on hardware yet, so please report,
+	also if a camera that worked before gives no video now.
+- **No Spotlight switch on a camera with no light**: it is gone from
+	Cam v1, Cam v2, Pan v1, Pan v2 and Pan v3, unless the camera has a
+	light accessory.
+
 ## 5.7.0-edge
 
 Edge builds are numbered `5.7.0-edgeYYYYMMDDHHMM`.
