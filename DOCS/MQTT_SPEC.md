@@ -25,8 +25,9 @@ current Go rewrite implementation plan.
 - Devicemgmt models (`LD_CFP`, `AN_RSCW`, `GW_GC1`, `GW_GC2`, `HL_PAN4`,
 	`HL_BCP`, `ME_WCO3`) have their settings on another Wyze service. For them
 	the same poll uses `get_iot_prop` and also publishes power and, for a battery
-	camera, the battery level. The commands go to that service too. It has no
-	reboot command.
+	camera, the battery level. The commands go to that service too.
+- For `LD_CFP`, `HL_PAN4`, `HL_BCP` and `ME_WCO3` a second request reads night
+	vision, IR lights, status light and motion tagging every 5 min.
 - A devicemgmt model with a light and no battery (`LD_CFP`, `GW_GC1`,
 	`HL_PAN4`, `HL_BCP`) is read every 25s, to see a light that motion turns
 	on. The cloud shows a change after about 3s, so the bridge does not read a
@@ -106,14 +107,14 @@ property is set from the WebUI's camera controls
 | `{topic}/{cam}/power` | `on` / `off` | switch | The Wyze cloud `power_switch` from the device list (1 on, 0 off), published at each refresh that changes it (`REFRESH_INTERVAL`, or Rediscover). Without it, `on` while streaming. Devicemgmt models: also `iot-power`, every 5 min |
 | `{topic}/{cam}/quality` | `hd` / `sd` | select | Configurable via `set` |
 | `{topic}/{cam}/audio` | `true` / `false` | switch | |
-| `{topic}/{cam}/night_vision` | `auto` / `on` / `off` | select | `param_info` 2: `3`/`1`/`2` |
+| `{topic}/{cam}/night_vision` | `auto` / `on` / `off` | select | `param_info` 2: `3`/`1`/`2`. Devicemgmt models: `night-shot` |
 | `{topic}/{cam}/net_mode` | `lan` / `p2p` | sensor | |
-| `{topic}/{cam}/irled` | `1` / `2` | switch | `param_info` 50; `1`=on, `2`=off |
-| `{topic}/{cam}/status_light` | `1` / `2` | switch | `param_info` 1; `1`=on, `2`=off |
+| `{topic}/{cam}/irled` | `1` / `2` | switch | `param_info` 50; `1`=on, `2`=off. Devicemgmt models: `infrared-mode` |
+| `{topic}/{cam}/status_light` | `1` / `2` | switch | `param_info` 1; `1`=on, `2`=off. Devicemgmt models: `indicator-light` |
 | `{topic}/{cam}/motion` | `1` / `2` | binary_sensor | `1`=motion, `2`=clear |
 | `{topic}/{cam}/motion_detection` | `1` / `2` | switch | `param_info` 13; `1`=on, `2`=off. A camera with no TUTK session: cloud `P1047` (`P1029` on `WVOD1`, `HL_WCO2`) every 5 min. Devicemgmt models: `motion-detect-recording` |
 | `{topic}/{cam}/notifications` | `1` / `2` | switch | Cloud `P1` (`1` on, `0` off), read every 5 min. Devicemgmt models: `push-switch` |
-| `{topic}/{cam}/motion_tagging` | `1` / `2` | switch | `param_info` 21; `1`=on, `2`=off |
+| `{topic}/{cam}/motion_tagging` | `1` / `2` | switch | `param_info` 21; `1`=on, `2`=off. Devicemgmt models: `motion-tag` |
 | `{topic}/{cam}/bitrate` | integer (kbps) | number | `param_info` 3; range 1 to 1000 |
 | `{topic}/{cam}/fps` | integer | number | `param_info` 5; range 1 to 30 |
 | `{topic}/{cam}/res` | integer (camera resolution code) | none | `param_info` 4, or K10050 `res` |
@@ -168,30 +169,35 @@ fork's `/api/wyze/*` control endpoints and needs a TUTK camera with a
 live session. For properties with both local and cloud routes, the cloud
 command follows the local one; local is tried only when the camera has
 a live session, so a camera with no viewer goes to the cloud at once.
-Properties with no cloud route are only available to TUTK cameras;
+Properties with no cloud route for the camera need a TUTK camera;
 they send `wake=1`, so go2rtc dials a camera with no viewer for the
 command (up to 45s). The state topic updates when a command path
 succeeds. Cloud IDs come from wyze-sdk and wyzeapy: `P1` notifications,
 `P3` power, `P5` online.
 
 A devicemgmt model gets these cloud commands in place of the P-ids
-(`internal/wyzeapi/devicemgmt.go`, from wyzeapy and
-jfarmer08/wyze-api):
+(`internal/wyzeapi/devicemgmt.go`; power, siren, spotlight, notifications
+and motion detection as in wyzeapy and jfarmer08/wyze-api):
 
 | Setting | Command |
 |---|---|
 | `power` | `iot-device` function `wakeup` / `sleep` |
 | `alarm` | `siren` function `siren-on` / `siren-off`. Not on `HL_BCP` |
-| `spotlight` | `spotlight` property `on` (`AN_RSCW`, `HL_PAN4`, `ME_WCO3`, `GW_GC1`) or `floodlight` property `on` (`LD_CFP`, `HL_BCP`): `1` / `0`, a JSON boolean on `HL_BCP`. Tested on `GW_GC1` only |
+| `spotlight` | `spotlight` property `on` (`AN_RSCW`, `HL_PAN4`, `ME_WCO3`, `GW_GC1`) or `floodlight` property `on` (`LD_CFP`, `HL_BCP`): `1` / `0`, a JSON boolean on `HL_BCP` and `ME_WCO3`. Tested on `GW_GC1` only |
 | `notifications` | `toggle-management` `ge.push_switch` |
 | `motion_detection` | `toggle-management` `ge.motion_detect_recording` |
+| `power` `restart` | `iot-device` function `restart`. Not on the OG models. Not tested |
+| `night_vision` | `camera` property `night-shot`: `"auto"`, `"on"` or `"off"`. Not on the OG models. Not tested |
+| `irled` | `camera` property `infrared-mode`, a JSON boolean. Not on `LD_CFP` or the OG models. Not tested |
+| `status_light` | `indicator-light` property `on`, a JSON boolean (`LD_CFP`, `HL_PAN4`, `HL_BCP`), or `mode`, `"on"` or `"off"` (`AN_RSCW`, `ME_WCO3`). Not tested |
+| `motion_tagging` | `motion-detection` property `motion-tag`, a JSON boolean. Not on the OG models. Not tested |
 
 ### Dedicated command topics
 
 | Topic | Payload | Action |
 |---|---|---|
 | `{topic}/{cam}/state/set` | `start` / `stop` | Start or disable camera stream |
-| `{topic}/{cam}/power/set` | `on` / `off` / `restart` | `on`: cloud `power_on`, then start the stream. `off`: stop the stream, then cloud `power_off`. `restart`: cloud `restart` and reconnect; refused on devicemgmt models |
+| `{topic}/{cam}/power/set` | `on` / `off` / `restart` | `on`: cloud `power_on`, then start the stream. `off`: stop the stream, then cloud `power_off`. `restart`: cloud `restart` and reconnect; refused on `GW_GC1` and `GW_GC2` |
 | `{topic}/{cam}/snapshot/take` | any | Trigger snapshot |
 | `{topic}/{cam}/stream/restart` | any | `camera.Manager.RestartStream`: drop and open the stream. The camera keeps running |
 | `{topic}/{cam}/record/set` | `start`/`ON`/`1`/`true` → start, else stop | Toggle bridge recording |

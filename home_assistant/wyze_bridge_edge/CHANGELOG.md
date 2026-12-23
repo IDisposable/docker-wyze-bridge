@@ -21,9 +21,14 @@ Edge builds are numbered `5.8.0-edgeYYYYMMDDHHMM`.
 	Solar Cam Pan, Battery Cam Pro, Floodlight Pro, OG and OG 3X. Before,
 	Wyze accepted these commands and the camera did nothing. Their state
 	is read every 25 seconds, or every 5 minutes for a battery camera and
-	the OG 3X. These cameras have no reboot command, so
-	their Reboot button is gone. We could not test most of these models,
-	so please report how yours works.
+	the OG 3X. We could not test most of these models, so please report
+	how yours works.
+- **More settings for the newer cameras**: night vision, status light,
+	motion tagging and Reboot now work through the Wyze cloud on Pan v4,
+	Bulb Cam Pan, Solar Cam Pan, Battery Cam Pro and Floodlight Pro. So
+	does the IR switch, but not on Floodlight Pro. We know no reboot
+	command for the OG and the OG 3X, so their Reboot button is gone. Not
+	tested on hardware yet, so please report how yours works.
 - **Pan and tilt for Pan v4, Bulb Cam Pan and Solar Cam Pan**: the
 	arrow buttons in the live view, the Cruise Point select in Home
 	Assistant (the waypoints saved in the Wyze app) and ONVIF moves. Open

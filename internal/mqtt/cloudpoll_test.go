@@ -34,6 +34,31 @@ func (f *fakeCloudReader) GetDeviceState(cam wyzeapi.CameraInfo) (*wyzeapi.Devic
 	return &wyzeapi.DeviceState{Light: &on}, f.read(cam)
 }
 
+func (f *fakeCloudReader) GetDeviceSettings(cam wyzeapi.CameraInfo) (map[string]string, error) {
+	cam.Name += "/settings"
+	return map[string]string{"night_vision": "auto", "irled": "on", "status_light": "off"}, f.read(cam)
+}
+
+func TestPollSettings(t *testing.T) {
+	c, got := recordingClient()
+	cams := []*camera.Camera{
+		camera.NewCamera(wyzeapi.CameraInfo{Name: "pan", Model: "HL_PAN4"}, "hd", true, false),
+		camera.NewCamera(wyzeapi.CameraInfo{Name: "og", Model: "GW_GC1"}, "hd", true, false),   // no settings
+		camera.NewCamera(wyzeapi.CameraInfo{Name: "pro", Model: "AN_RSCW"}, "hd", true, false), // TUTK
+	}
+	r, due, now := &fakeCloudReader{}, map[string]time.Time{}, time.Now()
+	c.pollDue(context.Background(), r, cams, due, now)
+	c.pollDue(context.Background(), r, cams, due, now.Add(lightPollInterval))
+	if want := []string{"pan", "pan/settings", "og", "pro", "pan", "og"}; !slices.Equal(r.reads, want) {
+		t.Errorf("reads %v, want %v", r.reads, want)
+	}
+	for topic, want := range map[string]string{"night_vision": "auto", "irled": "1", "status_light": "2"} {
+		if got["wyze/pan/"+topic] != want {
+			t.Errorf("%s = %q, want %q", topic, got["wyze/pan/"+topic], want)
+		}
+	}
+}
+
 func TestPollInterval(t *testing.T) {
 	for model, want := range map[string]time.Duration{
 		"GW_GC1": lightPollInterval, "HL_PAN4": lightPollInterval,

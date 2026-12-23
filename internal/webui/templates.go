@@ -211,20 +211,23 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 		"PTZ": snap.Info.IsPanCam() &&
 			(snap.Info.IsLakeStreamer() || protocolFor(snap.Info, snap.ForceWebRTC) == "tutk"),
 		"Speak": protocolFor(snap.Info, snap.ForceWebRTC) == "tutk" && s.cfg.Go2RTCURL == "",
-		// Flip and night vision are TUTK commands; no cloud command exists.
-		// Night vision also goes over Gwell for a camera that takes it.
+		// Flip, bitrate, FPS and photo are TUTK commands only. Night vision
+		// also goes over Gwell for a camera that takes it.
 		"TUTKSettings": protocolFor(snap.Info, snap.ForceWebRTC) == "tutk",
-		"NightVision": protocolFor(snap.Info, snap.ForceWebRTC) == "tutk" ||
+		"NightVision": s.hasSetting(snap, "night_vision") ||
 			(s.gwell != nil && snap.Info.GwellLenses() > 0),
-		"Spotlight": snap.Info.HasLight(),
+		"StatusLight":   s.hasSetting(snap, "status_light"),
+		"IRLED":         s.hasSetting(snap, "irled"),
+		"MotionTagging": s.hasSetting(snap, "motion_tagging"),
+		"Spotlight":     snap.Info.HasLight(),
 		// The same rules as the MQTT discovery entities. Motion detection
 		// has a local and a cloud command; notifications and power are
-		// cloud only. The devicemgmt service has no reboot.
+		// cloud only.
 		"MotionDetection": protocolFor(snap.Info, snap.ForceWebRTC) == "tutk" || s.cloud != nil,
 		"Notifications":   s.cloud != nil,
 		"Power":           s.cloud != nil,
 		"PowerState":      snap.Info.Power,
-		"Reboot":          !snap.Info.UsesDeviceMgmt(),
+		"Reboot":          snap.Info.HasCloudReboot(),
 		"Siren": s.cfg.SirenEnabled && (protocolFor(snap.Info, snap.ForceWebRTC) == "tutk" ||
 			(s.cloud != nil && snap.Info.HasCloudSiren())),
 	}
@@ -237,6 +240,13 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	tmpl.Execute(w, data)
+}
+
+// hasSetting says if the camera takes a setting over TUTK or, for a
+// devicemgmt camera, from the cloud.
+func (s *Server) hasSetting(snap camera.Snapshot, name string) bool {
+	return protocolFor(snap.Info, snap.ForceWebRTC) == "tutk" ||
+		(s.cloud != nil && snap.Info.HasCloudSetting(name))
 }
 
 // templateFuncs are the helpers the embedded pages use.
@@ -707,15 +717,23 @@ const cameraHTML = `<!DOCTYPE html>
                 <span class="control-label">Flip vertical</span>
                 <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="ver_flip" data-value="on">On</button>
                 <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="ver_flip" data-value="off">Off</button>
+                {{end}}
+                {{if .StatusLight}}
                 <span class="control-label">Status light</span>
                 <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="status_light" data-value="on">On</button>
                 <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="status_light" data-value="off">Off</button>
+                {{end}}
+                {{if .IRLED}}
                 <span class="control-label">IR LED</span>
                 <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="irled" data-value="on">On</button>
                 <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="irled" data-value="off">Off</button>
+                {{end}}
+                {{if .MotionTagging}}
                 <span class="control-label">Motion tagging</span>
                 <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="motion_tagging" data-value="on">On</button>
                 <button type="button" class="prop-btn" data-cam="{{.Name}}" data-property="motion_tagging" data-value="off">Off</button>
+                {{end}}
+                {{if .TUTKSettings}}
                 <span class="control-label">Bitrate</span>
                 <form class="prop-num" data-cam="{{.Name}}" data-property="bitrate" autocomplete="off"><input type="number" min="1" max="1000" required aria-label="Bitrate in kbps"> <small>kbps</small> <button type="submit">Set</button></form>
                 <span class="control-label">FPS</span>

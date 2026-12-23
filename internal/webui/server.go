@@ -196,6 +196,7 @@ func (s *Server) SetLanResolver(r LanResolverInfo) {
 type CloudCommander interface {
 	SetProperty(cam wyzeapi.CameraInfo, pid, pvalue string) error
 	RunAction(cam wyzeapi.CameraInfo, action string) error
+	SetDeviceSetting(cam wyzeapi.CameraInfo, name, value string) error
 }
 
 // NewServer constructs a Server from Options. go2rtc, metrics

@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -12,7 +14,7 @@ import (
 
 // Newer cameras take their cloud commands from Wyze's devicemgmt service.
 // set_property and run_action reply with success and do nothing on them.
-// The capability names and ids come from wyzeapy and jfarmer08/wyze-api.
+// Power, light, siren and battery are as in wyzeapy and jfarmer08/wyze-api.
 const (
 	DefaultDeviceMgmtAPI = "https://devicemgmt-service-beta.wyze.com/device-management/api"
 	DefaultToggleAPI     = "https://ai-subscription-service-beta.wyzecam.com/v4/subscription-service"
@@ -36,20 +38,43 @@ type deviceMgmtSpec struct {
 	lightBool bool
 	siren     int // iid, 0 is none
 	battery   int // iid, 0 is none
+	restart   bool
+	settings  map[string]cloudSetting // by the MQTT name
+}
+
+// cloudSetting is the property of a setting. It needs no iid.
+type cloudSetting struct {
+	group, prop string
+	word        bool // takes "on", "off" or "auto"; else a JSON boolean
+}
+
+// newSettings lists the settings of one model. LED is the status light.
+func newSettings(led cloudSetting, irLights bool) map[string]cloudSetting {
+	m := map[string]cloudSetting{
+		"night_vision":   {"camera", "night-shot", true},
+		"motion_tagging": {"motion-detection", "motion-tag", false},
+		"status_light":   led,
+	}
+	if irLights {
+		m["irled"] = cloudSetting{"camera", "infrared-mode", false}
+	}
+	return m
 }
 
 var (
 	spotlight5  = capability{"spotlight", 5}
 	floodlight4 = capability{"floodlight", 4}
+	ledOn       = cloudSetting{"indicator-light", "on", false}
+	ledMode     = cloudSetting{"indicator-light", "mode", true}
 )
 
 // deviceMgmtModels are the cameras on the devicemgmt service.
 var deviceMgmtModels = map[string]deviceMgmtSpec{
-	"LD_CFP":  {light: floodlight4, siren: 7},
-	"AN_RSCW": {light: spotlight5, siren: 4, battery: 7},
-	"ME_WCO3": {light: spotlight5, siren: 4, battery: 7},
-	"HL_PAN4": {light: spotlight5, siren: 4},
-	"HL_BCP":  {light: floodlight4, lightBool: true},
+	"LD_CFP":  {light: floodlight4, siren: 7, restart: true, settings: newSettings(ledOn, false)},
+	"AN_RSCW": {light: spotlight5, siren: 4, battery: 7, restart: true, settings: newSettings(ledMode, true)},
+	"ME_WCO3": {light: spotlight5, lightBool: true, siren: 4, battery: 7, restart: true, settings: newSettings(ledMode, true)},
+	"HL_PAN4": {light: spotlight5, siren: 4, restart: true, settings: newSettings(ledOn, true)},
+	"HL_BCP":  {light: floodlight4, lightBool: true, restart: true, settings: newSettings(ledOn, true)},
 	// OG (tested): a "floodlight" write gets a success reply and does
 	// nothing.
 	"GW_GC1": {light: spotlight5, siren: 4},
@@ -73,6 +98,70 @@ func (c CameraInfo) HasCloudLight() bool {
 // service switches.
 func (c CameraInfo) HasCloudSiren() bool {
 	return deviceMgmtModels[c.Model].siren != 0
+}
+
+// HasCloudReboot says whether the Wyze cloud can reboot the camera.
+func (c CameraInfo) HasCloudReboot() bool {
+	return !c.UsesDeviceMgmt() || deviceMgmtModels[c.Model].restart
+}
+
+// HasCloudSetting says whether SetDeviceSetting takes the setting for the
+// camera: night_vision, irled, status_light or motion_tagging.
+func (c CameraInfo) HasCloudSetting(name string) bool {
+	_, ok := deviceMgmtModels[c.Model].settings[name]
+	return ok
+}
+
+// SetDeviceSetting writes a setting of a devicemgmt camera: "on", "off", or
+// "auto" for night vision.
+func (c *Client) SetDeviceSetting(cam CameraInfo, name, value string) error {
+	set, ok := deviceMgmtModels[cam.Model].settings[name]
+	if !ok {
+		return ErrNotSupported
+	}
+	var v any = value
+	if !set.word {
+		v = value == "on"
+	}
+	return c.deviceMgmtRun(cam, map[string]any{
+		"name":       set.group,
+		"properties": []any{map[string]any{"prop": set.prop, "value": v}},
+	})
+}
+
+// GetDeviceSettings reads the settings that SetDeviceSetting writes. A
+// setting that the camera does not report is absent.
+func (c *Client) GetDeviceSettings(cam CameraInfo) (map[string]string, error) {
+	settings := deviceMgmtModels[cam.Model].settings
+	if len(settings) == 0 {
+		return nil, ErrNotSupported
+	}
+	byGroup := map[string][]string{}
+	for _, set := range settings {
+		byGroup[set.group] = append(byGroup[set.group], set.prop)
+	}
+	var groups []any
+	for _, name := range slices.Sorted(maps.Keys(byGroup)) {
+		slices.Sort(byGroup[name])
+		groups = append(groups, map[string]any{"name": name, "properties": byGroup[name]})
+	}
+	props, err := c.deviceMgmtGet(cam, groups)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for name, set := range settings {
+		v := props[set.group][set.prop]
+		if on := optBool(v); on != nil {
+			out[name] = "off"
+			if *on {
+				out[name] = "on"
+			}
+		} else if set.word && v == "auto" {
+			out[name] = "auto"
+		}
+	}
+	return out, nil
 }
 
 // DeviceState is what the devicemgmt service says about a camera. nil is
@@ -112,6 +201,22 @@ func (c *Client) GetDeviceState(cam CameraInfo) (*DeviceState, error) {
 		groups = append(groups, group(capability{"battery", spec.battery}, "battery-level"))
 	}
 
+	props, err := c.deviceMgmtGet(cam, groups)
+	if err != nil {
+		return nil, err
+	}
+	return &DeviceState{
+		Power:         optBool(props["iot-device"]["iot-power"]),
+		Notifications: optBool(props["iot-device"]["push-switch"]),
+		Motion:        optBool(props["camera"]["motion-detect-recording"]),
+		Siren:         optBool(props["siren"]["state"]),
+		Light:         optBool(props[light.name]["on"]),
+		Battery:       optInt(props["battery"], "battery-level"),
+	}, nil
+}
+
+// deviceMgmtGet reads the properties of groups, by group name.
+func (c *Client) deviceMgmtGet(cam CameraInfo, groups []any) (map[string]map[string]any, error) {
 	resp, err := c.deviceMgmtPost(cam, "/device-property/get_iot_prop", groups)
 	if err != nil {
 		return nil, fmt.Errorf("get_iot_prop: %w", err)
@@ -123,14 +228,7 @@ func (c *Client) GetDeviceState(cam CameraInfo) (*DeviceState, error) {
 			props[getString(g, "name")], _ = g["properties"].(map[string]any)
 		}
 	}
-	return &DeviceState{
-		Power:         optBool(props["iot-device"]["iot-power"]),
-		Notifications: optBool(props["iot-device"]["push-switch"]),
-		Motion:        optBool(props["camera"]["motion-detect-recording"]),
-		Siren:         optBool(props["siren"]["state"]),
-		Light:         optBool(props[light.name]["on"]),
-		Battery:       optInt(props["battery"], "battery-level"),
-	}, nil
+	return props, nil
 }
 
 // deviceMgmtAction runs a run_action key on a devicemgmt camera.
@@ -145,6 +243,14 @@ func (c *Client) deviceMgmtAction(cam CameraInfo, action string) error {
 			"iid":       1,
 			"name":      "iot-device",
 			"functions": []any{map[string]any{"name": name, "in": map[string]any{"wakeup-live-view": "1"}}},
+		})
+	case "restart":
+		if !cam.HasCloudReboot() {
+			return ErrNotSupported
+		}
+		return c.deviceMgmtRun(cam, map[string]any{
+			"name":      "iot-device",
+			"functions": []any{map[string]any{"name": "restart", "in": map[string]any{}}},
 		})
 	case "siren_on", "siren_off":
 		if !cam.HasCloudSiren() {

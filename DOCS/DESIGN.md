@@ -408,7 +408,7 @@ const (
 )
 ```
 
-**Devicemgmt models (`devicemgmt.go`).** `LD_CFP`, `AN_RSCW`, `GW_GC1`, `GW_GC2`, `HL_PAN4`, `HL_BCP` and `ME_WCO3` accept the calls above and ignore them. Their commands and state are on `devicemgmt-service-beta.wyze.com`. `Client.SetProperty` and `Client.RunAction` send the matching command for these models, so the callers do not change; a command that the service does not have returns `ErrNotSupported`. `Client.GetDeviceState` reads the state for the MQTT cloud poll. `deviceMgmtModels` has the capability names and ids of each model.
+**Devicemgmt models (`devicemgmt.go`).** `LD_CFP`, `AN_RSCW`, `GW_GC1`, `GW_GC2`, `HL_PAN4`, `HL_BCP` and `ME_WCO3` accept the calls above and ignore them. Their commands and state are on `devicemgmt-service-beta.wyze.com`. `Client.SetProperty` and `Client.RunAction` send the matching command for these models, so the callers do not change; a command that the service does not have returns `ErrNotSupported`. `Client.SetDeviceSetting` writes night vision, IR lights, status light and motion tagging (`CameraInfo.HasCloudSetting`), which have no P-id. `Client.GetDeviceState` and `Client.GetDeviceSettings` read the state for the MQTT cloud poll, in two requests: Wyze can refuse a whole request for one property that the camera does not have. `deviceMgmtModels` has the capability names and ids of each model.
 
 ### 5.2 go2rtc Manager (`internal/go2rtcmgr/`)
 

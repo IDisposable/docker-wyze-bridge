@@ -84,8 +84,8 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 		"device":                device,
 	})
 
-	// Reboot button entity. The devicemgmt service has no reboot.
-	if info.UsesDeviceMgmt() {
+	// Reboot button entity
+	if !info.HasCloudReboot() {
 		c.publish(fmt.Sprintf("%s/button/%s_reboot/config", c.dtopic, mac), "", true)
 	} else {
 		c.publishDiscoveryConfig(fmt.Sprintf("%s/button/%s_reboot/config", c.dtopic, mac), map[string]any{
@@ -232,9 +232,15 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 	}
 }
 
-// publishCloudControls registers the light and the siren that the
-// devicemgmt service switches on a camera with no TUTK session.
+// publishCloudControls registers what the devicemgmt service switches on a
+// camera with no TUTK session.
 func (c *Client) publishCloudControls(name, mac string, info wyzeapi.CameraInfo, device map[string]any) {
+	if info.HasCloudSetting("status_light") {
+		c.publishStatusLight(name, mac, info.Nickname, device)
+	}
+	if info.HasCloudSetting("motion_tagging") {
+		c.publishMotionTagging(name, mac, info.Nickname, device)
+	}
 	if info.HasCloudLight() {
 		c.publishSpotlight(name, mac, info.Nickname, device)
 	}
@@ -305,27 +311,8 @@ func (c *Client) publishTutkControls(name, mac, nickname string, device map[stri
 		"payload_not_available": "disconnected",
 		"device":                device,
 	}
-	statusLight := map[string]any{
-		"name":          nickname + " Status Light",
-		"unique_id":     "wyze_" + mac + "_status_light",
-		"state_topic":   fmt.Sprintf("%s/%s/status_light", c.topic, name),
-		"command_topic": fmt.Sprintf("%s/%s/set/status_light", c.topic, name),
-		"payload_on":    "1",
-		"payload_off":   "2",
-	}
-	maps.Copy(statusLight, avail)
-	c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_status_light/config", c.dtopic, mac), statusLight)
-
-	motionTagging := map[string]any{
-		"name":          nickname + " Motion Tagging",
-		"unique_id":     "wyze_" + mac + "_motion_tagging",
-		"state_topic":   fmt.Sprintf("%s/%s/motion_tagging", c.topic, name),
-		"command_topic": fmt.Sprintf("%s/%s/set/motion_tagging", c.topic, name),
-		"payload_on":    "1",
-		"payload_off":   "2",
-	}
-	maps.Copy(motionTagging, avail)
-	c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_motion_tagging/config", c.dtopic, mac), motionTagging)
+	c.publishStatusLight(name, mac, nickname, device)
+	c.publishMotionTagging(name, mac, nickname, device)
 
 	bitrate := map[string]any{
 		"name":          nickname + " Bitrate",
@@ -367,6 +354,36 @@ func (c *Client) publishTutkControls(name, mac, nickname string, device map[stri
 	if c.sirenEnabled {
 		c.publishSiren(name, mac, nickname, device)
 	}
+}
+
+func (c *Client) publishStatusLight(name, mac, nickname string, device map[string]any) {
+	c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_status_light/config", c.dtopic, mac), map[string]any{
+		"name":                  nickname + " Status Light",
+		"unique_id":             "wyze_" + mac + "_status_light",
+		"state_topic":           fmt.Sprintf("%s/%s/status_light", c.topic, name),
+		"command_topic":         fmt.Sprintf("%s/%s/set/status_light", c.topic, name),
+		"payload_on":            "1",
+		"payload_off":           "2",
+		"availability_topic":    fmt.Sprintf("%s/%s/state", c.topic, name),
+		"payload_available":     "connected",
+		"payload_not_available": "disconnected",
+		"device":                device,
+	})
+}
+
+func (c *Client) publishMotionTagging(name, mac, nickname string, device map[string]any) {
+	c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_motion_tagging/config", c.dtopic, mac), map[string]any{
+		"name":                  nickname + " Motion Tagging",
+		"unique_id":             "wyze_" + mac + "_motion_tagging",
+		"state_topic":           fmt.Sprintf("%s/%s/motion_tagging", c.topic, name),
+		"command_topic":         fmt.Sprintf("%s/%s/set/motion_tagging", c.topic, name),
+		"payload_on":            "1",
+		"payload_off":           "2",
+		"availability_topic":    fmt.Sprintf("%s/%s/state", c.topic, name),
+		"payload_available":     "connected",
+		"payload_not_available": "disconnected",
+		"device":                device,
+	})
 }
 
 func (c *Client) publishSpotlight(name, mac, nickname string, device map[string]any) {

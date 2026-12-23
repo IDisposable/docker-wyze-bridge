@@ -124,8 +124,19 @@ func TestDeviceMgmtDiscovery(t *testing.T) {
 		if (got[spot] != "") != tt.spot || (got[siren] != "") != tt.siren || (got["homeassistant/sensor/CCDD_battery/config"] != "") != tt.bt {
 			t.Errorf("%s siren=%v: spotlight %q, siren %q", tt.model, tt.sirenEnabled, got[spot], got[siren])
 		}
-		if p, ok := got["homeassistant/button/CCDD_reboot/config"]; !ok || p != "" {
-			t.Errorf("%s: reboot config = %q, want removed", tt.model, p)
+		for _, topic := range []string{"button/CCDD_reboot", "switch/CCDD_status_light", "switch/CCDD_motion_tagging"} {
+			if got["homeassistant/"+topic+"/config"] == "" {
+				t.Errorf("%s: no %s", tt.model, topic)
+			}
 		}
+	}
+
+	c, got := recordingClient()
+	c.PublishDiscovery(camera.NewCamera(wyzeapi.CameraInfo{Name: "og", MAC: "CCDD", Model: "GW_GC1"}, "hd", true, false))
+	if p, ok := got["homeassistant/button/CCDD_reboot/config"]; !ok || p != "" {
+		t.Errorf("OG: reboot config = %q, want removed", p)
+	}
+	if got["homeassistant/switch/CCDD_status_light/config"] != "" {
+		t.Error("OG: status light")
 	}
 }

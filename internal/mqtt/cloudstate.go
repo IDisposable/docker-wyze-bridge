@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/IDisposable/docker-wyze-bridge/internal/camcmd"
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 )
@@ -15,6 +16,7 @@ import (
 type cloudReader interface {
 	GetPropertyList(cam wyzeapi.CameraInfo) (map[string]string, error)
 	GetDeviceState(cam wyzeapi.CameraInfo) (*wyzeapi.DeviceState, error)
+	GetDeviceSettings(cam wyzeapi.CameraInfo) (map[string]string, error)
 }
 
 // cloudPollInterval is how often the cloud properties of each camera
@@ -103,7 +105,37 @@ func (c *Client) pollDue(ctx context.Context, reader cloudReader, cams []*camera
 		if wyzeapi.IsBackoff(err) {
 			return
 		}
+
+		// The settings are a request of their own: Wyze can refuse one that
+		// the camera does not have, and the state must still come.
+		key := name + "/settings"
+		if cam.UsesTUTK() || !cam.GetInfo().HasCloudSetting("night_vision") || now.Before(due[key]) {
+			continue
+		}
+		due[key] = now.Add(cloudPollInterval - time.Second)
+		if err := c.pollSettings(reader, cam); err != nil {
+			c.log.Debug().Err(err).Str("cam", name).Msg("cloud settings read failed")
+			if wyzeapi.IsBackoff(err) {
+				return
+			}
+		}
 	}
+}
+
+// pollSettings publishes the devicemgmt settings of a camera with no TUTK
+// session, whose local readback would be newer.
+func (c *Client) pollSettings(reader cloudReader, cam *camera.Camera) error {
+	start := time.Now()
+	settings, err := reader.GetDeviceSettings(cam.GetInfo())
+	if err != nil || c.cloudSetSince(cam.Name(), start) {
+		return err
+	}
+	for name, word := range settings {
+		if payload, ok := camcmd.Parse(name, word); ok {
+			c.publish(fmt.Sprintf("%s/%s/%s", c.topic, cam.Name(), name), payload, true)
+		}
+	}
+	return nil
 }
 
 // noteCloudSet records that the bridge just set something on a camera.

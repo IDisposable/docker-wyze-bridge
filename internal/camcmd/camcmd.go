@@ -6,9 +6,10 @@
 // power, P5 online, P1047 and P1001 motion detection (P1029 on the
 // Outdoor Cam), P1056 the spotlight or floodlight accessory, and the
 // siren_on / siren_off actions. Night vision, IR LED, flip, status
-// light, motion tagging, bitrate and fps have no known cloud command,
-// so Set sends them only through go2rtc's local TUTK session, with
-// Sender.Wake so go2rtc dials a camera that has no viewer. A camera
+// light, motion tagging, bitrate and fps have no known P-id, so Set
+// sends them only through go2rtc's local TUTK session, with Sender.Wake
+// so go2rtc dials a camera that has no viewer. A devicemgmt camera takes
+// some of them from the cloud (CameraInfo.HasCloudSetting). A camera
 // with Gwell settings (CameraInfo.GwellLenses) takes night vision
 // through gwell-proxy.
 package camcmd
@@ -51,6 +52,7 @@ type Gwell interface {
 type Cloud interface {
 	SetProperty(cam wyzeapi.CameraInfo, pid, pvalue string) error
 	RunAction(cam wyzeapi.CameraInfo, action string) error
+	SetDeviceSetting(cam wyzeapi.CameraInfo, name, value string) error
 }
 
 // Target is the camera a setting goes to.
@@ -256,6 +258,15 @@ func (s *Sender) Set(ctx context.Context, t Target, property, raw string, applie
 			if applied != nil {
 				applied(v.publish)
 			}
+		}
+	}
+	if t.Info.HasCloudSetting(property) {
+		spec.cloud = func(c Cloud, info wyzeapi.CameraInfo, v value) error {
+			word := onOff(v, "on", "off")
+			if property == "night_vision" {
+				word = v.publish
+			}
+			return c.SetDeviceSetting(info, property, word)
 		}
 	}
 	local := s.Local

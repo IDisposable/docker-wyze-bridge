@@ -314,14 +314,15 @@ discovery entities:
 |---|---|---|
 | Stop / Start (stream), Restart Stream | All cameras | go2rtc |
 | HD / SD, Audio on / off | All cameras | go2rtc |
-| Flip horizontal, flip vertical, status light, IR LED, motion tagging, bitrate, FPS, Take photo | TUTK cameras | the camera's TUTK session |
-| Night vision (auto / on / off) | TUTK cameras, the Cam Pan Duo and the OG | TUTK, or a Gwell control session (some seconds, up to about a minute) |
+| Flip horizontal, flip vertical, bitrate, FPS, Take photo | TUTK cameras | the camera's TUTK session |
+| Status light, IR LED, motion tagging | TUTK cameras, and the devicemgmt models but the OG and OG 3X. No IR LED on Floodlight Pro | the camera's TUTK session, or the Wyze cloud for a devicemgmt model |
+| Night vision (auto / on / off) | TUTK cameras, the devicemgmt models but the OG 3X, and the Cam Pan Duo | TUTK, the Wyze cloud for a devicemgmt model, or a Gwell control session (some seconds, up to about a minute) |
 | Motion detection | TUTK cameras, and all cameras through the cloud | TUTK first, then the Wyze cloud |
 | Notifications | All cameras | Wyze cloud |
 | Spotlight | A camera with its own light or a light accessory, not the garage door controller | TUTK first, then the Wyze cloud |
 | Siren | TUTK cameras, and the devicemgmt models with a siren, with `SIREN_ENABLED=true` | TUTK first, then the Wyze cloud |
 | Power on / off | All cameras | Wyze cloud |
-| **⟲ Reboot camera** | All cameras but the devicemgmt models | Wyze cloud |
+| **⟲ Reboot camera** | All cameras but the OG and OG 3X | Wyze cloud |
 | Pan cruise, motion tracking | Pan cameras over TUTK | the camera's TUTK session |
 | Cruise point 1 to 4 | Pan cameras over TUTK, Lake cameras | the camera's TUTK or Lake session |
 

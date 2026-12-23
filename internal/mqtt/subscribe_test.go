@@ -16,6 +16,9 @@ type fakePowerCloud struct {
 }
 
 func (f *fakePowerCloud) SetProperty(wyzeapi.CameraInfo, string, string) error { return nil }
+func (f *fakePowerCloud) SetDeviceSetting(wyzeapi.CameraInfo, string, string) error {
+	return nil
+}
 func (f *fakePowerCloud) RunAction(_ wyzeapi.CameraInfo, action string) error {
 	f.action = action
 	return f.err

@@ -57,6 +57,9 @@ func TestDeviceMgmtCommands(t *testing.T) {
 	light := func(v string) func(CameraInfo) error {
 		return func(cam CameraInfo) error { return c.SetProperty(cam, "P1056", v) }
 	}
+	setting := func(name, v string) func(CameraInfo) error {
+		return func(cam CameraInfo) error { return c.SetDeviceSetting(cam, name, v) }
+	}
 	for _, tt := range []struct {
 		name, model string
 		run         func(CameraInfo) error
@@ -69,6 +72,13 @@ func TestDeviceMgmtCommands(t *testing.T) {
 		{"OG spotlight", "GW_GC1", light("1"), `{"iid":5,"name":"spotlight","properties":[{"prop":"on","value":"1"}]}`},
 		{"floodlight", "LD_CFP", light("2"), `{"iid":4,"name":"floodlight","properties":[{"prop":"on","value":"0"}]}`},
 		{"boolean light", "HL_BCP", light("1"), `{"iid":4,"name":"floodlight","properties":[{"prop":"on","value":true}]}`},
+		{"boolean spotlight", "ME_WCO3", light("2"), `{"iid":5,"name":"spotlight","properties":[{"prop":"on","value":false}]}`},
+		{"restart", "HL_PAN4", action("restart"), `{"functions":[{"in":{},"name":"restart"}],"name":"iot-device"}`},
+		{"night vision", "LD_CFP", setting("night_vision", "auto"), `{"name":"camera","properties":[{"prop":"night-shot","value":"auto"}]}`},
+		{"IR lights", "AN_RSCW", setting("irled", "off"), `{"name":"camera","properties":[{"prop":"infrared-mode","value":false}]}`},
+		{"status light", "HL_BCP", setting("status_light", "on"), `{"name":"indicator-light","properties":[{"prop":"on","value":true}]}`},
+		{"status light mode", "ME_WCO3", setting("status_light", "on"), `{"name":"indicator-light","properties":[{"prop":"mode","value":"on"}]}`},
+		{"motion tagging", "HL_PAN4", setting("motion_tagging", "on"), `{"name":"motion-detection","properties":[{"prop":"motion-tag","value":true}]}`},
 	} {
 		if err := tt.run(CameraInfo{MAC: "AABB", Model: tt.model}); err != nil {
 			t.Errorf("%s: %v", tt.name, err)
@@ -92,7 +102,10 @@ func TestDeviceMgmtCommands(t *testing.T) {
 func TestDeviceMgmtNotSupported(t *testing.T) {
 	s, c := newDeviceMgmtServer(t, `{"code":1,"data":{}}`)
 	for name, err := range map[string]error{
-		"reboot":        c.RunAction(CameraInfo{Model: "HL_PAN4"}, "restart"),
+		"OG reboot":     c.RunAction(CameraInfo{Model: "GW_GC1"}, "restart"),
+		"OG setting":    c.SetDeviceSetting(CameraInfo{Model: "GW_GC1"}, "night_vision", "on"),
+		"IR lights":     c.SetDeviceSetting(CameraInfo{Model: "LD_CFP"}, "irled", "on"),
+		"classic":       c.SetDeviceSetting(CameraInfo{Model: "HL_CAM4"}, "night_vision", "on"),
 		"no siren":      c.RunAction(CameraInfo{Model: "HL_BCP"}, "siren_on"),
 		"no light":      c.SetProperty(CameraInfo{Model: "GW_GC2"}, "P1056", "1"),
 		"unknown P-id":  c.SetProperty(CameraInfo{Model: "HL_PAN4"}, "P9999", "1"),
@@ -137,6 +150,27 @@ func TestDeviceMgmtToggle(t *testing.T) {
 	s.reply = `{"status":403,"response":{"errors":[{"message":"no permission"}]}}`
 	if err := c.SetProperty(cam, "P1", "1"); err == nil || !strings.Contains(err.Error(), "no permission") {
 		t.Errorf("status 403: %v", err)
+	}
+}
+
+func TestGetDeviceSettings(t *testing.T) {
+	s, c := newDeviceMgmtServer(t, `{"code":1,"data":{"capabilities":[
+		{"name":"camera","properties":{"night-shot":"auto","infrared-mode":true}},
+		{"name":"indicator-light","properties":{"mode":"off"}},
+		{"name":"motion-detection","properties":{"motion-tag":null}}]}}`)
+	got, err := c.GetDeviceSettings(CameraInfo{Model: "ME_WCO3"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"irled":"on","night_vision":"auto","status_light":"off"}`; compactJSON(t, got) != want {
+		t.Errorf("settings %s, want %s", compactJSON(t, got), want)
+	}
+	want := `[{"name":"camera","properties":["infrared-mode","night-shot"]},{"name":"indicator-light","properties":["mode"]},{"name":"motion-detection","properties":["motion-tag"]}]`
+	if got := compactJSON(t, s.body["capabilities"]); got != want {
+		t.Errorf("groups %s\nwant %s", got, want)
+	}
+	if _, err := c.GetDeviceSettings(CameraInfo{Model: "GW_GC1"}); !errors.Is(err, ErrNotSupported) {
+		t.Errorf("OG: %v", err)
 	}
 }
 

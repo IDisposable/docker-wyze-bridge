@@ -48,6 +48,10 @@ func (f *fakeCloud) RunAction(cam wyzeapi.CameraInfo, action string) error {
 	return nil
 }
 
+func (f *fakeCloud) SetDeviceSetting(cam wyzeapi.CameraInfo, name, value string) error {
+	return f.SetProperty(cam, name, value)
+}
+
 func (f *fakeCloud) propCalls() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -238,8 +242,7 @@ func TestRenderCamera_NoTUTKSettings(t *testing.T) {
 }
 
 func TestRenderCamera_DeviceMgmt(t *testing.T) {
-	// A devicemgmt camera has cloud controls and no reboot. The siren
-	// needs SIREN_ENABLED.
+	// The siren needs SIREN_ENABLED.
 	srv, _ := testServer(t)
 	srv.cloud = &fakeCloud{}
 	cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "pan", Model: "HL_PAN4", MAC: "AABBCCDDEEFF"}, "hd", true, false)
@@ -253,11 +256,25 @@ func TestRenderCamera_DeviceMgmt(t *testing.T) {
 			`data-property="notifications"`: true,
 			`data-property="spotlight"`:     true,
 			`data-property="siren"`:         siren,
-			`class="reboot-btn`:             false,
+			`data-property="night_vision"`:  true,
+			`data-property="irled"`:         true,
+			`data-property="status_light"`:  true,
+			`data-property="hor_flip"`:      false,
+			`class="reboot-btn`:             true,
 		} {
 			if strings.Contains(body, want) != on {
 				t.Errorf("siren enabled %v: page has %s = %v, want %v", siren, want, !on, on)
 			}
+		}
+	}
+
+	og := camera.NewCamera(wyzeapi.CameraInfo{Name: "og", Model: "GW_GC1", MAC: "AABBCCDDEE01"}, "hd", true, false)
+	srv.camMgr.InjectCamera("og", og)
+	w := httptest.NewRecorder()
+	srv.handleCameraPage(w, httptest.NewRequest("GET", "/camera/og", nil))
+	for _, not := range []string{`class="reboot-btn`, `data-property="status_light"`, `data-property="irled"`} {
+		if strings.Contains(w.Body.String(), not) {
+			t.Errorf("OG page has %s", not)
 		}
 	}
 }
