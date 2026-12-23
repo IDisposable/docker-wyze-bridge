@@ -83,7 +83,7 @@ type Config struct {
 	APIPort  int
 	// Version is the bridge version, for bridge/version and the HA device.
 	Version string
-	// Substream says whether a camera has a SUBSTREAM_WIDTH stream, for
+	// Substream says whether a camera has a <cam>_sub stream, for
 	// rtsp_sub_url in stream_info. nil is none.
 	Substream func(cam string) bool
 }

@@ -988,8 +988,8 @@ func setupGo2RTC(ctx context.Context, cfg *config.Config, camMgr *camera.Manager
 		if cfg.StreamAuth != "" {
 			log.Warn().Msg("STREAM_AUTH is ignored in external go2rtc mode — configure auth in the remote go2rtc yaml")
 		}
-		if len(cfg.SubstreamWidths()) > 0 {
-			log.Warn().Msg("SUBSTREAM_WIDTH is ignored in external go2rtc mode: the remote go2rtc has no substream preset")
+		if len(cfg.SubstreamWidths()) > 0 || cfg.FullSubstreams() {
+			log.Warn().Msg("SUBSTREAM_WIDTH and SUBSTREAM_CODEC are ignored in external go2rtc mode: the remote go2rtc has no substream preset")
 		}
 		cfg.DisableSubstreams()
 
@@ -1034,6 +1034,7 @@ func setupGo2RTC(ctx context.Context, cfg *config.Config, camMgr *camera.Manager
 	configBuilder.SetWebRTCPort(cfg.Go2RTCWebRTCPort)
 	configBuilder.SetAPIAuth(cfg.Go2RTCAPIUsername, cfg.Go2RTCAPIPassword)
 	configBuilder.SetSubstreamWidths(cfg.PresetWidths())
+	configBuilder.SetFullSubstream(cfg.FullSubstreams())
 
 	if cfg.StreamAuth != "" {
 		entries := go2rtcmgr.ParseStreamAuth(cfg.StreamAuth)

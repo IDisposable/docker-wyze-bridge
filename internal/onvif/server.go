@@ -35,7 +35,7 @@ type Camera struct {
 	Firmware  string
 	PTZ       bool   // pan/tilt control is available
 	PTZName   string // camera that takes the pan/tilt; empty is Name
-	SD        bool   // the stream is the SD substream
+	SD        bool   // the stream is in SD
 	Width     int    // nominal width of the stream; 0 is that of SD or HD
 }
 

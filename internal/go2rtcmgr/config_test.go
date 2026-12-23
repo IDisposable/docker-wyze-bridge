@@ -113,6 +113,15 @@ func TestConfigBuilder_SubstreamPresets(t *testing.T) {
 	if got, want := SubstreamSource("porch", 1280), "ffmpeg:porch#video=h264/sub1280#audio=copy"; got != want {
 		t.Errorf("SubstreamSource = %q, want %q", got, want)
 	}
+	full := NewConfigBuilder("info", "", "")
+	full.SetFullSubstream(true)
+	args := full.Build().FFmpeg["h264/full"]
+	if !strings.Contains(args, "libx264") || strings.Contains(args, "scale=") || strings.Contains(args, "-level") {
+		t.Errorf("h264/full = %q, want H.264 with no scale and no level", args)
+	}
+	if got, want := FullSubstreamSource("porch"), "ffmpeg:porch#video=h264/full#audio=copy"; got != want {
+		t.Errorf("FullSubstreamSource = %q, want %q", got, want)
+	}
 	data, err := yaml.Marshal(cfg)
 	if err != nil {
 		t.Fatal(err)

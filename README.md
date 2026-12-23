@@ -204,8 +204,8 @@ picture can take 20 s or more.
 
 - **HEVC.** The cameras send H.265: up to 3840x2160 on the Pan v4 and
   2560x1440 on the Bulb Cam Pan. Not all browsers play it. For an H.264
-  stream, set `SUBSTREAM=true` or `SUBSTREAM_WIDTH` and use
-  `<cam>_sub`.
+  stream, use `<cam>_sub`: set `SUBSTREAM_CODEC_<CAM>=h264` for the full
+  size, or `SUBSTREAM=true` or `SUBSTREAM_WIDTH` for a small one.
 - **Bundled go2rtc only.** An external go2rtc (`GO2RTC_URL`) must be the
   [IDisposable/go2rtc](https://github.com/IDisposable/go2rtc) fork on the
   same host.
@@ -565,7 +565,7 @@ Turn it on in one of these places:
 - **Home Assistant add-on:** **Configuration** tab, section **onvif**,
   **Enable ONVIF**. The add-on uses the option names in the table.
 
-A camera with a substream (`SUBSTREAM`, `SUBSTREAM_WIDTH`) is two devices:
+A camera with a substream (`SUBSTREAM`, `SUBSTREAM_WIDTH`, `SUBSTREAM_CODEC`) is two devices:
 `<camera_name>` and `<camera_name>_sub`.
 
 How to add a camera depends on what your NVR accepts:
@@ -638,8 +638,10 @@ To add one camera:
    asks for a user: set `ONVIF_USERNAME` and `ONVIF_PASSWORD`, or leave them
    empty if you use `STREAM_AUTH`. Restart the bridge.
 2. For a camera that sends H.265, such as a Lake camera, also set
-   `SUBSTREAM_WIDTH_<CAM>=1280` (add-on: `substream_width` in
-   `camera.options`). Its `_sub` device is then H.264, 1280 wide.
+   `SUBSTREAM_CODEC_<CAM>=h264` (add-on: `substream_codec` in
+   `camera.options`). Its `_sub` device is then H.264 in the full size of the
+   camera. On a small host, use `SUBSTREAM_WIDTH_<CAM>=1280`
+   (`substream_width`) instead: H.264, 1280 wide.
 3. Open **Settings** in the WebUI and find the camera under **ONVIF
    devices**. Note its host and port. Use the substream for an H.265 camera.
 4. In Protect, turn on **Settings > General > Discover 3rd-Party Cameras**.
@@ -795,6 +797,7 @@ AUDIO_BACKYARD=false       # audio off for this camera
 RECORD_GARAGE=true         # recording on for just this camera
 WEBRTC_PROFILE_BULB=2k     # WebRTC profile for this camera
 SUBSTREAM_WIDTH_DOORBELL=480  # substream width for this camera, 0 = none
+SUBSTREAM_CODEC_PAN_V4=h264   # full-size H.264 substream, or none
 SUBSTREAM_GARAGE=true      # SD channel substream for this camera
 ```
 
@@ -904,18 +907,29 @@ GO2RTC_EXTRA_STREAMS=frigate_front=rtsp://frigate:8554/front,onvif_gate=onvif://
 ```
 
 **Substreams.** A `<cam>_sub` stream for grid views and NVR detect
-streams: `rtsp://HOST:8554/<cam>_sub`. There are two kinds:
+streams, or for a player that needs H.264:
+`rtsp://HOST:8554/<cam>_sub`. A camera has one substream, of one of these
+kinds:
 
 | Setting | Source | Cost | Cameras |
 |---|---|---|---|
 | `SUBSTREAM=true` | TUTK: the camera's own SD channel (360p). WebRTC: a copy of the main stream, or a 640 transcode when the main stream asks for a profile. Lake: a 640 H.264 transcode | TUTK: a second session to the camera, no CPU. WebRTC and Lake: no second session; CPU only for the transcode | TUTK, WebRTC, Lake |
 | `SUBSTREAM_WIDTH=640` | go2rtc transcodes the camera's stream with ffmpeg (H.264 baseline, 15 fps, at most 1.2 Mbps) while it has a viewer | One ffmpeg encode per camera while watched | All |
+| `SUBSTREAM_CODEC=h264` | go2rtc transcodes the camera's stream to H.264 in its full size and frame rate (at most 8 Mbps) while it has a viewer | One large ffmpeg encode per camera while watched | All |
 
-`SUBSTREAM_WIDTH` wins when both are set. `SUBSTREAM_<CAM>` and
-`SUBSTREAM_WIDTH_<CAM>` set one camera; `false` or `0` turns that kind
-off for the camera. The width is rounded down to even, at most 1280.
-Both are off by default. `SUBSTREAM_WIDTH` is not available with
+`SUBSTREAM_WIDTH` wins, then `SUBSTREAM_CODEC`, then `SUBSTREAM`.
+`SUBSTREAM_<CAM>`, `SUBSTREAM_WIDTH_<CAM>` and `SUBSTREAM_CODEC_<CAM>` set
+one camera; `false`, `0` or `none` turns that kind off for the camera.
+`SUBSTREAM_CODEC_<CAM>=h264` also wins over the `SUBSTREAM_WIDTH` for all
+cameras. The width is rounded down to even, at most 1280. All are off by
+default. `SUBSTREAM_WIDTH` and `SUBSTREAM_CODEC` are not available with
 `GO2RTC_URL`.
+
+Set `SUBSTREAM_CODEC` only for a camera that sends H.265, such as the Pan
+v4, with an NVR that needs H.264. The decode and the encode of 2K take
+about 0.4 of a desktop CPU core, and of 4K about 0.7. A small ARM host
+needs much more. If the picture stops or falls behind, use
+`SUBSTREAM_WIDTH_<CAM>=1280`.
 
 With `SUBSTREAM`, the camera sends two streams at once. Some models and
 firmware cannot do this. If the main stream drops to SD, turn it off
@@ -931,6 +945,7 @@ P2P cameras (each `GW_` ID except `GW_BE1`) have no `SUBSTREAM`. The V1
 SUBSTREAM=true             # SD channel for each TUTK and WebRTC camera
 SUBSTREAM_GARAGE=false
 SUBSTREAM_WIDTH_DOORBELL=480  # a transcode for a WebRTC doorbell
+SUBSTREAM_CODEC_PAN_V4=h264   # full-size H.264 for an H.265 camera
 ```
 
 **Verbatim YAML escape hatch** — appended after the managed

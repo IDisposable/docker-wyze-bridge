@@ -74,6 +74,7 @@ type ConfigBuilder struct {
 	logLevel        string
 	webrtcLogLevel  string
 	substreamWidths []int
+	fullSubstream   bool
 	stunServer      string
 	wbIP            string
 	streamAuth      []StreamAuthEntry
@@ -232,6 +233,11 @@ func (b *ConfigBuilder) SetSubstreamWidths(widths []int) {
 	b.substreamWidths = widths
 }
 
+// SetFullSubstream adds the go2rtc ffmpeg preset of FullSubstreamSource.
+func (b *ConfigBuilder) SetFullSubstream(on bool) {
+	b.fullSubstream = on
+}
+
 // SubstreamSuffix is added to a camera name for its substream.
 const SubstreamSuffix = "_sub"
 
@@ -251,6 +257,21 @@ func substreamPreset(width int) string {
 // camera's own stream, so the camera has one connection.
 func SubstreamSource(cam string, width int) string {
 	return "ffmpeg:" + cam + "#video=" + substreamPreset(width) + "#audio=copy"
+}
+
+// fullSubstreamPreset is the go2rtc ffmpeg template of a full-size
+// H.264 substream.
+const fullSubstreamPreset = "h264/full"
+
+// fullSubstreamArgs keeps the size and frame rate of the source. It sets
+// no level: x264 finds the one that fits, 5.0 for 2K and 5.1 for 4K.
+// go2rtc's own h264 template says 4.1, which is too low for both.
+const fullSubstreamArgs = "-c:v libx264 -g 40 -preset:v ultrafast -tune:v zerolatency" +
+	" -crf 26 -maxrate 8M -bufsize 8M -threads 4 -pix_fmt:v yuv420p"
+
+// FullSubstreamSource is SubstreamSource with the size of cam's stream.
+func FullSubstreamSource(cam string) string {
+	return "ffmpeg:" + cam + "#video=" + fullSubstreamPreset + "#audio=copy"
 }
 
 // CopySubstreamSource is a substream that re-serves cam's own stream
@@ -357,6 +378,12 @@ func (b *ConfigBuilder) Build() *Go2RTCConfig {
 			cfg.FFmpeg = map[string]string{}
 		}
 		cfg.FFmpeg[substreamPreset(w)] = substreamArgs(w)
+	}
+	if b.fullSubstream {
+		if cfg.FFmpeg == nil {
+			cfg.FFmpeg = map[string]string{}
+		}
+		cfg.FFmpeg[fullSubstreamPreset] = fullSubstreamArgs
 	}
 
 	if len(b.extraStreams) > 0 {

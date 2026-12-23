@@ -158,12 +158,13 @@ func (m *Manager) deleteStream(ctx context.Context, go2rtc *go2rtcmgr.APIClient,
 
 // substreamWanted says whether the config asks for a substream of name.
 func (m *Manager) substreamWanted(name string) bool {
-	return m.cfg.CamSubstreamWidth(name) > 0 || m.cfg.CamSubstream(name)
+	return m.cfg.CamSubstreamWidth(name) > 0 || m.cfg.CamFullSubstream(name) || m.cfg.CamSubstream(name)
 }
 
 // substreamSource is the go2rtc source of cam's substream, or "" for
-// none: the SUBSTREAM_WIDTH transcode, else with SUBSTREAM the SD
-// channel of a TUTK camera. A TUTK camera with one resolution has no SD
+// none: the SUBSTREAM_WIDTH transcode, else the full-size one of
+// SUBSTREAM_CODEC, else with SUBSTREAM the SD channel of a TUTK camera.
+// A TUTK camera with one resolution has no SD
 // channel. A WebRTC camera gets a copy of its main stream, or a
 // WebRTCSubstreamWidth transcode when the main stream asks for a
 // profile: a second KVS session can break the first. A Lake camera
@@ -172,6 +173,9 @@ func (m *Manager) substreamSource(cam *Camera) string {
 	name := cam.Name()
 	if width := m.cfg.CamSubstreamWidth(name); width > 0 {
 		return go2rtcmgr.SubstreamSource(name, width)
+	}
+	if m.cfg.CamFullSubstream(name) {
+		return go2rtcmgr.FullSubstreamSource(name)
 	}
 	if !m.cfg.CamSubstream(name) {
 		return ""

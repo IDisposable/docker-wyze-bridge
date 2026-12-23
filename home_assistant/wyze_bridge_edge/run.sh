@@ -65,7 +65,7 @@ export_opt 'camera.ha_stream_cameras'       HA_STREAM_CAMERAS
 # ── Per-camera overrides ────────────────────────────────────────────────────
 # camera.options[] gives QUALITY_<NAME>, AUDIO_<NAME>, RECORD_<NAME>,
 # WEBRTC_PROFILE_<NAME>, ONVIF_PORT_<NAME>, RECORD_CMD_<NAME>,
-# SUBSTREAM_WIDTH_<NAME> and SUBSTREAM_<NAME>. NAME
+# SUBSTREAM_WIDTH_<NAME>, SUBSTREAM_CODEC_<NAME> and SUBSTREAM_<NAME>. NAME
 # is cam_name in upper case, spaces made "_", other characters not in
 # [A-Z0-9_] removed so the name is a valid env var. A line break in a
 # value becomes a space: each value must stay on one line.
@@ -82,7 +82,7 @@ done < <(jq -r '
     | {QUALITY: .quality, AUDIO: .audio, RECORD: .record,
        WEBRTC_PROFILE: .webrtc_profile, ONVIF_PORT: .onvif_port,
        RECORD_CMD: .record_cmd, SUBSTREAM_WIDTH: .substream_width,
-       SUBSTREAM: .substream}
+       SUBSTREAM_CODEC: .substream_codec, SUBSTREAM: .substream}
     | to_entries[]
     | select(.value != null and .value != "")
     | "\(.key)_\($name)=\(.value | tostring | gsub("\n"; " "))"' "$OPTIONS")
@@ -208,6 +208,7 @@ export_opt 'go2rtc.api_password' GO2RTC_API_PASSWORD
 export_opt 'go2rtc.rtsp_port'    GO2RTC_RTSP_PORT
 export_opt 'go2rtc.webrtc_port'  GO2RTC_WEBRTC_PORT
 export_opt 'go2rtc.substream_width' SUBSTREAM_WIDTH
+export_opt 'go2rtc.substream_codec' SUBSTREAM_CODEC
 export_opt 'go2rtc.substream'       SUBSTREAM
 export_opt 'go2rtc.extra_yaml'   GO2RTC_EXTRA_YAML
 

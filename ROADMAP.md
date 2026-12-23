@@ -35,17 +35,14 @@ Each `GW_` model but `GW_BE1` streams through gwell-proxy. `GW_DUO`
 `GW_PANOG` ([#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184)),
 `GW_GC2` and `GW_WC`.
 
-## Next: more substreams
+## Next: full-size H.264 substream
 
-- **Full-size H.264 substream.** A third kind of `<cam>_sub`, set for each
-  camera: `ffmpeg:<cam>#video=h264#audio=copy`, with the size and frame rate
-  of the main stream. It is for an H.265 camera and an NVR that needs H.264,
-  such as UniFi Protect. The encoder runs only while someone watches, and
-  the ONVIF `_sub` device needs no change.
-  - The encoder settings need a bitrate and an H.264 level that fit 2K
-    and 4K.
-  - Measure the CPU load of 2K and 4K on a small host.
-  - A camera has one substream: this one or a small one.
+`SUBSTREAM_CODEC=h264` makes `<cam>_sub` an H.264 stream in the full size of
+the camera. Left to do:
+
+- A test with an H.265 camera and an NVR that needs H.264, such as UniFi
+  Protect ([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)).
+- The CPU load of 2K and 4K on a small ARM host.
 
 ## Later
 
