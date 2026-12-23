@@ -150,7 +150,7 @@ Turn on **onvif.enabled** to serve each camera as its own ONVIF device, at `http
 
 A camera with a substream has a second ONVIF device for it, at `/onvif/<cam_name>_sub/device_service`. Each device gives one stream only. Use this device for an NVR that does not play H.265 or does not let you select a stream, such as UniFi Protect.
 
-UniFi Protect takes only one camera from each IP address, because it knows a camera by the network MAC address. A second camera from the add-on, also on another port, replaces the first one in Protect.
+UniFi Protect takes only one camera from each IP address, because it knows a camera by the network MAC address. A second camera from the add-on, also on another port, replaces the first one in Protect. Add the camera with its host and port (**try advanced adoption**). Do not adopt one from the list of found cameras: Protect then changes between all the cameras of the add-on. We [reported this to Ubiquiti](https://community.ui.com/questions/Protect-treats-all-ONVIF-cameras-at-one-IP-address-as-one-camera-and-overwrites-the-adopted-one/71677934-e655-4907-a34e-eab0e2e2c9e0).
 
 The ONVIF user is **onvif.username** / **onvif.password**, else the first **bridge.stream_auth** user, else the WebUI user when **bridge.auth** is on. Clients use the same user for RTSP and snapshots, so keep it the same as the stream user. When the ONVIF user is the **stream_auth** user (one user, no camera list), the stream URI carries it, for NVRs such as UniFi Protect. Pan cameras on TUTK get PTZ: continuous, absolute and relative moves, stop and home. Lake cameras get continuous moves and stop only. There are no presets and no events yet.
 

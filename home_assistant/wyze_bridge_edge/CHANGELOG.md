@@ -44,7 +44,8 @@ Edge builds are numbered `5.8.0-edgeYYYYMMDDHHMM`.
 	not play H.265 or does not let you select a stream, such as UniFi
 	Protect. An NVR that uses discovery shows the new devices too.
 	UniFi Protect takes only one camera from each IP address: a second
-	one from the bridge replaces the first.
+	one from the bridge replaces the first. Add it by its port. If you
+	adopt one from the list of found cameras, Protect changes between them.
 - **ONVIF port for each camera**: turn on **Camera Ports** in the
 	**onvif** section and each ONVIF device gets a port of its own. They
 	start one above the ONVIF **Port**: 8601 with the default 8600. It is
@@ -117,6 +118,9 @@ Edge builds are numbered `5.8.0-edgeYYYYMMDDHHMM`.
 	and waited before it tried again. The bridge now starts them 18
 	seconds apart, so on a page with several of them the video comes one
 	camera after the other.
+- **A camera that stayed black on the camera page**: after one bad video
+	frame, Chrome could try to connect every 15 seconds and never show the
+	camera again until you reloaded the page. It now starts to play again.
 - **No Spotlight switch on a camera with no light**: it is gone from
 	Cam v1, Cam v2, Pan v1, Pan v2 and Pan v3, unless the camera has a
 	light accessory.

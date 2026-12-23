@@ -341,7 +341,8 @@ configuration:
         name: WS-Discovery
         description: >-
           Answer ONVIF discovery on UDP 3702, so NVRs find the cameras.
-          Default on.
+          In UniFi Protect, add the camera by its port, not from the list of
+          found cameras. Default on.
       username:
         name: Username
         description: >-
