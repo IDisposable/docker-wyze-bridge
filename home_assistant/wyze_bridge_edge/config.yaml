@@ -7,7 +7,7 @@ description: >-
 slug: wyze_bridge_edge
 url: https://github.com/IDisposable/docker-wyze-bridge/tree/dev
 image: ghcr.io/idisposable/docker-wyze-bridge-homeassistant-edge
-version: 5.8.0-edge202612230003
+version: 5.8.0-edge202612230119
 stage: experimental
 arch:
   - amd64
@@ -72,15 +72,15 @@ schema:
     email: email?
     password: password?
     api_id: str?
-    api_key: str?
-    totp_key: str?
+    api_key: password?
+    totp_key: password?
   bridge:
     ip: 'match(^($|[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$))?'
     auth: bool?
     username: str?
     password: password?
-    api_token: str?
-    stream_auth: str?
+    api_token: password?
+    stream_auth: password?
     go2rtc_url: url?
     stun_server: str?
   camera:
@@ -149,6 +149,7 @@ schema:
   onvif:
     enabled: bool?
     port: port?
+    camera_ports: bool?
     discovery: bool?
     username: str?
     password: password?

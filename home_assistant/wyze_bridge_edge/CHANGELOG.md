@@ -29,6 +29,24 @@ Edge builds are numbered `5.8.0-edgeYYYYMMDDHHMM`.
 	Assistant (the waypoints saved in the Wyze app) and ONVIF moves. Open
 	the live view first. We have none of these cameras, so please report
 	how yours works, and how far one step turns it.
+- **Sound for Pan v4, Bulb Cam Pan and Solar Cam Pan**: the stream now
+	has the camera's audio. To leave it out, turn off **Audio** for the
+	camera. Not tested on hardware yet, so please report how yours works.
+- **ONVIF device for the substream**
+	([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)):
+	with ONVIF on, a camera that has a substream is also an ONVIF device
+	named `<camera>_sub`, with that stream only. It is for an NVR that does
+	not play H.265 or does not let you select a stream, such as UniFi
+	Protect. An NVR that uses discovery shows the new devices too.
+- **ONVIF port for each camera**: turn on **Camera Ports** in the
+	**onvif** section and each ONVIF device gets a port of its own. They
+	start one above the ONVIF **Port**: 8601 with the default 8600. It is
+	for an NVR that takes only a host and a port. The camera page in the
+	WebUI now shows the ONVIF addresses.
+- **ONVIF gives the LAN address**: the bridge put **Host IP** in the ONVIF
+	and stream addresses. With a public name there, an NVR on the LAN went
+	through the router and failed on a port that the router does not
+	forward. A client now gets the address it used itself.
 - **Battery level**: a Home Assistant sensor for Outdoor, Outdoor V2,
 	Battery Cam Pro, Solar Cam Pan, Doorbell Pro and Doorbell Duo.
 	For another battery model, set `is_battery` in **Model Overrides**.
@@ -46,6 +64,11 @@ Edge builds are numbered `5.8.0-edgeYYYYMMDDHHMM`.
 	video. go2rtc now uses the newer command format when the camera's
 	login reply asks for it. Not tested on hardware yet, so please report,
 	also if a camera that worked before gives no video now.
+- **Secrets are hidden**: the Configuration tab shows the Wyze API key,
+	the TOTP key, the REST API token and Stream Auth as passwords, with a
+	button to reveal them.
+- **V4 spotlight**: the camera page has Spotlight On and Off, as the
+	Home Assistant switch does. Not tested on hardware yet.
 - **No Spotlight switch on a camera with no light**: it is gone from
 	Cam v1, Cam v2, Pan v1, Pan v2 and Pan v3, unless the camera has a
 	light accessory.

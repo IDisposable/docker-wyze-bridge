@@ -150,7 +150,7 @@ configuration:
             description: hd or sd
           audio:
             name: Audio
-            description: Stream audio for this camera. Off, a TUTK camera has no audio track and no intercom
+            description: Stream audio for this camera. Off, a TUTK or Lake camera has no audio track and no intercom
           record:
             name: Record
             description: Record this camera, whatever Record All Cameras says
@@ -160,8 +160,9 @@ configuration:
           onvif_port:
             name: ONVIF Port
             description: >-
-              A port of its own for this camera's ONVIF device, for
-              clients that do not use the path
+              A fixed port for this camera's ONVIF device. Camera Ports in
+              the ONVIF section does this for all cameras. For the substream,
+              add an entry with _sub at the end of the camera name
           substream_width:
             name: Substream Width
             description: >-
@@ -327,8 +328,14 @@ configuration:
       port:
         name: Port
         description: >-
-          Port for all cameras. Default 8600. A camera with onvif_port in
-          camera.options gets that port of its own too.
+          Port for all cameras. Default 8600.
+      camera_ports:
+        name: Camera Ports
+        description: >-
+          Gives each camera a port of its own too. They start one above
+          Port: 8601 with the default 8600. Turn it on for an NVR that takes
+          only a host and a port, such as UniFi Protect. The camera page in
+          the WebUI shows each address. Default off.
       discovery:
         name: WS-Discovery
         description: >-
