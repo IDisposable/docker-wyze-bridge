@@ -64,6 +64,10 @@
 // for its first picture with no error is left alone for up to
 // DIAL_MAX_MS: a dozing V3 can take 40 seconds to answer, and
 // restarting it at 20 cancelled the dial that was about to work.
+//
+// Decode errors. One bad frame gives MEDIA_ERR_DECODE, and a new MSE
+// connection plays again. Only DECODE_MAX errors in DECODE_WINDOW_MS
+// mean that the browser cannot play the stream over MSE.
 // NOTE: docker/Dockerfile overwrites video-rtc.js with upstream go2rtc's
 // vanilla copy at build time, so video-stream.js must only import VideoRTC
 // from ./video-rtc.js and keep all bridge-side fixes in this subclass.
@@ -75,6 +79,8 @@ const STALL_MAX_MS = 300000;   // backoff ceiling for a camera that keeps failin
 const RESTART_GAP_MS = 1500;   // at most one restart this often, page-wide
 const CHECK_MS = 5000;         // how often the watchdog looks
 const DIAL_MAX_MS = 90000;     // longest wait for a first picture without an error
+const DECODE_MAX = 3;          // this many decode errors stop MSE
+const DECODE_WINDOW_MS = 60000; // ...when they come within this time
 const HOLE_MS = 750;           // stuck this long with data buffered → skip the hole
 const HOLE_AHEAD = 1.0;        // ...when at least this many seconds are buffered
 const HOLE_LAND = 0.5;         // land this far short of the newest data
@@ -106,13 +112,16 @@ export function rewriteHlsPlaylist(wsURL, playlist) {
 
 // fallbackModeOnDecodeError drops MSE from a comma-separated mode list
 // after MEDIA_ERR_DECODE (code 3), falling back to webrtc,hls,mjpeg when
-// MSE was the only configured mode.
-export function fallbackModeOnDecodeError(mode) {
+// MSE was the only configured mode. hls = false leaves HLS out: Chrome
+// says that it plays HLS but fails on our data: playlist, and that error
+// closes the socket before WebRTC can connect.
+export function fallbackModeOnDecodeError(mode, hls = true) {
     const remaining = (mode || '')
         .split(',')
         .map(m => m.trim())
-        .filter(m => m && m !== 'mse');
-    return remaining.length ? remaining.join(',') : 'webrtc,hls,mjpeg';
+        .filter(m => m && m !== 'mse' && (hls || m !== 'hls'));
+    if (remaining.length) return remaining.join(',');
+    return hls ? 'webrtc,hls,mjpeg' : 'webrtc,mjpeg';
 }
 
 // isSafariBrowser identifies macOS Safari and iOS/iPadOS WebKit browsers,
@@ -240,11 +249,7 @@ if (typeof customElements !== 'undefined' && !customElements.get('video-rtc')) {
             super.oninit();
             this.video.addEventListener('error', () => {
                 const err = this.video.error;
-                // Drop MSE on MEDIA_ERR_DECODE (code 3) so the reconnect
-                // falls back to WebRTC/HLS instead of looping forever.
-                if (err && err.code === 3 && this.mseCodecs) {
-                    this.mode = fallbackModeOnDecodeError(this.mode);
-                }
+                if (err && err.code === 3 && this.mseCodecs) this.ondecodeerror();
             });
             if (this.hasAttribute('muted')) {
                 this.video.muted = true;
@@ -257,6 +262,17 @@ if (typeof customElements !== 'undefined' && !customElements.get('video-rtc')) {
             this.stallMs = STALL_MS;
             this.firstDialAt = 0;
             this.markProgress();
+        }
+
+        // ondecodeerror: drops MSE when decode errors repeat, so the
+        // reconnect does not fail the same way forever.
+        ondecodeerror() {
+            const now = Date.now();
+            this.decodeErrors = (this.decodeErrors || []).filter(t => now - t < DECODE_WINDOW_MS);
+            this.decodeErrors.push(now);
+            const safari = isSafariBrowser(navigator.userAgent);
+            if (!safari && this.decodeErrors.length < DECODE_MAX) return;
+            this.mode = fallbackModeOnDecodeError(this.mode, safari);
         }
 
         // ondisconnect: avoids `video.src = ''`, which makes Safari/WebKit
