@@ -1,5 +1,24 @@
 # Changelog
 
+## 5.9.1-edge
+
+Edge builds are numbered `5.9.1-edgeYYYYMMDDHHMM`.
+
+**Changes**
+
+- **First connection of a Gwell camera**
+	([#218](https://github.com/IDisposable/docker-wyze-bridge/issues/218)):
+	on a new install, an OG, Pan Duo or other Gwell camera gave no video for
+	60 seconds, and then an error. The bridge connected to the camera too soon
+	after its search for the Wyze server. It now waits 23 seconds, so the
+	first picture takes about 40 seconds. This occurs once: the bridge saves
+	the server address.
+- **Colors of the Cam Pan Duo**
+	([#218](https://github.com/IDisposable/docker-wyze-bridge/issues/218)):
+	the picture was green and magenta in Chrome on macOS, because the camera
+	sends wrong color values. The bridge corrects them. Not tested in Chrome
+	on macOS yet.
+
 ## 5.9.0-edge
 
 Edge builds are numbered `5.9.0-edgeYYYYMMDDHHMM`.

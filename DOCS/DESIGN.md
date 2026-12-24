@@ -238,6 +238,9 @@ video or control, waits until 23 s after the latest one, and runs under
 `connectMu`. With several Gwell cameras, each one after the first thus
 starts 23 s later. A control handshake also waits until 12 s after the
 latest control session closed.
+The search for the P2P server (`refreshDiscovery`) is a handshake too, and
+its spacing is counted from its end. It runs only when
+`gwell/token_cache.json` has no server address, or one older than 7 days.
 The spacing is counted from the start of a handshake, so a slow video
 handshake can still leave too little time. When the server sends no
 device list, the open waits for the spacing and runs once more.

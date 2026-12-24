@@ -147,10 +147,9 @@ func openControl(client *wyzeShimClient) func(ctx context.Context, camID string)
 			return nil, fmt.Errorf("parse token: %w", err)
 		}
 		if _, server, _ := getSharedState(); server == "" {
-			if err := refreshDiscovery(client, camID, false); err != nil {
-				return nil, fmt.Errorf("discovery: %w", err)
+			if err := refreshDiscovery(client, camID, ctx.Done()); err != nil {
+				return nil, fmt.Errorf("find P2P server: %w", err)
 			}
-			handshakes.started(time.Now())
 		}
 		_, server, _ := getSharedState()
 		if !lockHandshake("control", handshakes.controlReadyAt, ctx.Done()) {
