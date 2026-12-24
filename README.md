@@ -73,8 +73,10 @@ complete page. Metrics are also exposed as JSON at `/api/metrics`.
 Four streaming paths, picked automatically per camera — you don't
 configure the path, the bridge routes based on the model.
 
-- **TUTK** — go2rtc's built-in `wyze://` source. Direct LAN P2P (or
-  cloud-relayed P2P if the camera is remote) for most of the fleet.
+- **TUTK** — go2rtc's built-in `wyze://` source. Direct LAN P2P for most of
+  the fleet. The bridge must be able to reach the camera's LAN address:
+  for a camera on another network, use a VPN, or `MODEL_OVERRIDES` with
+  `is_webrtc=true` for a model that Wyze serves over WebRTC.
 - **Gwell P2P** — `gwell-proxy` sidecar handles Wyze's newer
   Gwell/IoTVideo LAN-direct UDP protocol. Used by each camera with a
   `GW_` ID except the Doorbell Pro, also when its ID is not in the

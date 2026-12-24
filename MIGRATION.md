@@ -135,6 +135,12 @@ Set `GO2RTC_URL=http://host:1984` (or `bridge.go2rtc_url` in the HA addon) to ha
 
 - The bridge **does not spawn** its own go2rtc subprocess.
 - The bridge **does not write** a `go2rtc.yaml`.
+- The remote go2rtc must be a build of the bridge's go2rtc fork (`IDisposable/go2rtc`). The go2rtc in Frigate plays only the TUTK cameras that use DTLS. Older cameras fail there with `wyze: only DTLS cameras are supported`, and the camera settings do not work. For Frigate, the simplest way is to leave `GO2RTC_URL` empty and use the bridge's RTSP URLs as the camera inputs. To run the fork in Frigate instead:
+  1. Copy the binary from the bridge image that you run into Frigate's `/config` folder, with the name `go2rtc`: `docker run --rm --entrypoint cat idisposablegithub365/wyze-bridge:latest /usr/local/bin/go2rtc > <frigate config>/go2rtc`
+  2. Make it executable for all users: `chmod 755 <frigate config>/go2rtc`
+  3. Restart Frigate. Its log shows that it uses the binary from `/config`.
+
+  Do this again after each update of the bridge. Frigate must also be able to reach the cameras, so it needs host networking for TUTK cameras.
 - Streams are registered via the remote go2rtc's `/api/streams` endpoint (same code path as embedded mode).
 - **Recording (`RECORD_*`) is ignored** — the remote yaml controls recording; a warning is logged at startup if you have `RECORD_ALL=true` or any `RECORD_<CAM>=true` while `GO2RTC_URL` is set.
 - **`STREAM_AUTH` is ignored** — same reason; configure RTSP auth on the remote.
