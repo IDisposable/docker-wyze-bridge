@@ -115,6 +115,7 @@ const {
     seekTarget,
     holeSkip,
     trimPoint,
+    playsHEVC,
 } = await import('./static/video-stream.js');
 
 const StreamEl = definedElements.get('video-rtc');
@@ -126,6 +127,41 @@ test('video-stream.js only imports VideoRTC from vanilla video-rtc.js', () => {
     const imports = [...src.matchAll(/import\s+\{([^}]+)\}\s+from\s+['"]\.\/video-rtc\.js['"]/g)];
     assert.equal(imports.length, 1);
     assert.equal(imports[0][1].trim(), 'VideoRTC');
+});
+
+const mediaSource = ok => ({ isTypeSupported: () => ok });
+const receiver = (...codecs) => ({ getCapabilities: () => ({ codecs: codecs.map(c => ({ mimeType: 'video/' + c })) }) });
+const SAFARI = { userAgent: 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15' };
+
+test('playsHEVC looks only at the modes of the player', () => {
+    const video = new FakeVideo();
+    const rtc = { MediaSource: mediaSource(false), RTCRtpReceiver: receiver('H264', 'H265') };
+    assert.equal(playsHEVC(null, { MediaSource: mediaSource(true) }, video), true);
+    assert.equal(playsHEVC(null, { ManagedMediaSource: mediaSource(true) }, video), true);
+    assert.equal(playsHEVC(null, rtc, video), true);
+    assert.equal(playsHEVC('mse', rtc, video), false);
+    assert.equal(playsHEVC(null, { MediaSource: mediaSource(false), RTCRtpReceiver: receiver('H264') }, video), false);
+    assert.equal(playsHEVC(null, {}, video), false);
+    assert.equal(playsHEVC('webrtc,hls', { navigator: SAFARI }, video), true);
+});
+
+test('a browser without H.265 gets the H.264 stream or the hint', () => {
+    const hint = { hidden: true };
+    document.getElementById = id => (id === 'hevc-hint' ? hint : null);
+    const el = new StreamEl();
+    assert.equal(el.playableSrc('/ws?src=cam'), '/ws?src=cam');
+    assert.equal(hint.hidden, true);
+    el.setAttribute('data-hevc', '');
+    assert.equal(el.playableSrc('/ws?src=cam'), '/ws?src=cam');
+    assert.equal(hint.hidden, false);
+    hint.hidden = true;
+    el.setAttribute('data-h264', '/ws?src=cam_sub');
+    assert.equal(el.playableSrc('/ws?src=cam'), '/ws?src=cam_sub');
+    assert.equal(hint.hidden, true);
+    window.MediaSource = mediaSource(true);
+    assert.equal(el.playableSrc('/ws?src=cam'), '/ws?src=cam');
+    delete window.MediaSource;
+    delete document.getElementById;
 });
 
 test('rewriteHlsPlaylist handles bridge root, HTTPS, ingress subpath, and direct go2rtc', () => {
@@ -451,6 +487,20 @@ test('video-stream watchdog preserves firstDialAt across auto-reconnects so DIAL
     } finally {
         Date.now = realNow;
     }
+});
+
+test('reconnect starts the stall backoff again and dials at once', () => {
+    const el = new (definedElements.get('video-rtc'))();
+    el.oninit();
+    el.wsURL = 'ws://localhost/ws?src=cam';
+    el.onconnect();
+    const base = el.stallMs;
+    el.restart();
+    assert.ok(el.stallMs > base);
+    el.firstDialAt = 0;
+    el.reconnect();
+    assert.equal(el.stallMs, base);
+    assert.ok(el.firstDialAt > 0);
 });
 
 // Plays a stream as the browser does: remove() goes on to the next

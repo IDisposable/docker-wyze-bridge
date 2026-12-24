@@ -3,6 +3,7 @@ package webui
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"strconv"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/camcmd"
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
 )
 
@@ -27,6 +29,7 @@ func (s *Server) setCameraProperty(cam *camera.Camera, property, raw string) (st
 		sender.Cloud = s.cloud
 	}
 	sender.Gwell = s.gwell
+	sender.Lake = s.lakeRemote
 	info := cam.GetInfo()
 	target := camcmd.Target{Name: cam.Name(), Info: info, TUTK: cam.UsesTUTK()}
 	if s.camMgr != nil {
@@ -55,8 +58,9 @@ func (s *Server) setCameraProperty(cam *camera.Camera, property, raw string) (st
 	}
 }
 
-// recordCommand adds a camera command to the event log.
+// recordCommand adds a camera command to the event log and the debug log.
 func (s *Server) recordCommand(cam, msg string) {
+	s.log.Debug().Str("cam", cam).Str("command", msg).Msg("command from the WebUI or the API")
 	if evLog := s.Events(); evLog != nil {
 		evLog.Record(Event{Kind: "command", Camera: cam, Message: msg})
 	}
@@ -121,17 +125,86 @@ func flipSetting(n int) (string, bool) {
 	return "", false
 }
 
+// settingsReader reads the cloud settings of a camera. *wyzeapi.Client
+// has it.
+type settingsReader interface {
+	GetDeviceSettings(cam wyzeapi.CameraInfo) (map[string]string, error)
+}
+
+// cloudSettings is the reader for a camera with its settings in the Wyze
+// cloud, else nil.
+func (s *Server) cloudSettings(info wyzeapi.CameraInfo) settingsReader {
+	r, ok := s.cloud.(settingsReader)
+	if !ok || !info.HasCloudSetting("night_vision") {
+		return nil
+	}
+	return r
+}
+
+// allowSlowReply takes the server's write timeout off the reply for a camera
+// with Gwell settings: a request can wait longer than that for a session. The
+// gwell-proxy client has its own timeout.
+func allowSlowReply(w http.ResponseWriter, info wyzeapi.CameraInfo) {
+	if info.GwellLenses() > 0 {
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
+	}
+}
+
+// gwellReader reads the settings of a camera through gwell-proxy.
+// *gwellctl.Client has it.
+type gwellReader interface {
+	Settings(ctx context.Context, mac string) (map[string]int, error)
+}
+
+// gwellSettings is the reader for a camera with Gwell settings, else nil.
+func (s *Server) gwellSettings(info wyzeapi.CameraInfo) gwellReader {
+	r, ok := s.gwell.(gwellReader)
+	if !ok || info.GwellLenses() == 0 {
+		return nil
+	}
+	return r
+}
+
 // handleSettings serves GET /api/cameras/{name}/settings: the camera's
-// TUTK settings (flip, night vision, status light, IR LED, motion,
-// bitrate, fps), read over the live TUTK session with no wake.
+// settings, read over the live TUTK session with no wake. For a camera
+// with a light stream it opens a commands-only session, for a camera with
+// Gwell settings it asks gwell-proxy, and for a devicemgmt camera it reads
+// the settings from the Wyze cloud.
 func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, cam *camera.Camera) {
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", "GET")
 		writeJSONError(w, http.StatusMethodNotAllowed, "GET required")
 		return
 	}
-	if !cam.UsesTUTK() {
-		writeJSONError(w, http.StatusNotImplemented, "settings readback is only available for TUTK cameras")
+	light := ""
+	if s.camMgr != nil {
+		light = s.camMgr.LightStream(cam.Name())
+	}
+	if info := cam.GetInfo(); !cam.UsesTUTK() && light == "" && s.gwellSettings(info) != nil {
+		allowSlowReply(w, info)
+		read, err := s.gwellSettings(info).Settings(r.Context(), info.MAC)
+		if err != nil {
+			// 503 stops the page: gwell-proxy did its own retry.
+			writeJSONError(w, http.StatusServiceUnavailable, err.Error())
+			return
+		}
+		writeJSON(w, map[string]any{"status": "ok", "camera": cam.Name(), "settings": camcmd.GwellValues(info, read)})
+		return
+	}
+	if !cam.UsesTUTK() && light == "" {
+		r := s.cloudSettings(cam.GetInfo())
+		if r == nil {
+			writeJSONError(w, http.StatusNotImplemented, "settings readback is not available for this camera")
+			return
+		}
+		settings, err := r.GetDeviceSettings(cam.GetInfo())
+		if err != nil {
+			// 503 stops the page: a 502 is tried again, and each try is a
+			// request to Wyze.
+			writeJSONError(w, http.StatusServiceUnavailable, err.Error())
+			return
+		}
+		writeJSON(w, map[string]any{"status": "ok", "camera": cam.Name(), "settings": settings})
 		return
 	}
 	ctl := s.ptz.Load()
@@ -139,14 +212,19 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, cam *cam
 		writeJSONError(w, http.StatusServiceUnavailable, "bridge still starting; go2rtc not yet ready")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), settingsReadTimeout)
+	name, timeout := cam.Name(), settingsReadTimeout
+	if light != "" {
+		// No viewer holds a session of this stream: go2rtc dials it.
+		ctl, name, timeout = ctl.ControlWoken(), light, settingsWakeTimeout
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), timeout)
 	defer cancel()
-	params, err := ctl.GetParams(ctx, cam.Name())
+	params, err := ctl.GetParams(ctx, name)
 	if err != nil {
 		writePTZError(w, err)
 		return
 	}
-	settings := map[string]string{}
+	settings := camcmd.ParamValues(params)
 	for id, sp := range settingParams {
 		n, ok := params[id].(float64)
 		if !ok || n != float64(int(n)) {
@@ -156,17 +234,23 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, cam *cam
 			settings[sp.property] = v
 		}
 	}
-	if v, err := ctl.GetIRRange(ctx, cam.Name()); err == nil {
+	if v, err := ctl.GetIRRange(ctx, name); err == nil {
 		// Param 50 is the far LEDs only on this camera.
 		settings["ir_range"], settings["irled"] = string(v), "on"
 		if v == wyzectl.IRRangeOff {
 			settings["irled"] = "off"
 		}
 	}
-	if v, err := ctl.GetNightTrigger(ctx, cam.Name()); err == nil {
+	if v, err := ctl.GetNightTrigger(ctx, name); err == nil {
 		settings["night_trigger"] = string(v)
+	}
+	if info, err := ctl.GetLight(ctx, name); err == nil {
+		maps.Copy(settings, camcmd.LightValues(info))
 	}
 	writeJSON(w, map[string]any{"status": "ok", "camera": cam.Name(), "settings": settings})
 }
 
-const settingsReadTimeout = 10 * time.Second
+const (
+	settingsReadTimeout = 10 * time.Second
+	settingsWakeTimeout = 45 * time.Second
+)

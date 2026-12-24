@@ -19,10 +19,9 @@ runs no FFmpeg for it. The protocol is in
 
 **Left to do:**
 
-- A hardware test of `HL_PAN4` and `HL_BCP`, and of audio and pan and tilt
-  on each model. `ME_WCO3` gives video (#141).
-- The real speed of a turn: a step uses 30 ms for each degree, which is a
-  guess.
+- A test of the sound: `HL_BCP` with the audio of `uid` 3, and `HL_PAN4` and
+  `ME_WCO3` by ear. Video and pan and tilt work on the three models.
+- A test of the `HL_BCP` siren, which goes over the live session.
 - A hardware test of `ME_DB1` ([#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162)).
   The bridge offers H.265 only; a camera that sends H.264 gives no video.
 
@@ -35,23 +34,30 @@ Each `GW_` model but `GW_BE1` streams through gwell-proxy. `GW_DUO`
 `GW_PANOG` ([#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184)),
 `GW_GC2` and `GW_WC`.
 
-## Next: more substreams
+## Next: full-size H.264 substream
 
-- **Full-size H.264 substream.** A third kind of `<cam>_sub`, set for each
-  camera: `ffmpeg:<cam>#video=h264#audio=copy`, with the size and frame rate
-  of the main stream. It is for an H.265 camera and an NVR that needs H.264,
-  such as UniFi Protect. The encoder runs only while someone watches, and
-  the ONVIF `_sub` device needs no change.
-  - The encoder settings need a bitrate and an H.264 level that fit 2K
-    and 4K.
-  - Measure the CPU load of 2K and 4K on a small host.
-  - A camera has one substream: this one or a small one.
+`SUBSTREAM_CODEC=h264` makes `<cam>_sub` an H.264 stream in the full size of
+the camera. Left to do:
+
+- A test with an H.265 camera and an NVR that needs H.264, such as UniFi
+  Protect ([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)).
+- The CPU load of 2K and 4K on a small ARM host.
+
+## TUTK cameras on another network
+
+`TUTK_REMOTE` connects to a V3 and a V4 over the internet. Left to do
+([#216](https://github.com/IDisposable/docker-wyze-bridge/issues/216)):
+
+- A test of the Pan v2 and Pan v3, with pan and tilt.
+- A relay for a router that does not permit the direct connection.
 
 ## Later
 
 - **Devicemgmt settings.** The cloud controls of `LD_CFP`, `AN_RSCW`,
   `GW_GC1`, `GW_GC2`, `HL_PAN4`, `HL_BCP` and `ME_WCO3` are written from
-  other projects' research. They need a hardware test.
+  other projects' research. `GW_GC1`, `HL_PAN4` and `HL_BCP` work on
+  hardware, and night vision and the status light on `ME_WCO3`. The others
+  need a test.
 - **microSD downloads** ([#167](https://github.com/IDisposable/docker-wyze-bridge/pull/167)).
   Needs the RDT client of
   [AlexxIT/go2rtc#2637](https://github.com/AlexxIT/go2rtc/pull/2637), which is
@@ -67,6 +73,5 @@ Each `GW_` model but `GW_BE1` streams through gwell-proxy. `GW_DUO`
 - **Doorbell V1** (`WYZEDB3`,
   [#101](https://github.com/IDisposable/docker-wyze-bridge/issues/101),
   [#168](https://github.com/IDisposable/docker-wyze-bridge/issues/168)).
-  The go2rtc of 5.7.0 has fixes for the DTLS handshake
-  ([AlexxIT/go2rtc#2097](https://github.com/AlexxIT/go2rtc/issues/2097)).
-  Needs a hardware test.
+  Quality `hd` is 1728x1296, confirmed on hardware. Quality `sd` is not
+  tested.

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -534,6 +535,7 @@ func (m *Manager) emitLogLine(line string) {
 	if shouldSuppressGo2RTCLogLine(line) {
 		return
 	}
+	line = hideSecrets(line)
 	if strings.HasPrefix(line, "panic: ") || strings.HasPrefix(line, "fatal error: ") {
 		m.crashLines.Store(crashLineBudget)
 	}
@@ -566,6 +568,17 @@ func (m *Manager) emitLogLine(line string) {
 		}
 	}
 	m.log.Trace().Msg(line)
+}
+
+var (
+	loginRE = regexp.MustCompile(`(rtsp[sx]?://)[^/@\s]+@`)
+	enrRE   = regexp.MustCompile(`(\benr=)[^&\s]+`)
+)
+
+// hideSecrets removes a camera's RTSP login and TUTK key from line: go2rtc
+// logs the source URL of a failed producer.
+func hideSecrets(line string) string {
+	return enrRE.ReplaceAllString(loginRE.ReplaceAllString(line, "$1***@"), "$1***")
 }
 
 // ParseStreamError pulls the stream name and error text out of a go2rtc

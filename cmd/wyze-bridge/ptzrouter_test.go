@@ -28,6 +28,8 @@ func (f *fakeActor) Action(action string, _ any) error {
 	return nil
 }
 
+func (f *fakeActor) SetProperty(string, any) error { return nil }
+
 func TestPTZRouter(t *testing.T) {
 	ctx := context.Background()
 	tutk, actor, remote := &fakePTZ{}, &fakeActor{}, lake.NewRemote(nil)

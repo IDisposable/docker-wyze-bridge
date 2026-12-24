@@ -195,9 +195,11 @@ func main() {
 	client := newWyzeShimClient(*apiURL)
 	controlBrk = newControlBroker(openControl(client))
 	p := &proxy{
-		ctl:           controlBrk,
-		client:        client,
-		loop:          func(id string, newSink func() io.Writer, stop <-chan struct{}) { runCamera(client, id, newSink, stop) },
+		ctl:    controlBrk,
+		client: client,
+		loop: func(id string, newSink func() io.Writer, stop, wake <-chan struct{}) {
+			runCamera(client, id, newSink, stop, wake)
+		},
 		linger:        *linger,
 		readerTimeout: *readerTimeout,
 		fps:           nominalFPS,
@@ -285,8 +287,9 @@ func getSharedState() (*gwell.AccessToken, string, []gwell.DeviceInfo) {
 }
 
 // runCamera is the reconnect loop for a single camera. It runs until
-// stop closes.
-func runCamera(client *wyzeShimClient, cameraID string, newSink func() io.Writer, stop <-chan struct{}) {
+// stop closes. A value on wake starts the next attempt now and sets the
+// delay back to its base.
+func runCamera(client *wyzeShimClient, cameraID string, newSink func() io.Writer, stop, wake <-chan struct{}) {
 	delay := opts.reconnectDelay
 	var lastMint time.Time
 	lastStreamed := false
@@ -368,6 +371,9 @@ func runCamera(client *wyzeShimClient, cameraID string, newSink func() io.Writer
 		select {
 		case <-stop:
 			return
+		case <-wake:
+			delay = opts.reconnectDelay
+			log.Printf("[%s] Reconnecting now, on request", cameraID)
 		case <-time.After(delay):
 			log.Printf("[%s] Reconnecting...", cameraID)
 		}

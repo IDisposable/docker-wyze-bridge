@@ -25,12 +25,6 @@ const (
 
 	pingInterval = 3 * time.Second
 
-	// The camera publishes only while a viewer repeats the check-user action.
-	controlInterval = 12 * time.Second
-	// The camera can start at a low resolution, so the first controls ask for
-	// the top one again.
-	resolutionPeriod = 100 * time.Second
-
 	renewAfter   = wyzeapi.LakeTokenLifetime * 2 / 3
 	renewTimeout = 20 * time.Second
 
@@ -46,6 +40,10 @@ var (
 	// audioTimeout is the wait for the camera's audio after its video. The
 	// SDP answer must have the audio SSRC, so later audio is lost.
 	audioTimeout = 2 * time.Second
+	// The camera publishes only while a viewer repeats the check-user action.
+	// Each repeat also asks for the top resolution: the camera can go back to
+	// a low one at any time.
+	controlInterval = 12 * time.Second
 )
 
 var (
@@ -160,7 +158,8 @@ func join(ctx context.Context, params *wyzeapi.LakeSession, o *offer, e edge, re
 			return nil, "", err
 		}
 	}
-	log.Debug().Bool("audio", audio != nil).Bool("audio_wanted", params.Audio).Msg("lake: joined")
+	log.Debug().Bool("audio", audio != nil).Bool("audio_wanted", params.Audio).
+		Int64("video_uid", s.videoUID).Int64("audio_uid", num(audio["uid"])).Msg("lake: joined")
 	answer, err = o.answer(ortc, video, audio, e.fingerprint)
 	return s, answer, err
 }
@@ -183,6 +182,11 @@ func (s *Session) awaitMedia(ctx context.Context) (ortc, video, audio object, er
 		case <-s.closed:
 			return ortc, nil, nil, errClosed
 		case <-noAudio:
+			if s.params.AudioUID != 0 {
+				// The other uids are silent, and a silent track stops some
+				// recorders.
+				return ortc, video, nil, nil
+			}
 			return ortc, video, cameraAudio(audios), nil
 		}
 		if m.Result == "error" && video == nil {
@@ -202,7 +206,10 @@ func (s *Session) awaitMedia(ctx context.Context) (ortc, video, audio object, er
 		case isVideo(m):
 			video = m.Body
 		case isAudio(m):
-			audios[num(m.Body["uid"])] = m.Body
+			uid := num(m.Body["uid"])
+			audios[uid] = m.Body
+			s.log.Debug().Int64("uid", uid).Bool("camera", uid < minViewerUID).
+				Msg("lake: an audio stream was announced")
 		}
 		if ortc == nil || video == nil {
 			continue
@@ -210,7 +217,8 @@ func (s *Session) awaitMedia(ctx context.Context) (ortc, video, audio object, er
 		if !s.params.Audio {
 			return ortc, video, nil, nil
 		}
-		if audio = audios[num(video["uid"])]; audio != nil {
+		audioUID := cmp.Or(int64(s.params.AudioUID), num(video["uid"]))
+		if audio = audios[audioUID]; audio != nil {
 			return ortc, video, audio, nil
 		}
 		if noAudio == nil {
@@ -224,8 +232,8 @@ func (s *Session) awaitMedia(ctx context.Context) (ortc, video, audio object, er
 	}
 }
 
-// cameraAudio returns the audio with the lowest camera uid, or nil. An HL_BCP
-// sends its video with uid 1 and its audio with uid 3.
+// cameraAudio returns the audio with the lowest camera uid, or nil. A camera
+// can send its audio with another uid than its video.
 func cameraAudio(audios map[int64]object) object {
 	var audio object
 	lowest := int64(minViewerUID)
@@ -316,7 +324,7 @@ func (s *Session) Run(ctx context.Context) error {
 		case <-ping.C:
 			err = s.send("ping", object{})
 		case <-control.C:
-			err = s.control(time.Since(s.start) < resolutionPeriod)
+			err = s.control(true)
 		case <-renewal.C:
 			startRenewal()
 		case err = <-renewed:
@@ -413,19 +421,28 @@ func (s *Session) control(resolution bool) error {
 	return s.sendCommandLocked(commands)
 }
 
-// maxTID is the last transaction id of an action, before 1 again.
+// maxTID is the last transaction id of a command, before 1 again.
 const maxTID = 65000
 
 // Action runs one action on the camera, such as a turn. The camera sends no
 // reply that the session reads.
 func (s *Session) Action(action string, params any) error {
+	return s.command(object{"cmd": "run_action", "action": action, "params": params})
+}
+
+// SetProperty writes one property of the camera, such as spotlight::on.
+// The session reads no reply.
+func (s *Session) SetProperty(name string, value any) error {
+	return s.command(object{"cmd": "set_property", "props": object{name: value}})
+}
+
+// command sends c with the next transaction id.
+func (s *Session) command(c object) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.tid = s.tid%maxTID + 1
-	return s.sendCommandLocked(object{
-		"cmd": "run_action", "action": action, "params": params,
-		"tid": s.tid, "ts": time.Now().UnixMilli(),
-	})
+	c["tid"], c["ts"] = s.tid, time.Now().UnixMilli()
+	return s.sendCommandLocked(c)
 }
 
 func (s *Session) sendCommandLocked(command any) error {

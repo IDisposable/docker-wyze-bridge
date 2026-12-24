@@ -1,5 +1,6 @@
 // Package gwellctl is the bridge's client for gwell-proxy's control
-// API (/control/<cameraID>/...). gwell-proxy sends the setting over a
+// API (/control/<cameraID>/... and /stream/<cameraID>/reconnect).
+// gwell-proxy sends a setting over a
 // short Gwell control session and replies when a read from the camera
 // shows the new value.
 package gwellctl
@@ -42,6 +43,27 @@ func lensMode(m wyzectl.NightVisionMode) (string, error) {
 	return "", fmt.Errorf("gwellctl: bad night vision mode %d", m)
 }
 
+// Reconnect ends gwell-proxy's wait before it connects to camera mac
+// again. It does nothing when the camera streams or has no viewer.
+func (c *Client) Reconnect(ctx context.Context, mac string) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		c.base+"/stream/"+url.PathEscape(mac)+"/reconnect", nil)
+	if err != nil {
+		return err
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("gwellctl: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		return fmt.Errorf("gwellctl: reconnect %s: %d", mac, resp.StatusCode)
+	}
+	return nil
+}
+
 // SetNightVision sets every lens of camera mac to mode. It returns nil
 // only when the camera shows the new value.
 func (c *Client) SetNightVision(ctx context.Context, mac string, lenses int, mode wyzectl.NightVisionMode) error {
@@ -49,19 +71,49 @@ func (c *Client) SetNightVision(ctx context.Context, mac string, lenses int, mod
 	if err != nil {
 		return err
 	}
-	body, _ := json.Marshal(map[string]any{"mode": m, "lenses": lenses})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut,
-		c.base+"/control/"+url.PathEscape(mac)+"/nightvision", bytes.NewReader(body))
+	return c.put(ctx, mac, "nightvision", map[string]any{"mode": m, "lenses": lenses})
+}
+
+// SetSetting writes the setting name on every lens of camera mac: 1 is on
+// or dusk, 0 is off or dark; motion_sensitivity is 1 to 100 and
+// motion_level 0 to 4. It returns nil only when the camera shows the new
+// value.
+func (c *Client) SetSetting(ctx context.Context, mac string, lenses int, name string, value int) error {
+	return c.put(ctx, mac, "setting/"+url.PathEscape(name), map[string]any{"value": value, "lenses": lenses})
+}
+
+// Settings reads the settings of camera mac by the names of SetSetting, with
+// night_vision 0 auto, 1 off and 2 on. A setting that the camera does not
+// have is absent.
+func (c *Client) Settings(ctx context.Context, mac string) (map[string]int, error) {
+	var out map[string]int
+	err := c.do(ctx, http.MethodGet, mac, "settings", nil, &out)
+	return out, err
+}
+
+func (c *Client) put(ctx context.Context, mac, path string, body any) error {
+	data, err := json.Marshal(body)
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Content-Type", "application/json")
+	return c.do(ctx, http.MethodPut, mac, path, data, nil)
+}
+
+func (c *Client) do(ctx context.Context, method, mac, path string, data []byte, out any) error {
+	req, err := http.NewRequestWithContext(ctx, method,
+		c.base+"/control/"+url.PathEscape(mac)+"/"+path, bytes.NewReader(data))
+	if err != nil {
+		return err
+	}
+	if data != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return fmt.Errorf("gwellctl: %w", err)
 	}
 	defer resp.Body.Close()
-	data, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	data, _ = io.ReadAll(io.LimitReader(resp.Body, 4096))
 	if resp.StatusCode != http.StatusOK {
 		var e struct {
 			Error string `json:"error"`
@@ -69,7 +121,12 @@ func (c *Client) SetNightVision(ctx context.Context, mac string, lenses int, mod
 		if json.Unmarshal(data, &e) != nil || e.Error == "" {
 			e.Error = string(data)
 		}
-		return fmt.Errorf("gwellctl: night vision %s: %d %s", mac, resp.StatusCode, e.Error)
+		return fmt.Errorf("gwellctl: %s %s: %d %s", path, mac, resp.StatusCode, e.Error)
+	}
+	if out != nil {
+		if err := json.Unmarshal(data, out); err != nil {
+			return fmt.Errorf("gwellctl: %s %s: %w", path, mac, err)
+		}
 	}
 	return nil
 }

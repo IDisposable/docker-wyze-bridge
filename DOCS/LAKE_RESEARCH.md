@@ -62,7 +62,8 @@ does that signaling in Go, so go2rtc receives plain WebRTC/SRTP:
 - Send go2rtc's SDP offer through the gateway; return the answer to
   go2rtc. The gateway socket stays open as long as the stream.
 - On the open socket: pings every 3 s, camera ownership and quality
-  controls every 12 s (quality only for the first 100 s), token renewal.
+  controls every 12 s, token renewal. An `HL_BCP` can go down to 640x360
+  hours into a stream and stays there until the next quality control (#215).
 - The `sight-safe::check-user` action starts the video. It goes in a
   `data_stream` message with the `camera::resolution` property.
 - The top `camera::resolution` value is different for each model. `2k` gives
@@ -77,7 +78,9 @@ subscribes with the video's `subscribe` message and `stream_type: "audio"`.
 The camera needs no command: ha-wyzeapi#1041 played the sound of an
 `HL_PAN4` this way. The channel can also have the audio of another viewer
 who talks to the camera, and the camera's audio can have another `uid` than
-its video: 1 and 3 on `HL_BCP` (wyze-bridge-unifi). The bridge takes the audio
+its video. `HL_BCP` announces two audio streams: `uid` 1, the one of the
+video, gives no packets, and `uid` 3 has the sound (#161). `LakeAudioUID` of
+the model selects that one. For the other models the bridge takes the audio
 with the `uid` of the video. If there is none after 2 s, it takes the lowest
 `uid` below 10000, because viewers use higher ones.
 
@@ -104,14 +107,17 @@ test shows if it accepts sealed ones. The scheme (seitzbg, t0nyz0#2):
 ### Pan and tilt
 
 The actions go in a `data_stream` message as one object with
-`"cmd":"run_action"`, a `tid` and a `ts` (ha-wyzeapi#1041, `HL_PAN4`). Not
-tested with the bridge.
+`"cmd":"run_action"`, a `tid` and a `ts` (ha-wyzeapi#1041, `HL_PAN4`). They
+work with the bridge on `HL_PAN4`, `HL_BCP` (#161) and `ME_WCO3` (#141). On
+`HL_BCP` a step of 3 or 4 degrees does not turn the camera, and a step of 15
+degrees is 14 to 20 position units sideways and 9 to 14 up.
 
 | Action | Parameters | Effect |
 |---|---|---|
 | `camera-position::move-position` | `{"direction":"left","step":1000}` | Turns until the stop action |
 | `camera-position::stop-move-position` | `{}` | Stops the turn |
 | `camera-position::set-position` | `{"horizontal":h,"vertical":v}` | Goes to a position, in the units of the camera |
+| `siren::siren-on`, `siren::siren-off` | `{}` | The siren of `HL_BCP` (`LakeSiren`). Not tested |
 
 `POST /app/v2/waypoint/get_list` gives the waypoints saved in the Wyze app,
 in the same units.
@@ -132,17 +138,18 @@ in the same units.
 | `LakeResolution` | `lake_resolution` | `camera::resolution` value; empty is `2k` |
 | `LakeSealed` | `lake_sealed` | Seals the data stream payloads |
 | `LakeWakeup` | `lake_wakeup` | Sends `device/wakeup` before the join |
+| `LakeSiren` | none | Sends the siren command on the live session |
+| `LakeAudioUID` | none | The `uid` of the camera's sound; 0 is the `uid` of the video |
 
 ## Open questions
 
-- Which codec does `ME_WCO3` send? The browser played it through Agora's
-  Web SDK, so probably H.264 or VP8. Not verified. The bridge offers only
-  H.265 to the gateway.
-- Which audio codec does each camera send? The bridge offers Opus, G.711
-  and G.722.
+- Which audio codec does `ME_WCO3` send? The bridge offers Opus, G.711 and
+  G.722. `HL_PAN4` and `HL_BCP` use PCMU.
+- Do the audio packets of `HL_PAN4` have sound? The track is there (#161),
+  but nobody listened to it.
 - Does a mains-powered `ME_WCO3` need the wakeup call?
 - Does `ME_DB1` stream over Lake, and with which video codec?
-- Does `ME_WCO3` need the sealed data stream?
+
 - Does Lake permit one viewer only? The Wyze app dropped twice in 3 minutes
   while the bridge held an `HL_BCP` session (one test).
 

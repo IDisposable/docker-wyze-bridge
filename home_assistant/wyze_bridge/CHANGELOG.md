@@ -1,5 +1,106 @@
 # Changelog
 
+## 5.9.0
+
+The go2rtc fork pin moves from `c40482e` to `e0d813f`.
+
+**Changes**
+
+- **Video from the camera's own RTSP server**, for a Cam v3, Pan v3 or
+	Cam v4 whose firmware has it. Turn on RTSP in the camera's Advanced
+	Settings in the Wyze app, and put the address with the login in the
+	camera's **RTSP URL** option. The camera controls continue to work. If the
+	RTSP server fails, the camera goes back to the normal connection. Tested
+	on the video of a V3; tell us about the other models.
+- **TUTK cameras on another network**
+	([#216](https://github.com/IDisposable/docker-wyze-bridge/issues/216)):
+	when a camera such as the Cam v3 or Cam v4 is not on your network, the
+	bridge asks the TUTK servers for its address and connects to it over
+	the internet. A VPN or port forwarding is not necessary. If you set
+	`is_webrtc=true` in **Model Overrides** for this, remove it to try
+	TUTK. Some routers do not permit the connection; then a V4 goes to
+	WebRTC as before. Tested on a V3 and a V4, not on the Pan v2 or Pan v3.
+	Set **Cameras on Another Network** to off to stay on your network.
+- **Full-size H.264 substream**: set **Substream Codec** to `h264` for a
+	camera, and its `<cam_name>_sub` stream is H.264 in the full size of
+	the camera. It is for a camera that sends H.265, such as the Pan v4,
+	and an NVR that needs H.264, such as UniFi Protect
+	([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)).
+	The bridge converts the video only while someone watches, but this
+	uses much CPU. On a small host, set the camera's **Substream Width** to
+	1280 instead.
+- **Full resolution on the Doorbell V1**
+	([#101](https://github.com/IDisposable/docker-wyze-bridge/issues/101)):
+	quality `hd` gave 640x480. It is now 1728x1296, and `sd` is 640x480.
+- **Sound of the Bulb Cam Pan**
+	([#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161)):
+	the stream had a silent audio track, which also stopped Frigate
+	recordings. It now has the camera's sound. If you set **Audio** to off
+	for this, you can turn it on again.
+- **Siren of the Bulb Cam Pan**, when **Siren** is on in the options. It
+	works only while the camera's stream runs. Not tested on hardware yet.
+- **Camera controls for more cameras**. The controls of the OG are tested.
+	If a control on another model does not work, tell us the model and the
+	firmware:
+	- Siren, power, notifications and Reboot on the Cam Pan Duo, Cam Pan
+		Lite, Window Cam, OG Light, OG v2 and Window Bird Cam. The Doorbell
+		Duo has no siren. The spotlight of the Cam Pan Duo.
+	- Status light, IR lights, motion tagging and the dusk or dark setting
+		of night vision on the OG and the Cam Pan Duo.
+	- Night vision, IR lights, status light, motion tagging, siren and
+		battery level on the Battery Video Doorbell.
+	- Dusk or dark for night vision on the Pan v4 and the Bulb Cam Pan.
+	- Reboot on the OG and the OG 3X.
+	- Newer firmware of the Pan v4 and the Solar Cam Pan takes the light,
+		and on the Solar Cam Pan the siren, on the live stream. The bridge
+		now sends them there first.
+	- The camera page shows the current settings of these cameras that are
+		in the Wyze cloud.
+- **Camera settings panel**: the camera page has a bar below the video, and
+	its **Camera settings** button opens a panel with tabs. You see the
+	video while you change a setting, and you do not scroll. The pan and
+	tilt pad is on its own tab. A button pulses until the camera confirms the
+	setting.
+- **Faster settings on the OG and the Cam Pan Duo**: the panel now shows the
+	current values of these cameras. It connects to the camera's settings when
+	it opens, so a change does not have to wait for that. A change still takes
+	about 10 seconds, because the camera reports it late.
+- **New camera settings**, on the page, in MQTT and in Home Assistant. A
+	camera shows only the ones that it takes. They are tested on the V3, the
+	V4 and the OG:
+	- Date and time on the picture, the Wyze logo, recorded sound, and the
+		sensitivity of motion detection on most cameras.
+	- Motion sensitivity (1 to 5), wide dynamic range, night vision, date
+		and time, logo and recorded sound on the Doorbell Pro. Not tested on
+		a doorbell yet.
+	- Sound detection and its sensitivity on cameras such as the V3 and V4.
+	- Rotate 180 degrees on most Lake cameras, the Floodlight Pro, the OG
+		and the Cam Pan Duo.
+	- Spotlight brightness on the V4, Floodlight v2, Bulb Cam and others,
+		and a light that flashes with the siren.
+	- The lamp of the Bulb Cam Pan and Bulb Cam 2, as a light with
+		brightness, white temperature and color.
+	- Motion tracking on the Pan v4, Bulb Cam Pan and Solar Cam Pan,
+		speaker volume on the Battery Video Doorbell, and power saving on
+		that doorbell and the Solar Cam Pan.
+	- The siren of the Bulb Cam.
+- **New models**, not tested yet: Battery Cam Solar (`ME_BTC`), Cam v4
+	Lite (`HL_CAM4B`) and Bulb Cam 2 (`HL_BC2`), all over Lake.
+- **Lake cameras keep the top resolution**
+	([#215](https://github.com/IDisposable/docker-wyze-bridge/pull/215)):
+	a Bulb Cam Pan could go down to 640x360 hours into a stream and stay
+	there. The bridge now asks for the top resolution every 12 seconds.
+- **H.265 cameras in the web page**: a browser that does not play H.265
+	showed no picture. The page now plays the camera's substream there. If
+	the camera has none, its page says which option to set.
+- **Battery level on the camera page**, for a camera with a battery
+	([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)).
+- **Reconnect button on the dashboard**: a tile with no video shows it.
+	The bridge then looks for the camera and connects at once, without the
+	retry wait. **Restart Stream** on the camera page does the same.
+- **Commands in the debug log**: the log now shows each setting that you
+	change.
+
 ## 5.8.0
 
 The go2rtc fork pin moves from `b8b4713` to `c40482e`.

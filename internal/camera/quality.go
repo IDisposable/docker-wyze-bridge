@@ -109,7 +109,7 @@ func (m *Manager) SetQuality(ctx context.Context, name, quality string) (string,
 	if err != nil {
 		return "", err
 	}
-	if _, protocol := m.streamSourceFor(cam); protocol != "tutk" {
+	if !m.takesQuality(cam) {
 		return "", ErrQualityNotTUTK
 	}
 	effective := q
@@ -169,7 +169,6 @@ func (m *Manager) QualityRows() []QualityRow {
 	rows := make([]QualityRow, 0, len(cams))
 	for _, cam := range cams {
 		info := cam.GetInfo()
-		_, protocol := m.streamSourceFor(cam)
 		nick := info.Nickname
 		if nick == "" {
 			nick = cam.Name()
@@ -178,7 +177,7 @@ func (m *Manager) QualityRows() []QualityRow {
 			Name:     cam.Name(),
 			Nickname: nick,
 			Model:    info.ModelName(),
-			TUTK:     protocol == "tutk",
+			TUTK:     m.takesQuality(cam),
 			Saved:    m.SavedQuality(cam),
 			Default:  m.cfg.CamQuality(cam.Name()),
 			Quality:  cam.GetQuality(),

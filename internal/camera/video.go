@@ -256,6 +256,17 @@ func (c *Camera) retryBackoff() time.Duration {
 	return d
 }
 
+// resetRetry starts the retry waits of the camera from the beginning.
+// The restart that the caller does counts as the last one.
+func (c *Camera) resetRetry(now time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.ErrorCount = 0
+	c.videoFailStreak = 0
+	c.stuckPolls = 0
+	c.lastRestart = now
+}
+
 // freshConnectError reports a failed dial nothing has healed: the
 // last error was a connect failure, no video has arrived since, and
 // it's recent enough that something is still asking and still not
@@ -274,7 +285,8 @@ func (c *Camera) freshConnectError(now time.Time) bool {
 }
 
 // dialGrace is the time that a dial can take before it gives video or an
-// error. The steps of a TUTK dial have a limit of 5 s each.
+// error. The steps of a TUTK dial have a limit of 5 s each, and the search
+// for a camera on another network 11 s.
 const dialGrace = 30 * time.Second
 
 // dialing reports a player that connected after the last error, so go2rtc
@@ -301,7 +313,7 @@ func (m *Manager) restartIfFrozen(cam *Camera, cur Video, connected bool, consum
 	if cur != VideoNoVideo || !connected || consumers == 0 {
 		return
 	}
-	if _, protocol := m.streamSourceFor(cam); protocol != "tutk" && protocol != "webrtc" && protocol != "lake" {
+	if _, protocol := m.streamSourceFor(cam); protocol != "tutk" && protocol != "rtsp" && protocol != "webrtc" && protocol != "lake" {
 		return
 	}
 	m.restartStream(cam, "connected but silent", now, frozenRestartGap)
@@ -325,14 +337,19 @@ func (m *Manager) restartIfFrozen(cam *Camera, cur Video, connected bool, consum
 // Each restart that doesn't bring video back doubles the wait before
 // the next (retryBackoff), and a camera the LAN resolver can't hear
 // at all is skipped: two sweeps with no answer to its MAC means it
-// isn't here and the dial would fail the same way.
+// isn't here and the dial would fail the same way. A camera that go2rtc
+// can find on another network is not skipped (HasRemote).
 //
 // A player that connected after the failed dial has started a new dial. A
 // restart would drop that player, and go2rtc would dial the camera a second
 // time while the first dial still runs. So the failure counts, but the
 // stream stays, unless the protocol changes.
 func (m *Manager) retryIfStalled(cam *Camera, hasVideo bool, consumers int, now time.Time) {
-	if cam.GetState() != StateStreaming || cam.Snapshot().LanAbsent {
+	if cam.GetState() != StateStreaming {
+		return
+	}
+	info := cam.GetInfo()
+	if cam.Snapshot().LanAbsent && !(info.IsTutkStreamer() && info.HasRemote()) {
 		return
 	}
 
@@ -373,6 +390,11 @@ func (m *Manager) retryIfStalled(cam *Camera, hasVideo bool, consumers int, now 
 	if newDialFailure {
 		_, protocol := m.streamSourceFor(cam)
 		switch protocol {
+		case "rtsp":
+			if m.recordRouteFailureAt(cam, protocol, now) {
+				reason = "left the RTSP server after repeated failures"
+				switched = true
+			}
 		case "tutk", "gwell":
 			if m.recordRouteFailureAt(cam, protocol, now) {
 				reason = "promoted to WebRTC after repeated failures"
@@ -466,7 +488,9 @@ func ConnectError(msg string) bool {
 		strings.Contains(lower, "timeout waiting for response") ||
 		strings.Contains(lower, "i/o timeout") ||
 		strings.Contains(lower, "connection refused") ||
+		strings.Contains(lower, "no route to host") ||
 		strings.Contains(lower, "bad handshake") ||
+		rtspLoginRefused(lower) ||
 		strings.Contains(lower, "get_streams") ||
 		strings.Contains(lower, "502 bad gateway") ||
 		strings.Contains(lower, "503 service unavailable")
@@ -593,6 +617,10 @@ func (m *Manager) RecordStreamError(ctx context.Context, name, msg string) {
 	}
 	if old != cur && m.onVideoChange != nil {
 		m.onVideoChange(cam, old, cur)
+	}
+	if protocol == "rtsp" && rtspLoginRefused(msg) {
+		m.leaveRefusedRTSP(ctx, cam, now)
+		return
 	}
 	if !strings.Contains(msg, "discovery timeout") {
 		return

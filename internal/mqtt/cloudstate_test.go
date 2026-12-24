@@ -1,6 +1,7 @@
 package mqtt
 
 import (
+	"context"
 	"maps"
 	"testing"
 
@@ -8,6 +9,7 @@ import (
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
 )
 
 func recordingClient() (*Client, map[string]string) {
@@ -116,7 +118,8 @@ func TestDeviceMgmtDiscovery(t *testing.T) {
 	}{
 		{"ME_WCO3", true, true, true, true},
 		{"ME_WCO3", false, true, false, true},
-		{"HL_BCP", true, true, false, false},
+		{"HL_BCP", true, true, true, false},
+		{"HL_BCP", false, true, false, false},
 	} {
 		c, got := recordingClient()
 		c.sirenEnabled = tt.sirenEnabled
@@ -133,10 +136,24 @@ func TestDeviceMgmtDiscovery(t *testing.T) {
 
 	c, got := recordingClient()
 	c.PublishDiscovery(camera.NewCamera(wyzeapi.CameraInfo{Name: "og", MAC: "CCDD", Model: "GW_GC1"}, "hd", true, false))
-	if p, ok := got["homeassistant/button/CCDD_reboot/config"]; !ok || p != "" {
-		t.Errorf("OG: reboot config = %q, want removed", p)
+	if got["homeassistant/button/CCDD_reboot/config"] == "" {
+		t.Error("OG: no reboot")
 	}
 	if got["homeassistant/switch/CCDD_status_light/config"] != "" {
-		t.Error("OG: status light")
+		t.Error("OG: status light with no gwell-proxy")
+	}
+	c.gwell = nopGwell{}
+	c.PublishDiscovery(camera.NewCamera(wyzeapi.CameraInfo{Name: "og", MAC: "CCDD", Model: "GW_GC1"}, "hd", true, false))
+	for _, topic := range []string{"switch/CCDD_status_light", "switch/CCDD_motion_tagging", "select/CCDD_night_trigger"} {
+		if got["homeassistant/"+topic+"/config"] == "" {
+			t.Errorf("OG with gwell-proxy: no %s", topic)
+		}
 	}
 }
+
+type nopGwell struct{}
+
+func (nopGwell) SetNightVision(context.Context, string, int, wyzectl.NightVisionMode) error {
+	return nil
+}
+func (nopGwell) SetSetting(context.Context, string, int, string, int) error { return nil }

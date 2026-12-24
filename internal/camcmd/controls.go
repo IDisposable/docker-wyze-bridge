@@ -1,0 +1,321 @@
+package camcmd
+
+import (
+	"context"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
+)
+
+// Paths says which ways to a camera the bridge has.
+type Paths struct {
+	Info wyzeapi.CameraInfo
+	// TUTK is a session of the camera's own stream or of its light stream.
+	TUTK  bool
+	Cloud bool
+	Gwell bool // gwell-proxy runs
+}
+
+// Has says whether Set has a command for property on the camera.
+func (p Paths) Has(property string) bool {
+	spec, ok := settings[property]
+	if !ok {
+		return false
+	}
+	info := p.Info
+	switch property {
+	case "spotlight":
+		return info.HasLight()
+	case "siren":
+		return p.TUTK || info.HasLakeSiren() || p.Cloud && info.HasCloudSiren()
+	case "spotlight_brightness":
+		if p.Cloud && info.Model == "HL_CAM4" {
+			return true
+		}
+	case "motion_detection", "notifications":
+		if p.Cloud {
+			return true
+		}
+	}
+	return p.TUTK && spec.hasLocal(info) ||
+		p.Cloud && info.HasCloudSetting(property) ||
+		p.Gwell && spec.gwell != nil && info.HasGwellSetting(property)
+}
+
+func (s setting) hasLocal(info wyzeapi.CameraInfo) bool {
+	return s.local != nil && (s.models == nil || s.models(info.Model))
+}
+
+// Groups are the tabs of the settings panel, in order.
+var Groups = []string{Picture, Motion, Light, Device}
+
+const (
+	Picture = "Picture"
+	Motion  = "Detection"
+	Light   = "Light"
+	Device  = "Camera"
+)
+
+// Option is one value of a control, shown as a button.
+type Option struct {
+	Value, Label, Hint string
+	Confirm            string // question before the value is sent
+}
+
+// Control is how the pages and Home Assistant show a setting. It has
+// Options, a number range, or Color.
+type Control struct {
+	Property, Label, Group string
+	Options                []Option
+	Min, Max, Step         int
+	Unit                   string
+	Color                  bool // #rrggbb
+	// Icon is for the Home Assistant entity of a setting that needs no
+	// special entity; "" is one that the mqtt package builds itself.
+	Icon string
+	// Reported: only a TUTK camera that reports the setting has it.
+	Reported bool
+}
+
+// Switch says whether the values are on and off.
+func (c Control) Switch() bool {
+	return len(c.Options) == 2 && c.Options[0].Value == "on" && c.Options[1].Value == "off"
+}
+
+var onOffOptions = []Option{{Value: "on", Label: "On"}, {Value: "off", Label: "Off"}}
+
+// motionLevels is the highest motion_level. The camera counts from 0, the
+// highest, down to the lowest.
+const motionLevels = 5
+
+// Controls are the settings of a camera in the order of the panel.
+var Controls = []Control{
+	{Property: "night_vision", Label: "Night vision", Group: Picture, Options: []Option{
+		{Value: "auto", Label: "Auto"}, {Value: "on", Label: "On"}, {Value: "off", Label: "Off"}}},
+	{Property: "night_trigger", Label: "Auto turns on at", Group: Picture, Reported: true, Options: []Option{
+		{Value: "dusk", Label: "Dusk", Hint: "Night vision on Auto switches on early, at dusk"},
+		{Value: "dark", Label: "Dark", Hint: "Night vision on Auto switches on when it is dark"}}},
+	{Property: "irled", Label: "IR LED", Group: Picture, Options: onOffOptions},
+	{Property: "ir_range", Label: "IR range", Group: Picture, Reported: true, Options: []Option{
+		{Value: "far", Label: "Far", Hint: "The far IR LEDs only"},
+		{Value: "near", Label: "Near", Hint: "The near IR LEDs only"},
+		{Value: "off", Label: "Off"}}},
+	{Property: "hor_flip", Label: "Flip horizontal", Group: Picture, Options: onOffOptions},
+	{Property: "ver_flip", Label: "Flip vertical", Group: Picture, Options: onOffOptions},
+	{Property: "rotate", Label: "Rotate 180\u00b0", Group: Picture, Options: onOffOptions, Icon: "mdi:rotate-3d-variant"},
+	{Property: "time_watermark", Label: "Date and time", Group: Picture, Options: onOffOptions, Icon: "mdi:clock-outline"},
+	{Property: "logo_watermark", Label: "Logo", Group: Picture, Options: onOffOptions, Icon: "mdi:watermark"},
+	{Property: "wdr", Label: "Wide dynamic range", Group: Picture, Options: onOffOptions, Icon: "mdi:hdr"},
+	{Property: "bitrate", Label: "Bitrate", Group: Picture, Min: 1, Max: 1000, Unit: "kbps"},
+	{Property: "fps", Label: "FPS", Group: Picture, Min: 1, Max: 30},
+
+	{Property: "motion_detection", Label: "Motion detection", Group: Motion, Options: onOffOptions},
+	{Property: "motion_sensitivity", Label: "Motion sensitivity", Group: Motion, Min: 1, Max: 100, Unit: "%", Icon: "mdi:motion-sensor"},
+	{Property: "motion_level", Label: "Motion sensitivity", Group: Motion, Min: 1, Max: motionLevels, Icon: "mdi:motion-sensor"},
+	{Property: "motion_tagging", Label: "Motion tagging", Group: Motion, Options: onOffOptions},
+	{Property: "motion_tracking", Label: "Motion tracking", Group: Motion, Options: onOffOptions, Icon: "mdi:radar"},
+	{Property: "sound_detection", Label: "Sound detection", Group: Motion, Options: onOffOptions, Icon: "mdi:ear-hearing"},
+	{Property: "sound_sensitivity", Label: "Sound sensitivity", Group: Motion, Min: 1, Max: 100, Unit: "%", Icon: "mdi:volume-vibrate"},
+	{Property: "notifications", Label: "Notifications", Group: Motion, Options: onOffOptions},
+
+	{Property: "spotlight", Label: "Spotlight", Group: Light, Options: onOffOptions},
+	{Property: "spotlight_brightness", Label: "Spotlight brightness", Group: Light, Min: 1, Max: 100, Unit: "%", Icon: "mdi:brightness-6"},
+	{Property: "siren_light", Label: "Flash with the siren", Group: Light, Options: onOffOptions, Icon: "mdi:alarm-light"},
+	{Property: "bulb", Label: "Bulb", Group: Light, Options: onOffOptions},
+	{Property: "bulb_brightness", Label: "Bulb brightness", Group: Light, Min: 1, Max: 100, Unit: "%"},
+	{Property: "bulb_temperature", Label: "Bulb white", Group: Light, Min: 2700, Max: 6500, Step: 100, Unit: "K"},
+	{Property: "bulb_color", Label: "Bulb color", Group: Light, Color: true},
+
+	{Property: "status_light", Label: "Status light", Group: Device, Options: onOffOptions},
+	{Property: "record_sound", Label: "Record sound", Group: Device, Options: onOffOptions, Icon: "mdi:microphone"},
+	{Property: "speaker_volume", Label: "Speaker volume", Group: Device, Min: 0, Max: 100, Unit: "%", Icon: "mdi:volume-high"},
+	{Property: "power_saving", Label: "Power saving", Group: Device, Options: onOffOptions, Icon: "mdi:leaf"},
+	{Property: "siren", Label: "Siren", Group: Device, Options: []Option{
+		{Value: "on", Label: "On", Confirm: "Sound the siren?"}, {Value: "off", Label: "Off"}}},
+}
+
+// lightSetting says whether the property is of the camera's own light.
+func lightSetting(property string) bool {
+	return slices.Contains([]string{"spotlight", "spotlight_brightness", "siren_light"}, property)
+}
+
+func init() {
+	for name, spec := range map[string]setting{
+		"time_watermark":     onOffSetting("time_watermark", nil),
+		"logo_watermark":     onOffSetting("logo_watermark", nil),
+		"record_sound":       onOffSetting("record_sound", nil),
+		"sound_detection":    onOffSetting("sound_detection", newAlarms),
+		"motion_sensitivity": percentSetting("motion_sensitivity"),
+		"sound_sensitivity":  percentSetting("sound_sensitivity"),
+		"rotate":             {parse: parseWord, gwell: gwellSetting("rotate")},
+		"wdr":                {parse: parseWord, gwell: gwellSetting("wdr")},
+		"motion_level": {parse: parseNumber(1, motionLevels),
+			gwell: func(ctx context.Context, g Gwell, info wyzeapi.CameraInfo, v value) error {
+				return g.SetSetting(ctx, info.MAC, info.GwellLenses(), "motion_level", motionLevels-v.n)
+			}},
+		"motion_tracking": {parse: parseWord, models: panModels,
+			local: func(ctx context.Context, l Local, cam string, v value) error {
+				return l.SetMotionTracking(ctx, cam, v.n == 1)
+			}},
+		"spotlight_brightness": {
+			parse:  parseNumber(1, 100),
+			models: integratedLight,
+			local: func(ctx context.Context, l Local, cam string, v value) error {
+				return l.SetLight(ctx, cam, wyzectl.LightInfo{Brightness: &v.n})
+			},
+			cloud: func(c Cloud, info wyzeapi.CameraInfo, v value) error {
+				if info.Model != "HL_CAM4" {
+					return wyzeapi.ErrNotSupported
+				}
+				return c.SetProperty(info, "P1067", v.publish)
+			},
+		},
+		"siren_light": {
+			parse:  parseWord,
+			models: integratedLight,
+			local: func(ctx context.Context, l Local, cam string, v value) error {
+				on := v.n == 1
+				return l.SetLight(ctx, cam, wyzectl.LightInfo{FlashWithSiren: &on})
+			},
+		},
+		"bulb":             {parse: parseWord},
+		"bulb_brightness":  {parse: parseNumber(1, 100)},
+		"bulb_temperature": {parse: parseNumber(2700, 6500)},
+		"bulb_color":       {parse: parseColor},
+		"speaker_volume":   {parse: parseNumber(0, 100)},
+		"power_saving":     {parse: parseWord},
+	} {
+		settings[name] = spec
+	}
+}
+
+func onOffSetting(name string, models func(string) bool) setting {
+	return setting{
+		parse:  parseWord,
+		models: models,
+		local: func(ctx context.Context, l Local, cam string, v value) error {
+			return l.SetSwitch(ctx, cam, name, v.n == 1)
+		},
+		gwell: gwellSetting(name),
+	}
+}
+
+func percentSetting(name string) setting {
+	return setting{
+		parse:  parseNumber(1, 100),
+		models: newAlarms,
+		local: func(ctx context.Context, l Local, cam string, v value) error {
+			return l.SetPercent(ctx, cam, name, v.n)
+		},
+		gwell: func(ctx context.Context, g Gwell, info wyzeapi.CameraInfo, v value) error {
+			return g.SetSetting(ctx, info.MAC, info.GwellLenses(), name, v.n)
+		},
+	}
+}
+
+// newAlarms is false for the models with the old alarm commands, whose
+// sensitivity has another scale. go2rtc refuses them too.
+func newAlarms(model string) bool {
+	return !slices.Contains([]string{"WYZEDB3", "WVOD1", "HL_WCO2", "WYZEC1"}, model)
+}
+
+// integratedLight is the models whose light settings go over TUTK.
+func integratedLight(model string) bool { return model == "HL_CFL2" || model == "HL_BC" }
+
+func panModels(model string) bool { return wyzeapi.CameraInfo{Model: model}.IsPanCam() }
+
+var colorPattern = regexp.MustCompile(`^#[0-9a-f]{6}$`)
+
+// parseColor takes #rrggbb.
+func parseColor(raw string) (value, bool) {
+	c := strings.ToLower(strings.TrimSpace(raw))
+	return value{publish: c}, colorPattern.MatchString(c)
+}
+
+// ParamValues turns the K10020 values of the settings in this file into
+// their published values. A setting that the camera does not report is
+// absent.
+func ParamValues(params map[string]any) map[string]string {
+	out := map[string]string{}
+	for id, name := range map[string]string{
+		"8": "time_watermark", "15": "sound_detection", "26": "record_sound", "47": "logo_watermark",
+	} {
+		switch n, _ := paramInt(params[id]); n {
+		case 1:
+			out[name] = "on"
+		case 2:
+			out[name] = "off"
+		}
+	}
+	for id, name := range map[string]string{"23": "motion_sensitivity", "24": "sound_sensitivity"} {
+		// The camera's scale is 1 to 255.
+		if n, ok := paramInt(params[id]); ok && n >= 1 && n <= 255 {
+			out[name] = strconv.Itoa((n*100 + 254) / 255)
+		}
+	}
+	return out
+}
+
+// GwellValues turns the settings that gwell-proxy read into the published
+// values of the settings that the camera takes over Gwell.
+func GwellValues(info wyzeapi.CameraInfo, read map[string]int) map[string]string {
+	out := map[string]string{}
+	for name, n := range read {
+		if !info.HasGwellSetting(name) {
+			continue
+		}
+		words := []string{"off", "on"}
+		switch name {
+		case "motion_sensitivity":
+			out[name] = strconv.Itoa(n)
+			continue
+		case "motion_level":
+			out[name] = strconv.Itoa(motionLevels - n)
+			continue
+		case "night_vision":
+			words = []string{"auto", "off", "on"}
+		case "night_trigger":
+			words = []string{string(wyzectl.NightTriggerDark), string(wyzectl.NightTriggerDusk)}
+		}
+		if n >= 0 && n < len(words) {
+			out[name] = words[n]
+		}
+	}
+	return out
+}
+
+// LightValues turns the state of the camera's own light into the published
+// values.
+func LightValues(info wyzectl.LightInfo) map[string]string {
+	out := map[string]string{}
+	word := func(name string, on *bool) {
+		if on != nil {
+			out[name] = "off"
+			if *on {
+				out[name] = "on"
+			}
+		}
+	}
+	word("spotlight", info.On)
+	word("siren_light", info.FlashWithSiren)
+	if info.Brightness != nil {
+		out["spotlight_brightness"] = strconv.Itoa(*info.Brightness)
+	}
+	return out
+}
+
+// paramInt reads a JSON number or numeric string.
+func paramInt(v any) (int, bool) {
+	switch x := v.(type) {
+	case float64:
+		return int(x), x == float64(int(x))
+	case string:
+		n, err := strconv.Atoi(x)
+		return n, err == nil
+	}
+	return 0, false
+}

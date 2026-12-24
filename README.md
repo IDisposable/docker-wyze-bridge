@@ -73,8 +73,9 @@ complete page. Metrics are also exposed as JSON at `/api/metrics`.
 Four streaming paths, picked automatically per camera — you don't
 configure the path, the bridge routes based on the model.
 
-- **TUTK** — go2rtc's built-in `wyze://` source. Direct LAN P2P (or
-  cloud-relayed P2P if the camera is remote) for most of the fleet.
+- **TUTK** — go2rtc's built-in `wyze://` source. Direct LAN P2P for most of
+  the fleet. See [Cameras on another network](#cameras-on-another-network)
+  for a camera that is not on the bridge's LAN.
 - **Gwell P2P** — `gwell-proxy` sidecar handles Wyze's newer
   Gwell/IoTVideo LAN-direct UDP protocol. Used by each camera with a
   `GW_` ID except the Doorbell Pro, also when its ID is not in the
@@ -113,24 +114,28 @@ configure the path, the bridge routes based on the model.
 | Wyze Cam Floodlight V2 (2K) | `HL_CFL2` | TUTK / WebRTC | Confirmed over WebRTC; TUTK finds the camera's port by a sweep (see [Floodlight V2](#floodlight-v2-hl_cfl2)) |
 | Wyze Bulb Cam | `HL_BC` | WebRTC | Confirmed on FW 21.1.7.1256, 2K at quality `hd` (see [Bulb Cam](#bulb-cam-hl_bc)) |
 | Wyze Cam Pan | `WYZECP1_JEF` | TUTK (no DTLS) | Not yet on TUTK SDK 3.1.10 firmware ([#203](https://github.com/IDisposable/docker-wyze-bridge/issues/203)) |
-| Wyze Cam Pan V2 | `HL_PAN2` | TUTK | Should work |
+| Wyze Cam Pan V2 | `HL_PAN2` | TUTK / WebRTC | One confirmed over WebRTC with `MODEL_OVERRIDES=HL_PAN2:is_webrtc=true` ([#203](https://github.com/IDisposable/docker-wyze-bridge/issues/203)); TUTK should work |
 | Wyze Cam Pan V3 | `HL_PAN3` | TUTK | Mostly working |
 | Wyze Cam Pan Pro (2K) | `HL_PANP` | TUTK | Should work |
-| Wyze Cam Pan v4 | `HL_PAN4` | Lake (Agora) | Not tested yet, 4K HEVC (see [Lake cameras](#lake-cameras-hl_pan4-hl_bcp-me_wco3)) |
-| Wyze Bulb Cam Pan | `HL_BCP` | Lake (Agora) | Not tested yet, 2K HEVC |
-| Wyze Solar Cam Pan | `ME_WCO3` | Lake (Agora) | Video confirmed ([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)) |
+| Wyze Cam Pan v4 | `HL_PAN4` | Lake (Agora) | Confirmed, 4K HEVC ([#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161), see [Lake cameras](#lake-cameras-hl_pan4-hl_bcp-me_wco3)) |
+| Wyze Bulb Cam Pan | `HL_BCP` | Lake (Agora) | Confirmed, 2K HEVC ([#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161)) |
+| Wyze Solar Cam Pan | `ME_WCO3` | Lake (Agora) | Confirmed ([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)) |
 | Wyze Cam Pan Duo | `GW_DUO` | Gwell P2P / WebRTC | Confirmed ([#177](https://github.com/IDisposable/docker-wyze-bridge/issues/177)): both lenses in one 2304x2592 picture. `MODEL_OVERRIDES=GW_DUO:is_webrtc=true` selects WebRTC |
 | Wyze Cam Pan Lite | `GW_PANOG` | Gwell P2P | Not tested yet |
 | Wyze Cam Outdoor | `WVOD1` | TUTK via base station | Should work |
 | Wyze Cam Outdoor V2 | `HL_WCO2` | TUTK | Should work |
-| Wyze Cam Doorbell V1 | `WYZEDB3` | TUTK | Fixed in go2rtc in 5.7.0, not tested yet ([#101](https://github.com/IDisposable/docker-wyze-bridge/issues/101)) |
+| Wyze Cam Doorbell V1 | `WYZEDB3` | TUTK | Confirmed, 1728x1296 at quality `hd` ([#101](https://github.com/IDisposable/docker-wyze-bridge/issues/101)) |
 | Wyze Cam Doorbell V2 (2K) | `HL_DB2` | TUTK | Confirmed |
 | Wyze Video Doorbell Pro | `GW_BE1` | WebRTC | **Confirmed 2026-04-20** |
 | Wyze Video Doorbell Pro 2 | `AN_RDB1` | WebRTC | Expected (same lineage) |
 | Wyze Video Doorbell Duo | `GW_DBD` | Gwell P2P | Not tested yet. WebRTC connects but gives no video ([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170)) |
 | Wyze Battery Video Doorbell | `ME_DB1` | Lake (Agora) | Not tested yet ([#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162)) |
+| Wyze Battery Cam Solar | `ME_BTC` | Lake (Agora) | Not tested yet |
+| Wyze Cam v4 Lite | `HL_CAM4B` | Lake (Agora) | Not tested yet |
+| Wyze Bulb Cam 2 | `HL_BC2` | Lake (Agora) | Not tested yet |
 | Wyze Cam OG | `GW_GC1` | Gwell P2P | Confirmed (FW 1.1.0.123) |
 | Wyze Cam OG Telephoto 3X | `GW_GC2` | Gwell P2P | Not tested yet |
+| Wyze Cam OG Light, OG v2, Window Bird Cam | `GW_GC1B`, `GW_OG2`, `GW_WBDC` | Gwell P2P | Not tested yet |
 | Wyze Window Cam | `GW_WC` | Gwell P2P | LAN-direct |
 | Wyze Battery Cam Pro | `AN_RSCW` | — | Not supported |
 | Wyze Cam Floodlight Pro (2K) | `LD_CFP` | WebRTC | Confirmed |
@@ -183,6 +188,39 @@ fallback streams the camera over WebRTC. The light needs TUTK.
 `MODEL_OVERRIDES=<MODEL>:port_sweep=true` turns the sweep on for
 another model, `HL_CFL2:port_sweep=false` turns it off.
 
+### RTSP server of the camera (V3, Pan v3, V4)
+
+Wyze added an RTSP server to the normal firmware of the
+[Cam v3 and Pan v3](https://forums.wyze.com/t/wyze-firmware-updates-2-2-2026/340669)
+(4.36.16 and 4.50.16) and to a
+[Cam v4 beta](https://forums.wyze.com/t/wyze-cam-v4-firmware-beta-test-7-27-2026/344026)
+(4.52.17). The bridge can take the video from it, in place of TUTK:
+
+1. In the Wyze app, turn on RTSP in the camera's Advanced Settings.
+2. Give the camera a fixed IP address in your router.
+3. Set the address that the app shows, with the login in front:
+
+```bash
+RTSP_URL_COOP=rtsp://user:password@192.168.1.20:554/stream0
+```
+
+In the HA add-on, it is `rtsp_url` in `camera.options`.
+
+- An `rtsps://` address (port 322) also works. The bridge does not check the
+  camera's certificate, because it is self-signed.
+- You can type the `@` of a password as it is. Type a `%` as `%25`.
+- A V3 sends H.264 1080p at 15 fps, and 640x360 on `/stream1`. Quality `sd`
+  and `SUBSTREAM` use `/stream1`.
+- With audio off, the camera uses TUTK. Its RTSP server does not send video
+  without audio.
+- The camera controls, pan and tilt, and voice messages still use TUTK.
+- After `TUTK_FALLBACK_THRESHOLD` failures, or one refused login, the camera
+  goes back to TUTK. **Reconnect** on the camera page tries RTSP again. After
+  some refused logins the camera refuses all RTSP connections for a minute
+  or more.
+- The URL also works for another RTSP server of the camera, such as the old
+  RTSP firmware.
+
 ### Bulb Cam (`HL_BC`)
 
 The Bulb Cam streams over WebRTC, like the Doorbell Pro. TUTK
@@ -204,14 +242,14 @@ picture can take 20 s or more.
 
 - **HEVC.** The cameras send H.265: up to 3840x2160 on the Pan v4 and
   2560x1440 on the Bulb Cam Pan. Not all browsers play it. For an H.264
-  stream, set `SUBSTREAM=true` or `SUBSTREAM_WIDTH` and use
-  `<cam>_sub`.
+  stream, use `<cam>_sub`: set `SUBSTREAM_CODEC_<CAM>=h264` for the full
+  size, or `SUBSTREAM=true` or `SUBSTREAM_WIDTH` for a small one. The
+  WebUI plays `<cam>_sub` in a browser that does not play H.265.
 - **Bundled go2rtc only.** An external go2rtc (`GO2RTC_URL`) must be the
   [IDisposable/go2rtc](https://github.com/IDisposable/go2rtc) fork on the
   same host.
-- **Audio.** The camera's sound is in the stream. It is not tested on
-  hardware yet. `AUDIO=false` or `AUDIO_<CAM>=false` leaves it out.
-  There is no talk-back on this path.
+- **Audio.** The camera's sound is in the stream. `AUDIO=false` or
+  `AUDIO_<CAM>=false` leaves it out. There is no talk-back on this path.
 - **Pan and tilt while the stream runs.** The commands go through the
   live session, so open the live view first. The camera does not report
   its position: a step is a short turn, there is no home position, and
@@ -288,6 +326,27 @@ uses a new pin when gwell-proxy next connects to it. REST: `POST
 | `LAN_IP_SWEEP` | `true` | Allow the last-resort ARP sweep (paced, capped at a `/22`, throttled so an absent camera can't flood the LAN) |
 | `LAN_IP_RECHECK` | `2m` | How often streaming cameras are re-verified; `0` disables |
 
+### Cameras on another network
+
+When a TUTK camera does not answer on the LAN, go2rtc asks the TUTK
+servers for its address and connects to it over the internet. Video and
+controls work as on the LAN. No port forwarding is necessary. The first
+picture takes about 10 seconds.
+
+- The camera must use DTLS. Current firmware does.
+- Video and commands go between the bridge and the camera with DTLS
+  encryption. The TUTK servers get the camera's ID and a hash of its key, not
+  the video.
+- Some routers do not permit a direct connection. The bridge then moves the
+  camera to WebRTC after `TUTK_FALLBACK_THRESHOLD` failures, if Wyze serves
+  the model over WebRTC. For a V3, use a VPN.
+- With `GO2RTC_URL`, the external go2rtc must be our fork. AlexxIT's go2rtc
+  ignores the option.
+
+| Variable | Default | Description |
+| -------- | ------- | ----------- |
+| `TUTK_REMOTE` | `true` | Connect to TUTK cameras on another network; `false` keeps TUTK on the LAN |
+
 ### Dashboard
 
 The dashboard follows your OS light/dark setting; the ◐ button in
@@ -312,41 +371,64 @@ own flip settings (see the detail page).
 
 ### Camera controls
 
-The detail page has a control for each MQTT command. A control shows
-only for a camera that can take it, with the same rules as the MQTT
-discovery entities:
+The bar below the video has the stream and recording buttons.
+**⚙ Camera settings** opens a panel with the settings of the camera, on
+tabs. The video stays in view, and the browser remembers the panel and its
+tab. Esc closes it.
+
+There is a control for each MQTT command. A control shows only for a
+camera that can take it, with the same rules as the MQTT discovery
+entities:
 
 | Control | Shows for | Sent through |
 |---|---|---|
 | Stop / Start (stream), Restart Stream | All cameras | go2rtc |
 | HD / SD, Audio on / off | All cameras | go2rtc |
 | Flip horizontal, flip vertical, bitrate, FPS, Take photo | TUTK cameras | the camera's TUTK session |
-| Status light, IR LED, motion tagging | TUTK cameras, and the devicemgmt models but the OG and OG 3X. No IR LED on Floodlight Pro | the camera's TUTK session, or the Wyze cloud for a devicemgmt model |
-| Auto night vision turns on at dusk / dark | A TUTK camera that reports the setting (V3, V4), when the live view is open | the camera's TUTK session |
+| Status light, IR LED, motion tagging | TUTK cameras, the devicemgmt models with no `GW_` code, the OG and the Cam Pan Duo. No IR LED on Floodlight Pro | the camera's TUTK session, the Wyze cloud for a devicemgmt model, or a Gwell control session |
+| Auto night vision turns on at dusk / dark | A TUTK camera that reports the setting (V3, V4), when the live view is open. Also the Pan v4, Bulb Cam Pan, V4 Lite, OG and Cam Pan Duo | the camera's TUTK session, the Wyze cloud, or a Gwell control session |
 | IR range (far / near / off) | A TUTK camera that reports far and near IR LEDs, when the live view is open | the camera's TUTK session |
-| Night vision (auto / on / off) | TUTK cameras, the devicemgmt models but the OG 3X, and the Cam Pan Duo | TUTK, the Wyze cloud for a devicemgmt model, or a Gwell control session (some seconds, up to about a minute) |
+| Night vision (auto / on / off) | TUTK cameras, the devicemgmt models with no `GW_` code, the OG, the Cam Pan Duo and the Doorbell Pro | TUTK, the Wyze cloud for a devicemgmt model, or a Gwell control session (some seconds, up to about a minute) |
+| Date and time, logo, record sound, motion sensitivity | The same cameras as the status light, and the Doorbell Pro (sensitivity 1 to 5). No motion sensitivity on the V1, Outdoor Cam, Outdoor Cam v2 and Doorbell V1 | the camera's TUTK session, the Wyze cloud, or a Gwell control session |
+| Wide dynamic range | The Doorbell Pro | a Gwell control session |
+| Sound detection, sound sensitivity | TUTK cameras but the V1, Outdoor Cam, Outdoor Cam v2 and Doorbell V1. The Pan v4 and Bulb Cam Pan have only the sensitivity | the camera's TUTK session, or the Wyze cloud |
+| Rotate 180 degrees | Lake cameras but the Battery Video Doorbell, the Floodlight Pro, the OG and the Cam Pan Duo | the Wyze cloud or a Gwell control session |
 | Motion detection | TUTK cameras, and all cameras through the cloud | TUTK first, then the Wyze cloud |
 | Notifications | All cameras | Wyze cloud |
-| Spotlight | A camera with its own light or a light accessory, not the garage door controller | TUTK first, then the Wyze cloud |
-| Siren | TUTK cameras, and the devicemgmt models with a siren, with `SIREN_ENABLED=true` | TUTK first, then the Wyze cloud |
+| Spotlight | A camera with its own light or a light accessory, not the garage door controller | TUTK or the Lake session first, then the Wyze cloud |
+| Spotlight brightness | The V4, Floodlight v2, Bulb Cam, and the Lake cameras with a light | TUTK, or the Wyze cloud |
+| Flash with the siren | Floodlight v2, Bulb Cam, Floodlight Pro, and the Lake cameras with a light | TUTK, or the Wyze cloud |
+| Bulb, with brightness, white and color | Bulb Cam Pan and Bulb Cam 2 | Wyze cloud |
+| Speaker volume | Battery Video Doorbell | Wyze cloud |
+| Power saving | Battery Video Doorbell, Solar Cam Pan | Wyze cloud |
+| Siren | TUTK cameras, and the devicemgmt models with a siren, with `SIREN_ENABLED=true`. The Bulb Cam Pan, V4 Lite, Bulb Cam 2 and Battery Cam Solar only while the stream runs | TUTK or the Lake session first, then the Wyze cloud |
 | Power on / off | All cameras | Wyze cloud |
-| **⟲ Reboot camera** | All cameras but the OG and OG 3X | Wyze cloud |
-| Pan cruise, motion tracking | Pan cameras over TUTK | the camera's TUTK session |
+| **⟲ Reboot camera** | All cameras | Wyze cloud |
+| Pan cruise | Pan cameras over TUTK | the camera's TUTK session |
+| Motion tracking | Pan cameras over TUTK, Pan v4, Bulb Cam Pan, Solar Cam Pan | the camera's TUTK session, or the Wyze cloud |
 | Cruise point 1 to 4 | Pan cameras over TUTK, Lake cameras | the camera's TUTK or Lake session |
 
 The devicemgmt models are the newer cameras that take their cloud
-commands from another Wyze service: Pan v4, Bulb Cam Pan, Solar Cam Pan,
-Battery Cam Pro, Floodlight Pro, OG and OG 3X.
+commands from another Wyze service: the Lake cameras, Battery Cam Pro,
+Floodlight Pro, and each `GW_` camera but the Doorbell Pro. A camera that
+does not have a setting gives an error for it. Most of the commands for these
+models are not tested on a camera yet; reports are welcome.
+
+The V3, the V4 and the OG are tested. A setting on the OG takes about 10
+seconds, and longer when the bridge has just connected to a Gwell camera.
 
 A change made here goes to the camera's MQTT state topic, so Home
 Assistant stays in step. Green means the camera took the command, red
-means it did not (the button's tooltip shows the error). The page reads
-the TUTK settings over the live stream's session and marks the
-current values; with no live stream they stay unmarked. Siren on,
+means it did not (the button's tooltip shows the error). The panel
+reads the settings when it opens and marks the current values: over the
+live stream's session on a TUTK camera, else from the Wyze cloud. A value
+that the bridge cannot read stays unmarked. Siren on,
 power off and reboot ask first. Power off stops the stream; power on
 starts it. Reboot restarts the camera (the stream drops for about a
 minute) and re-registers the go2rtc stream. Restart Stream only
-re-registers the stream. A cruise point is one stored in the Wyze app.
+re-registers the stream, and starts the retry waits of the camera from
+the beginning. On the dashboard, a tile with no video has a **Reconnect**
+button that does the same. A cruise point is one stored in the Wyze app.
 
 The metrics page has a **Restart** button for go2rtc and, when it
 runs, gwell-proxy (MQTT `bridge/<sidecar>/restart`). A go2rtc restart
@@ -365,7 +447,7 @@ REST, all `POST /api/cameras/{name}/...`:
 | `reboot` | none |
 
 `GET /api/cameras/{name}/settings` reads the TUTK settings (live
-session only, no wake). `POST /api/sidecars/{go2rtc|gwell_proxy}/restart`
+session only, no wake), or the cloud settings of a devicemgmt model. `POST /api/sidecars/{go2rtc|gwell_proxy}/restart`
 restarts a sidecar.
 
 ### What the badges mean
@@ -416,6 +498,30 @@ For scripts, read the health from these fields, not from `state`:
 | `video` | `<cam>/video` | `live`, `idle`, `no_video` or `unknown` |
 | `last_error`, `last_error_at`, `last_video` | `<cam>/video_attrs` (JSON) | The last go2rtc error for the camera and when video last flowed |
 | `error_count` | | Failed connects plus failed dials |
+
+`video` changes to `no_video` immediately on a go2rtc error, and 30 to 90
+seconds after a stream goes silent. It changes back to `live` within 30
+seconds after video starts again. A camera with no viewer is `idle`,
+which is not a fault.
+
+To reconnect a camera, send any payload to `<cam>/stream/restart`, or
+press its Reconnect button entity in Home Assistant. The bridge
+reconnects by itself too, with waits that become longer. This automation
+does not wait for that. Use the entity IDs that Home Assistant shows for
+your camera:
+
+```yaml
+alias: Reconnect the driveway camera
+triggers:
+  - trigger: state
+    entity_id: sensor.wyze_<mac>_video
+    to: "no_video"
+    for: "00:03:00"
+actions:
+  - action: button.press
+    target:
+      entity_id: button.wyze_<mac>_reconnect
+```
 
 ## Quick Start
 
@@ -565,7 +671,7 @@ Turn it on in one of these places:
 - **Home Assistant add-on:** **Configuration** tab, section **onvif**,
   **Enable ONVIF**. The add-on uses the option names in the table.
 
-A camera with a substream (`SUBSTREAM`, `SUBSTREAM_WIDTH`) is two devices:
+A camera with a substream (`SUBSTREAM`, `SUBSTREAM_WIDTH`, `SUBSTREAM_CODEC`) is two devices:
 `<camera_name>` and `<camera_name>_sub`.
 
 How to add a camera depends on what your NVR accepts:
@@ -638,8 +744,10 @@ To add one camera:
    asks for a user: set `ONVIF_USERNAME` and `ONVIF_PASSWORD`, or leave them
    empty if you use `STREAM_AUTH`. Restart the bridge.
 2. For a camera that sends H.265, such as a Lake camera, also set
-   `SUBSTREAM_WIDTH_<CAM>=1280` (add-on: `substream_width` in
-   `camera.options`). Its `_sub` device is then H.264, 1280 wide.
+   `SUBSTREAM_CODEC_<CAM>=h264` (add-on: `substream_codec` in
+   `camera.options`). Its `_sub` device is then H.264 in the full size of the
+   camera. On a small host, use `SUBSTREAM_WIDTH_<CAM>=1280`
+   (`substream_width`) instead: H.264, 1280 wide.
 3. Open **Settings** in the WebUI and find the camera under **ONVIF
    devices**. Note its host and port. Use the substream for an H.265 camera.
 4. In Protect, turn on **Settings > General > Discover 3rd-Party Cameras**.
@@ -794,7 +902,9 @@ QUALITY_FRONT_DOOR=sd      # hd (default) or sd
 AUDIO_BACKYARD=false       # audio off for this camera
 RECORD_GARAGE=true         # recording on for just this camera
 WEBRTC_PROFILE_BULB=2k     # WebRTC profile for this camera
+RTSP_URL_COOP=rtsp://user:password@192.168.1.20:554/stream0  # video from the camera's own RTSP server
 SUBSTREAM_WIDTH_DOORBELL=480  # substream width for this camera, 0 = none
+SUBSTREAM_CODEC_PAN_V4=h264   # full-size H.264 substream, or none
 SUBSTREAM_GARAGE=true      # SD channel substream for this camera
 ```
 
@@ -904,18 +1014,29 @@ GO2RTC_EXTRA_STREAMS=frigate_front=rtsp://frigate:8554/front,onvif_gate=onvif://
 ```
 
 **Substreams.** A `<cam>_sub` stream for grid views and NVR detect
-streams: `rtsp://HOST:8554/<cam>_sub`. There are two kinds:
+streams, or for a player that needs H.264:
+`rtsp://HOST:8554/<cam>_sub`. A camera has one substream, of one of these
+kinds:
 
 | Setting | Source | Cost | Cameras |
 |---|---|---|---|
 | `SUBSTREAM=true` | TUTK: the camera's own SD channel (360p). WebRTC: a copy of the main stream, or a 640 transcode when the main stream asks for a profile. Lake: a 640 H.264 transcode | TUTK: a second session to the camera, no CPU. WebRTC and Lake: no second session; CPU only for the transcode | TUTK, WebRTC, Lake |
 | `SUBSTREAM_WIDTH=640` | go2rtc transcodes the camera's stream with ffmpeg (H.264 baseline, 15 fps, at most 1.2 Mbps) while it has a viewer | One ffmpeg encode per camera while watched | All |
+| `SUBSTREAM_CODEC=h264` | go2rtc transcodes the camera's stream to H.264 in its full size and frame rate (at most 8 Mbps) while it has a viewer | One large ffmpeg encode per camera while watched | All |
 
-`SUBSTREAM_WIDTH` wins when both are set. `SUBSTREAM_<CAM>` and
-`SUBSTREAM_WIDTH_<CAM>` set one camera; `false` or `0` turns that kind
-off for the camera. The width is rounded down to even, at most 1280.
-Both are off by default. `SUBSTREAM_WIDTH` is not available with
+`SUBSTREAM_WIDTH` wins, then `SUBSTREAM_CODEC`, then `SUBSTREAM`.
+`SUBSTREAM_<CAM>`, `SUBSTREAM_WIDTH_<CAM>` and `SUBSTREAM_CODEC_<CAM>` set
+one camera; `false`, `0` or `none` turns that kind off for the camera.
+`SUBSTREAM_CODEC_<CAM>=h264` also wins over the `SUBSTREAM_WIDTH` for all
+cameras. The width is rounded down to even, at most 1280. All are off by
+default. `SUBSTREAM_WIDTH` and `SUBSTREAM_CODEC` are not available with
 `GO2RTC_URL`.
+
+Set `SUBSTREAM_CODEC` only for a camera that sends H.265, such as the Pan
+v4, with an NVR that needs H.264. The decode and the encode of 2K take
+about 0.4 of a desktop CPU core, and of 4K about 0.7. A small ARM host
+needs much more. If the picture stops or falls behind, use
+`SUBSTREAM_WIDTH_<CAM>=1280`.
 
 With `SUBSTREAM`, the camera sends two streams at once. Some models and
 firmware cannot do this. If the main stream drops to SD, turn it off
@@ -931,6 +1052,7 @@ P2P cameras (each `GW_` ID except `GW_BE1`) have no `SUBSTREAM`. The V1
 SUBSTREAM=true             # SD channel for each TUTK and WebRTC camera
 SUBSTREAM_GARAGE=false
 SUBSTREAM_WIDTH_DOORBELL=480  # a transcode for a WebRTC doorbell
+SUBSTREAM_CODEC_PAN_V4=h264   # full-size H.264 for an H.265 camera
 ```
 
 **Verbatim YAML escape hatch** — appended after the managed

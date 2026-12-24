@@ -207,6 +207,21 @@ func main() {
 	)
 
 	camMgr.OnProtocolFallback(func(camName, oldProtocol, newProtocol string, streak int) {
+		switch {
+		case newProtocol == "rtsp":
+			issueReg.Resolve("camera/rtsp/" + camName)
+			return
+		case oldProtocol == "rtsp":
+			issueReg.Report(issues.Issue{
+				ID:       "camera/rtsp/" + camName,
+				Severity: issues.SeverityWarn,
+				Scope:    "camera",
+				Camera:   camName,
+				Message:  fmt.Sprintf("The camera's RTSP server does not work; using %s", newProtocol),
+				Detail:   "Check that RTSP is on in the camera's Advanced Settings, and that RTSP_URL_<CAM> has the same address, user name and password. Then press Reconnect on the camera page.",
+			})
+			return
+		}
 		if newProtocol != "webrtc" {
 			issueReg.Resolve("camera/fallback/" + camName)
 			return
@@ -457,6 +472,7 @@ func initLogging(cfg *config.Config) {
 	}
 	zerolog.SetGlobalLevel(cfg.LogLevel)
 
+	wyzeapi.TUTKRemote.Store(cfg.TUTKRemote)
 	if cfg.ForceIOTCDetail {
 		zerolog.SetGlobalLevel(zerolog.TraceLevel)
 		wyzeapi.VerboseStreams = true
@@ -574,10 +590,13 @@ func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, 
 	}
 	ctl := wyzectl.NewClient(ctlBase, mqttLog)
 	ctl.SetBasicAuth(go2rtcAPI.BasicAuthCreds())
+	ctl.SetStreams(camMgr.ControlStream)
 	mqttClient.SetCameraControl(ctl, cfg.SirenEnabled)
 	mqttClient.SetLakeControl(lakeRemote)
 	if cfg.GwellEnabled {
-		mqttClient.SetGwellControl(gwellctl.New(cfg.GwellProxyPort()))
+		gwellCtl := gwellctl.New(cfg.GwellProxyPort())
+		mqttClient.SetGwellControl(gwellCtl)
+		camMgr.SetGwellReconnect(gwellCtl.Reconnect)
 	}
 	camMgr.OnPowerChange(func(cam *camera.Camera, power string) {
 		if mqttClient.IsConnected() {
@@ -988,8 +1007,8 @@ func setupGo2RTC(ctx context.Context, cfg *config.Config, camMgr *camera.Manager
 		if cfg.StreamAuth != "" {
 			log.Warn().Msg("STREAM_AUTH is ignored in external go2rtc mode — configure auth in the remote go2rtc yaml")
 		}
-		if len(cfg.SubstreamWidths()) > 0 {
-			log.Warn().Msg("SUBSTREAM_WIDTH is ignored in external go2rtc mode: the remote go2rtc has no substream preset")
+		if len(cfg.SubstreamWidths()) > 0 || cfg.FullSubstreams() {
+			log.Warn().Msg("SUBSTREAM_WIDTH and SUBSTREAM_CODEC are ignored in external go2rtc mode: the remote go2rtc has no substream preset")
 		}
 		cfg.DisableSubstreams()
 
@@ -1034,6 +1053,7 @@ func setupGo2RTC(ctx context.Context, cfg *config.Config, camMgr *camera.Manager
 	configBuilder.SetWebRTCPort(cfg.Go2RTCWebRTCPort)
 	configBuilder.SetAPIAuth(cfg.Go2RTCAPIUsername, cfg.Go2RTCAPIPassword)
 	configBuilder.SetSubstreamWidths(cfg.PresetWidths())
+	configBuilder.SetFullSubstream(cfg.FullSubstreams())
 
 	if cfg.StreamAuth != "" {
 		entries := go2rtcmgr.ParseStreamAuth(cfg.StreamAuth)

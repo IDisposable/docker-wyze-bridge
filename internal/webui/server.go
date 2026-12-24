@@ -103,7 +103,7 @@ type Server struct {
 	kvs       KVSStreamProvider
 	lake      LakeProvider
 	openLake  lakeOpener
-	// lakeRemote has the live Lake sessions, for pan/tilt.
+	// lakeRemote has the live Lake sessions, for pan/tilt and the siren.
 	lakeRemote *lake.Remote
 	issues     *issues.Registry // optional
 	// Metrics data sources — all optional so tests and partial-setup
@@ -252,6 +252,9 @@ func (s *Server) SetGo2RTCAPI(api *go2rtcmgr.APIClient) {
 	}
 	ctl := wyzectl.NewClient(api.BaseURL(), s.log.With().Str("c", "wyzectl").Logger())
 	ctl.SetBasicAuth(api.BasicAuthCreds())
+	if s.camMgr != nil {
+		ctl.SetStreams(s.camMgr.ControlStream)
+	}
 	s.ptz.Store(ctl)
 }
 

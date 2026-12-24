@@ -98,6 +98,10 @@ type Config struct {
 	LanIPSweep   bool
 	LanIPRecheck time.Duration
 
+	// TUTKRemote lets go2rtc ask the TUTK servers for a camera that the
+	// LAN does not find, and connect to it over the internet.
+	TUTKRemote bool
+
 	// Recording
 	RecordAll      bool
 	RecordPath     string
@@ -164,9 +168,13 @@ type Config struct {
 	// SubstreamWidth > 0 adds a <cam>_sub stream per camera that go2rtc
 	// transcodes to this width on demand. 0 is off.
 	SubstreamWidth int
+	// SubstreamCodec "h264" adds a <cam>_sub stream per camera with no
+	// SubstreamWidth: an H.264 transcode in the size of the main stream.
+	// Another value is off.
+	SubstreamCodec string
 	// Substream adds a <cam>_sub stream to each TUTK or WebRTC camera
-	// with no SubstreamWidth: the SD channel, or a copy of the WebRTC
-	// stream.
+	// with no SubstreamWidth or SubstreamCodec: the SD channel, or a copy
+	// of the WebRTC stream.
 	Substream bool
 	// noSubstreamPresets is set by DisableSubstreams: go2rtc has no
 	// substream presets, so a WebRTC substream is always a copy.
@@ -197,8 +205,10 @@ type CamOverride struct {
 	Record         *bool
 	RecordCmd      *string // per-camera RECORD_CMD_<CAM> — overrides global
 	WebRTCProfile  *string // per-camera WEBRTC_PROFILE_<CAM>
+	RTSPURL        *string // per-camera RTSP_URL_<CAM>: the camera's own RTSP server
 	ONVIFPort      *int    // per-camera ONVIF_PORT_<CAM>: a port of its own
 	SubstreamWidth *int    // per-camera SUBSTREAM_WIDTH_<CAM>; 0 is off
+	SubstreamCodec *string // per-camera SUBSTREAM_CODEC_<CAM>; "none" is off
 	Substream      *bool   // per-camera SUBSTREAM_<CAM>
 }
 
@@ -270,6 +280,8 @@ func Load() (*Config, error) {
 		LanIPSweep:   envBool("LAN_IP_SWEEP", true),
 		LanIPRecheck: envDuration("LAN_IP_RECHECK", 2*time.Minute),
 
+		TUTKRemote: envBool("TUTK_REMOTE", true),
+
 		// Recording — default under /media/recordings so bare-Docker
 		// users can mount a single host directory at /media and get
 		// both recordings and snapshots. HA addon scopes its shared
@@ -330,6 +342,7 @@ func Load() (*Config, error) {
 		ModelOverrides:      env("MODEL_OVERRIDES", ""),
 		WebRTCProfile:       env("WEBRTC_PROFILE", ""),
 		SubstreamWidth:      EvenWidth(envInt("SUBSTREAM_WIDTH", 0)),
+		SubstreamCodec:      env("SUBSTREAM_CODEC", ""),
 		Substream:           envBool("SUBSTREAM", false),
 		ONVIFEnabled:        envBool("ONVIF_ENABLED", false),
 		ONVIFPort:           envInt("ONVIF_PORT", 8600),
@@ -406,6 +419,15 @@ func (c *Config) CamWebRTCProfile(camName string) string {
 	return c.WebRTCProfile
 }
 
+// CamRTSPURL returns the URL of the camera's own RTSP server, or "". It has
+// the login of the camera: do not log it.
+func (c *Config) CamRTSPURL(camName string) string {
+	if ov := c.CamOverrides[normalizeCamName(camName)]; ov.RTSPURL != nil {
+		return *ov.RTSPURL
+	}
+	return ""
+}
+
 // DefaultGwellPort is gwell-proxy's HTTP port when GWELL_PORT is unset.
 const DefaultGwellPort = 5081
 
@@ -427,16 +449,49 @@ func (c *Config) CamONVIFPort(camName string) (int, bool) {
 }
 
 // CamSubstreamWidth returns the width of the camera's substream; 0 is
-// no substream.
+// no substream of a set width. The camera's own codec setting wins over
+// the width for all cameras.
 func (c *Config) CamSubstreamWidth(camName string) int {
-	if ov, ok := c.CamOverrides[normalizeCamName(camName)]; ok && ov.SubstreamWidth != nil {
+	ov := c.CamOverrides[normalizeCamName(camName)]
+	if ov.SubstreamWidth != nil {
 		return *ov.SubstreamWidth
+	}
+	if ov.SubstreamCodec != nil && isH264(*ov.SubstreamCodec) {
+		return 0
 	}
 	return c.SubstreamWidth
 }
 
+// CamFullSubstream says whether the camera wants an H.264 substream in
+// the size of its main stream. CamSubstreamWidth wins when it is above 0.
+func (c *Config) CamFullSubstream(camName string) bool {
+	if c.noSubstreamPresets || c.CamSubstreamWidth(camName) > 0 {
+		return false
+	}
+	if ov := c.CamOverrides[normalizeCamName(camName)]; ov.SubstreamCodec != nil {
+		return isH264(*ov.SubstreamCodec)
+	}
+	return isH264(c.SubstreamCodec)
+}
+
+// FullSubstreams says whether SUBSTREAM_CODEC asks for H.264 for a camera.
+func (c *Config) FullSubstreams() bool {
+	if c.noSubstreamPresets {
+		return false
+	}
+	on := isH264(c.SubstreamCodec)
+	for _, ov := range c.CamOverrides {
+		on = on || (ov.SubstreamCodec != nil && isH264(*ov.SubstreamCodec))
+	}
+	return on
+}
+
+func isH264(codec string) bool {
+	return strings.EqualFold(strings.TrimSpace(codec), "h264")
+}
+
 // CamSubstream says whether the camera wants a substream from its SD
-// channel. CamSubstreamWidth wins when it is above 0.
+// channel. CamSubstreamWidth and CamFullSubstream win.
 func (c *Config) CamSubstream(camName string) bool {
 	if ov, ok := c.CamOverrides[normalizeCamName(camName)]; ok && ov.Substream != nil {
 		return *ov.Substream

@@ -726,6 +726,36 @@ func TestLanAbsent_AfterTwoMissesAndStatusHookFires(t *testing.T) {
 	}
 }
 
+// A manual restart starts the retry waits again, looks for the camera
+// without the sweep backoff and ends the wait of gwell-proxy.
+func TestRestartStream_StartsRetryAgain(t *testing.T) {
+	r := &scriptedResolver{result: lanresolve.Result{Verified: false, Source: "unverified", Misses: 3}}
+	mgr, _ := newLanIPTestManager(t, r)
+	var woken []string
+	mgr.SetGwellReconnect(func(_ context.Context, mac string) error {
+		woken = append(woken, mac)
+		return nil
+	})
+	v3 := newV3("attic", "192.168.4.60")
+	og := NewCamera(wyzeapi.CameraInfo{Name: "office", MAC: "AABBCCDDEEFF", Model: "GW_GC1", LanIP: "192.168.4.61"}, "hd", true, false)
+	for _, cam := range []*Camera{v3, og} {
+		mgr.cameras[cam.Name()] = cam
+		mgr.connectCamera(context.Background(), cam)
+		cam.ErrorCount, cam.videoFailStreak = 6, 6
+		mgr.RestartStream(context.Background(), cam.Name())
+		if cam.ErrorCount != 0 || cam.retryBackoff() != retryBackoffBase || cam.lastRestart.IsZero() {
+			t.Errorf("%s: errors %d, backoff %v, last restart %v", cam.Name(), cam.ErrorCount, cam.retryBackoff(), cam.lastRestart)
+		}
+		calls := r.resolveCalls()
+		if n := len(calls); calls[n-2].SkipBackoff || !calls[n-1].SkipBackoff {
+			t.Errorf("%s: only the restart must skip the backoff: %+v", cam.Name(), calls)
+		}
+	}
+	if len(woken) != 1 || woken[0] != "AABBCCDDEEFF" {
+		t.Errorf("gwell-proxy woken for %v, want the OG only", woken)
+	}
+}
+
 func TestLanAbsent_NotForACameraThatVerifiedThisRun(t *testing.T) {
 	// Side Garage on the NAS: verified at startup, then missed two
 	// sweeps while dozing. It's not at another house.

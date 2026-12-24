@@ -16,13 +16,14 @@ func TestONVIFCamerasSubstream(t *testing.T) {
 	t.Setenv("SUBSTREAM_PAN4", "true")
 	t.Setenv("SUBSTREAM_WIDTH_PAN3", "854")
 	t.Setenv("SUBSTREAM_PAN2", "true")
+	t.Setenv("SUBSTREAM_CODEC_PANV3", "h264")
 	t.Setenv("ONVIF_PORT_PAN4_SUB", "8601")
 	cfg, err := config.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
 	mgr := camera.NewManager(cfg, nil, nil, zerolog.Nop())
-	for name, model := range map[string]string{"pan4": "HL_PAN4", "pan3": "HL_PAN3", "pan2": "HL_PAN2", "plain": "HL_PAN4"} {
+	for name, model := range map[string]string{"pan4": "HL_PAN4", "pan3": "HL_PAN3", "pan2": "HL_PAN2", "panv3": "HL_PAN3", "plain": "HL_PAN4"} {
 		mgr.InjectCamera(name, camera.NewCamera(wyzeapi.CameraInfo{Name: name, Nickname: name, Model: model, MAC: "AABBCCDDEEFF", LanIP: "10.0.0.2"}, "hd", true, false))
 	}
 
@@ -33,7 +34,8 @@ func TestONVIFCamerasSubstream(t *testing.T) {
 		} else {
 			got[c.Name] = c.PTZName
 		}
-		if sub := c.PTZName != ""; sub && (c.MAC != "A8BBCCDDEEFF" || !c.SD || c.Nickname != c.PTZName+" (sub)") {
+		sd := c.Name != "panv3_sub"
+		if sub := c.PTZName != ""; sub && (c.MAC != "A8BBCCDDEEFF" || c.SD != sd || c.Nickname != c.PTZName+" (sub)") {
 			t.Errorf("%+v", c)
 		}
 		if want := map[string]int{"pan3_sub": 854}[c.Name]; c.Width != want {
@@ -41,8 +43,8 @@ func TestONVIFCamerasSubstream(t *testing.T) {
 		}
 	}
 	want := map[string]string{
-		"pan4": "", "pan3": "", "pan2": "", "plain": "",
-		"pan4_sub": "pan4", "pan3_sub": "pan3", "pan2_sub": "no ptz",
+		"pan4": "", "pan3": "", "pan2": "", "panv3": "", "plain": "",
+		"pan4_sub": "pan4", "pan3_sub": "pan3", "pan2_sub": "no ptz", "panv3_sub": "panv3",
 	}
 	if !maps.Equal(got, want) {
 		t.Errorf("devices %v\nwant %v", got, want)

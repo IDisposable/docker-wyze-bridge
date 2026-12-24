@@ -46,6 +46,8 @@ func (f *fakeLake) Action(action string, params any) error {
 	return nil
 }
 
+func (f *fakeLake) SetProperty(name string, value any) error { return nil }
+
 func dialLakeShim(t *testing.T, f *fakeLake, path string, header http.Header) (*websocket.Conn, *http.Response) {
 	t.Helper()
 	srv, _ := testServer(t)

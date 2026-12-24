@@ -169,6 +169,9 @@ func TestRenderIndex_IgnoredStrip(t *testing.T) {
 	if strings.Contains(body, `id="ignored"`) {
 		t.Error("ignored strip rendered with nothing ignored")
 	}
+	if !strings.Contains(body, `class="reconnect-btn" data-cam="kitchen"`) {
+		t.Error("no reconnect button on the tile")
+	}
 	if !strings.Contains(body, `class="ignore-btn" data-cam="kitchen"`) {
 		t.Error("camera card lacks its ignore button")
 	}

@@ -26,7 +26,6 @@ type cameraControl interface {
 	SetPanCruise(ctx context.Context, cam string, on bool) error
 	GetCruisePoints(ctx context.Context, cam string) ([]wyzectl.CruisePoint, error)
 	SetCruisePoints(ctx context.Context, cam string, points []wyzectl.CruisePoint) error
-	SetMotionTracking(ctx context.Context, cam string, on bool) error
 }
 
 // SetCameraControl attaches the go2rtc control client. sirenEnabled
@@ -55,18 +54,25 @@ func (c *Client) SetCameraControl(ctl cameraControl, sirenEnabled bool) {
 	if c.gwell != nil {
 		c.cmd.Gwell = c.gwell
 	}
+	if c.lake != nil {
+		c.cmd.Lake = c.lake
+	}
 }
 
-// lakeControl turns a Lake camera through its live session. *lake.Remote
+// lakeControl controls a Lake camera through its live session. *lake.Remote
 // has it.
 type lakeControl interface {
+	camcmd.Lake
 	Step(ctx context.Context, cam string, dir wyzectl.RotationDirection, deg int) error
 	GoToPoint(cam string, info wyzeapi.CameraInfo, n int) error
 }
 
-// SetLakeControl attaches the pan/tilt of the Lake cameras.
+// SetLakeControl attaches the pan/tilt and the siren of the Lake cameras.
 func (c *Client) SetLakeControl(l lakeControl) {
 	c.lake = l
+	if c.cmd != nil {
+		c.cmd.Lake = l
+	}
 }
 
 // lakeStepDegrees is how far rotary_action turns a Lake camera. A move with
@@ -214,20 +220,6 @@ func (c *Client) applyTutkSet(camName string, cam *camera.Camera, property, raw 
 		err = c.ctl.SetCruisePoints(ctx, camName, points)
 		if err == nil {
 			c.publishCruisePoints(camName, points)
-		}
-	case "motion_tracking":
-		if !info.IsPanCam() {
-			c.log.Warn().Str("cam", camName).Msg("motion_tracking is only for pan cameras")
-			return
-		}
-		on, ok := parseOnOff(raw)
-		if !ok {
-			c.rejectPayload(camName, property, raw)
-			return
-		}
-		err = c.ctl.SetMotionTracking(ctx, camName, on)
-		if err == nil {
-			c.publish(fmt.Sprintf("%s/%s/motion_tracking", c.topic, camName), onOffWord(on), true)
 		}
 	case "rotary_action":
 		if !info.IsPanCam() {

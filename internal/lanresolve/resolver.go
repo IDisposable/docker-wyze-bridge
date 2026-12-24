@@ -78,6 +78,9 @@ type Target struct {
 	// camera that's already struggling to keep its stream up that
 	// airtime is enough to finish the stream off.
 	NoSweep bool
+	// SkipBackoff lets the camera sweep now, although its last sweeps
+	// missed. For a reconnect that the user asks for.
+	SkipBackoff bool
 }
 
 // Result is the resolver's answer. IP is always set when CloudIP was —
@@ -262,6 +265,11 @@ func (r *Resolver) Resolve(ctx context.Context, t Target) Result {
 	// each get their sweep in one pass; one inside its own backoff
 	// doesn't.
 	if r.cfg.Sweep && !t.NoSweep && ctx.Err() == nil {
+		if t.SkipBackoff {
+			r.mu.Lock()
+			delete(r.camNext, mac)
+			r.mu.Unlock()
+		}
 		ifaces, err := r.ifaces()
 		if err == nil {
 			hints := []net.IP{net.ParseIP(t.CloudIP), net.ParseIP(t.LastIP)}

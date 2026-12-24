@@ -72,7 +72,19 @@ func (f *fakeControl) SetCruisePoints(_ context.Context, _ string, points []wyze
 	f.points = points
 	return nil
 }
-func (f *fakeControl) SetMotionTracking(context.Context, string, bool) error { return nil }
+func (f *fakeControl) SetMotionTracking(_ context.Context, cam string, on bool) error {
+	f.settings = append(f.settings, fmt.Sprintf("%s:motion_tracking=%v", cam, on))
+	return nil
+}
+func (f *fakeControl) SetSwitch(_ context.Context, cam, name string, on bool) error {
+	f.settings = append(f.settings, fmt.Sprintf("%s:%s=%v", cam, name, on))
+	return nil
+}
+func (f *fakeControl) SetPercent(_ context.Context, cam, name string, v int) error {
+	f.settings = append(f.settings, fmt.Sprintf("%s:%s=%d", cam, name, v))
+	return nil
+}
+func (f *fakeControl) SetLight(context.Context, string, wyzectl.LightInfo) error { return nil }
 func (f *fakeControl) SetNightVision(_ context.Context, _ string, m wyzectl.NightVisionMode) error {
 	f.nightVision = m
 	return nil
@@ -307,6 +319,37 @@ func (f *fakeLakeControl) GoToPoint(cam string, info wyzeapi.CameraInfo, n int) 
 	}
 	f.calls = append(f.calls, fmt.Sprintf("%s %s point %d", cam, info.Model, n))
 	return nil
+}
+
+func (f *fakeLakeControl) SetSiren(_ context.Context, cam string, on bool) error {
+	f.calls = append(f.calls, fmt.Sprintf("%s siren %t", cam, on))
+	return nil
+}
+
+func (f *fakeLakeControl) SetLight(_ context.Context, cam, property string, on bool) error {
+	f.calls = append(f.calls, fmt.Sprintf("%s %s %t", cam, property, on))
+	return nil
+}
+
+// The Lake control reaches the siren in either order of the two setters.
+func TestLakeSiren(t *testing.T) {
+	for _, lakeFirst := range []bool{true, false} {
+		cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "bulb", MAC: "AABB", Model: "HL_BCP"}, "hd", true, false)
+		ctl := &fakeControl{}
+		c := testClient(cam, ctl, true)
+		published := map[string]string{}
+		c.publishHook = func(topic, payload string, _ bool) { published[topic] = payload }
+		l := &fakeLakeControl{}
+		c.SetLakeControl(l)
+		if lakeFirst {
+			c.SetCameraControl(ctl, true)
+		}
+		c.dispatchSet("bulb", "alarm", "on")
+		settle(t, c, "bulb")
+		if !slices.Equal(l.calls, []string{"bulb siren true"}) || published["wyze/bulb/alarm"] != "on" {
+			t.Errorf("lake first %v: calls %v, published %v", lakeFirst, l.calls, published)
+		}
+	}
 }
 
 func TestLakePanCommands(t *testing.T) {

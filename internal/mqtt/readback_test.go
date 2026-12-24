@@ -21,6 +21,16 @@ type fakeReader struct {
 	vpHits int
 	ir     wyzectl.IRRange
 	night  wyzectl.NightTrigger
+	light  *wyzectl.LightInfo
+}
+
+func (f *fakeReader) GetLight(context.Context, string) (wyzectl.LightInfo, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.light == nil {
+		return wyzectl.LightInfo{}, wyzectl.ErrNoLight
+	}
+	return *f.light, nil
 }
 
 func (f *fakeReader) GetNightTrigger(context.Context, string) (wyzectl.NightTrigger, error) {
@@ -101,13 +111,19 @@ func TestReadParams(t *testing.T) {
 	}
 
 	// With bitrate and resolution in K10020, no K10050 read.
-	r.params = map[string]any{"3": float64(120), "4": float64(2)}
+	on := true
+	r.light = &wyzectl.LightInfo{On: &on}
+	r.params = map[string]any{"3": float64(120), "4": float64(2), "8": float64(1), "23": float64(255)}
 	r.vpHits = 0
 	if err := c.readParams(context.Background(), r, "v3"); err != nil {
 		t.Fatal(err)
 	}
 	if r.vpHits != 0 || got()["wyze/v3/bitrate"] != "120" {
 		t.Errorf("K10050 reads = %d, bitrate %q", r.vpHits, got()["wyze/v3/bitrate"])
+	}
+	g := got()
+	if g["wyze/v3/time_watermark"] != "on" || g["wyze/v3/motion_sensitivity"] != "100" || g["wyze/v3/spotlight"] != "on" {
+		t.Errorf("published %v", g)
 	}
 }
 

@@ -220,20 +220,24 @@
             .catch(function(err) { console.error('Quality change failed:', err); });
     };
 
+    // Shows a control that is hidden until the camera reports its setting.
+    function showControl(property) {
+        const row = document.querySelector('.control[data-control="' + property + '"]');
+        if (row) row.hidden = false;
+    }
+
     // Marks the button of each property whose value matches the camera's,
-    // and fills the number fields (bitrate, fps).
+    // and fills the number and color fields.
     function markSettings(settings) {
         // irled and ir_range switch the same LEDs. Only a camera with far
         // and near IR LEDs reports ir_range.
         if (settings.ir_range) {
             settings.irled = settings.ir_range === 'off' ? 'off' : 'on';
-            document.querySelectorAll('.ir-range').forEach(function(el) { el.hidden = false; });
+            showControl('ir_range');
         } else if (settings.irled) {
             settings.ir_range = settings.irled === 'off' ? 'off' : 'far';
         }
-        if (settings.night_trigger) {
-            document.querySelectorAll('.night-trigger').forEach(function(el) { el.hidden = false; });
-        }
+        if (settings.night_trigger) showControl('night_trigger');
         document.querySelectorAll('.prop-btn, .act-btn[data-property]').forEach(function(btn) {
             const prop = btn.getAttribute('data-property');
             if (!(prop in settings)) return;
@@ -248,15 +252,82 @@
         });
     }
 
-    // Reads the camera's TUTK settings over its live session. The page's
-    // player opens that session, so a 409 (no session yet) or a 502 (the
-    // session failed) is tried again a few times.
+    // The camera settings drawer. It opens over the information column, so
+    // the video stays in view. Its state and tab stay for the next page.
+    // The first opening reads the values from the camera.
+    function wireSettingsDrawer() {
+        const drawer = document.getElementById('camera-settings');
+        const opener = document.getElementById('drawer-btn');
+        if (!drawer || !opener) return;
+        const tabs = Array.from(drawer.querySelectorAll('[role="tab"]'));
+        const panels = Array.from(drawer.querySelectorAll('[role="tabpanel"]'));
+        let loaded = false;
+
+        const show = function(open) {
+            drawer.hidden = !open;
+            opener.setAttribute('aria-expanded', open ? 'true' : 'false');
+            store('wb-drawer', open ? 'open' : '');
+            if (open && !loaded) {
+                loaded = true;
+                loadSettings();
+            }
+        };
+        const select = function(i) {
+            tabs.forEach(function(tab, n) {
+                tab.setAttribute('aria-selected', n === i ? 'true' : 'false');
+                tab.tabIndex = n === i ? 0 : -1;
+                panels[n].hidden = n !== i;
+            });
+            store('wb-drawer-tab', tabs[i].textContent);
+        };
+
+        opener.addEventListener('click', function() {
+            show(drawer.hidden);
+            if (!drawer.hidden) drawer.focus();
+        });
+        const close = function() {
+            show(false);
+            opener.focus();
+        };
+        document.getElementById('drawer-close').addEventListener('click', close);
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape' && !drawer.hidden) close();
+        });
+        tabs.forEach(function(tab, i) {
+            tab.addEventListener('click', function() { select(i); });
+            tab.addEventListener('keydown', function(e) {
+                const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+                if (!step) return;
+                e.preventDefault();
+                const next = (i + step + tabs.length) % tabs.length;
+                select(next);
+                tabs[next].focus();
+            });
+        });
+
+        const last = tabs.findIndex(function(tab) { return tab.textContent === stored('wb-drawer-tab'); });
+        if (last > 0) select(last);
+        if (stored('wb-drawer') === 'open') show(true);
+    }
+
+    // Local storage is not available in some private windows.
+    function store(key, value) {
+        try { localStorage.setItem(key, value); } catch (e) { /* not kept */ }
+    }
+    function stored(key) {
+        try { return localStorage.getItem(key); } catch (e) { return null; }
+    }
+
+    // Reads the camera's settings. A TUTK camera gives them over its live
+    // session. The page's player opens that session, so a 409 (no session
+    // yet) or a 502 (the session failed) is tried again a few times.
     function loadSettings() {
         const box = document.querySelector('.camera-controls');
         const note = document.getElementById('settings-state');
         if (!box || !note) return;
         const cam = box.getAttribute('data-cam');
         let tries = 0;
+        note.textContent = 'Reading the current values...';
         function read() {
             fetch(B + '/api/cameras/' + cam + '/settings')
                 .then(function(resp) {
@@ -292,6 +363,7 @@
         const cam = btn.getAttribute('data-cam');
         const title = btn.getAttribute('title');
         btn.disabled = true;
+        btn.classList.add('sending');
         fetch(B + '/api/cameras/' + cam + '/' + action, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -317,6 +389,7 @@
                 btn.setAttribute('title', err.message);
             })
             .finally(function() {
+                btn.classList.remove('sending');
                 setTimeout(function() {
                     btn.classList.remove('sent', 'failed');
                     if (title === null) btn.removeAttribute('title'); else btn.setAttribute('title', title);
@@ -334,7 +407,7 @@
                 sendControl(btn, 'property', { property: btn.getAttribute('data-property'), value: btn.getAttribute('data-value') });
             });
         });
-        // Number settings (bitrate, fps): the form's Set button sends it.
+        // Number and color settings: the form's Set button sends the value.
         document.querySelectorAll('.prop-num').forEach(function(form) {
             const btn = form.querySelector('button');
             btn.setAttribute('data-cam', form.getAttribute('data-cam'));
@@ -721,6 +794,39 @@
         });
     }
 
+    // Reconnect button on a tile with no video: the server starts its
+    // retry waits again and connects now, then the player does the same.
+    // The button stays off for a while, because a connect takes some
+    // seconds to give a picture.
+    function wireReconnectButtons() {
+        document.querySelectorAll('.reconnect-btn').forEach(function(btn) {
+            btn.addEventListener('click', function(e) {
+                e.preventDefault();
+                const cam = btn.getAttribute('data-cam');
+                if (!cam || btn.disabled) return;
+                btn.disabled = true;
+                btn.textContent = 'Reconnecting…';
+                const done = function(wait) {
+                    setTimeout(function() {
+                        btn.disabled = false;
+                        btn.textContent = 'Reconnect';
+                    }, wait);
+                };
+                fetch(B + '/api/cameras/' + cam + '/restart', { method: 'POST' })
+                    .then(function(resp) {
+                        if (!resp.ok) throw new Error(resp.status + ' ' + resp.statusText);
+                        const player = btn.parentElement.querySelector('video-rtc');
+                        if (player && player.reconnect) player.reconnect();
+                        done(15000);
+                    })
+                    .catch(function(err) {
+                        console.error('Reconnect failed:', err);
+                        done(0);
+                    });
+            });
+        });
+    }
+
     // Ignore button: POST /api/cameras/{name}/ignore after a confirm.
     // The server drops the camera and persists its MAC; the SSE
     // camera_removed event takes the card off the grid, and the page
@@ -978,9 +1084,10 @@
         wireSnapButtons();
         wireRecordButtons();
         wireIgnoreButtons();
+        wireReconnectButtons();
         wireRestoreButtons();
         wirePropertyButtons();
-        loadSettings();
+        wireSettingsDrawer();
         wireRebootButtons();
         wirePinForms();
         wireRulesForm();
@@ -1123,7 +1230,7 @@
         var keys = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
         document.addEventListener('keydown', function(e) {
             var dir = keys[e.key];
-            if (!dir || e.target.closest('input, textarea, select')) return;
+            if (!dir || e.target.closest('input, textarea, select, [role="tab"]')) return;
             e.preventDefault();
             start(dir);
         });

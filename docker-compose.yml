@@ -89,12 +89,15 @@ services:
             # Not validated by us; a syntax error crashes go2rtc.
             # - GO2RTC_EXTRA_YAML="publish:\n  wyze_v3: rtmp://youtube/live/KEY\n"
             # <cam>_sub streams: SUBSTREAM uses each TUTK camera's SD
-            # channel, or a second WebRTC session (no CPU); SUBSTREAM_WIDTH transcodes with go2rtc's
-            # ffmpeg only while watched, and wins when both are set.
-            # SUBSTREAM_<CAM>=false or SUBSTREAM_WIDTH_<CAM>=0 turns
-            # one camera's off.
+            # channel, or a copy of a WebRTC stream (no CPU).
+            # SUBSTREAM_WIDTH transcodes with go2rtc's ffmpeg, only while
+            # watched. SUBSTREAM_CODEC=h264 does so in the full size, for
+            # an H.265 camera. SUBSTREAM_WIDTH wins, then SUBSTREAM_CODEC.
+            # SUBSTREAM_<CAM>=false, SUBSTREAM_WIDTH_<CAM>=0 or
+            # SUBSTREAM_CODEC_<CAM>=none turns one camera's off.
             # - SUBSTREAM=true
             # - SUBSTREAM_WIDTH=640
+            # - SUBSTREAM_CODEC_PAN_V4=h264
 
             # ── MQTT (optional) ──────────────────────────────────
             # Any of the below MQTT_* implies MQTT_ENABLED=true.
@@ -143,6 +146,7 @@ services:
             # - LAN_IP_RESOLVE=true
             # - LAN_IP_SWEEP=true                  # last-resort ARP sweep of the subnet
             # - LAN_IP_RECHECK=2m                  # 0 disables the periodic re-check
+            # - TUTK_REMOTE=true                   # connect to a TUTK camera on another network
 
             # ── Recording (disabled by default) ──────────────────
             # RECORD_ALL=true records every camera. Per-camera

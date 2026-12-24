@@ -1,0 +1,214 @@
+package wyzeapi
+
+import (
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// valueForm is how the devicemgmt service takes the value of a setting.
+type valueForm int
+
+const (
+	formBool   valueForm = iota // JSON boolean for "on" and "off"
+	formWord                    // the setting's own word
+	formNumber                  // JSON number
+	formAngle                   // 180 for "on", 0 for "off"
+	formColor                   // "0xRRGGBB" for "#rrggbb"
+)
+
+// cloudSetting is the property of a setting. It needs no iid.
+type cloudSetting struct {
+	group, prop string
+	form        valueForm
+	// with is written in the same request, to select the mode that uses the
+	// value.
+	with map[string]any
+}
+
+// encode returns the value for the service; ok is false for one that the
+// form does not take.
+func (s cloudSetting) encode(value string) (v any, ok bool) {
+	switch s.form {
+	case formWord:
+		return value, value != ""
+	case formNumber:
+		n, err := strconv.Atoi(value)
+		return n, err == nil
+	case formColor:
+		hex, ok := strings.CutPrefix(value, "#")
+		return "0x" + strings.ToUpper(hex), ok && len(hex) == 6
+	}
+	on := value == "on"
+	if !on && value != "off" {
+		return nil, false
+	}
+	if s.form == formAngle {
+		if on {
+			return 180, true
+		}
+		return 0, true
+	}
+	return on, true
+}
+
+// decode is the reverse of encode for a value that the service reports; ""
+// is not known.
+func (s cloudSetting) decode(v any) string {
+	switch s.form {
+	case formNumber:
+		if n := optInt(map[string]any{s.prop: v}, s.prop); n != nil {
+			return strconv.Itoa(*n)
+		}
+		return ""
+	case formAngle:
+		n := optInt(map[string]any{s.prop: v}, s.prop)
+		switch {
+		case n == nil:
+			return ""
+		case *n == 180:
+			return "on"
+		}
+		return "off"
+	case formColor:
+		hex, _ := v.(string)
+		hex = strings.TrimPrefix(strings.ToLower(hex), "0x")
+		if n, err := strconv.ParseUint(hex, 16, 24); err != nil || len(hex) != 6 || n > 0xFFFFFF {
+			return ""
+		}
+		return "#" + hex
+	}
+	if on := optBool(v); on != nil {
+		if *on {
+			return "on"
+		}
+		return "off"
+	}
+	if word, ok := v.(string); ok && s.form == formWord {
+		return word
+	}
+	return ""
+}
+
+// settingSet is the settings of one model, by the MQTT name.
+type settingSet map[string]cloudSetting
+
+// baseSettings lists the settings that each model has. LED is the status
+// light.
+func baseSettings(led cloudSetting, more ...settingSet) settingSet {
+	m := settingSet{
+		"night_vision":   {group: "camera", prop: "night-shot", form: formWord},
+		"motion_tagging": {group: "motion-detection", prop: "motion-tag"},
+		"status_light":   led,
+	}
+	for _, s := range more {
+		maps.Copy(m, s)
+	}
+	return m
+}
+
+// newSettings is baseSettings with the picture and sound settings.
+func newSettings(led cloudSetting, more ...settingSet) settingSet {
+	return baseSettings(led, append(more, picture)...)
+}
+
+var (
+	ledOn   = cloudSetting{group: "indicator-light", prop: "on"}
+	ledMode = cloudSetting{group: "indicator-light", prop: "mode", form: formWord}
+
+	// The motion sensitivity is 1 to 100.
+	picture = settingSet{
+		"motion_sensitivity": {group: "motion-detection", prop: "sensitivity-motion", form: formNumber},
+		"record_sound":       {group: "camera", prop: "sound-collection-on"},
+		"time_watermark":     {group: "camera", prop: "time-watermark"},
+		"logo_watermark":     {group: "camera", prop: "logo-watermark"},
+	}
+	irLights = settingSet{"irled": {group: "camera", prop: "infrared-mode"}}
+	// nightTrigger is the light level at which "auto" night vision starts:
+	// "dusk" or "dark".
+	nightTrigger = settingSet{"night_trigger": {group: "camera", prop: "night-shot-condition", form: formWord}}
+	rotation     = settingSet{"rotate": {group: "camera", prop: "rotate-angle", form: formAngle}}
+	powerSaving  = settingSet{"power_saving": {group: "battery", prop: "power-saving"}}
+	volume       = settingSet{"speaker_volume": {group: "camera", prop: "volume", form: formNumber}}
+
+	// The camera follows a person with tracking-ai and each movement with
+	// tracking.
+	tracking = settingSet{"motion_tracking": {group: "camera-pnt", prop: "tracking", with: map[string]any{"tracking-ai": false}}}
+	aiTrack  = settingSet{"motion_tracking": {group: "camera-pnt", prop: "tracking-ai"}}
+
+	bulb = settingSet{
+		"bulb":             {group: "bulb", prop: "on"},
+		"bulb_brightness":  {group: "bulb", prop: "brightness", form: formNumber},
+		"bulb_color":       {group: "bulb", prop: "color", form: formColor, with: map[string]any{"light-mode": "color"}},
+		"bulb_temperature": {group: "bulb", prop: "color-temperature", form: formNumber, with: map[string]any{"light-mode": "temperature"}},
+	}
+)
+
+// lightSettings are the settings of a spotlight or floodlight.
+func lightSettings(group, flash string) settingSet {
+	return settingSet{
+		"spotlight_brightness": {group: group, prop: "brightness", form: formNumber},
+		"siren_light":          {group: group, prop: flash},
+	}
+}
+
+func soundSensitivity(group, prop string) settingSet {
+	return settingSet{"sound_sensitivity": {group: group, prop: prop, form: formNumber}}
+}
+
+// HasCloudSetting says whether SetDeviceSetting takes the setting for the
+// camera.
+func (c CameraInfo) HasCloudSetting(name string) bool {
+	_, ok := deviceMgmtModels[c.Model].settings[name]
+	return ok
+}
+
+// SetDeviceSetting writes a setting of a devicemgmt camera: "on" or "off",
+// a number, "#rrggbb", or the setting's own word ("auto" for night_vision,
+// "dusk" and "dark" for night_trigger).
+func (c *Client) SetDeviceSetting(cam CameraInfo, name, value string) error {
+	set, ok := deviceMgmtModels[cam.Model].settings[name]
+	if !ok {
+		return ErrNotSupported
+	}
+	v, ok := set.encode(value)
+	if !ok {
+		return errBadSetting(name, value)
+	}
+	props := []any{}
+	for _, prop := range slices.Sorted(maps.Keys(set.with)) {
+		props = append(props, map[string]any{"prop": prop, "value": set.with[prop]})
+	}
+	props = append(props, map[string]any{"prop": set.prop, "value": v})
+	return c.deviceMgmtRun(cam, map[string]any{"name": set.group, "properties": props})
+}
+
+// GetDeviceSettings reads the settings that SetDeviceSetting writes. A
+// setting that the camera does not report is absent.
+func (c *Client) GetDeviceSettings(cam CameraInfo) (map[string]string, error) {
+	settings := deviceMgmtModels[cam.Model].settings
+	if len(settings) == 0 {
+		return nil, ErrNotSupported
+	}
+	byGroup := map[string][]string{}
+	for _, set := range settings {
+		byGroup[set.group] = append(byGroup[set.group], set.prop)
+	}
+	var groups []any
+	for _, name := range slices.Sorted(maps.Keys(byGroup)) {
+		slices.Sort(byGroup[name])
+		groups = append(groups, map[string]any{"name": name, "properties": byGroup[name]})
+	}
+	props, err := c.deviceMgmtGet(cam, groups)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for name, set := range settings {
+		if v := set.decode(props[set.group][set.prop]); v != "" {
+			out[name] = v
+		}
+	}
+	return out, nil
+}

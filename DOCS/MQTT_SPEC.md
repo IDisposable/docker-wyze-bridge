@@ -22,14 +22,14 @@ current Go rewrite implementation plan.
 - The bridge reads each camera's cloud properties with `get_property_list`
 	every 5 min (first read 30s after start) and publishes notifications, siren,
 	light and, for a camera with no TUTK session, motion detection.
-- Devicemgmt models (`LD_CFP`, `AN_RSCW`, `GW_GC1`, `GW_GC2`, `HL_PAN4`,
-	`HL_BCP`, `ME_WCO3`) have their settings on another Wyze service. For them
+- Devicemgmt models (`LD_CFP`, `AN_RSCW`, the Lake cameras, and each `GW_`
+	camera but `GW_BE1`) have their settings on another Wyze service. For them
 	the same poll uses `get_iot_prop` and also publishes power and, for a battery
 	camera, the battery level. The commands go to that service too.
-- For `LD_CFP`, `HL_PAN4`, `HL_BCP` and `ME_WCO3` a second request reads night
-	vision, IR lights, status light and motion tagging every 5 min.
+- For a devicemgmt model with no `GW_` code a second request reads night
+	vision, its trigger, IR lights, status light and motion tagging every 5 min.
 - A devicemgmt model with a light and no battery (`LD_CFP`, `GW_GC1`,
-	`HL_PAN4`, `HL_BCP`) is read every 25s, to see a light that motion turns
+	`GW_DUO`, `HL_PAN4`, `HL_BCP`, `HL_CAM4B`, `HL_BC2`) is read every 25s, to see a light that motion turns
 	on. The cloud shows a change after about 3s, so the bridge does not read a
 	camera for 10s after a command.
 
@@ -111,7 +111,7 @@ property is set from the WebUI's camera controls
 | `{topic}/{cam}/net_mode` | `lan` / `p2p` | sensor | |
 | `{topic}/{cam}/irled` | `1` / `2` | switch | `param_info` 50; `1`=on, `2`=off. A camera with `ir_range`: `1` for near and far. Devicemgmt models: `infrared-mode` |
 | `{topic}/{cam}/ir_range` | `off` / `near` / `far` | select | K10620, for a camera that reports far and near IR LEDs |
-| `{topic}/{cam}/night_trigger` | `dusk` / `dark` | select | K10624, when automatic night vision switches on; for a camera that reports it |
+| `{topic}/{cam}/night_trigger` | `dusk` / `dark` | select | K10624, when automatic night vision switches on; for a camera that reports it. Devicemgmt models: `night-shot-condition` |
 | `{topic}/{cam}/status_light` | `1` / `2` | switch | `param_info` 1; `1`=on, `2`=off. Devicemgmt models: `indicator-light` |
 | `{topic}/{cam}/motion` | `1` / `2` | binary_sensor | `1`=motion, `2`=clear |
 | `{topic}/{cam}/motion_detection` | `1` / `2` | switch | `param_info` 13; `1`=on, `2`=off. A camera with no TUTK session: cloud `P1047` (`P1029` on `WVOD1`, `HL_WCO2`) every 5 min. Devicemgmt models: `motion-detect-recording` |
@@ -127,6 +127,18 @@ property is set from the WebUI's camera controls
 | `{topic}/{cam}/ver_flip` | `1` / `2` | switch | `param_info` 7; `1`=normal, `2`=flipped. The Wyze app's Rotate 180 sets both to `2` |
 | `{topic}/{cam}/alarm` | `on` / `off` | siren | Cloud `P1049` (`1` on, `2` off), read every 5 min. Devicemgmt models: siren `state` |
 | `{topic}/{cam}/spotlight` | `on` / `off` | switch | Cloud `P1056` (`1` on, `2` off), read every 5 min. Not on a camera with the garage door controller (`HL_CGDC`). `HL_CAM4`: `P1063` (`1` on, `2` off), every 25s; a write to it does not switch the light. Devicemgmt models: `on` of the spotlight or the floodlight, every 25s without a battery |
+| `{topic}/{cam}/time_watermark` | `on` / `off` | switch | `param_info` 8. Devicemgmt models: `time-watermark` |
+| `{topic}/{cam}/logo_watermark` | `on` / `off` | switch | `param_info` 47. Devicemgmt models: `logo-watermark` |
+| `{topic}/{cam}/record_sound` | `on` / `off` | switch | `param_info` 26. Devicemgmt models: `sound-collection-on` |
+| `{topic}/{cam}/sound_detection` | `on` / `off` | switch | `param_info` 15 |
+| `{topic}/{cam}/motion_sensitivity` | 1 to 100 | number | `param_info` 23, 1 to 255 on the camera. Devicemgmt models: `sensitivity-motion` |
+| `{topic}/{cam}/sound_sensitivity` | 1 to 100 | number | `param_info` 24, 1 to 255 on the camera. `HL_PAN4`, `HL_BCP`: from the devicemgmt service |
+| `{topic}/{cam}/rotate` | `on` / `off` | switch | Devicemgmt models: `rotate-angle` |
+| `{topic}/{cam}/spotlight_brightness` | 1 to 100 | number | K10820 (`HL_CAM4`) or K10788 (`HL_CFL2`, `HL_BC`). Devicemgmt models: `brightness` |
+| `{topic}/{cam}/siren_light` | `on` / `off` | switch | The light flashes with the siren. K10788, or `flash-at-siren` / `flash-with-siren` |
+| `{topic}/{cam}/bulb`, `bulb_brightness`, `bulb_temperature`, `bulb_color` | `on` / `off`, 1 to 100, 2700 to 6500 K, `#rrggbb` | one light | The lamp of `HL_BCP` and `HL_BC2` |
+| `{topic}/{cam}/speaker_volume` | 0 to 100 | number | Devicemgmt models: `camera` `volume` |
+| `{topic}/{cam}/power_saving` | `on` / `off` | switch | Devicemgmt models: `battery` `power-saving` |
 | `{topic}/{cam}/recording` | `ON` / `OFF` | switch | Bridge-managed recording |
 | `{topic}/{cam}/camera_info` | JSON object | — | `{ip, model, fw_version, mac}` |
 | `{topic}/{cam}/stream_info` | JSON object | — | `{rtsp_url, webrtc_url, hls_url}`, and `rtsp_sub_url` when the camera has a substream |
@@ -134,12 +146,12 @@ property is set from the WebUI's camera controls
 
 ### Pan-cam additional topics (IsPanCam)
 
-A Lake pan camera has only `cruise_point`.
+A Lake pan camera has only `cruise_point` and `motion_tracking`.
 
 | Topic | Payload | HA entity type | Notes |
 |---|---|---|---|
 | `{topic}/{cam}/pan_cruise` | `1` / `2` | switch | `1`=on, `2`=off |
-| `{topic}/{cam}/motion_tracking` | `1` / `2` | switch | `1`=on, `2`=off |
+| `{topic}/{cam}/motion_tracking` | `on` / `off` | switch | Devicemgmt models: `tracking` or `tracking-ai` |
 | `{topic}/{cam}/cruise_point` | `1`–`4` | select | The last cruise point moved to |
 | `{topic}/{cam}/cruise_points` | JSON list | — | `[{"vertical":v,"horizontal":h,"time":s}]`, the stored cruise points |
 
@@ -167,6 +179,15 @@ A Lake pan camera has only `cruise_point`.
 | `motion_tagging` | `on` / `off` / `1` / `2` | Local K10292 |
 | `bitrate` | integer 1 to 1000 | Local K10052 |
 | `fps` | integer 1 to 30 | Local K10052 |
+| `time_watermark`, `logo_watermark`, `record_sound` | `on` / `off` | Local K10072, K10076, K10332 |
+| `sound_detection` | `on` / `off` | Local K10256. Not on `WYZEC1`, `WYZEDB3`, `WVOD1`, `HL_WCO2` |
+| `motion_sensitivity`, `sound_sensitivity` | integer 1 to 100 | Local K10206, K10256. Not on `WYZEC1`, `WYZEDB3`, `WVOD1`, `HL_WCO2` |
+| `motion_level` | integer 1 to 5, 5 the most sensitive | Gwell, `GW_BE1` only |
+| `wdr` | `on` / `off` | Gwell, `GW_BE1` only |
+| `rotate` | `on` / `off` | Cloud or Gwell only. A TUTK camera has `hor_flip` and `ver_flip` |
+| `spotlight_brightness` | integer 1 to 100 | `HL_CFL2` and `HL_BC`: local K10790. `HL_CAM4`: cloud `P1067` |
+| `siren_light` | `on` / `off` | `HL_CFL2` and `HL_BC`: local K10790 |
+| `bulb`, `bulb_brightness`, `bulb_temperature`, `bulb_color`, `speaker_volume`, `power_saving` | as on the state topic | Cloud, devicemgmt models only |
 
 `internal/camcmd` sends each setting. Local goes through the go2rtc
 fork's `/api/wyze/*` control endpoints and needs a TUTK camera with a
@@ -186,22 +207,37 @@ and motion detection as in wyzeapy and jfarmer08/wyze-api):
 | Setting | Command |
 |---|---|
 | `power` | `iot-device` function `wakeup` / `sleep` |
-| `alarm` | `siren` function `siren-on` / `siren-off`. Not on `HL_BCP` |
-| `spotlight` | `spotlight` property `on` (`AN_RSCW`, `HL_PAN4`, `ME_WCO3`, `GW_GC1`) or `floodlight` property `on` (`LD_CFP`, `HL_BCP`): `1` / `0`, a JSON boolean on `HL_BCP` and `ME_WCO3`. Tested on `GW_GC1` only |
+| `alarm` | `siren` function `siren-on` / `siren-off`. Not on `HL_BCP`, `HL_CAM4B`, `HL_BC2`, `ME_BTC` and `GW_DBD` |
+| `spotlight` | `floodlight` property `on` on `LD_CFP`, `HL_BCP` and `HL_BC2`, else `spotlight` property `on`: a JSON boolean, but `1` / `0` on `LD_CFP`, `AN_RSCW` and `GW_GC1`. Tested on `GW_GC1` only |
 | `notifications` | `toggle-management` `ge.push_switch` |
 | `motion_detection` | `toggle-management` `ge.motion_detect_recording` |
-| `power` `restart` | `iot-device` function `restart`. Not on the OG models. Not tested |
-| `night_vision` | `camera` property `night-shot`: `"auto"`, `"on"` or `"off"`. Not on the OG models. Not tested |
-| `irled` | `camera` property `infrared-mode`, a JSON boolean. Not on `LD_CFP` or the OG models. Not tested |
-| `status_light` | `indicator-light` property `on`, a JSON boolean (`LD_CFP`, `HL_PAN4`, `HL_BCP`), or `mode`, `"on"` or `"off"` (`AN_RSCW`, `ME_WCO3`). Not tested |
-| `motion_tagging` | `motion-detection` property `motion-tag`, a JSON boolean. Not on the OG models. Not tested |
+| `power` `restart` | `iot-device` function `restart`. Not tested |
+| `night_vision` | `camera` property `night-shot`: `"auto"`, `"on"` or `"off"`. Not on a `GW_` model. Not tested |
+| `night_trigger` | `camera` property `night-shot-condition`: `"dusk"` or `"dark"`, on `HL_PAN4`, `HL_BCP` and `HL_CAM4B`. Not tested |
+| `irled` | `camera` property `infrared-mode`, a JSON boolean. Not on `LD_CFP` or a `GW_` model. Not tested |
+| `status_light` | `indicator-light` property `on`, a JSON boolean (`LD_CFP`, `HL_PAN4`, `HL_BCP`, `HL_CAM4B`, `HL_BC2`), or `mode`, `"on"` or `"off"` (`AN_RSCW`, `ME_WCO3`, `ME_DB1`, `ME_BTC`). Not on a `GW_` model. Not tested |
+| `motion_tagging` | `motion-detection` property `motion-tag`, a JSON boolean. Not on a `GW_` model. Not tested |
+| The other settings | The properties on the state topics above, as JSON booleans and numbers. `rotate-angle` is 180 or 0. `bulb` `color` is `"0xRRGGBB"`, sent with `light-mode` `"color"`; `color-temperature` with `"temperature"`. Not tested |
+
+A camera with `gwell_lenses` (`GW_GC1`, `GW_DUO`) takes `night_vision`,
+`night_trigger`, `irled`, `status_light`, `motion_tagging`,
+`motion_sensitivity`, `rotate`, `time_watermark`, `logo_watermark` and
+`record_sound` over a Gwell control session (DESIGN.md 4.4). `GW_BE1` takes
+`night_vision`, `time_watermark`, `logo_watermark`, `record_sound`, `wdr` and
+`motion_level` over the same session. `HL_BC` streams
+over WebRTC and takes the local commands, with the siren, on its
+`<cam>_tutk` stream. A Lake camera takes `spotlight` and `alarm`
+on its live session too: `HL_PAN4` the light from firmware 4.70.0.920,
+`ME_WCO3` the light from 2.0.0.1160 and the siren from 2.0.0.1708, `ME_DB1`
+the siren from 1.0.0.1708, and `HL_BCP`, `HL_CAM4B`, `HL_BC2` and `ME_BTC`
+both on each firmware.
 
 ### Dedicated command topics
 
 | Topic | Payload | Action |
 |---|---|---|
 | `{topic}/{cam}/state/set` | `start` / `stop` | Start or disable camera stream |
-| `{topic}/{cam}/power/set` | `on` / `off` / `restart` | `on`: cloud `power_on`, then start the stream. `off`: stop the stream, then cloud `power_off`. `restart`: cloud `restart` and reconnect; refused on `GW_GC1` and `GW_GC2` |
+| `{topic}/{cam}/power/set` | `on` / `off` / `restart` | `on`: cloud `power_on`, then start the stream. `off`: stop the stream, then cloud `power_off`. `restart`: cloud `restart` and reconnect |
 | `{topic}/{cam}/snapshot/take` | any | Trigger snapshot |
 | `{topic}/{cam}/stream/restart` | any | `camera.Manager.RestartStream`: drop and open the stream. The camera keeps running |
 | `{topic}/{cam}/record/set` | `start`/`ON`/`1`/`true` → start, else stop | Toggle bridge recording |
@@ -218,7 +254,7 @@ publishes each one on its state topic. TUTK cameras only.
 | `camera_info` | none | Re-publish camera_info JSON |
 | `update_snapshot` | none | Take a snapshot |
 | `cruise_points` | K11010 GetCruisePoints | Pan cameras. Live session only, no wake |
-| `status_light`, `night_vision`, `bitrate`, `res`, `fps`, `hor_flip`, `ver_flip`, `motion_detection`, `motion_tagging`, `irled`, `ir_range`, `night_trigger`, `param_info` | K10020 CheckCameraParams, K10620 for `ir_range`, K10624 for `night_trigger`, then K10050 GetVideoParam when K10020 has no bitrate or resolution | Publishes all of them. After 3 reads with no K10620 answer, the bridge does not ask that camera for an hour |
+| `status_light`, `night_vision`, `bitrate`, `res`, `fps`, `hor_flip`, `ver_flip`, `motion_detection`, `motion_tagging`, `irled`, `ir_range`, `night_trigger`, `time_watermark`, `logo_watermark`, `record_sound`, `sound_detection`, `motion_sensitivity`, `sound_sensitivity`, `spotlight`, `spotlight_brightness`, `siren_light`, `param_info` | K10020 CheckCameraParams, K10620 for `ir_range`, K10624 for `night_trigger`, then K10050 GetVideoParam when K10020 has no bitrate or resolution | Publishes all of them. After 3 reads with no K10620 answer, the bridge does not ask that camera for an hour |
 
 Other properties have no readback and are ignored.
 
@@ -276,6 +312,10 @@ All entities use availability from `{topic}/{cam}/state` (connected/disconnected
 | `battery` | `sensor` | `{base}battery` | — | diagnostic, device_class=battery; battery cameras only |
 | `spotlight` | `switch` | `{base}spotlight` | `{base}set/spotlight` | Not on a camera with no light (`ModelSpec.NoLight`, no light accessory) or with the garage door controller |
 | `recording` | `switch` | `{base}recording` | `{base}record/set` | Bridge-managed; `payload_on=start`, `state_on=ON` |
+
+Each other setting of `camcmd.Controls` that the camera takes is a
+`switch` (`on` / `off`) or a `number`, with the property as the entity key
+and `entity_category: config`. The four `bulb` topics are one `light`.
 
 ### Pan-cam only (`IsPanCam`)
 
@@ -414,6 +454,9 @@ Confidence rating per command family:
 | SET `spotlight` (on/off) | K10646 | HW-verified: WYZEC3L | Silent no-op on plain V3 |
 | SET `spotlight` (`HL_CAM4`) | K10822 | HW-verified: HL_CAM4 4.52.17.26 | JSON body. K10646, K10790, K12060 and cloud writes to `P1056` or `P1063` have no effect |
 | SET `spotlight` (`HL_CFL2`, `HL_BC`) | K10790 | Third party: `HL_CFL2` (jdeath), `HL_BC` (SecKatie/ha-wyzeapi#1038). Not tested with this bridge | JSON body |
+| SET `time_watermark`, `logo_watermark`, `record_sound` | K10072, K10076, K10332 | HW-verified: V3 4.36.17.43, V4 4.52.17.26 | 1=on, 2=off |
+| SET `motion_sensitivity`, `sound_detection`, `sound_sensitivity` | K10206, K10256 | HW-verified: V3 4.36.17.43, V4 4.52.17.26 | `[state, sensitivity]`; 0 keeps the sensitivity |
+| SET `spotlight_brightness`, `siren_light` (`HL_CFL2`, `HL_BC`) | K10790 | Not tested with this bridge | JSON body |
 | SET `siren` (on/off) | K10630 | HW-verified: V3 | See safety note below |
 | CMD `take_photo` | K10058 | HW-verified: V3 | |
 | SET `pan_cruise` (on/off) | K11016 | Spec-only | Pan-cam only |

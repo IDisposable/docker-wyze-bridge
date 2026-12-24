@@ -2,6 +2,7 @@
 package camera
 
 import (
+	"net/url"
 	"sync"
 	"time"
 
@@ -58,7 +59,11 @@ type Camera struct {
 	// ever delivering video, and set for a Gwell camera when gwell-proxy
 	// is off.
 	forceWebRTC bool
-	// protocolChangedAt records when forceWebRTC last flipped (TUTK↔WebRTC)
+	// rtspURL is the camera's own RTSP server (RTSP_URL_<CAM>), nil for
+	// none. It wins over each other route; see usesRTSPLocked.
+	rtspURL    *url.URL
+	rtspFailed bool
+	// protocolChangedAt records when forceWebRTC or rtspFailed last flipped
 	// so pre-switch dial errors don't immediately tear down the new path
 	// and so we know whether promoted WebRTC has ever delivered video.
 	protocolChangedAt time.Time
@@ -199,8 +204,9 @@ func (c *Camera) ForceWebRTC() bool {
 	return c.forceWebRTC
 }
 
-// UsesTUTK reports whether the camera is routed through TUTK, accounting
-// for runtime fallback to WebRTC.
+// UsesTUTK reports whether the camera takes TUTK commands, accounting for
+// runtime fallback to WebRTC. With UsesRTSP only the commands go over TUTK;
+// see Manager.ControlStream.
 func (c *Camera) UsesTUTK() bool {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
@@ -225,6 +231,8 @@ func (c *Camera) streamRoute() (name, url, protocol string) {
 	defer c.mu.RUnlock()
 	name = c.Info.Name
 	switch {
+	case c.usesRTSPLocked():
+		return name, rtspSource(c.rtspURL, c.Quality), "rtsp"
 	case c.Info.IsLakeStreamer():
 		return name, "", "lake"
 	case c.usesWebRTCLocked():
@@ -318,10 +326,21 @@ func (c *Camera) SetPower(power string) {
 	c.Info.Power = power
 }
 
+// SetBattery records the battery level in percent from a cloud state read.
+func (c *Camera) SetBattery(percent int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.Info.Battery = &percent
+}
+
 // UpdateInfo updates the camera info (e.g., after re-discovery with new IP).
 func (c *Camera) UpdateInfo(info wyzeapi.CameraInfo) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if info.Battery == nil {
+		// The device list does not have the level of each camera.
+		info.Battery = c.Info.Battery
+	}
 	c.Info = info
 }
 
@@ -519,6 +538,8 @@ type Snapshot struct {
 	// as `protocol_forced` in /api/metrics so operators can tell the
 	// registry default from the promoted-at-runtime state.
 	ForceWebRTC bool
+	// RTSP is Camera.UsesRTSP.
+	RTSP bool
 	// Video is whether frames are actually arriving (see video.go);
 	// LastVideo is when they last did, LastError the most recent go2rtc
 	// stream error and when it was reported. Zero values when unknown.
@@ -576,6 +597,7 @@ func (c *Camera) Snapshot() Snapshot {
 		ConnectedAt:   c.ConnectedAt,
 		LastSeen:      c.LastSeen,
 		ForceWebRTC:   c.forceWebRTC,
+		RTSP:          c.usesRTSPLocked(),
 		Video:         c.video,
 		LastVideo:     c.lastVideo,
 		LastError:     c.lastError,

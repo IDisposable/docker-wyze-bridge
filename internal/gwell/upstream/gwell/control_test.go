@@ -29,18 +29,63 @@ func TestBuildReadReqLayout(t *testing.T) {
 	}
 }
 
-func TestBuildNightViewWriteLayout(t *testing.T) {
-	f := buildNightViewWrite(1, 9, 0x42, 0x1234, 0xCAFE, 2)
+const nightViewPath = "ProWritable.videoSetting.setVal.nightViewMode"
+
+func TestSettings(t *testing.T) {
+	js := []byte(`{"ProWritable":{"light":{"setVal":{"iRLight":257,"statusLight":"1"}},"motionDetect":{"setVal":{"motionTagging":2}}}}`)
+	for _, tc := range []struct {
+		name          string
+		before        int
+		one, both     int // one lens on, both lenses off
+		path          string
+		notInDocument bool
+	}{
+		{"irled", 0x0101, 0x0101, 0, "ProWritable.light.setVal.iRLight", false},
+		{"status_light", 1, 1, 0, "ProWritable.light.setVal.statusLight", false},
+		{"motion_tagging", 2, 3, 0, "ProWritable.motionDetect.setVal.motionTagging", false},
+		{"night_trigger", 0, 0, 0, "ProWritable.videoSetting.setVal.nightVisionCon", true},
+	} {
+		s := Settings[tc.name]
+		if s.path() != tc.path {
+			t.Errorf("%s: path %s", tc.name, s.path())
+		}
+		v, err := s.Read(js)
+		if tc.notInDocument {
+			if !errors.Is(err, ErrNoSetting) {
+				t.Errorf("%s: %d, %v", tc.name, v, err)
+			}
+			continue
+		}
+		if err != nil || v != tc.before || s.With(v, 1, 1) != tc.one || s.With(v, 2, 0) != tc.both {
+			t.Errorf("%s: %#x, %v, one on %#x, both off %#x", tc.name, v, err, s.With(v, 1, 1), s.With(v, 2, 0))
+		}
+	}
+	if s := Settings["status_light"]; s.With(0, 2, 1) != 1 {
+		t.Error("status_light has a field per lens")
+	}
+	if s := Settings["motion_sensitivity"]; s.With(0x1420, 2, 50) != 0x3232 || s.Takes(0) || !s.Takes(100) || s.Takes(101) {
+		t.Error("motion_sensitivity")
+	}
+	if s := Settings["rotate"]; s.path() != "ProWritable.videoSetting.setVal.flip" || s.With(0, 2, 1) != 1 || s.Takes(2) {
+		t.Error("rotate")
+	}
+	if Settings["motion_tagging"].Valid(4) || Settings["irled"].Valid(2) || !Settings["irled"].Valid(0x0100) {
+		t.Error("Valid")
+	}
+}
+
+func TestBuildWriteLayout(t *testing.T) {
+	f := buildWrite(1, 9, 0x42, 0x1234, 0xCAFE, nightViewPath, 2)
 	if len(f) != 98 || int(le16(f[2:])) != 98 || f[1] != 0xAE {
 		t.Fatalf("length %d sub %#x", len(f), f[1])
 	}
 	if le64(f[24:]) != 0x42 || le32(f[32:]) != 0x1234 || le16(f[36:]) != 1 || f[38] != 4 {
 		t.Fatalf("fields % x", f[24:42])
 	}
-	if int(f[39]) != len(ctlNightViewPath) || le16(f[40:]) != 1 || le64(f[42:]) != 0xCAFE {
+	if int(f[39]) != len(nightViewPath) || le16(f[40:]) != 1 || le64(f[42:]) != 0xCAFE {
 		t.Fatalf("lengths % x", f[38:50])
 	}
-	want := ctlNightViewPath + "\x002\x00"
+	want := nightViewPath + "\x002\x00"
 	if string(f[50:]) != want {
 		t.Fatalf("tail %q", f[50:])
 	}
@@ -166,23 +211,23 @@ func TestNightViewJSON(t *testing.T) {
 		`{"videoSetting":{"setVal":{"nightViewMode":1}},"light":{}}`:                           1,
 	}
 	for js, want := range cases {
-		got, err := NightView([]byte(js))
+		got, err := NightViewMode.Read([]byte(js))
 		if err != nil || got != want {
 			t.Errorf("%s: %d, %v", js, got, err)
 		}
 	}
 	for _, js := range []string{`{}`, `{"videoSetting":{"setVal":{"nightViewMode":3}}}`, `{"videoSetting":{"setVal":{"nightViewMode":"x"}}}`, `[`} {
-		if _, err := NightView([]byte(js)); err == nil {
+		if _, err := NightViewMode.Read([]byte(js)); err == nil {
 			t.Errorf("%s accepted", js)
 		}
 	}
 }
 
 func TestSetLensModes(t *testing.T) {
-	if got := SetLensModes(0x0100, 2, 2); got != 0x0202 {
+	if got := NightViewMode.With(0x0100, 2, 2); got != 0x0202 {
 		t.Errorf("both: %#x", got)
 	}
-	if got := SetLensModes(0x0100, 1, 2); got != 0x0102 {
+	if got := NightViewMode.With(0x0100, 1, 2); got != 0x0102 {
 		t.Errorf("one: %#x", got)
 	}
 }
@@ -388,7 +433,7 @@ func TestControlReadFragmentedZipped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v, err := NightView(js); err != nil || v != 0x0201 {
+	if v, err := NightViewMode.Read(js); err != nil || v != 0x0201 {
 		t.Fatalf("night view %#x, %v", v, err)
 	}
 	time.Sleep(50 * time.Millisecond)
@@ -424,13 +469,13 @@ func TestControlConcurrentReads(t *testing.T) {
 
 func TestControlWrite(t *testing.T) {
 	fs, cs := newFakeServer(t)
-	if err := cs.WriteNightView(context.Background(), 0xB2, 0x0101); err != nil {
+	if err := cs.Write(context.Background(), 0xB2, NightViewMode, 0x0101); err != nil {
 		t.Fatal(err)
 	}
 	fs.mu.Lock()
 	got := fs.writes
 	fs.mu.Unlock()
-	if len(got) != 1 || got[0] != ctlNightViewPath+"=257" {
+	if len(got) != 1 || got[0] != nightViewPath+"=257" {
 		t.Fatalf("writes %q", got)
 	}
 
@@ -438,11 +483,14 @@ func TestControlWrite(t *testing.T) {
 	fs.writeErr = 5
 	fs.mu.Unlock()
 	var ce *ControlError
-	if err := cs.WriteNightView(context.Background(), 0xB2, 0); !errors.As(err, &ce) || ce.Code != 5 {
+	if err := cs.Write(context.Background(), 0xB2, NightViewMode, 0); !errors.As(err, &ce) || ce.Code != 5 {
 		t.Fatalf("error code: %v", err)
 	}
-	if err := cs.WriteNightView(context.Background(), 0xB2, 3); err == nil {
+	if err := cs.Write(context.Background(), 0xB2, NightViewMode, 3); err == nil {
 		t.Fatal("bad value sent")
+	}
+	if err := cs.Write(context.Background(), 0xB2, Setting{}, 0); err == nil {
+		t.Fatal("empty setting sent")
 	}
 }
 

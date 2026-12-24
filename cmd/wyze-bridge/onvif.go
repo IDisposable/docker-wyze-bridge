@@ -89,6 +89,7 @@ func setupONVIF(ctx context.Context, cfg *config.Config, state *wyzeapi.StateFil
 
 	ctl := wyzectl.NewClient(ctlBase, onvifLog)
 	ctl.SetBasicAuth(go2rtcAPI.BasicAuthCreds())
+	ctl.SetStreams(camMgr.ControlStream)
 	srv.SetPTZ(ptzRouter{tutk: ctl, lake: lakeRemote, isLake: func(name string) bool {
 		cam := camMgr.GetCamera(name)
 		return cam != nil && cam.GetInfo().IsLakeStreamer()
@@ -219,11 +220,11 @@ func onvifCameras(cfg *config.Config, camMgr *camera.Manager) []onvif.Camera {
 		sub.Name += go2rtcmgr.SubstreamSuffix
 		sub.Nickname += " (sub)"
 		sub.MAC = onvif.SubMAC(cam.MAC)
-		width := cfg.CamSubstreamWidth(cam.Name)
-		sub.SD, sub.Width = true, width
+		width, full := cfg.CamSubstreamWidth(cam.Name), cfg.CamFullSubstream(cam.Name)
+		sub.SD, sub.Width = cam.SD || !full, width
 		// Pan/tilt needs the main session. The SD channel of a TUTK camera
 		// does not open it.
-		sub.PTZ = cam.PTZ && (width > 0 || !tutk)
+		sub.PTZ = cam.PTZ && (width > 0 || full || !tutk)
 		sub.PTZName = cam.Name
 		out = append(out, sub)
 	}

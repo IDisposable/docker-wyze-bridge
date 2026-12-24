@@ -452,6 +452,23 @@ func TestResolve_SweepBackoffCapsAndResets(t *testing.T) {
 	}
 }
 
+// SkipBackoff sweeps inside the camera's own backoff and keeps the miss
+// count, so the next automatic sweep still waits longer.
+func TestResolve_SkipBackoff(t *testing.T) {
+	p := newFakeProber(map[string]string{})
+	r, clock := testResolver(t, p, true)
+	r.Resolve(context.Background(), target("10.0.0.123", ""))
+	clock.advance(sweepGlobalGap)
+	if res := r.Resolve(context.Background(), target("10.0.0.123", "")); res.Misses != 1 {
+		t.Fatalf("misses %d inside the backoff, want 1", res.Misses)
+	}
+	now := target("10.0.0.123", "")
+	now.SkipBackoff = true
+	if res := r.Resolve(context.Background(), now); res.Misses != 2 {
+		t.Fatalf("misses %d with SkipBackoff, want 2", res.Misses)
+	}
+}
+
 func TestResolve_SweepError_Unverified(t *testing.T) {
 	// When the sweep fails outright, the caller still gets the cloud IP
 	// it started with, marked unverified.

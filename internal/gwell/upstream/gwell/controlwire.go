@@ -5,7 +5,9 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -43,8 +45,7 @@ const (
 	// ctlLeafProWritable is the data object that holds the writable
 	// settings.
 	ctlLeafProWritable = "ProWritable"
-	// ctlNightViewPath is the only path a write can name.
-	ctlNightViewPath = "ProWritable.videoSetting.setVal.nightViewMode"
+
 	// ctlTrgTypeSet is the write's target type for a setting.
 	ctlTrgTypeSet = 4
 	// ctlErrOKApp is the success code some firmware puts in a 0xAF.
@@ -77,24 +78,24 @@ func buildReadReq(routingID uint64, sqnum uint32, dst uint64, leaf string) []byt
 	return f
 }
 
-// buildNightViewWrite is the clear 0xAE that sets ctlNightViewPath to
-// value on device dst. termID is the access ID of the session's token.
+// buildWrite is the clear 0xAE that sets path to value on device dst.
+// termID is the access ID of the session's token.
 //
 //	[24:32] term ID  [32:36] message ID  [36:38] 1 (dst present)
 //	[38] target type  [39] path length  [40:42] value length
 //	[42:50] device TID  [50:] path, NUL, decimal value, NUL
-func buildNightViewWrite(routingID uint64, sqnum uint32, termID uint64, msgID uint32, dst uint64, value int) []byte {
+func buildWrite(routingID uint64, sqnum uint32, termID uint64, msgID uint32, dst uint64, path string, value int) []byte {
 	val := strconv.Itoa(value)
-	f := make([]byte, 0x2a+8+len(ctlNightViewPath)+1+len(val)+1)
+	f := make([]byte, 0x2a+8+len(path)+1+len(val)+1)
 	ctlHeader(f, ctlSubWrite, routingID, sqnum, ctlModeSendType)
 	binary.LittleEndian.PutUint64(f[24:], termID)
 	binary.LittleEndian.PutUint32(f[32:], msgID)
 	binary.LittleEndian.PutUint16(f[36:], 1)
 	f[38] = ctlTrgTypeSet
-	f[39] = byte(len(ctlNightViewPath))
+	f[39] = byte(len(path))
 	binary.LittleEndian.PutUint16(f[40:], uint16(len(val)))
 	binary.LittleEndian.PutUint64(f[42:], dst)
-	off := 50 + copy(f[50:], ctlNightViewPath) + 1
+	off := 50 + copy(f[50:], path) + 1
 	copy(f[off:], val)
 	return f
 }
@@ -328,9 +329,70 @@ func parseWriteResp(f []byte, msgID uint32) error {
 	return nil
 }
 
-// NightView reads nightViewMode from a ProWritable JSON document. The
-// value has one byte per lens: 0 auto, 1 off, 2 on.
-func NightView(prowritable []byte) (int, error) {
+// Setting is a ProWritable number with one field of bits per lens. A write
+// can name only the settings in this package.
+type Setting struct {
+	group, prop string
+	bits        int  // width of the field of one lens
+	min, max    int  // lowest and highest value of a write
+	oneField    bool // one field for the camera, not one per lens
+}
+
+// NightViewMode has 0 auto, 1 off, 2 on.
+var NightViewMode = Setting{group: "videoSetting", prop: "nightViewMode", bits: 8, max: 2}
+
+// Settings are the settings by the name that the bridge uses. 1 is on, or
+// dusk for night_trigger; motion_sensitivity is 1 to 100. motion_level is the
+// same property on a GW_BE1: 0 is the highest of five levels.
+var Settings = map[string]Setting{
+	"night_trigger":  {group: "videoSetting", prop: "nightVisionCon", bits: 8, max: 1},
+	"irled":          {group: "light", prop: "iRLight", bits: 8, max: 1},
+	"status_light":   {group: "light", prop: "statusLight", bits: 8, max: 1, oneField: true},
+	"motion_tagging": {group: "motionDetect", prop: "motionTagging", bits: 1, max: 1},
+
+	"motion_sensitivity": {group: "motionDetect", prop: "sensitivity", bits: 8, min: 1, max: 100},
+	"motion_level":       {group: "motionDetect", prop: "sensitivity", bits: 8, max: 4, oneField: true},
+	"wdr":                {group: "videoSetting", prop: "enableWDR", bits: 1, max: 1, oneField: true},
+	"rotate":             {group: "videoSetting", prop: "flip", bits: 1, max: 1, oneField: true},
+	"time_watermark":     {group: "videoSetting", prop: "showTimestamp", bits: 1, max: 1, oneField: true},
+	"logo_watermark":     {group: "videoSetting", prop: "showLogo", bits: 1, max: 1, oneField: true},
+	"record_sound":       {group: "videoSetting", prop: "recordSound", bits: 1, max: 1, oneField: true},
+}
+
+func (s Setting) path() string { return ctlLeafProWritable + "." + s.group + ".setVal." + s.prop }
+
+// String is the name of the setting on the camera.
+func (s Setting) String() string { return s.prop }
+
+// Takes says whether n can be written to a lens.
+func (s Setting) Takes(n int) bool { return n >= s.min && n <= s.max }
+
+// Valid says whether v is two lens fields, each 0 to max.
+func (s Setting) Valid(v int) bool {
+	mask := 1<<s.bits - 1
+	return v >= 0 && v>>(2*s.bits) == 0 && v&mask <= s.max && v>>s.bits <= s.max
+}
+
+// With puts n in the fields of the first lenses lenses of v.
+func (s Setting) With(v, lenses, n int) int {
+	if s.oneField {
+		lenses = 1
+	}
+	for i := range lenses {
+		shift := s.bits * i
+		v = v&^((1<<s.bits-1)<<shift) | n<<shift
+	}
+	return v
+}
+
+// First is the value of the first lens in v.
+func (s Setting) First(v int) int { return v & (1<<s.bits - 1) }
+
+// ErrNoSetting is a setting that the camera's document does not have.
+var ErrNoSetting = errors.New("the camera does not have this setting")
+
+// Read finds the setting in a ProWritable JSON document.
+func (s Setting) Read(prowritable []byte) (int, error) {
 	var root map[string]json.RawMessage
 	if err := json.Unmarshal(bytes.TrimSpace(prowritable), &root); err != nil {
 		return 0, err
@@ -341,30 +403,23 @@ func NightView(prowritable []byte) (int, error) {
 			return 0, err
 		}
 	}
-	var v struct {
-		SetVal struct {
-			NightViewMode *json.Number `json:"nightViewMode"`
-		} `json:"setVal"`
+	var g struct {
+		SetVal map[string]json.RawMessage `json:"setVal"`
 	}
-	if err := json.Unmarshal(root["videoSetting"], &v); err != nil || v.SetVal.NightViewMode == nil {
-		return 0, errors.New("no videoSetting.setVal.nightViewMode")
+	if len(root[s.group]) == 0 {
+		return 0, fmt.Errorf("%w: %s", ErrNoSetting, s.path())
 	}
-	n, err := strconv.Atoi(v.SetVal.NightViewMode.String())
-	if err != nil || !ValidNightView(n) {
-		return 0, errors.New("bad nightViewMode " + v.SetVal.NightViewMode.String())
+	if err := json.Unmarshal(root[s.group], &g); err != nil {
+		return 0, fmt.Errorf("%s: %w", s.path(), err)
+	}
+	raw, ok := g.SetVal[s.prop]
+	if !ok {
+		return 0, fmt.Errorf("%w: %s", ErrNoSetting, s.path())
+	}
+	// A number, or the same in quotes.
+	n, err := strconv.Atoi(strings.Trim(string(raw), `"`))
+	if err != nil || !s.Valid(n) {
+		return 0, fmt.Errorf("bad %s %s", s.prop, raw)
 	}
 	return n, nil
-}
-
-// ValidNightView says whether v is two lens bytes of 0, 1 or 2.
-func ValidNightView(v int) bool {
-	return v >= 0 && v <= 0x0202 && v&0xff <= 2 && v>>8 <= 2
-}
-
-// SetLensModes puts mode in the low lenses bytes of v.
-func SetLensModes(v, lenses, mode int) int {
-	for i := range lenses {
-		v = v&^(0xff<<(8*i)) | mode<<(8*i)
-	}
-	return v
 }

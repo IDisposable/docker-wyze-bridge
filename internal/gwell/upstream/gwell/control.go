@@ -176,19 +176,18 @@ func (cs *ControlSession) ReadProWritable(ctx context.Context, tid uint64) ([]by
 	return parseReadResp(f)
 }
 
-// WriteNightView sets nightViewMode of device tid. The write goes out
-// once and is not resent. ErrNoAck and ErrNoReply mean the outcome is
-// not known.
-func (cs *ControlSession) WriteNightView(ctx context.Context, tid uint64, value int) error {
-	if !ValidNightView(value) {
-		return fmt.Errorf("gwell control: bad night view value %#x", value)
+// Write sets s of device tid to value. The write goes out once and is not
+// resent. ErrNoAck and ErrNoReply mean the outcome is not known.
+func (cs *ControlSession) Write(ctx context.Context, tid uint64, s Setting, value int) error {
+	if s.prop == "" || !s.Valid(value) {
+		return fmt.Errorf("gwell control: bad value %#x for %q", value, s.prop)
 	}
 	if tid == 0 || cs.termID == 0 {
 		return errors.New("gwell control: missing device or access ID")
 	}
 	msgID := newMsgID()
 	f, err := cs.request(ctx, ctlSubWrite, func(sq uint32) []byte {
-		return buildNightViewWrite(cs.routingID, sq, cs.termID, msgID, tid, value)
+		return buildWrite(cs.routingID, sq, cs.termID, msgID, tid, s.path(), value)
 	})
 	if err != nil {
 		return err

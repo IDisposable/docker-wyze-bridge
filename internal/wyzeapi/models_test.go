@@ -39,6 +39,22 @@ func TestCameraInfo_StreamURLVerbose(t *testing.T) {
 	}
 }
 
+func TestCameraInfo_StreamURLRemote(t *testing.T) {
+	cam := CameraInfo{LanIP: "192.168.1.10", P2PID: "UID", MAC: "AABBCCDDEEFF", DTLS: true}
+	if strings.Contains(cam.StreamURL("hd"), "remote") {
+		t.Error("remote set without TUTKRemote")
+	}
+	TUTKRemote.Store(true)
+	t.Cleanup(func() { TUTKRemote.Store(false) })
+	if !strings.Contains(cam.StreamURL("hd"), "&remote=true") {
+		t.Error("TUTKRemote did not add remote=true")
+	}
+	cam.DTLS = false
+	if strings.Contains(cam.StreamURL("hd"), "remote") {
+		t.Error("remote set for a camera without DTLS")
+	}
+}
+
 func TestCameraInfo_StreamURL(t *testing.T) {
 	cam := CameraInfo{
 		LanIP: "192.168.1.10",
@@ -384,17 +400,14 @@ func TestGwellLenses(t *testing.T) {
 	maps.Copy(saved, modelRegistry)
 	t.Cleanup(func() { modelRegistry = saved })
 
-	for model, want := range map[string]int{"GW_DUO": 2, "GW_GC1": 1, "GW_BE1": 0, "HL_CAM4": 0} {
+	for model, want := range map[string]int{"GW_DUO": 2, "GW_GC1": 1, "GW_BE1": 1, "GW_GC2": 0, "HL_CAM4": 0} {
 		if got := (CameraInfo{Model: model}).GwellLenses(); got != want {
 			t.Errorf("%s: %d, want %d", model, got, want)
 		}
 	}
-	if errs := ApplyModelOverrides("GW_BE1:gwell_lenses=1"); len(errs) != 0 {
-		t.Fatal(errs)
-	}
 	be1 := CameraInfo{Model: "GW_BE1"}
-	if be1.GwellLenses() != 1 || !be1.IsWebRTCStreamer() {
-		t.Errorf("override: lenses %d webrtc %v", be1.GwellLenses(), be1.IsWebRTCStreamer())
+	if errs := ApplyModelOverrides("GW_BE1:gwell_lenses=0"); len(errs) != 0 || be1.GwellLenses() != 0 || !be1.IsWebRTCStreamer() {
+		t.Errorf("override: %v lenses %d webrtc %v", errs, be1.GwellLenses(), be1.IsWebRTCStreamer())
 	}
 	if errs := ApplyModelOverrides("GW_BE1:gwell_lenses=3"); len(errs) != 1 {
 		t.Errorf("gwell_lenses=3: %v", errs)
@@ -429,6 +442,30 @@ func TestLakeOverride(t *testing.T) {
 	ApplyModelOverrides("GW_GC1:is_lake=false")
 	if c.IsLakeStreamer() || !c.IsGwellP2P() {
 		t.Error("GW_GC1 did not go back to Gwell P2P")
+	}
+}
+
+func TestLakeCommandsByFirmware(t *testing.T) {
+	for _, tc := range []struct {
+		model, fw string
+		siren     bool
+		light     string
+	}{
+		{"HL_BCP", "", true, "floodlight::on"},
+		{"HL_PAN4", "4.70.0.920", false, "spotlight::on"},
+		{"HL_PAN4", "4.69.9.9999", false, ""},
+		{"ME_WCO3", "2.0.0.1159", false, ""},
+		{"ME_WCO3", "2.0.0.1160", false, "spotlight::on"},
+		{"ME_WCO3", "2.0.1.5", true, "spotlight::on"},
+		{"ME_WCO3", "", false, ""},
+		{"ME_DB1", "1.0.0.1708", true, ""},
+		{"ME_DB1", "1.0.0", false, ""},
+		{"HL_CAM4", "99.0.0.0", false, ""},
+	} {
+		c := CameraInfo{Model: tc.model, FWVersion: tc.fw}
+		if c.HasLakeSiren() != tc.siren || c.LakeLight() != tc.light {
+			t.Errorf("%s %q: siren %v light %q", tc.model, tc.fw, c.HasLakeSiren(), c.LakeLight())
+		}
 	}
 }
 

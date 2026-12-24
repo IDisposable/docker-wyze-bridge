@@ -338,6 +338,72 @@ func TestSessionPublisherLeaves(t *testing.T) {
 	}
 }
 
+// A camera can go back to a low resolution at any time, so each repeated
+// control asks for the top one.
+func TestSessionRepeatsResolution(t *testing.T) {
+	old := controlInterval
+	controlInterval = 10 * time.Millisecond
+	defer func() { controlInterval = old }()
+
+	g := &gateway{t: t, params: testParams()}
+	g.joined = func(g *gateway) {
+		g.expect("data_stream") // from the join
+		g.cameraOnline()
+		g.expect("data_stream") // for the camera that comes online
+		for range 5 {
+			c := g.commands(g.expect("data_stream"))
+			if !strings.Contains(c, "check-user") || !strings.Contains(c, `"camera::resolution":"2.5k"`) {
+				t.Errorf("control %s", c)
+			}
+		}
+		g.send("on_user_offline", object{"uid": cameraUID})
+		for range g.in {
+		}
+	}
+	s, _, err := g.open(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := runEnds(t, s, context.Background()); !errors.Is(err, errPublisherLeft) {
+		t.Errorf("Run = %v", err)
+	}
+}
+
+// An HL_BCP announces an audio stream with the uid of its video, which has no
+// packets, and one with another uid, which has the sound.
+func TestSessionAudioUID(t *testing.T) {
+	old := audioTimeout
+	audioTimeout = 100 * time.Millisecond
+	defer func() { audioTimeout = old }()
+	for name, tt := range map[string]struct {
+		announce func(g *gateway)
+		want     string
+	}{
+		"sound first":    {func(g *gateway) { g.audio(3, 43); g.cameraOnline(); g.audio(cameraUID, 44) }, "a=ssrc:43 "},
+		"sound last":     {func(g *gateway) { g.audio(cameraUID, 44); g.cameraOnline(); g.audio(3, 43) }, "a=ssrc:43 "},
+		"only the empty": {func(g *gateway) { g.audio(cameraUID, 44); g.cameraOnline() }, "a=inactive"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			params := testParams()
+			params.Audio, params.AudioUID = true, 3
+			g := &gateway{t: t, params: params}
+			g.joined = func(g *gateway) {
+				tt.announce(g)
+				for range g.in {
+				}
+			}
+			s, answer, err := g.open(nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			if !strings.Contains(answer, tt.want) || strings.Contains(answer, "a=ssrc:44 ") {
+				t.Errorf("answer:\n%s", answer)
+			}
+		})
+	}
+}
+
 func TestSessionSealed(t *testing.T) {
 	params := testParams()
 	params.Sealed = true

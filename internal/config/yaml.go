@@ -118,22 +118,23 @@ func (c *Config) loadYAML() error {
 }
 
 // loadCamOverrides scans environment for QUALITY_{CAM}, AUDIO_{CAM},
-// RECORD_{CAM}, RECORD_CMD_{CAM}, WEBRTC_PROFILE_{CAM}, ONVIF_PORT_{CAM}
-// SUBSTREAM_WIDTH_{CAM} and SUBSTREAM_{CAM}. Prefix order matters:
+// RECORD_{CAM}, RECORD_CMD_{CAM}, WEBRTC_PROFILE_{CAM}, RTSP_URL_{CAM}, ONVIF_PORT_{CAM},
+// SUBSTREAM_WIDTH_{CAM}, SUBSTREAM_CODEC_{CAM} and SUBSTREAM_{CAM}.
+// Prefix order matters:
 // RECORD_CMD_ is listed before RECORD_ so a longer match wins
 // (otherwise RECORD_CMD_FRONT_DOOR=... would be interpreted as RECORD
-// for camera "CMD_FRONT_DOOR"), and SUBSTREAM_WIDTH_ before
-// SUBSTREAM_. Breaks out of the inner loop after the first matched
+// for camera "CMD_FRONT_DOOR"), and SUBSTREAM_WIDTH_ and SUBSTREAM_CODEC_
+// before SUBSTREAM_. Breaks out of the inner loop after the first matched
 // prefix to prevent fallthrough.
 func (c *Config) loadCamOverrides() {
 	for _, e := range os.Environ() {
-		for _, prefix := range []string{"QUALITY_", "AUDIO_", "RECORD_CMD_", "RECORD_", "WEBRTC_PROFILE_", "ONVIF_PORT_", "SUBSTREAM_WIDTH_", "SUBSTREAM_"} {
+		for _, prefix := range []string{"QUALITY_", "AUDIO_", "RECORD_CMD_", "RECORD_", "WEBRTC_PROFILE_", "RTSP_URL_", "ONVIF_PORT_", "SUBSTREAM_WIDTH_", "SUBSTREAM_CODEC_", "SUBSTREAM_"} {
 			key, val, ok := cutEnvPrefix(e, prefix)
 			if !ok {
 				continue
 			}
-			if prefix == "SUBSTREAM_" && key == "WIDTH" {
-				break // the global SUBSTREAM_WIDTH
+			if prefix == "SUBSTREAM_" && (key == "WIDTH" || key == "CODEC") {
+				break // the global SUBSTREAM_WIDTH or SUBSTREAM_CODEC
 			}
 			camKey := normalizeCamName(key)
 			ov := c.CamOverrides[camKey]
@@ -153,6 +154,9 @@ func (c *Config) loadCamOverrides() {
 			case "WEBRTC_PROFILE_":
 				v := val
 				ov.WebRTCProfile = &v
+			case "RTSP_URL_":
+				v := val
+				ov.RTSPURL = &v
 			case "ONVIF_PORT_":
 				if n, err := strconv.Atoi(val); err == nil && n > 0 && n < 65536 {
 					ov.ONVIFPort = &n
@@ -162,6 +166,9 @@ func (c *Config) loadCamOverrides() {
 					n = EvenWidth(n)
 					ov.SubstreamWidth = &n
 				}
+			case "SUBSTREAM_CODEC_":
+				v := val
+				ov.SubstreamCodec = &v
 			case "SUBSTREAM_":
 				b := parseBool(val, false)
 				ov.Substream = &b

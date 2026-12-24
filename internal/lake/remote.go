@@ -29,9 +29,10 @@ var (
 	ErrNoPoint = errors.New("no such waypoint")
 )
 
-// Actor runs an action on a camera. *Session has it.
+// Actor sends a command to a camera. *Session has it.
 type Actor interface {
 	Action(action string, params any) error
+	SetProperty(name string, value any) error
 }
 
 // WaypointSource reads the waypoints saved in the Wyze app for a camera.
@@ -69,14 +70,22 @@ func (r *Remote) Attach(cam string, a Actor) (release func()) {
 	}
 }
 
-func (r *Remote) do(cam, action string, params any) error {
+// live is the session of cam.
+func (r *Remote) live(cam string) (Actor, error) {
 	r.mu.Lock()
-	entry := r.sessions[cam]
-	r.mu.Unlock()
-	if entry == nil {
-		return wyzectl.ErrCameraOffline
+	defer r.mu.Unlock()
+	if entry := r.sessions[cam]; entry != nil {
+		return entry.actor, nil
 	}
-	return entry.actor.Action(action, params)
+	return nil, wyzectl.ErrCameraOffline
+}
+
+func (r *Remote) do(cam, action string, params any) error {
+	a, err := r.live(cam)
+	if err != nil {
+		return err
+	}
+	return a.Action(action, params)
 }
 
 // RotateByAction turns the camera until RotationStop. A Lake camera has one
@@ -115,13 +124,27 @@ func (r *Remote) Step(ctx context.Context, cam string, dir wyzectl.RotationDirec
 	return r.do(cam, actionStop, object{})
 }
 
+// SetSiren starts or stops the siren.
+func (r *Remote) SetSiren(_ context.Context, cam string, on bool) error {
+	if on {
+		return r.do(cam, "siren::siren-on", object{})
+	}
+	return r.do(cam, "siren::siren-off", object{})
+}
+
+// SetLight switches the light through property, CameraInfo.LakeLight.
+func (r *Remote) SetLight(_ context.Context, cam, property string, on bool) error {
+	a, err := r.live(cam)
+	if err != nil {
+		return err
+	}
+	return a.SetProperty(property, on)
+}
+
 // GoToPoint moves cam to waypoint n of the Wyze app, from 1.
 func (r *Remote) GoToPoint(cam string, info wyzeapi.CameraInfo, n int) error {
-	r.mu.Lock()
-	live := r.sessions[cam] != nil
-	r.mu.Unlock()
-	if !live {
-		return wyzectl.ErrCameraOffline
+	if _, err := r.live(cam); err != nil {
+		return err
 	}
 	if r.waypoints == nil {
 		return errors.New("lake: no waypoint source")

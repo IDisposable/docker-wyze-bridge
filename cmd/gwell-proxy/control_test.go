@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/gwell/upstream/gwell"
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 )
 
 // fakeConn is one control session. The camera shows a written value
@@ -60,10 +61,10 @@ func (c *fakeConn) ReadProWritable(ctx context.Context, tid uint64) ([]byte, err
 			c.lag--
 		}
 	}
-	return fmt.Appendf(nil, `{"ProWritable":{"videoSetting":{"setVal":{"nightViewMode":%d}}}}`, c.value), nil
+	return fmt.Appendf(nil, `{"ProWritable":{"videoSetting":{"setVal":{"nightViewMode":%d}},"light":{"setVal":{"iRLight":0}}}}`, c.value), nil
 }
 
-func (c *fakeConn) WriteNightView(ctx context.Context, tid uint64, v int) error {
+func (c *fakeConn) Write(ctx context.Context, tid uint64, s gwell.Setting, v int) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.noAck {
@@ -119,7 +120,7 @@ func TestBrokerSetConfirms(t *testing.T) {
 	fastControl(t)
 	c := newFakeConn(0x0000, 3)
 	b := newControlBroker((&fakeOpener{conns: []*fakeConn{c}}).open)
-	res, err := b.SetNightView(context.Background(), "CAM", 2, 2)
+	res, err := b.Set(context.Background(), "CAM", gwell.NightViewMode, 2, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +132,7 @@ func TestBrokerSetConfirms(t *testing.T) {
 	}
 
 	// The same value again sends no write.
-	if _, err := b.SetNightView(context.Background(), "CAM", 2, 2); err != nil || len(c.writes) != 1 {
+	if _, err := b.Set(context.Background(), "CAM", gwell.NightViewMode, 2, 2); err != nil || len(c.writes) != 1 {
 		t.Fatalf("second set: %v, writes %v", err, c.writes)
 	}
 }
@@ -140,7 +141,7 @@ func TestBrokerSetOneLensKeepsOther(t *testing.T) {
 	fastControl(t)
 	c := newFakeConn(0x0200, 0)
 	b := newControlBroker((&fakeOpener{conns: []*fakeConn{c}}).open)
-	res, err := b.SetNightView(context.Background(), "CAM", 1, 1)
+	res, err := b.Set(context.Background(), "CAM", gwell.NightViewMode, 1, 1)
 	if err != nil || res.Target != 0x0201 {
 		t.Fatalf("%+v, %v", res, err)
 	}
@@ -150,7 +151,7 @@ func TestBrokerSetUnconfirmed(t *testing.T) {
 	fastControl(t)
 	c := newFakeConn(0, 1000)
 	b := newControlBroker((&fakeOpener{conns: []*fakeConn{c}}).open)
-	res, err := b.SetNightView(context.Background(), "CAM", 1, 2)
+	res, err := b.Set(context.Background(), "CAM", gwell.NightViewMode, 1, 2)
 	if !errors.Is(err, errUnconfirmed) || res.Value != 0 || res.Target != 2 {
 		t.Fatalf("%+v, %v", res, err)
 	}
@@ -256,6 +257,48 @@ func waitClosed(t *testing.T, c *fakeConn) {
 	}
 }
 
+// A settings read waits for the first frame of a stream that starts.
+func TestSettingsWaitForVideo(t *testing.T) {
+	fastControl(t)
+	grace, wait := videoGrace, videoWait
+	videoGrace, videoWait = 20*time.Millisecond, 5*time.Second
+	t.Cleanup(func() { videoGrace, videoWait = grace, wait })
+
+	o := &fakeOpener{conns: []*fakeConn{newFakeConn(2, 0)}}
+	h := newHub("SETTLE", nil, time.Second, 20)
+	h.stats.setActive(time.Now())
+	t.Cleanup(func() { h.stats.setActive(time.Time{}) })
+	p := &proxy{ctl: newControlBroker(o.open), hubs: map[string]*hub{"SETTLE": h}}
+
+	reply := make(chan string, 1)
+	go safe.Call("settings", func() {
+		w := httptest.NewRecorder()
+		p.routes().ServeHTTP(w, httptest.NewRequest("GET", "/control/cam1/settings", nil))
+		reply <- w.Body.String()
+	})
+	select {
+	case body := <-reply:
+		t.Fatalf("read before the video: %s", body)
+	case <-time.After(150 * time.Millisecond):
+	}
+	h.stats.add(1)
+	select {
+	case body := <-reply:
+		if strings.TrimSpace(body) != `{"irled":0,"night_vision":2}` {
+			t.Fatalf("settings %s", body)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("no reply after the first frame")
+	}
+
+	// A camera that never sends a frame does not block the read for good.
+	videoWait = 50 * time.Millisecond
+	h.stats.setActive(time.Now().Add(time.Hour))
+	if !p.waitVideo(context.Background()) {
+		t.Fatal("no end to the wait")
+	}
+}
+
 func TestControlHTTP(t *testing.T) {
 	fastControl(t)
 	c := newFakeConn(0x0102, 0)
@@ -285,6 +328,28 @@ func TestControlHTTP(t *testing.T) {
 	}
 	if code, body := do("PUT", "/control/cam1/nightvision", `{"mode":"auto","lenses":2}`); code != 200 || !strings.Contains(body, `"value":0`) {
 		t.Fatalf("put: %d %s", code, body)
+	}
+	for _, tc := range []struct {
+		name, body string
+		code       int
+	}{
+		{"irled", `{"value":0,"lenses":2}`, 200},
+		{"irled", `{"value":2}`, 400},
+		{"irled", `{}`, 400},
+		{"status_light", `{"value":1}`, 501}, // not in the document
+		{"motion_sensitivity", `{"value":0}`, 400},
+		{"motion_sensitivity", `{"value":101}`, 400},
+		{"motion_sensitivity", `{"value":40}`, 501},
+		{"motion_level", `{"value":5}`, 400},
+		{"wdr", `{"value":1}`, 501},
+		{"turnOff", `{"value":1}`, 404},
+	} {
+		if code, body := do("PUT", "/control/cam1/setting/"+tc.name, tc.body); code != tc.code {
+			t.Errorf("%s %s: %d %s", tc.name, tc.body, code, body)
+		}
+	}
+	if len(c.writes) != 1 {
+		t.Errorf("writes %v, want only the night vision", c.writes)
 	}
 	if code, _ := do("GET", "/control/MISSING/nightvision", ""); code != 404 {
 		t.Fatalf("missing: %d", code)

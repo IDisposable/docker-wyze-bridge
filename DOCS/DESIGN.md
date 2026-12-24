@@ -20,7 +20,7 @@ Four streaming paths, chosen per-camera from the model ID:
 | **TUTK** | Most models (V1, V2, V3, V3 Pro, V4, Doorbell v2, Pan V1/V2/V3/Pro, Floodlight v1/v2, Outdoor v1/v2) | go2rtc's built-in `wyze://` source speaks Wyze's pure-Go TUTK P2P. LAN-direct UDP; no binary SDK. |
 | **Gwell P2P** | Each `GW_` code but `GW_BE1`, also one that is not registered | `gwell-proxy` sidecar handles the Gwell/IoTVideo handshake and serves H.264 as MPEG-TS that go2rtc pulls (4.3). |
 | **WebRTC (KVS)** | Doorbell Pro (`GW_BE1`), Doorbell Pro 2 (`AN_RDB1`), Bulb Cam (`HL_BC`), Floodlight Pro (`LD_CFP`) | go2rtc's native `#format=wyze` source fetches the signaling URL + ICE servers from our loopback shim (`/internal/wyze/webrtc/<cam>`, which calls Wyze's `/v4/camera/get_streams`) and dials `wyze-mars-webcsrv.wyzecam.com` itself. No sidecar. The shim serves any camera with a MAC and a model, so a temporary go2rtc stream can try WebRTC on a TUTK camera; its errors are JSON `{"result": ...}`, because go2rtc decodes the body before the status. |
-| **Lake (Agora)** | Pan v4 (`HL_PAN4`), Bulb Cam Pan (`HL_BCP`), Solar Cam Pan (`ME_WCO3`), Battery Video Doorbell (`ME_DB1`) | The bridge holds the Agora gateway session (`internal/lake`), and go2rtc's `#format=lake` source receives the video from the gateway (4.5). No sidecar. |
+| **Lake (Agora)** | Pan v4 (`HL_PAN4`), Bulb Cam Pan (`HL_BCP`), Solar Cam Pan (`ME_WCO3`), Battery Video Doorbell (`ME_DB1`); not tested: Battery Cam Solar (`ME_BTC`), Cam v4 Lite (`HL_CAM4B`), Bulb Cam 2 (`HL_BC2`) | The bridge holds the Agora gateway session (`internal/lake`), and go2rtc's `#format=lake` source receives the video from the gateway (4.5). No sidecar. |
 
 The bridge orchestrates: Wyze API auth, camera discovery, go2rtc
 subprocess + stream registration (via API, not YAML), MQTT
@@ -39,7 +39,7 @@ segment writing.
 | WebUI | Plain `net/http` + `html/template` + embedded static assets | No web framework; SSE for live updates instead of polling |
 | Port 1984 | Exposed, not user-facing | Power users get go2rtc's native UI; the bridge's own UI stays on 5080 |
 | Recording | `ffmpeg -c copy -f segment` per camera pulling from our own RTSP endpoint | go2rtc v1.9.x doesn't expose per-stream recording via YAML or API |
-| P2P mode | LAN-only | go2rtc's TUTK requires same-subnet; remote P2P is a VPN job |
+| P2P mode | LAN first, then direct over the internet (TUTK, `TUTK_REMOTE`) | No relay: a router that blocks the direct path needs WebRTC or a VPN; see 5.3.1 |
 | gwell-proxy output | MPEG-TS over HTTP, own muxer, go2rtc pulls | Gwell frames have no timestamps; see 4.3 |
 | Gwell settings | A short control session of their own, in gwell-proxy | The server answers settings only on the account's newest session; see 4.4 |
 | Repo strategy | Replaced the Python bridge in-place on branch `go-rewrite` | Preserves stars, issue history, CI setup |
@@ -66,7 +66,7 @@ full model-to-path mapping.
 - H.264/H.265 video, AAC/PCM/PCMU/PCMA/Opus audio
 - Two-way audio (intercom) via WebRTC
 - Camera credential discovery via the Wyze cloud API
-- Local P2P only (camera and go2rtc must be on same LAN subnet)
+- P2P on the LAN; our fork also finds a DTLS camera on another network (`remote=true`)
 
 ---
 
@@ -165,6 +165,9 @@ go2rtc pulls each OG camera from gwell-proxy as MPEG-TS over HTTP:
 `http://127.0.0.1:<GWELL_PORT>/stream/<MAC>`. The first reader starts
 the camera's P2P session, later readers share it, and the session stops
 `GWELL_LINGER` (45 s) after the last reader leaves.
+`POST /stream/<MAC>/reconnect` ends the wait before the next P2P session
+(10 s, doubled to 1 minute at most when the handshake fails). It always
+replies 204 for a valid MAC.
 
 **Why MPEG-TS, not raw H.264.** Gwell frames carry no timestamps.
 go2rtc stamps a raw Annex B source with its arrival time, and the OG
@@ -208,11 +211,15 @@ expect it, and it costs 6 bytes per frame.
 
 ### 4.4 Gwell settings control
 
-gwell-proxy sets night vision on a camera with Gwell settings
-(`ModelSpec.GwellLenses`: `GW_DUO` 2 lenses, `GW_GC1` 1 lens). The
-bridge sends `night_vision` for such a camera (MQTT `set`, the detail
-page) to `PUT /control/<MAC>/nightvision` on gwell-proxy's loopback
-port, and publishes the value only when gwell-proxy replies 200.
+gwell-proxy writes the settings of a camera with
+`ModelSpec.GwellLenses` (`GW_DUO` 2 lenses, `GW_GC1` and `GW_BE1` 1 lens).
+`GW_BE1` streams over WebRTC, so its settings session is its only Gwell
+session. The bridge
+sends `night_vision` for such a camera (MQTT `set`, the detail page) to
+`PUT /control/<MAC>/nightvision` on gwell-proxy's loopback port, and
+the other settings in the table below to
+`PUT /control/<MAC>/setting/<name>`. It publishes the value only when
+gwell-proxy replies 200.
 The frame layouts and the timing come from PR #195, which proved them
 on a GW_DUO. The OG layout is verified on firmware 1.1.0.123.
 
@@ -220,7 +227,7 @@ on a GW_DUO. The OG layout is verified on firmware 1.1.0.123.
 account's newest session. A video session stops getting ACKs as soon
 as a newer one opens, so settings never use one. gwell-proxy opens a
 control session (connect, certify, initInfo, no calling), uses it for
-every camera on the account, and closes it 20 s after the last
+every camera on the account, and closes it 45 s after the last
 request. A session takes no new request after 60 s or once a video
 handshake starts. A request that gets no ACK runs once more on a new
 session.
@@ -237,14 +244,35 @@ device list, the open waits for the spacing and runs once more.
 
 **Frames.** A 0xB7 reads the `ProWritable` data object; the 0xB8
 reply is JSON, often zipped with QuickLZ 1.5.0 level 2 and split into
-0x70 fragments. A 0xAE writes
-`ProWritable.videoSetting.setVal.nightViewMode`; the 0xAF reply holds
-an error code. Each reply carries the sqnum of its request, so
-requests for different cameras run at once on one session. The value
-has one byte per lens (byte 0 the pan lens on the Duo): 0 auto, 1 off,
-2 on.
+0x70 fragments. A 0xAE writes one number by its path; the 0xAF reply
+holds an error code. Each reply carries the sqnum of its request, so
+requests for different cameras run at once on one session.
 
-**Set.** gwell-proxy reads the value, writes it when it differs, then
+| Setting | Path after `ProWritable.` | Value |
+| ------- | ------------------------- | ----- |
+| `night_vision` | `videoSetting.setVal.nightViewMode` | One byte per lens (byte 0 the pan lens on the Duo): 0 auto, 1 off, 2 on |
+| `night_trigger` | `videoSetting.setVal.nightVisionCon` | One byte per lens: 1 dusk, 0 dark |
+| `irled` | `light.setVal.iRLight` | One byte per lens: 1 on, 0 off |
+| `status_light` | `light.setVal.statusLight` | 1 on, 0 off |
+| `motion_tagging` | `motionDetect.setVal.motionTagging` | One bit per lens: 1 on, 0 off |
+| `motion_sensitivity` | `motionDetect.setVal.sensitivity` | One byte per lens: 1 to 100 |
+| `motion_level` (`GW_BE1` in place of `motion_sensitivity`) | `motionDetect.setVal.sensitivity` | 0 (level 5, the highest) to 4 (level 1) |
+| `wdr` (`GW_BE1`) | `videoSetting.setVal.enableWDR` | 1 on, 0 off |
+| `rotate`, `time_watermark`, `logo_watermark`, `record_sound` | `videoSetting.setVal.` `flip`, `showTimestamp`, `showLogo`, `recordSound` | 1 on, 0 off |
+
+A write can name only these paths (`gwell.NightViewMode`,
+`gwell.Settings`). They are verified on the OG, firmware 1.1.0.123. The
+settings of `GW_BE1` are not tested on a camera.
+
+**Read.** The camera page reads the settings when its panel opens. This
+also opens the control session, so the first set does not wait for one.
+The page starts the camera's video at the same time, and a control
+handshake that comes first would delay the picture by 23 s. The read
+thus waits 2 s, and then until each stream with a reader has a frame, 32 s
+at most.
+
+**Set.** gwell-proxy reads the value, writes it when it differs (no
+write and a 501 when the camera's document does not have it), then
 reads every 3 s for 15 s until the camera shows it: a read returns
 the old value for about 10 s after a write. A set that no read
 confirms replies 504 and the bridge publishes nothing. A second try
@@ -257,6 +285,8 @@ API (loopback only):
 | ------- | ----- |
 | `GET /control/<MAC>/nightvision?lenses=N` | `{"value":514,"modes":["on","on"]}` |
 | `PUT /control/<MAC>/nightvision` `{"mode":"on","lenses":2}` | `{"before":0,"target":514,"value":514}`; 504 when not confirmed |
+| `PUT /control/<MAC>/setting/<name>` `{"value":1,"lenses":2}` | As `nightvision`; 501 when the camera does not have the setting |
+| `GET /control/<MAC>/settings` | `{"night_vision":2,"irled":1}`: each setting that the camera has, from its first lens |
 | `GET /control/<MAC>/prowritable` | The camera's ProWritable JSON, to find more settings |
 
 `MODEL_OVERRIDES=<MODEL>:gwell_lenses=N` turns the control on for
@@ -413,7 +443,7 @@ const (
 )
 ```
 
-**Devicemgmt models (`devicemgmt.go`).** `LD_CFP`, `AN_RSCW`, `GW_GC1`, `GW_GC2`, `HL_PAN4`, `HL_BCP` and `ME_WCO3` accept the calls above and ignore them. Their commands and state are on `devicemgmt-service-beta.wyze.com`. `Client.SetProperty` and `Client.RunAction` send the matching command for these models, so the callers do not change; a command that the service does not have returns `ErrNotSupported`. `Client.SetDeviceSetting` writes night vision, IR lights, status light and motion tagging (`CameraInfo.HasCloudSetting`), which have no P-id. `Client.GetDeviceState` and `Client.GetDeviceSettings` read the state for the MQTT cloud poll, in two requests: Wyze can refuse a whole request for one property that the camera does not have. `deviceMgmtModels` has the capability names and ids of each model.
+**Devicemgmt models (`devicemgmt.go`).** `LD_CFP`, `AN_RSCW`, the Lake cameras and each `GW_` camera but `GW_BE1` accept the calls above and ignore them. Their commands and state are on `devicemgmt-service-beta.wyze.com`. `Client.SetProperty` and `Client.RunAction` send the matching command for these models, so the callers do not change; a command that the service does not have returns `ErrNotSupported`. `Client.SetDeviceSetting` writes night vision, its dusk or dark trigger, IR lights, status light and motion tagging (`CameraInfo.HasCloudSetting`), which have no P-id. `Client.GetDeviceState` and `Client.GetDeviceSettings` read the state for the MQTT cloud poll, in two requests: Wyze can refuse a whole request for one property that the camera does not have. `deviceMgmtModels` has the capability names and ids of each model; the ids are different on each. A Lake camera also takes its light, and from some firmware its siren, on the live session (`ModelSpec.LakeLight`, `LakeSiren`): `camcmd` sends to the session first and then to the cloud, because the session gives no reply.
 
 ### 5.2 go2rtc Manager (`internal/go2rtcmgr/`)
 
@@ -564,6 +594,8 @@ type Camera struct {
 
 **LAN IP resolution (`internal/lanresolve/`, 4.7+):** The cloud's IP is a hint, not the truth — it can lag a DHCP change by hours. Before a TUTK camera's `wyze://` URL is handed to go2rtc, `Manager.resolveLanIP` asks the resolver where the camera's MAC is actually answering: (1) probe the cloud IP and the last verified IP over ARP; (2) try addresses an earlier sweep or the kernel's neighbor cache (netlink `RTM_GETNEIGH`) already associate with the MAC; (3) a paced ARP sweep of the camera's `/24`, then the rest of the local subnet (capped at a `/22`, one sweep at a time LAN-wide, per-camera backoff doubling to 1h); (4) give up and keep the address the camera already had. ARP requests for a camera are sent unicast to its MAC (probes also send a broadcast copy, so a stranger holding the address is still noticed): a Wi-Fi camera in power save can sleep through a broadcast, which is transmitted once without acknowledgement, while a unicast frame is queued and retried by the access point — and a unicast sweep costs the rest of the LAN nothing, since the switch delivers it to one port. The periodic recheck skips cameras whose video is arriving, since bytes from the address are better proof than any ARP reply, and runs for the first time 20s after startup (`firstLanRecheck`) because a few Wi-Fi cameras miss the startup probe, when every camera is asked at once right after the previous bridge let go of them; a camera only the recheck ever verified reports source `recheck`. A probe for a known MAC first sends the address a throwaway UDP datagram and then the unicast request, so the kernel has a neighbor entry for the camera's reply to land in: the kernel resolves a new address by broadcast only, which these cameras sleep through, and go2rtc's dial packets can't leave until the kernel knows the MAC — the actual mechanism behind many a `discovery timeout` on a camera that was right there. A sweep hit gets one more probe for the same reason. A camera that answered ARP or sent video within `dozeWindow` (30 min) and then goes quiet is resolved with `Target.NoSweep`: its own addresses and the caches only. On Wi-Fi that silence means dozing, not moved, and a sweep is hundreds of ARP requests addressed to the camera's MAC; aimed at a camera already struggling to keep a stream up, that airtime was enough to leave it unable to answer go2rtc's next dial. A verified address that differs from the cloud's is stored on the `Camera` as an override that `GetInfo` / `Snapshot` / `StreamURL` / `StatusJSON` all apply, so the stream URL, WebUI, MQTT and webhooks agree, and that survives the 30-minute cloud refresh. The ARP engine needs `CAP_NET_RAW` (Docker default); otherwise a neighbor-cache engine nudges the kernel with a UDP datagram and reads its cache, which trusts STALE entries and so can trail a moved camera by about a minute. Env: `LAN_IP_RESOLVE`, `LAN_IP_SWEEP`, `LAN_IP_RECHECK`. Every outcome is kept on the `Camera` (`LanStatus`: the rung that verified the address, when it last verified — resolve or recheck — and `lanresolve.Result.Misses`, the camera's own sweeps in a row that didn't hear its MAC) and surfaces in the detail page's Network box, in `/api/cameras` (`lan_ip_source`, `lan_ip_verified_at`, `lan_sweep_misses`) and in the `camera_ip` SSE payload (`cloud_ip`, `source`, `source_label`, `verified_at`, `sweep_misses`). `Snapshot.LanAbsent` (`lan_absent` in `/api/cameras`) turns true at `lanAbsentAfter` (2) consecutive misses for a camera that hasn't verified at all this run (a dozing Wi-Fi camera that verified earlier can miss sweeps without being at another house); `Manager.OnLanStatus` fires after every resolve so main.go can push a `camera_lan` SSE event (`absent`, `sweep_misses`, `source`) and the dashboard can show or hide the card's "Not on this LAN?" hint, whose button is the ordinary ignore action. An operator can also pin a TUTK camera's address (`Manager.PinLanIP`, `pin.go`; persisted as `pinned_ips` by MAC through `OnPinChange`): a pin beats both the cloud's and the resolver's address in `GetInfo`, the ladder is skipped for a pinned camera (one ARP probe just keeps the Verified line honest and never counts as absent), the periodic recheck leaves it alone, and pinning or unpinning a streaming camera re-registers its go2rtc stream and fires `OnLanIPChange` with source `pinned` / `unpinned`.
 
+**Cameras on another network (`TUTK_REMOTE`, fork only):** `StreamURL` adds `remote=true` for a DTLS camera (`CameraInfo.HasRemote`). go2rtc tries the LAN address first. With no answer it asks the TUTK master server for the P2P servers, and one of these for the camera's public address. The P2P server also tells the camera to send to go2rtc, which opens the path through the two routers. go2rtc then does the normal discovery and DTLS handshake on the same UDP socket. For a camera whose last session went over the internet, go2rtc tries this path first. There is no relay. `retryIfStalled` does not skip a `LanAbsent` camera that has this path, so a camera that cannot connect gets to the WebRTC fallback.
+
 **LAN IP recheck:** Every `LAN_IP_RECHECK` (default 2m) `Manager.RecheckLanIPs` probes each streaming TUTK camera at its current address (one ARP round trip). A camera that no longer answers gets the full resolver; only a *verified, different* address triggers a go2rtc re-register (`DeleteStream` + `AddStream`), so an unreachable or sleeping camera never flaps. go2rtc only dials when a consumer pulls and never reports a failed dial back, which is why this runs on a timer rather than on an error.
 
 **Health polling:** Every 30s, `GET /api/streams` from go2rtc API. Any camera expected to be streaming but showing no active producer transitions to reconnecting. Gwell P2P cameras are polled like the others: their go2rtc source is gwell-proxy's URL. `restartIfFrozen` skips them, because gwell-proxy reconnects a silent P2P session itself and ends a reader that gets no video for 1 min.
@@ -599,7 +631,9 @@ The tile order and lock flag are server-side (`StateFile.Layout`), not a browser
 
 **Linger (`STREAM_LINGER`, `LAKE_LINGER`):** `withLinger` adds `#linger=N` to the source of a camera's main stream, and go2rtc (fork only) keeps the session N seconds after the last viewer. A move from the dashboard to a camera page takes about 1 s; without the linger it closes the session and dials again, which took 3 to 8 s on a V3 or a V4 and 5 s on a Doorbell Pro, against up to 2 s and 3 s to join a running stream. The default of `STREAM_LINGER` is 30 s because a V3 can fail to answer a dial that comes a few seconds after its last session closed, and then stays without video for up to a minute. go2rtc ends the linger when no video arrives for 2 s, so a page refresh still dials a frozen camera again, and when the bridge deletes or replaces the stream. `_sub` and `_tutk` have no linger: each is a second session to the camera, which can take the main stream to SD. An OG camera lingers in gwell-proxy (4.3).
 
-**Substreams (`SUBSTREAM_WIDTH`, `SUBSTREAM`):** `Manager.substreamSource` picks the `<cam>_sub` source. A camera with a width (`CamSubstreamWidth`: `SUBSTREAM_WIDTH_<CAM>`, then `SUBSTREAM_WIDTH`, rounded down to even, at most 1280) gets `ffmpeg:<cam>#video=h264/sub<W>#audio=copy`. Else a TUTK camera with `CamSubstream` (`SUBSTREAM_<CAM>`, then `SUBSTREAM`) gets its own `wyze://` URL with `subtype=sd`: a second camera session on the SD channel, with no transcode. A WebRTC camera with `CamSubstream` never gets a second KVS session: two sessions from the same shim path break each other (seen on `GW_BE1`). It gets `ffmpeg:<cam>#video=copy#audio=copy`, a copy of its main stream, when the main stream asks for no profile. When it asks for one, it gets the `WebRTCSubstreamWidth` (640) transcode; `PresetWidths` adds that preset when `SUBSTREAM` is on for a camera. In external go2rtc mode, `DisableSubstreams` clears the widths and `SubstreamPresets` is false, so a WebRTC substream is always the copy. A camera with `HasLocalLight` (`HL_CFL2`, `HL_BC`) that streams over WebRTC also gets `<cam>_tutk` (`applyLightStreamLocked`), its TUTK URL: the spotlight command goes there with `wake=control`, and the fork dials a commands-only session from it. go2rtc never dials it for video unless a client opens it. A Lake camera with `CamSubstream` gets the `WebRTCSubstreamWidth` transcode, which is also H.264 where the camera sends HEVC (the copy in external go2rtc mode). A Gwell P2P camera, and a TUTK camera with `HasFixedResolution` (`WYZEC1`: go2rtc sends it no K10052, so its SD channel is 1080p), gets no `SUBSTREAM` substream; `applySubstreamLocked` deletes one left from another protocol. `HasSubstream` feeds the WebUI and MQTT `rtsp_sub_url`. `registerStream` adds the substream after the camera's own stream. `removeStreams` deletes all three on ignore, exclusion and rename, and marks the camera removed so a `registerStream` still in flight puts nothing back; `stopStreams` (StopStream) deletes them, keeps the camera, and marks it stopped: `registerStream` and `connectCamera` leave it offline (Reregister, LAN recheck, refresh `ConnectAll`) until `StartStream` or `RestartStream` calls `startStreams`.
+**Substreams (`SUBSTREAM_WIDTH`, `SUBSTREAM_CODEC`, `SUBSTREAM`):** `Manager.substreamSource` picks the `<cam>_sub` source. A camera with a width (`CamSubstreamWidth`: `SUBSTREAM_WIDTH_<CAM>`, then `SUBSTREAM_WIDTH`, rounded down to even, at most 1280) gets `ffmpeg:<cam>#video=h264/sub<W>#audio=copy`. Else a camera with `CamFullSubstream` (`SUBSTREAM_CODEC_<CAM>`, then `SUBSTREAM_CODEC`, is `h264`) gets `ffmpeg:<cam>#video=h264/full#audio=copy`, in the size and frame rate of the main stream; a camera's own codec also wins over the global width. The `h264/full` preset sets no level, so x264 finds the one that fits (5.0 for 2K, 5.1 for 4K); go2rtc's own `h264` template says 4.1. `SetFullSubstream` adds the preset only when a camera uses it. Else a TUTK camera with `CamSubstream` (`SUBSTREAM_<CAM>`, then `SUBSTREAM`) gets its own `wyze://` URL with `subtype=sd`: a second camera session on the SD channel, with no transcode. A WebRTC camera with `CamSubstream` never gets a second KVS session: two sessions from the same shim path break each other (seen on `GW_BE1`). It gets `ffmpeg:<cam>#video=copy#audio=copy`, a copy of its main stream, when the main stream asks for no profile. When it asks for one, it gets the `WebRTCSubstreamWidth` (640) transcode; `PresetWidths` adds that preset when `SUBSTREAM` is on for a camera. In external go2rtc mode, `DisableSubstreams` clears the widths and `SubstreamPresets` is false, so a WebRTC substream is always the copy. A camera with `HasLocalLight` (`HL_CFL2`, `HL_BC`) that streams over WebRTC also gets `<cam>_tutk` (`applyLightStreamLocked`), its TUTK URL: the spotlight command goes there with `wake=control`, and the fork dials a commands-only session from it. go2rtc never dials it for video unless a client opens it. A Lake camera with `CamSubstream` gets the `WebRTCSubstreamWidth` transcode, which is also H.264 where the camera sends HEVC (the copy in external go2rtc mode). A Gwell P2P camera, and a TUTK camera with `HasFixedResolution` (`WYZEC1`: go2rtc sends it no K10052, so its SD channel is 1080p), gets no `SUBSTREAM` substream; `applySubstreamLocked` deletes one left from another protocol. `HasSubstream` feeds the WebUI and MQTT `rtsp_sub_url`. `registerStream` adds the substream after the camera's own stream. `removeStreams` deletes all three on ignore, exclusion and rename, and marks the camera removed so a `registerStream` still in flight puts nothing back; `stopStreams` (StopStream) deletes them, keeps the camera, and marks it stopped: `registerStream` and `connectCamera` leave it offline (Reregister, LAN recheck, refresh `ConnectAll`) until `StartStream` or `RestartStream` calls `startStreams`.
+
+**Camera RTSP server (`rtsp.go`):** `RTSP_URL_<CAM>` wins over each other route. `rtspSource` gives go2rtc the URL with `#backchannel=0` (the server has no speaker channel). With audio off the camera uses its own route: a V3 sends no video to a client that sets up only the video track. `rtsps` becomes go2rtc's `rtspx`, because the camera's certificate is self-signed. On the V3, `/stream0` is 1080p H.264 at 15 fps with a key frame each 2 s, `/stream1` is 640x360, both with A-law audio; quality `sd` and `SUBSTREAM` change the path to `/stream1`. A TUTK camera keeps its commands: `lightStreamSource` adds `<cam>_tutk`, `Manager.ControlStream` names it, and `wyzectl.Client.SetStreams` sends each command there with `wake=control`. A read does not open a session unless the client is `Woken`. `recordRTSPFailure` moves the camera to its own route after `TUTK_FALLBACK_THRESHOLD` failures, and `leaveRefusedRTSP` at the first refused login, because the camera closes every connection after some of them. `RestartStream` tries RTSP again. The URL has the camera's login: `hideSecrets` removes it from the go2rtc log lines that the bridge relays.
 
 **Stream ordering (`streams.go`):** each `Camera` has a `streamSet` whose mutex orders every go2rtc PUT and DELETE for that camera (`<cam>`, `<cam>_sub`, `<cam>_tutk`). `registerStream` builds the sources inside the lock, so when quality, audio, the LAN recheck and the health poll overlap, the last PUT carries the camera's final state. The set records which of `_sub` and `_tutk` the bridge put in go2rtc. `Manager.mu` guards only the registry maps and is never held across a go2rtc call: `Discover` collects renamed and excluded cameras under the lock and calls `removeStreams` after it releases it. For the transcode, go2rtc runs ffmpeg only while the substream has a viewer, and feeds it the camera's stream through a pipe, so it works with RTSP auth and the camera keeps one connection. The `ffmpeg:` presets are in `go2rtc.yaml`, one per width in use: libx264 baseline, 15 fps, 1.2 Mbps cap, `-vf scale=W:-2`. The width is in the preset because go2rtc's `#width=` scales to `W:-1`, which can give an odd height that libx264 refuses. The WebUI proxies accept `<cam>_sub` for a camera with a substream; a substream viewer counts as a puller of the camera, but its errors are not recorded on the camera, because they can be the transcode's. `SUBSTREAM_WIDTH` is off with an external go2rtc, which has no presets; `SUBSTREAM` still works there.
 
@@ -666,6 +700,7 @@ The bridge status topics are retained and sent on connect and on the metrics tic
 {topic}/{cam}/set/ver_flip            "on" | "off"
 {topic}/{cam}/set/bitrate             integer kbps
 {topic}/{cam}/set/fps                 integer fps
+{topic}/{cam}/set/<setting>           each other setting of camcmd.Controls (MQTT_SPEC.md)
 {topic}/{cam}/state/set               "start" | "stop" (alias: on|off|1|0|true|false)
 {topic}/{cam}/power/set               "on" | "off" | "restart"
 {topic}/{cam}/snapshot/take           any payload → trigger snapshot
@@ -727,7 +762,7 @@ GET  /settings                   Camera rules page (network scope, name / MAC / 
 
 GET  /api/cameras                JSON: all cameras
 GET  /api/cameras/{name}         JSON: one camera
-POST /api/cameras/{name}/restart Force reconnect
+POST /api/cameras/{name}/restart Force reconnect now; starts every retry wait of the camera again (not the Wyze login back-off)
 POST /api/cameras/{name}/quality body: {"quality":"hd"|"sd"}
 POST /api/cameras/{name}/audio   body: {"enabled":true|false}
 POST /api/cameras/{name}/record  body: {"action":"start"|"stop"} — toggles ffmpeg recorder
@@ -1121,6 +1156,7 @@ HA_STREAM_CAMERAS   bool     add-on only: a Generic Camera in HA per camera, wit
 LAN_IP_RESOLVE      bool     verify LAN IPs by MAC over ARP before go2rtc dials, default true
 LAN_IP_SWEEP        bool     allow the last-resort ARP sweep of the local subnet, default true
 LAN_IP_RECHECK      string   re-verify streaming cameras this often, "0" disables, default "2m"
+TUTK_REMOTE         bool     connect to a TUTK camera on another network over the internet, default true
 
 # ── Recording ────────────────────────────────────────────────────────────────
 RECORD_ALL          bool     enable recording for all cameras
@@ -1150,10 +1186,13 @@ LAKE_LINGER         duration Lake session time after the last viewer; 0 = end at
 GWELL_LINGER        duration Gwell P2P session time after the last viewer; 0 = end at once; default 45s
 WEBRTC_PROFILE      string   KVS profile for WebRTC cameras, e.g. "2k"; "none" = no request; unset = the model's HDProfile at quality hd (HL_BC: "2k")
 WEBRTC_PROFILE_{CAM_NAME}  string
+RTSP_URL_{CAM_NAME}        string   rtsp:// or rtsps:// URL of the camera's own RTSP server, with the login; replaces the camera's video route while audio is on
 ONVIF_PORT_{CAM_NAME}      int      a port of its own for one camera, at /onvif/device_service; {CAM_NAME}_SUB for its substream
 SUBSTREAM_WIDTH     int      adds <cam>_sub, transcoded by go2rtc's ffmpeg to this width on demand; 0 = off
 SUBSTREAM_WIDTH_{CAM_NAME} int      per camera; 0 = no substream for this camera
-SUBSTREAM           bool     adds <cam>_sub from the SD channel (TUTK) or the main stream (WebRTC: a copy, or a 640 transcode when it has a profile; Lake: a 640 transcode) when SUBSTREAM_WIDTH is 0; default false
+SUBSTREAM_CODEC     string   h264 adds <cam>_sub, transcoded to H.264 in full size on demand, when SUBSTREAM_WIDTH is 0; empty or none = off
+SUBSTREAM_CODEC_{CAM_NAME} string   per camera; h264 wins over the global SUBSTREAM_WIDTH; none = off for this camera
+SUBSTREAM           bool     adds <cam>_sub from the SD channel (TUTK) or the main stream (WebRTC: a copy, or a 640 transcode when it has a profile; Lake: a 640 transcode) when there is no width and no codec; default false
 SUBSTREAM_{CAM_NAME} bool    per camera
 
 # ── ONVIF (see 5.10) ─────────────────────────────────────────────────────────

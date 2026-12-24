@@ -85,6 +85,7 @@ type Manager struct {
 	onVideoChange   func(cam *Camera, old, cur Video)
 	onStreamError   func(cam *Camera, msg string)
 	onStreamRestart func(cam *Camera, reason string)
+	gwellReconnect  func(ctx context.Context, mac string) error
 }
 
 // chronicErrorThreshold is the consecutive-error count at which a
@@ -241,6 +242,7 @@ func (m *Manager) Discover(ctx context.Context) error {
 			if m.needsGwellProxy(info) {
 				cam.SetForceWebRTC(true)
 			}
+			m.applyRTSP(cam)
 			m.applyPinLocked(cam)
 			m.applyQualityLocked(cam)
 			m.cameras[name] = cam
@@ -327,6 +329,8 @@ func (m *Manager) ConnectAll(ctx context.Context) {
 // API. The stream URL is picked by protocol:
 //
 //   - TUTK: wyze:// source — go2rtc dials the camera directly.
+//   - RTSP (RTSP_URL_<CAM>): the camera's own RTSP server. Commands go
+//     over <cam>_tutk.
 //   - WebRTC (GW_BE1, AN_RDB1, HL_BC, LD_CFP, and promoted cameras):
 //     webrtc:http://loopback/internal/wyze/webrtc/<cam>#format=wyze —
 //     go2rtc's native handler fetches the Wyze KVS signaling URL from
@@ -337,6 +341,11 @@ func (m *Manager) ConnectAll(ctx context.Context) {
 //   - Gwell P2P (the GW_ models but GW_BE1): http://loopback/stream/<MAC>
 //     on gwell-proxy, which serves the camera as MPEG-TS.
 func (m *Manager) connectCamera(ctx context.Context, cam *Camera) {
+	m.connect(ctx, cam, false)
+}
+
+// connect is connectCamera; now skips the backoff of the LAN sweep.
+func (m *Manager) connect(ctx context.Context, cam *Camera, now bool) {
 	if cam.streams.stopped.Load() {
 		return
 	}
@@ -352,7 +361,7 @@ func (m *Manager) connectCamera(ctx context.Context, cam *Camera) {
 	// dials TUTK cameras, and gwell-proxy reads a Gwell P2P camera's
 	// address from the shim. WebRTC goes through Wyze's cloud.
 	if _, protocol := m.streamSourceFor(cam); lanDialed(protocol) {
-		m.resolveLanIP(ctx, cam)
+		m.resolveLan(ctx, cam, now)
 	}
 
 	m.registerStream(ctx, go2rtc, cam)
@@ -397,7 +406,7 @@ func (m *Manager) streamSourceFor(cam *Camera) (url, protocol string) {
 		url = withLinger(m.lakeSource(name), m.cfg.LakeLinger)
 	case "webrtc":
 		url = withLinger(m.webrtcSource(name, m.webrtcProfile(cam)), m.cfg.StreamLinger)
-	case "tutk":
+	case "tutk", "rtsp":
 		url = withLinger(url, m.cfg.StreamLinger)
 	case "gwell":
 		url = m.gwellSource(cam.GetInfo().MAC)
@@ -676,7 +685,14 @@ func (m *Manager) reconnectErrored(ctx context.Context) {
 	wg.Wait()
 }
 
-// RestartStream forces a camera reconnect. Replaces the stream in
+// SetGwellReconnect attaches the call that ends gwell-proxy's wait
+// between two connects of the camera with this MAC.
+func (m *Manager) SetGwellReconnect(fn func(ctx context.Context, mac string) error) {
+	m.gwellReconnect = fn
+}
+
+// RestartStream forces a camera reconnect now: it starts every retry
+// wait of the camera from the beginning. Replaces the stream in
 // go2rtc via PUT (skipping DeleteStream to avoid go2rtc's unlocked
 // DELETE map race; see registerStream) and notifies OnStreamRestart
 // listeners so active player sockets reconnect to the new stream.
@@ -687,8 +703,15 @@ func (m *Manager) RestartStream(ctx context.Context, name string) {
 	}
 
 	m.startStreams(cam)
+	cam.resetRetry(time.Now())
+	m.retryRTSP(cam, time.Now())
 	m.changeState(cam, StateOffline)
-	m.connectCamera(ctx, cam)
+	m.connect(ctx, cam, true)
+	if _, protocol := m.streamSourceFor(cam); protocol == "gwell" && m.gwellReconnect != nil {
+		if err := m.gwellReconnect(ctx, cam.GetInfo().MAC); err != nil {
+			m.log.Debug().Err(err).Str("cam", cam.Name()).Msg("gwell-proxy reconnect failed")
+		}
+	}
 	if cam.GetState() == StateStreaming && m.onStreamRestart != nil {
 		m.onStreamRestart(cam, "manual restart")
 	}
@@ -798,6 +821,9 @@ func (m *Manager) recordRouteFailure(cam *Camera, protocol string) bool {
 }
 
 func (m *Manager) recordRouteFailureAt(cam *Camera, protocol string, now time.Time) bool {
+	if protocol == "rtsp" {
+		return m.recordRTSPFailure(cam, now, m.cfg.TUTKFallbackThreshold)
+	}
 	if protocol != "tutk" && protocol != "gwell" {
 		return false
 	}

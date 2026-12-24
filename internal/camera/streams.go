@@ -158,12 +158,14 @@ func (m *Manager) deleteStream(ctx context.Context, go2rtc *go2rtcmgr.APIClient,
 
 // substreamWanted says whether the config asks for a substream of name.
 func (m *Manager) substreamWanted(name string) bool {
-	return m.cfg.CamSubstreamWidth(name) > 0 || m.cfg.CamSubstream(name)
+	return m.cfg.CamSubstreamWidth(name) > 0 || m.cfg.CamFullSubstream(name) || m.cfg.CamSubstream(name)
 }
 
 // substreamSource is the go2rtc source of cam's substream, or "" for
-// none: the SUBSTREAM_WIDTH transcode, else with SUBSTREAM the SD
-// channel of a TUTK camera. A TUTK camera with one resolution has no SD
+// none: the SUBSTREAM_WIDTH transcode, else the full-size one of
+// SUBSTREAM_CODEC, else with SUBSTREAM the SD channel of a TUTK
+// camera or of the camera's RTSP server.
+// A TUTK camera with one resolution has no SD
 // channel. A WebRTC camera gets a copy of its main stream, or a
 // WebRTCSubstreamWidth transcode when the main stream asks for a
 // profile: a second KVS session can break the first. A Lake camera
@@ -172,6 +174,9 @@ func (m *Manager) substreamSource(cam *Camera) string {
 	name := cam.Name()
 	if width := m.cfg.CamSubstreamWidth(name); width > 0 {
 		return go2rtcmgr.SubstreamSource(name, width)
+	}
+	if m.cfg.CamFullSubstream(name) {
+		return go2rtcmgr.FullSubstreamSource(name)
 	}
 	if !m.cfg.CamSubstream(name) {
 		return ""
@@ -182,6 +187,8 @@ func (m *Manager) substreamSource(cam *Camera) string {
 			return ""
 		}
 		return cam.SubstreamURL()
+	case "rtsp":
+		return cam.rtspStream("sd")
 	case "webrtc":
 		if p := m.webrtcProfile(cam); p == "" || p == "none" || !m.cfg.SubstreamPresets() {
 			return go2rtcmgr.CopySubstreamSource(name)
@@ -228,15 +235,19 @@ func (m *Manager) applySubstreamLocked(ctx context.Context, go2rtc *go2rtcmgr.AP
 }
 
 // lightStreamSource is the TUTK source of the go2rtc stream that carries
-// light commands for cam, or "" for none. Only a camera with a local
-// light that streams over WebRTC has one; a TUTK camera's own stream
-// does it.
+// commands for cam, or "" for none. A camera with a local light that
+// streams over WebRTC has one for the light, and a TUTK camera that
+// streams from its RTSP server has one for each command. A TUTK camera's
+// own stream does it.
 func (m *Manager) lightStreamSource(cam *Camera) string {
 	info := cam.GetInfo()
-	if !info.HasLocalLight() || info.P2PID == "" || info.ENR == "" {
+	if info.P2PID == "" || info.ENR == "" {
 		return ""
 	}
-	if _, protocol := m.streamSourceFor(cam); protocol != "webrtc" {
+	switch _, protocol := m.streamSourceFor(cam); {
+	case protocol == "webrtc" && info.HasLocalLight():
+	case protocol == "rtsp" && cam.UsesTUTK():
+	default:
 		return ""
 	}
 	if info.LanIP == "" || info.LanIP == "0.0.0.0" {
@@ -245,8 +256,11 @@ func (m *Manager) lightStreamSource(cam *Camera) string {
 	return cam.StreamURL()
 }
 
-// LightStream is the go2rtc stream for name's light commands when the
-// camera streams over WebRTC, or "".
+// HasLightStream says whether cam gets a light stream when it connects.
+func (m *Manager) HasLightStream(cam *Camera) bool { return m.lightStreamSource(cam) != "" }
+
+// LightStream is the go2rtc stream for name's commands when the video is
+// not TUTK, or "". See lightStreamSource.
 func (m *Manager) LightStream(name string) string {
 	cam := m.GetCamera(name)
 	if cam == nil || !cam.streams.light.Load() {

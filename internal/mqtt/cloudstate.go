@@ -197,6 +197,7 @@ func (c *Client) publishDeviceState(cam *camera.Camera, state *wyzeapi.DeviceSta
 	pub("alarm", state.Siren, "on", "off")
 	pub("spotlight", state.Light, "on", "off")
 	if state.Battery != nil {
+		cam.SetBattery(*state.Battery)
 		c.publish(fmt.Sprintf("%s/%s/battery", c.topic, cam.Name()), strconv.Itoa(*state.Battery), true)
 	}
 }

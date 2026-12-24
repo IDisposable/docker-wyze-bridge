@@ -96,6 +96,13 @@ configuration:
         description: >-
           How often streaming cameras are re-verified, e.g. 2m or 90s. 0
           disables. Default 2m.
+      tutk_remote:
+        name: Cameras on Another Network
+        description: >-
+          When a TUTK camera is not on this network, ask the TUTK servers
+          for its address and connect over the internet. No port forwarding
+          is necessary. When off, the bridge connects to TUTK cameras only
+          on this network. Default on.
       webrtc_profile:
         name: WebRTC Profile
         description: >-
@@ -157,6 +164,13 @@ configuration:
           webrtc_profile:
             name: WebRTC Profile
             description: WebRTC profile for this camera, e.g. 2k
+          rtsp_url:
+            name: RTSP URL
+            description: >-
+              Take the video from the RTSP server of the camera (V3, Pan v3
+              or V4 on recent firmware). The address that the Wyze app
+              shows, with the login in front, e.g.
+              rtsp://user:password@192.168.1.20:554/stream0
           onvif_port:
             name: ONVIF Port
             description: >-
@@ -168,6 +182,13 @@ configuration:
             description: >-
               Width of this camera's <camera>_sub stream, in place of
               go2rtc's Substream Width. 0 turns it off for this camera.
+          substream_codec:
+            name: Substream Codec
+            description: >-
+              h264 makes this camera's <camera>_sub stream H.264 in the full
+              size of the camera, for an H.265 camera and an NVR that needs
+              H.264. It uses much CPU while watched. Leave this entry's
+              Substream Width empty. none turns it off for this camera.
           substream:
             name: SD Substream
             description: >-
@@ -528,13 +549,21 @@ configuration:
           example 640; at most 1280), for grid views and NVR substreams. go2rtc
           transcodes it with ffmpeg only while it has a viewer. Empty or
           0 is off.
+      substream_codec:
+        name: Substream Codec
+        description: >-
+          h264 adds a <camera>_sub stream to each camera, H.264 in the full
+          size of the camera. It uses much CPU while watched, so it is
+          better to set it for one camera, in Per-Camera Overrides. Substream
+          Width wins when it is set. Empty or none is off.
       substream:
         name: SD Substream
         description: >-
           Adds a <camera>_sub stream to each TUTK camera from its own SD
           channel (360p), with no transcode. A WebRTC camera gets a copy
           of its main stream, or a 640 transcode when the main stream asks
-          for a profile. Substream Width wins when it is set.
+          for a profile. Substream Width and Substream Codec win when they
+          are set.
       extra_streams:
         name: Extra Streams
         description: >-

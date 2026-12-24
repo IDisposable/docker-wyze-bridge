@@ -69,6 +69,19 @@ func TestRegisterStreamAddsSubstream(t *testing.T) {
 	}
 }
 
+// SUBSTREAM_CODEC wins over SUBSTREAM on each route.
+func TestSubstreamSourceFullSize(t *testing.T) {
+	mgr, _ := newTestManager(t)
+	mgr.cfg.Substream = true
+	mgr.cfg.SubstreamCodec = "h264"
+	for _, model := range []string{"HL_CAM3P", "GW_GC1", "GW_BE1", "HL_PAN4"} {
+		cam := NewCamera(wyzeapi.CameraInfo{Name: "cam", Model: model, MAC: "AABBCCDDEEFF", LanIP: "10.0.0.2"}, "hd", true, false)
+		if got, want := mgr.substreamSource(cam), "ffmpeg:cam#video=h264/full#audio=copy"; got != want {
+			t.Errorf("%s: %q, want %q", model, got, want)
+		}
+	}
+}
+
 func TestDeleteStreamsRemovesSubstream(t *testing.T) {
 	rec, client := newStreamRecorder(t)
 	mgr, _ := newTestManager(t)
