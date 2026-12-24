@@ -1,6 +1,6 @@
 # Open issues and pull requests: triage
 
-**Snapshot:** 2026-12-23 (UTC). 5.8.0 is the latest release.
+**Snapshot:** 2026-12-24 (UTC). 5.8.0 is the latest release.
 
 **Repository:** [IDisposable/docker-wyze-bridge](https://github.com/IDisposable/docker-wyze-bridge)
 **Scope:** 16 open issues and 1 open PR.
@@ -40,10 +40,11 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 | [#147](https://github.com/IDisposable/docker-wyze-bridge/issues/147) | Pan v4: works on 5.8.0 (reported in #161). Doorbell Duo: same as #170. |
 | [#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170) | Doorbell Duo (`GW_DBD`) gives no video. mrgarnica confirmed this on 5.3.0 on 2026-12-22 (firmware 1.0.24.37; signaling completes, no media) and offers the trace log. 5.8.0 streams it over Gwell; ask for a test. |
 | [#133](https://github.com/IDisposable/docker-wyze-bridge/issues/133) | Doorbell V2 DTLS failure. The reporter and a second user now stream on firmware 4.51.3.6791, so the firmware does not block DTLS. The reporter runs a local build; ask for a test of 5.6.0, then close. |
-| [#168](https://github.com/IDisposable/docker-wyze-bridge/issues/168), [#101](https://github.com/IDisposable/docker-wyze-bridge/issues/101) | Doorbell V1 (`WYZEDB3`): streams on 5.8.0, but `hd` gave 640x480. The fork now asks for size 3 (1728x1296) for `hd` and size 4 (640x480) for `sd`. Needs a test. A rotated stream is also asked for: the WebUI can turn the picture, but RTSP cannot without a transcode. Merge the two issues. |
+| [#168](https://github.com/IDisposable/docker-wyze-bridge/issues/168), [#101](https://github.com/IDisposable/docker-wyze-bridge/issues/101) | Doorbell V1 (`WYZEDB3`): `hd` is 1728x1296, confirmed on the 5.9.0 edge build. `sd` (640x480) is not tested. A rotated stream is also asked for: the WebUI can turn the picture, but RTSP cannot without a transcode. Merge the two issues. |
 | [#144](https://github.com/IDisposable/docker-wyze-bridge/issues/144) | Floodlight V2 discovery timeout. The port sweep is in 5.4.0, and #132 confirmed it. Close if the reporter does not answer. |
 | [#213](https://github.com/IDisposable/docker-wyze-bridge/issues/213) | OG spotlight. Switch and state go through devicemgmt in 5.8.0. Tested on an OG on 2026-12-22: the `spotlight` write switches the light, and the cloud state follows in 3 s, also when a Wyze rule or motion switches it (one motion light was on for 42 s). A `floodlight` write is accepted and does nothing. The bridge reads every 25 s. Open: the siren, which the OG does not report. |
 | [#203](https://github.com/IDisposable/docker-wyze-bridge/issues/203) | Pan v1 on TUTK SDK 3.1.10: login works, then K10000 gets no answer. The `0x09` messages are the receive counters of the newer protocol, and say that the camera got no command. The go2rtc fork picks the protocol from the login reply (`0x0021`) since `a2ac15e7`. Needs a hardware test; a Cam v1 must also stream as before. AlexxIT/go2rtc#2248 shows the same messages. |
+| [#216](https://github.com/IDisposable/docker-wyze-bridge/issues/216) | V4 and two Pan v2 on another network, over WebRTC with `MODEL_OVERRIDES`. `TUTK_REMOTE` connects over the internet (tested on V3 and V4). Ask for a test with no override: video and PTZ on the Pan v2. Open: the picture is squished over WebRTC. |
 | [#130](https://github.com/IDisposable/docker-wyze-bridge/issues/130) | Frigate's external go2rtc. Reproduce with the exact go2rtc version. |
 | [#145](https://github.com/IDisposable/docker-wyze-bridge/issues/145) | OG producer stub. Ask for a retest on 5.6.0: OG streams over Gwell LAN-direct, which go2rtc pulls as MPEG-TS. |
 | [#169](https://github.com/IDisposable/docker-wyze-bridge/issues/169) | Discovery timeout. Point to the firewall note (#175) and the LAN resolver. |
@@ -59,7 +60,7 @@ Do not add a model without hardware evidence: discovery metadata, firmware and l
 | [#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141) | `ME_WCO3` Solar Cam Pan | SecKatie/wyzeapy#336 played it live over Agora (Lake), not KVS, and uses devicemgmt for its settings. | Video (H.265), pan and tilt, night vision and the status light work on 5.8.0. The live view stayed still in the browser, probably because it does not play H.265: the WebUI now plays the H.264 substream there. Open: the battery level and the sound. |
 | [#80](https://github.com/IDisposable/docker-wyze-bridge/issues/80) | Battery video doorbell | No model code, no log. | A `LOG_LEVEL=debug` discovery line with the model code. |
 | [#181](https://github.com/IDisposable/docker-wyze-bridge/issues/181) | OG (`GW_GC1`) firmware 1.1.0.123 | Full Lake flow from my.wyze.com; web live view needs a subscription. | Retest on 5.6.0: OG streams over Gwell LAN-direct, so it does not need Lake. #207 is confirmed on this path. |
-| [#177](https://github.com/IDisposable/docker-wyze-bridge/issues/177) | `GW_DUO` split lenses | racketier: gwell-proxy LAN-direct gives both lenses stacked, 2304x2592, no PIP. | Gwell is the default route in 5.8.0. Split with the card's `view_box`. The stream's color matrix value shows as green and magenta in Chrome on macOS, on WebRTC too. |
+| [#177](https://github.com/IDisposable/docker-wyze-bridge/issues/177) | `GW_DUO` split lenses | racketier: gwell-proxy LAN-direct gives both lenses stacked, 2304x2592, no PIP. | Gwell is the default route in 5.8.0. Split with the card's `view_box`. The stream's color matrix value shows as green and magenta in Chrome on macOS, on WebRTC too. Confirmed on 5.8.0. Open reports: with no `token_cache.json` the first connection fails, because the handshake of `refreshDiscovery` is not counted in the 23 s spacing; the wait after the network detect probe takes 5 s of the start. |
 
 ## Wyze cloud commands
 

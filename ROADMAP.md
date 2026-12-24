@@ -43,6 +43,14 @@ the camera. Left to do:
   Protect ([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)).
 - The CPU load of 2K and 4K on a small ARM host.
 
+## TUTK cameras on another network
+
+`TUTK_REMOTE` connects to a V3 and a V4 over the internet. Left to do
+([#216](https://github.com/IDisposable/docker-wyze-bridge/issues/216)):
+
+- A test of the Pan v2 and Pan v3, with pan and tilt.
+- A relay for a router that does not permit the direct connection.
+
 ## Later
 
 - **Devicemgmt settings.** The cloud controls of `LD_CFP`, `AN_RSCW`,
@@ -65,5 +73,5 @@ the camera. Left to do:
 - **Doorbell V1** (`WYZEDB3`,
   [#101](https://github.com/IDisposable/docker-wyze-bridge/issues/101),
   [#168](https://github.com/IDisposable/docker-wyze-bridge/issues/168)).
-  Confirmed in the 5.9.0 edge build: quality `hd` is 1728x1296. Quality `sd`
-  is not tested.
+  Quality `hd` is 1728x1296, confirmed on hardware. Quality `sd` is not
+  tested.
