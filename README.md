@@ -113,8 +113,8 @@ configure the path, the bridge routes based on the model.
 | Wyze Cam Floodlight | `WYZE_CAKP2JFUS` | TUTK | Should work |
 | Wyze Cam Floodlight V2 (2K) | `HL_CFL2` | TUTK / WebRTC | Confirmed over WebRTC; TUTK finds the camera's port by a sweep (see [Floodlight V2](#floodlight-v2-hl_cfl2)) |
 | Wyze Bulb Cam | `HL_BC` | WebRTC | Confirmed on FW 21.1.7.1256, 2K at quality `hd` (see [Bulb Cam](#bulb-cam-hl_bc)) |
-| Wyze Cam Pan | `WYZECP1_JEF` | TUTK (no DTLS) | Not yet on TUTK SDK 3.1.10 firmware ([#203](https://github.com/IDisposable/docker-wyze-bridge/issues/203)) |
-| Wyze Cam Pan V2 | `HL_PAN2` | TUTK / WebRTC | One confirmed over WebRTC with `MODEL_OVERRIDES=HL_PAN2:is_webrtc=true` ([#203](https://github.com/IDisposable/docker-wyze-bridge/issues/203)); TUTK should work |
+| Wyze Cam Pan | `WYZECP1_JEF` | TUTK (no DTLS) | Confirmed, also with TUTK SDK 3.1.10 firmware ([#203](https://github.com/IDisposable/docker-wyze-bridge/issues/203)) |
+| Wyze Cam Pan V2 | `HL_PAN2` | TUTK / WebRTC | Confirmed over TUTK, from another network ([#216](https://github.com/IDisposable/docker-wyze-bridge/issues/216)); pan and tilt not confirmed yet |
 | Wyze Cam Pan V3 | `HL_PAN3` | TUTK | Mostly working |
 | Wyze Cam Pan Pro (2K) | `HL_PANP` | TUTK | Should work |
 | Wyze Cam Pan v4 | `HL_PAN4` | Lake (Agora) | Confirmed, 4K HEVC ([#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161), see [Lake cameras](#lake-cameras-hl_pan4-hl_bcp-me_wco3)) |
@@ -128,7 +128,7 @@ configure the path, the bridge routes based on the model.
 | Wyze Cam Doorbell V2 (2K) | `HL_DB2` | TUTK | Confirmed |
 | Wyze Video Doorbell Pro | `GW_BE1` | WebRTC | **Confirmed 2026-04-20** |
 | Wyze Video Doorbell Pro 2 | `AN_RDB1` | WebRTC | Expected (same lineage) |
-| Wyze Video Doorbell Duo | `GW_DBD` | Gwell P2P | Not tested yet. WebRTC connects but gives no video ([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170)) |
+| Wyze Video Doorbell Duo | `GW_DBD` | Gwell P2P | Confirmed on firmware 1.0.24.21 ([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170)). WebRTC connects but gives no video |
 | Wyze Battery Video Doorbell | `ME_DB1` | Lake (Agora) | Not tested yet ([#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162)) |
 | Wyze Battery Cam Solar | `ME_BTC` | Lake (Agora) | Not tested yet |
 | Wyze Cam v4 Lite | `HL_CAM4B` | Lake (Agora) | Not tested yet |
