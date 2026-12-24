@@ -96,6 +96,13 @@ configuration:
         description: >-
           How often streaming cameras are re-verified, e.g. 2m or 90s. 0
           disables. Default 2m.
+      tutk_remote:
+        name: Cameras on Another Network
+        description: >-
+          When a TUTK camera is not on this network, ask the TUTK servers
+          for its address and connect over the internet. No port forwarding
+          is necessary. When off, the bridge connects to TUTK cameras only
+          on this network. Default on.
       webrtc_profile:
         name: WebRTC Profile
         description: >-

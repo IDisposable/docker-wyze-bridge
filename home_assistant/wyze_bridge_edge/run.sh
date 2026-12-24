@@ -58,6 +58,7 @@ export_opt 'camera.lake_linger'             LAKE_LINGER
 export_opt 'camera.lan_ip_resolve'          LAN_IP_RESOLVE
 export_opt 'camera.lan_ip_sweep'            LAN_IP_SWEEP
 export_opt 'camera.lan_ip_recheck'          LAN_IP_RECHECK
+export_opt 'camera.tutk_remote'             TUTK_REMOTE
 export_opt 'camera.tutk_fallback_threshold' TUTK_FALLBACK_THRESHOLD
 export_opt 'camera.refresh_interval'        REFRESH_INTERVAL
 export_opt 'camera.ha_stream_cameras'       HA_STREAM_CAMERAS

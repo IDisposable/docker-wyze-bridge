@@ -34,7 +34,13 @@ Under the **filter** section:
 
 Wyze's cloud only knows a camera's IP from the last time the camera phoned home, so after a DHCP change the bridge used to dial a dead address until a restart. The add-on runs with host networking, so the bridge can ask the LAN itself: it verifies each TUTK camera's address by MAC (ARP) before go2rtc dials it, re-checks streaming cameras every couple of minutes, and sweeps the subnet as a last resort. All of that is on by default; the **camera** section has `lan_ip_resolve`, `lan_ip_sweep` and `lan_ip_recheck` if you need to turn any of it off or change the interval. The address that checked out is shown on the camera card and in `/api/cameras`.
 
-Cameras on your Wyze account that aren't on this network (another house, a shared camera) can be ignored from the WebUI with the 🚫 button on their card; they stay ignored across restarts and can be restored from the strip at the bottom of the dashboard. For the whole-account version, the WebUI's **Settings** page has a *local subnets only* switch that skips every camera whose address isn't on this network, plus block or allow lists by name, MAC and model. Those live in the bridge's state file, not in the add-on options, so they apply right away without a restart.
+## Cameras on Another Network
+
+The bridge can show a TUTK camera, such as the Cam v3, Cam v4 or Pan v3, that is on another network. When the camera does not answer on this network, the bridge asks the TUTK servers for its address and connects to it over the internet. The video and the controls work as on this network. No port forwarding is necessary. The first picture takes about 10 seconds.
+
+Some routers do not permit a direct connection. Then the bridge changes to WebRTC after a number of failures, for a model that Wyze serves over WebRTC. The Cam v3 has no WebRTC, so for that camera use a VPN. To use TUTK only on this network, set `tutk_remote` to off in the **camera** section.
+
+If you do not want these cameras, they can be ignored from the WebUI with the 🚫 button on their card; they stay ignored across restarts and can be restored from the strip at the bottom of the dashboard. For the whole-account version, the WebUI's **Settings** page has a *local subnets only* switch that skips every camera whose address isn't on this network, plus block or allow lists by name, MAC and model. Those live in the bridge's state file, not in the add-on options, so they apply right away without a restart.
 
 ## Recording
 
