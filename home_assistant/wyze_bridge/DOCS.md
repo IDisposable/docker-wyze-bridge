@@ -34,7 +34,13 @@ Under the **filter** section:
 
 Wyze's cloud only knows a camera's IP from the last time the camera phoned home, so after a DHCP change the bridge used to dial a dead address until a restart. The add-on runs with host networking, so the bridge can ask the LAN itself: it verifies each TUTK camera's address by MAC (ARP) before go2rtc dials it, re-checks streaming cameras every couple of minutes, and sweeps the subnet as a last resort. All of that is on by default; the **camera** section has `lan_ip_resolve`, `lan_ip_sweep` and `lan_ip_recheck` if you need to turn any of it off or change the interval. The address that checked out is shown on the camera card and in `/api/cameras`.
 
-Cameras on your Wyze account that aren't on this network (another house, a shared camera) can be ignored from the WebUI with the 🚫 button on their card; they stay ignored across restarts and can be restored from the strip at the bottom of the dashboard. For the whole-account version, the WebUI's **Settings** page has a *local subnets only* switch that skips every camera whose address isn't on this network, plus block or allow lists by name, MAC and model. Those live in the bridge's state file, not in the add-on options, so they apply right away without a restart.
+## Cameras on Another Network
+
+The bridge can show a TUTK camera, such as the Cam v3, Cam v4 or Pan v3, that is on another network. When the camera does not answer on this network, the bridge asks the TUTK servers for its address and connects to it over the internet. The video and the controls work as on this network. No port forwarding is necessary. The first picture takes about 10 seconds.
+
+Some routers do not permit a direct connection. Then the bridge changes to WebRTC after a number of failures, for a model that Wyze serves over WebRTC. The Cam v3 has no WebRTC, so for that camera use a VPN. To use TUTK only on this network, set `tutk_remote` to off in the **camera** section.
+
+If you do not want these cameras, they can be ignored from the WebUI with the 🚫 button on their card; they stay ignored across restarts and can be restored from the strip at the bottom of the dashboard. For the whole-account version, the WebUI's **Settings** page has a *local subnets only* switch that skips every camera whose address isn't on this network, plus block or allow lists by name, MAC and model. Those live in the bridge's state file, not in the add-on options, so they apply right away without a restart.
 
 ## Recording
 
@@ -105,9 +111,13 @@ camera:
       substream_width: 0
 ```
 
+**rtsp_url** takes the video from the RTSP server of a Cam v3, Pan v3 or Cam v4: `rtsp://user:password@<camera IP>:554/stream0`. First turn on RTSP in the camera's Advanced Settings in the Wyze app. Give the camera a fixed IP address in your router. The camera controls continue to work.
+
 **go2rtc.substream_width** (for example 640, at most 1280) adds a `<cam_name>_sub` stream to each camera at that width, for grid views and NVR substreams: `rtsp://<HA host>:8554/<cam_name>_sub`. go2rtc transcodes it with ffmpeg only while it has a viewer, and each viewer costs one encode, so check the CPU of a small host. **camera.options[].substream_width** sets one camera's width; `0` turns it off for that camera.
 
-**go2rtc.substream** adds the `<cam_name>_sub` stream from each TUTK camera's own SD channel (360p) instead, with no transcode and no CPU cost. A WebRTC camera gets a copy of its main stream, with no second session. When the main stream asks for a profile (**camera.webrtc_profile**, or `2k` on the Bulb Cam at quality `hd`), go2rtc transcodes it to 640 wide instead. A Lake camera (Pan v4, Bulb Cam Pan, Solar Cam Pan) gets a 640 wide H.264 transcode, for players that cannot show its HEVC stream. Use it for Frigate detect. On a TUTK camera it opens a second session to the camera; if the main stream drops to SD, turn it off for that camera with **camera.options[].substream: false**. Substream Width wins when both are set, and is the only kind for Gwell P2P cameras and the V1 (`WYZEC1`), which streams only 1080p.
+**camera.options[].substream_codec: h264** makes a camera's `<cam_name>_sub` stream H.264 in the full size and frame rate of the camera, at most 8 Mbps. Use it for a camera that sends H.265 (such as the Pan v4) and an NVR that needs H.264, such as UniFi Protect. It wins over **go2rtc.substream_width**; the camera's own **substream_width** wins over it. go2rtc transcodes only while the stream has a viewer, but the CPU cost is high: a 2K or 4K camera can be too much for a small host, such as a Home Assistant Green. If the picture stops or falls behind, use **substream_width: 1280**. **go2rtc.substream_codec** sets it for all cameras; `none` turns it off for one.
+
+**go2rtc.substream** adds the `<cam_name>_sub` stream from each TUTK camera's own SD channel (360p) instead, with no transcode and no CPU cost. A WebRTC camera gets a copy of its main stream, with no second session. When the main stream asks for a profile (**camera.webrtc_profile**, or `2k` on the Bulb Cam at quality `hd`), go2rtc transcodes it to 640 wide instead. A Lake camera (Pan v4, Bulb Cam Pan, Solar Cam Pan) gets a 640 wide H.264 transcode, for players that cannot show its HEVC stream. Use it for Frigate detect. On a TUTK camera it opens a second session to the camera; if the main stream drops to SD, turn it off for that camera with **camera.options[].substream: false**. Substream Width and Substream Codec win when they are set, and are the only kinds for Gwell P2P cameras and the V1 (`WYZEC1`), which streams only 1080p.
 
 With **audio: false**, a TUTK or Lake camera's stream has no audio track and no intercom.
 
