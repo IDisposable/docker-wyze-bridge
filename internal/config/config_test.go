@@ -172,6 +172,19 @@ func TestParseLogLevel(t *testing.T) {
 	}
 }
 
+func TestLoadTUTKRemote(t *testing.T) {
+	for value, want := range map[string]bool{"": true, "true": true, "false": false} {
+		t.Setenv("TUTK_REMOTE", value)
+		cfg, err := Load()
+		if err != nil {
+			t.Fatalf("Load() error: %v", err)
+		}
+		if cfg.TUTKRemote != want {
+			t.Errorf("TUTK_REMOTE=%q: TUTKRemote = %v, want %v", value, cfg.TUTKRemote, want)
+		}
+	}
+}
+
 func TestLoadLanIPDefaultsAndOverrides(t *testing.T) {
 	// The LAN IP resolver and its subnet sweep are on unless turned off.
 	// A value Load can't parse keeps the default instead of quietly

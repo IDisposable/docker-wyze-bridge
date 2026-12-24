@@ -74,9 +74,8 @@ Four streaming paths, picked automatically per camera — you don't
 configure the path, the bridge routes based on the model.
 
 - **TUTK** — go2rtc's built-in `wyze://` source. Direct LAN P2P for most of
-  the fleet. The bridge must be able to reach the camera's LAN address:
-  for a camera on another network, use a VPN, or `MODEL_OVERRIDES` with
-  `is_webrtc=true` for a model that Wyze serves over WebRTC.
+  the fleet. See [Cameras on another network](#cameras-on-another-network)
+  for a camera that is not on the bridge's LAN.
 - **Gwell P2P** — `gwell-proxy` sidecar handles Wyze's newer
   Gwell/IoTVideo LAN-direct UDP protocol. Used by each camera with a
   `GW_` ID except the Doorbell Pro, also when its ID is not in the
@@ -326,6 +325,27 @@ uses a new pin when gwell-proxy next connects to it. REST: `POST
 | `LAN_IP_RESOLVE` | `true` | Verify TUTK cameras' LAN addresses by MAC before go2rtc dials them |
 | `LAN_IP_SWEEP` | `true` | Allow the last-resort ARP sweep (paced, capped at a `/22`, throttled so an absent camera can't flood the LAN) |
 | `LAN_IP_RECHECK` | `2m` | How often streaming cameras are re-verified; `0` disables |
+
+### Cameras on another network
+
+When a TUTK camera does not answer on the LAN, go2rtc asks the TUTK
+servers for its address and connects to it over the internet. Video and
+controls work as on the LAN. No port forwarding is necessary. The first
+picture takes about 10 seconds.
+
+- The camera must use DTLS. Current firmware does.
+- Video and commands go between the bridge and the camera with DTLS
+  encryption. The TUTK servers get the camera's ID and a hash of its key, not
+  the video.
+- Some routers do not permit a direct connection. The bridge then moves the
+  camera to WebRTC after `TUTK_FALLBACK_THRESHOLD` failures, if Wyze serves
+  the model over WebRTC. For a V3, use a VPN.
+- With `GO2RTC_URL`, the external go2rtc must be our fork. AlexxIT's go2rtc
+  ignores the option.
+
+| Variable | Default | Description |
+| -------- | ------- | ----------- |
+| `TUTK_REMOTE` | `true` | Connect to TUTK cameras on another network; `false` keeps TUTK on the LAN |
 
 ### Dashboard
 

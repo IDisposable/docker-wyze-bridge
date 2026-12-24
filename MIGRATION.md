@@ -53,11 +53,11 @@ image: idisposablegithub365/wyze-bridge:latest
 
 ## Breaking Changes
 
-### Removed: Remote P2P
+### Changed: Remote P2P
 
-The Python bridge sometimes supported remote P2P streaming (camera on a different network). The Go rewrite is **LAN-only** — your cameras and the bridge must be on the same network subnet.
+A TUTK camera on a different network connects over the internet (5.9.0, `TUTK_REMOTE`). There is no relay, so some routers do not permit the connection. Gwell P2P cameras must be on the same network as the bridge.
 
-**If you need remote access:** Use a VPN (Tailscale, WireGuard, OpenVPN). Sample compose files for Tailscale and OpenVPN are provided.
+**If the camera does not connect:** Use a VPN (Tailscale, WireGuard, OpenVPN). Sample compose files for Tailscale and OpenVPN are provided.
 
 ### Removed: `MTX_*` Environment Variables
 
@@ -274,7 +274,7 @@ rely on an earlier behavior, set the env var explicitly.
 | `RECORD_PATH` | `/record/{cam_name}/%Y/%m/%d` | `/media/recordings/{cam_name}/%Y/%m/%d` | Consolidated under a single `/media` volume mount |
 | Recording/snapshot strftime timezone | local (container TZ) | **UTC** | DST spring-forward created a missing hour of recordings, fall-back created name clashes. UTC paths are unambiguous; browsers render JSON timestamps in local time for free via RFC3339 `Z` suffix |
 | Recording mechanism | MediaMTX `record:` block in mediamtx.yml | `ffmpeg -c:v copy -c:a aac -f segment` per camera, started by the bridge on `StateStreaming` | MediaMTX is gone; go2rtc doesn't support the YAML `record:` property we'd have used. Audio is transcoded to AAC because Wyze TUTK delivers PCM s16be which mp4 rejects under `-c copy` |
-| Network mode | remote P2P worked via cloud relay | LAN-only, all P2P | Remote P2P dropped with the Python/TUTK-SDK removal — use a VPN |
+| Network mode | remote P2P worked via cloud relay | LAN first, then direct over the internet for TUTK cameras (`TUTK_REMOTE`) | No relay; use a VPN when the router does not permit the connection |
 | WebUI auth | `WB_AUTH=true` with auto-generated password | `BRIDGE_AUTH=false` (no gate) — pending review | Being raised for discussion; a follow-up commit may flip this |
 
 ## Environment Variable Reference
@@ -293,6 +293,7 @@ rely on an earlier behavior, set the env var explicitly.
 | `LAN_IP_RESOLVE` | `true` | Verify TUTK cameras' LAN IPs by MAC (ARP) before go2rtc dials them (4.7) |
 | `LAN_IP_SWEEP` | `true` | Allow the last-resort ARP sweep when a camera moved (4.7) |
 | `LAN_IP_RECHECK` | `2m` | Re-verify streaming cameras' addresses this often; `0` disables (4.7) |
+| `TUTK_REMOTE` | `true` | Connect to TUTK cameras on another network over the internet (5.9.0) |
 
 ### Ignored Variables (silently dropped)
 

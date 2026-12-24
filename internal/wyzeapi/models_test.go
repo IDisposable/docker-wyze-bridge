@@ -39,6 +39,22 @@ func TestCameraInfo_StreamURLVerbose(t *testing.T) {
 	}
 }
 
+func TestCameraInfo_StreamURLRemote(t *testing.T) {
+	cam := CameraInfo{LanIP: "192.168.1.10", P2PID: "UID", MAC: "AABBCCDDEEFF", DTLS: true}
+	if strings.Contains(cam.StreamURL("hd"), "remote") {
+		t.Error("remote set without TUTKRemote")
+	}
+	TUTKRemote.Store(true)
+	t.Cleanup(func() { TUTKRemote.Store(false) })
+	if !strings.Contains(cam.StreamURL("hd"), "&remote=true") {
+		t.Error("TUTKRemote did not add remote=true")
+	}
+	cam.DTLS = false
+	if strings.Contains(cam.StreamURL("hd"), "remote") {
+		t.Error("remote set for a camera without DTLS")
+	}
+}
+
 func TestCameraInfo_StreamURL(t *testing.T) {
 	cam := CameraInfo{
 		LanIP: "192.168.1.10",

@@ -285,7 +285,8 @@ func (c *Camera) freshConnectError(now time.Time) bool {
 }
 
 // dialGrace is the time that a dial can take before it gives video or an
-// error. The steps of a TUTK dial have a limit of 5 s each.
+// error. The steps of a TUTK dial have a limit of 5 s each, and the search
+// for a camera on another network 11 s.
 const dialGrace = 30 * time.Second
 
 // dialing reports a player that connected after the last error, so go2rtc
@@ -336,14 +337,19 @@ func (m *Manager) restartIfFrozen(cam *Camera, cur Video, connected bool, consum
 // Each restart that doesn't bring video back doubles the wait before
 // the next (retryBackoff), and a camera the LAN resolver can't hear
 // at all is skipped: two sweeps with no answer to its MAC means it
-// isn't here and the dial would fail the same way.
+// isn't here and the dial would fail the same way. A camera that go2rtc
+// can find on another network is not skipped (HasRemote).
 //
 // A player that connected after the failed dial has started a new dial. A
 // restart would drop that player, and go2rtc would dial the camera a second
 // time while the first dial still runs. So the failure counts, but the
 // stream stays, unless the protocol changes.
 func (m *Manager) retryIfStalled(cam *Camera, hasVideo bool, consumers int, now time.Time) {
-	if cam.GetState() != StateStreaming || cam.Snapshot().LanAbsent {
+	if cam.GetState() != StateStreaming {
+		return
+	}
+	info := cam.GetInfo()
+	if cam.Snapshot().LanAbsent && !(info.IsTutkStreamer() && info.HasRemote()) {
 		return
 	}
 

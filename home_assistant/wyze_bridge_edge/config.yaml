@@ -93,6 +93,7 @@ schema:
     lan_ip_resolve: bool?
     lan_ip_sweep: bool?
     lan_ip_recheck: 'match(^\d+[smhd]?$)?'
+    tutk_remote: bool?
     tutk_fallback_threshold: int(0,)?
     refresh_interval: 'match(^\d+[smhd]?$)?'
     ha_stream_cameras: bool?

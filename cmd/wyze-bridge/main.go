@@ -472,6 +472,7 @@ func initLogging(cfg *config.Config) {
 	}
 	zerolog.SetGlobalLevel(cfg.LogLevel)
 
+	wyzeapi.TUTKRemote.Store(cfg.TUTKRemote)
 	if cfg.ForceIOTCDetail {
 		zerolog.SetGlobalLevel(zerolog.TraceLevel)
 		wyzeapi.VerboseStreams = true

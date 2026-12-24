@@ -146,6 +146,7 @@ services:
             # - LAN_IP_RESOLVE=true
             # - LAN_IP_SWEEP=true                  # last-resort ARP sweep of the subnet
             # - LAN_IP_RECHECK=2m                  # 0 disables the periodic re-check
+            # - TUTK_REMOTE=true                   # connect to a TUTK camera on another network
 
             # ── Recording (disabled by default) ──────────────────
             # RECORD_ALL=true records every camera. Per-camera

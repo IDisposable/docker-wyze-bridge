@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 )
 
 // ModelSpec is the routing + UI metadata for a single Wyze product
@@ -545,11 +546,23 @@ func (c CameraInfo) StreamURL(quality string) string {
 	if c.HasPortSweep() {
 		u += "&sweep=true"
 	}
+	if c.HasRemote() {
+		u += "&remote=true"
+	}
 	if VerboseStreams {
 		u += "&verbose=true"
 	}
 	return u
 }
+
+// HasRemote says whether go2rtc can find the camera on another network
+// over TUTK. go2rtc does this for DTLS cameras only.
+func (c CameraInfo) HasRemote() bool { return TUTKRemote.Load() && c.DTLS }
+
+// TUTKRemote adds remote=true to the wyze:// URL of each DTLS camera, so
+// go2rtc asks the TUTK servers for a camera that the LAN does not find.
+// Set once at startup from TUTK_REMOTE.
+var TUTKRemote atomic.Bool
 
 // VerboseStreams adds verbose=true to each wyze:// URL, so go2rtc logs the
 // Wyze handshake. Set once at startup from FORCE_IOTC_DETAIL.

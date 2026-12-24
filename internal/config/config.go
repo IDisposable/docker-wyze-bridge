@@ -98,6 +98,10 @@ type Config struct {
 	LanIPSweep   bool
 	LanIPRecheck time.Duration
 
+	// TUTKRemote lets go2rtc ask the TUTK servers for a camera that the
+	// LAN does not find, and connect to it over the internet.
+	TUTKRemote bool
+
 	// Recording
 	RecordAll      bool
 	RecordPath     string
@@ -275,6 +279,8 @@ func Load() (*Config, error) {
 		LanIPResolve: envBool("LAN_IP_RESOLVE", true),
 		LanIPSweep:   envBool("LAN_IP_SWEEP", true),
 		LanIPRecheck: envDuration("LAN_IP_RECHECK", 2*time.Minute),
+
+		TUTKRemote: envBool("TUTK_REMOTE", true),
 
 		// Recording — default under /media/recordings so bare-Docker
 		// users can mount a single host directory at /media and get

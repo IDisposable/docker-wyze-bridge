@@ -12,6 +12,15 @@ Edge builds are numbered `5.9.0-edgeYYYYMMDDHHMM`.
 	camera's **RTSP URL** option. The camera controls continue to work. If the
 	RTSP server fails, the camera goes back to the normal connection. Tested
 	on the video of a V3; tell us about the other models.
+- **TUTK cameras on another network**
+	([#216](https://github.com/IDisposable/docker-wyze-bridge/issues/216)):
+	when a camera such as the Cam v3 or Cam v4 is not on your network, the
+	bridge asks the TUTK servers for its address and connects to it over
+	the internet. A VPN or port forwarding is not necessary. If you set
+	`is_webrtc=true` in **Model Overrides** for this, remove it to try
+	TUTK. Some routers do not permit the connection; then a V4 goes to
+	WebRTC as before. Tested on a V3 and a V4, not on the Pan v2 or Pan v3.
+	Set **Cameras on Another Network** to off to stay on your network.
 - **Full-size H.264 substream**: set **Substream Codec** to `h264` for a
 	camera, and its `<cam_name>_sub` stream is H.264 in the full size of
 	the camera. It is for a camera that sends H.265, such as the Pan v4,
