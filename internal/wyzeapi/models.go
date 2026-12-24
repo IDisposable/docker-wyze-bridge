@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -63,9 +64,12 @@ type ModelSpec struct {
 	// LakeAudioUID: the Agora uid that sends the camera's sound, when it is
 	// not the uid of the video. 0 is the same uid.
 	LakeAudioUID int
-	// LakeSiren: the camera takes its siren command on the live Lake
-	// session, not from the cloud.
-	LakeSiren bool
+	// LakeSiren: the lowest firmware that takes the siren command on the
+	// live Lake session. "0" is each firmware, "" is none.
+	LakeSiren string
+	// LakeLight: the property that switches the light on the live Lake
+	// session, from firmware LakeLightFrom ("" is each firmware).
+	LakeLight, LakeLightFrom string
 	// Battery: the camera can run on a battery and reports its level.
 	Battery bool
 }
@@ -84,11 +88,15 @@ var modelRegistry = map[string]ModelSpec{
 	// Lake cameras: 2k gives 3840x2160 on HL_PAN4. HL_BCP stays at
 	// 640x360 with 2k; 2.5k gives 2560x1440. HL_BCP sends video as uid 1
 	// and sound as uid 3; uid 1 has an audio stream too, with no packets.
-	"HL_PAN4": {Name: "Pan v4", IsLake: true, IsPan: true},
-	"HL_BCP":  {Name: "Bulb Cam Pan", IsLake: true, IsPan: true, LakeResolution: "2.5k", LakeSealed: true, LakeAudioUID: 3, LakeSiren: true},
-	"ME_WCO3": {Name: "Solar Cam Pan", IsLake: true, IsPan: true, LakeWakeup: true, Battery: true},
-	"ME_DB1":  {Name: "Battery Video Doorbell", IsLake: true, IsDoorbell: true, LakeResolution: "hd", LakeWakeup: true, Battery: true},
-	"HL_CFL2": {Name: "Floodlight V2", LocalLight: true, PortSweep: true},
+	"HL_PAN4": {Name: "Pan v4", IsLake: true, IsPan: true, LakeLight: "spotlight::on", LakeLightFrom: "4.70.0.920"},
+	"HL_BCP":  {Name: "Bulb Cam Pan", IsLake: true, IsPan: true, LakeResolution: "2.5k", LakeSealed: true, LakeAudioUID: 3, LakeSiren: "0", LakeLight: "floodlight::on"},
+	"ME_WCO3": {Name: "Solar Cam Pan", IsLake: true, IsPan: true, LakeWakeup: true, Battery: true, LakeSiren: "2.0.0.1708", LakeLight: "spotlight::on", LakeLightFrom: "2.0.0.1160"},
+	"ME_DB1":  {Name: "Battery Video Doorbell", IsLake: true, IsDoorbell: true, LakeResolution: "hd", LakeWakeup: true, Battery: true, LakeSiren: "1.0.0.1708"},
+	// Not tested on a camera.
+	"ME_BTC":   {Name: "Battery Cam Solar", IsLake: true, LakeSealed: true, LakeWakeup: true, Battery: true, LakeSiren: "0", LakeLight: "spotlight::on"},
+	"HL_CAM4B": {Name: "V4 Lite", IsLake: true, LakeSealed: true, LakeSiren: "0", LakeLight: "spotlight::on"},
+	"HL_BC2":   {Name: "Bulb Cam 2", IsLake: true, LakeSealed: true, LakeSiren: "0", LakeLight: "floodlight::on"},
+	"HL_CFL2":  {Name: "Floodlight V2", LocalLight: true, PortSweep: true},
 	// Bulb Cam: TUTK discovery times out (IOTC_ER_TIMEOUT) and
 	// get_streams returns a mars-webcsrv URL. It sends 640x360 until a
 	// viewer asks for a higher profile; 2k gives 2304x1296.
@@ -107,6 +115,9 @@ var modelRegistry = map[string]ModelSpec{
 	// relay drops the session: LAN-direct only.
 	"GW_GC1":   {Name: "OG", IsGwell: true, IsGwellP2P: true, NoWebRTC: true, GwellLenses: 1},
 	"GW_GC2":   {Name: "OG 3X", IsGwell: true, IsGwellP2P: true},
+	"GW_GC1B":  {Name: "OG Light", IsGwell: true, IsGwellP2P: true},
+	"GW_OG2":   {Name: "OG v2", IsGwell: true, IsGwellP2P: true},
+	"GW_WBDC":  {Name: "Window Bird Cam", IsGwell: true, IsGwellP2P: true},
 	"GW_WC":    {Name: "Window Cam", IsGwell: true, IsGwellP2P: true},
 	"GW_PANOG": {Name: "Cam Pan Lite", IsGwell: true, IsGwellP2P: true, IsPan: true},
 	// Both routes work on GW_DUO. Gwell gives the two lenses in one
@@ -333,10 +344,45 @@ func (c CameraInfo) MayHaveLight() bool {
 	return c.HasLight() || !c.HasGarageDongle() && !ModelSpecFor(c.Model).NoLight
 }
 
-// HasLakeSiren says whether the camera has a siren that only its live Lake
-// session switches.
+// HasLakeSiren says whether the live Lake session of the camera switches
+// its siren.
 func (c CameraInfo) HasLakeSiren() bool {
-	return ModelSpecFor(c.Model).LakeSiren
+	from := ModelSpecFor(c.Model).LakeSiren
+	return from != "" && c.firmwareFrom(from)
+}
+
+// LakeLight is the property that switches the light on the live Lake
+// session of the camera. "" is none.
+func (c CameraInfo) LakeLight() string {
+	spec := ModelSpecFor(c.Model)
+	if !c.firmwareFrom(spec.LakeLightFrom) {
+		return ""
+	}
+	return spec.LakeLight
+}
+
+// firmwareFrom says whether the firmware is version or newer. A firmware
+// that is not known is older than each version but "" and "0".
+func (c CameraInfo) firmwareFrom(version string) bool {
+	have, want := versionParts(c.FWVersion), versionParts(version)
+	for len(want) > 0 && want[len(want)-1] == 0 {
+		want = want[:len(want)-1]
+	}
+	return slices.Compare(have, want) >= 0
+}
+
+// versionParts splits a version such as 4.70.0.920 into numbers, up to the
+// first part that is not a number.
+func versionParts(version string) []int {
+	var parts []int
+	for s := range strings.SplitSeq(version, ".") {
+		n, err := strconv.Atoi(s)
+		if err != nil {
+			break
+		}
+		parts = append(parts, n)
+	}
+	return parts
 }
 
 // HasBattery says whether the camera can run on a battery, so its battery
@@ -402,6 +448,17 @@ func (c CameraInfo) IsLakeStreamer() bool {
 // IsTutkStreamer reports whether the camera defaults to the TUTK path.
 func (c CameraInfo) IsTutkStreamer() bool {
 	return !(c.IsLakeStreamer() || c.IsWebRTCStreamer() || c.IsGwell())
+}
+
+// HasGwellSetting says whether gwell-proxy can write the setting on a
+// camera with GwellLenses.
+func (c CameraInfo) HasGwellSetting(name string) bool {
+	switch name {
+	case "night_vision", "night_trigger", "irled", "status_light", "motion_tagging",
+		"rotate", "time_watermark", "logo_watermark", "record_sound", "motion_sensitivity":
+		return c.GwellLenses() > 0
+	}
+	return false
 }
 
 // GwellLenses is the lens count of the camera's Gwell night view

@@ -220,20 +220,24 @@
             .catch(function(err) { console.error('Quality change failed:', err); });
     };
 
+    // Shows a control that is hidden until the camera reports its setting.
+    function showControl(property) {
+        const row = document.querySelector('.control[data-control="' + property + '"]');
+        if (row) row.hidden = false;
+    }
+
     // Marks the button of each property whose value matches the camera's,
-    // and fills the number fields (bitrate, fps).
+    // and fills the number and color fields.
     function markSettings(settings) {
         // irled and ir_range switch the same LEDs. Only a camera with far
         // and near IR LEDs reports ir_range.
         if (settings.ir_range) {
             settings.irled = settings.ir_range === 'off' ? 'off' : 'on';
-            document.querySelectorAll('.ir-range').forEach(function(el) { el.hidden = false; });
+            showControl('ir_range');
         } else if (settings.irled) {
             settings.ir_range = settings.irled === 'off' ? 'off' : 'far';
         }
-        if (settings.night_trigger) {
-            document.querySelectorAll('.night-trigger').forEach(function(el) { el.hidden = false; });
-        }
+        if (settings.night_trigger) showControl('night_trigger');
         document.querySelectorAll('.prop-btn, .act-btn[data-property]').forEach(function(btn) {
             const prop = btn.getAttribute('data-property');
             if (!(prop in settings)) return;
@@ -246,6 +250,72 @@
             const input = form.querySelector('input');
             if (prop in settings && input && document.activeElement !== input) input.value = settings[prop];
         });
+    }
+
+    // The camera settings drawer. It opens over the information column, so
+    // the video stays in view. Its state and tab stay for the next page.
+    // The first opening reads the values from the camera.
+    function wireSettingsDrawer() {
+        const drawer = document.getElementById('camera-settings');
+        const opener = document.getElementById('drawer-btn');
+        if (!drawer || !opener) return;
+        const tabs = Array.from(drawer.querySelectorAll('[role="tab"]'));
+        const panels = Array.from(drawer.querySelectorAll('[role="tabpanel"]'));
+        let loaded = false;
+
+        const show = function(open) {
+            drawer.hidden = !open;
+            opener.setAttribute('aria-expanded', open ? 'true' : 'false');
+            store('wb-drawer', open ? 'open' : '');
+            if (open && !loaded) {
+                loaded = true;
+                loadSettings();
+            }
+        };
+        const select = function(i) {
+            tabs.forEach(function(tab, n) {
+                tab.setAttribute('aria-selected', n === i ? 'true' : 'false');
+                tab.tabIndex = n === i ? 0 : -1;
+                panels[n].hidden = n !== i;
+            });
+            store('wb-drawer-tab', tabs[i].textContent);
+        };
+
+        opener.addEventListener('click', function() {
+            show(drawer.hidden);
+            if (!drawer.hidden) drawer.focus();
+        });
+        const close = function() {
+            show(false);
+            opener.focus();
+        };
+        document.getElementById('drawer-close').addEventListener('click', close);
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape' && !drawer.hidden) close();
+        });
+        tabs.forEach(function(tab, i) {
+            tab.addEventListener('click', function() { select(i); });
+            tab.addEventListener('keydown', function(e) {
+                const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+                if (!step) return;
+                e.preventDefault();
+                const next = (i + step + tabs.length) % tabs.length;
+                select(next);
+                tabs[next].focus();
+            });
+        });
+
+        const last = tabs.findIndex(function(tab) { return tab.textContent === stored('wb-drawer-tab'); });
+        if (last > 0) select(last);
+        if (stored('wb-drawer') === 'open') show(true);
+    }
+
+    // Local storage is not available in some private windows.
+    function store(key, value) {
+        try { localStorage.setItem(key, value); } catch (e) { /* not kept */ }
+    }
+    function stored(key) {
+        try { return localStorage.getItem(key); } catch (e) { return null; }
     }
 
     // Reads the camera's TUTK settings over its live session. The page's
@@ -334,7 +404,7 @@
                 sendControl(btn, 'property', { property: btn.getAttribute('data-property'), value: btn.getAttribute('data-value') });
             });
         });
-        // Number settings (bitrate, fps): the form's Set button sends it.
+        // Number and color settings: the form's Set button sends the value.
         document.querySelectorAll('.prop-num').forEach(function(form) {
             const btn = form.querySelector('button');
             btn.setAttribute('data-cam', form.getAttribute('data-cam'));
@@ -1014,7 +1084,7 @@
         wireReconnectButtons();
         wireRestoreButtons();
         wirePropertyButtons();
-        loadSettings();
+        wireSettingsDrawer();
         wireRebootButtons();
         wirePinForms();
         wireRulesForm();
@@ -1157,7 +1227,7 @@
         var keys = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
         document.addEventListener('keydown', function(e) {
             var dir = keys[e.key];
-            if (!dir || e.target.closest('input, textarea, select')) return;
+            if (!dir || e.target.closest('input, textarea, select, [role="tab"]')) return;
             e.preventDefault();
             start(dir);
         });

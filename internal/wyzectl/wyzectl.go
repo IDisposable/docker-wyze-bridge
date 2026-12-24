@@ -58,7 +58,7 @@ type Client struct {
 	authUsername string
 	authPassword string
 
-	ir, night *support
+	ir, night, light *support
 }
 
 // NewClient constructs a wyzectl Client. baseURL is the go2rtc HTTP
@@ -73,6 +73,7 @@ func NewClient(baseURL string, log zerolog.Logger) *Client {
 		log:        log,
 		ir:         &support{cams: map[string]supportState{}},
 		night:      &support{cams: map[string]supportState{}},
+		light:      &support{cams: map[string]supportState{}},
 	}
 }
 
@@ -595,6 +596,48 @@ func (c *Client) SetMotionTagging(ctx context.Context, cam string, on bool) erro
 	return c.postJSON(ctx, cam, "motion_tagging", map[string]bool{"on": on})
 }
 
+// SetSwitch turns a picture or sound setting on or off: record_sound
+// (K10332), time_watermark (K10072), logo_watermark (K10076) or
+// sound_detection (K10256).
+func (c *Client) SetSwitch(ctx context.Context, cam, name string, on bool) error {
+	return c.postJSON(ctx, cam, name, map[string]bool{"on": on})
+}
+
+// SetPercent sets motion_sensitivity (K10206) or sound_sensitivity
+// (K10256), 1 to 100.
+func (c *Client) SetPercent(ctx context.Context, cam, name string, v int) error {
+	return c.postJSON(ctx, cam, name, map[string]int{"value": v})
+}
+
+// LightInfo is the state of a camera's own light. nil is not reported, or
+// not to be changed.
+type LightInfo struct {
+	On             *bool `json:"on,omitempty"`
+	Brightness     *int  `json:"brightness,omitempty"` // 1 to 100
+	FlashWithSiren *bool `json:"flash_with_siren,omitempty"`
+}
+
+// ErrNoLight is returned for a camera that does not report its light.
+var ErrNoLight = errors.New("wyzectl: camera does not report a light")
+
+// SetLight writes the values of info to the light of an HL_CFL2 or an
+// HL_BC (K10790).
+func (c *Client) SetLight(ctx context.Context, cam string, info LightInfo) error {
+	return c.postJSON(ctx, cam, "light", info)
+}
+
+// GetLight reads the light of an HL_CFL2, an HL_BC (K10788) or an HL_CAM4
+// (K10820).
+func (c *Client) GetLight(ctx context.Context, cam string) (LightInfo, error) {
+	var info LightInfo
+	if c.light.skip(cam) {
+		return info, ErrNoLight
+	}
+	err := c.getJSON(ctx, cam, "light", &info)
+	c.light.note(cam, err)
+	return info, err
+}
+
 // SetBitrate sets the video bitrate in kbps, 1 to 65535. K10052.
 func (c *Client) SetBitrate(ctx context.Context, cam string, kbps int) error {
 	if kbps < 1 || kbps > 0xFFFF {
@@ -614,8 +657,10 @@ func (c *Client) SetFPS(ctx context.Context, cam string, fps int) error {
 // GetParams reads the camera's settings with K10020. The keys are the
 // param_info ids as strings ("1" status light, "2" night vision, "3"
 // bitrate, "4" resolution, "5" fps, "6" and "7" flip, "13" motion
-// detection, "21" motion tagging, "50" IR LED). Some firmware leaves
-// out bitrate and resolution; GetVideoParam has them.
+// detection, "21" motion tagging, "50" IR LED, "8" time watermark, "15"
+// sound detection, "23" and "24" motion and sound sensitivity in 1/255,
+// "26" record sound, "47" logo watermark). Some firmware leaves out
+// bitrate and resolution; GetVideoParam has them.
 func (c *Client) GetParams(ctx context.Context, cam string) (map[string]any, error) {
 	var params map[string]any
 	if err := c.getJSON(ctx, cam, "params", &params); err != nil {

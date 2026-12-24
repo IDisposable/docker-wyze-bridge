@@ -421,19 +421,28 @@ func (s *Session) control(resolution bool) error {
 	return s.sendCommandLocked(commands)
 }
 
-// maxTID is the last transaction id of an action, before 1 again.
+// maxTID is the last transaction id of a command, before 1 again.
 const maxTID = 65000
 
 // Action runs one action on the camera, such as a turn. The camera sends no
 // reply that the session reads.
 func (s *Session) Action(action string, params any) error {
+	return s.command(object{"cmd": "run_action", "action": action, "params": params})
+}
+
+// SetProperty writes one property of the camera, such as spotlight::on.
+// The session reads no reply.
+func (s *Session) SetProperty(name string, value any) error {
+	return s.command(object{"cmd": "set_property", "props": object{name: value}})
+}
+
+// command sends c with the next transaction id.
+func (s *Session) command(c object) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.tid = s.tid%maxTID + 1
-	return s.sendCommandLocked(object{
-		"cmd": "run_action", "action": action, "params": params,
-		"tid": s.tid, "ts": time.Now().UnixMilli(),
-	})
+	c["tid"], c["ts"] = s.tid, time.Now().UnixMilli()
+	return s.sendCommandLocked(c)
 }
 
 func (s *Session) sendCommandLocked(command any) error {

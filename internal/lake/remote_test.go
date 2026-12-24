@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -18,6 +19,11 @@ func (f *fakeActor) Action(action string, params any) error {
 	b, err := json.Marshal(params)
 	f.calls = append(f.calls, action+" "+string(b))
 	return err
+}
+
+func (f *fakeActor) SetProperty(name string, value any) error {
+	f.calls = append(f.calls, fmt.Sprintf("%s=%v", name, value))
+	return nil
 }
 
 func TestRemoteCommands(t *testing.T) {
@@ -39,6 +45,7 @@ func TestRemoteCommands(t *testing.T) {
 		r.GoToPoint("pan", info, 2),
 		r.SetSiren(ctx, "pan", true),
 		r.SetSiren(ctx, "pan", false),
+		r.SetLight(ctx, "pan", "spotlight::on", true),
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -50,6 +57,10 @@ func TestRemoteCommands(t *testing.T) {
 		`camera-position::set-position {"horizontal":1000,"vertical":600}`,
 		`siren::siren-on {}`,
 		`siren::siren-off {}`,
+		`spotlight::on=true`,
+	}
+	if err := r.SetLight(ctx, "gone", "spotlight::on", true); !errors.Is(err, wyzectl.ErrCameraOffline) {
+		t.Errorf("light with no session: %v", err)
 	}
 	if !slices.Equal(a.calls, want) {
 		t.Errorf("calls %v\nwant %v", a.calls, want)

@@ -4,9 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -23,6 +21,10 @@ const (
 // ErrNotSupported is a command that has no Wyze cloud call for the camera.
 var ErrNotSupported = errors.New("the Wyze cloud has no such command for this camera")
 
+func errBadSetting(name, value string) error {
+	return fmt.Errorf("%s does not take %q", name, value)
+}
+
 // capability is a group of properties on a devicemgmt camera. The zero
 // value is none.
 type capability struct {
@@ -32,53 +34,52 @@ type capability struct {
 
 // deviceMgmtSpec is what one model has on the devicemgmt service.
 type deviceMgmtSpec struct {
-	light capability
+	device int // iid of iot-device
+	// noPower: the camera has no iot-power to read.
+	noPower bool
+	camera  int // iid of the group with motion-detect-recording, 0 is none
+	light   capability
 	// lightBool: the light takes a JSON boolean. A string gets a success
 	// reply and does nothing.
 	lightBool bool
 	siren     int // iid, 0 is none
 	battery   int // iid, 0 is none
-	restart   bool
-	settings  map[string]cloudSetting // by the MQTT name
+	settings  settingSet
 }
 
-// cloudSetting is the property of a setting. It needs no iid.
-type cloudSetting struct {
-	group, prop string
-	word        bool // takes "on", "off" or "auto"; else a JSON boolean
-}
+func spotlight(iid int) capability  { return capability{"spotlight", iid} }
+func floodlight(iid int) capability { return capability{"floodlight", iid} }
 
-// newSettings lists the settings of one model. LED is the status light.
-func newSettings(led cloudSetting, irLights bool) map[string]cloudSetting {
-	m := map[string]cloudSetting{
-		"night_vision":   {"camera", "night-shot", true},
-		"motion_tagging": {"motion-detection", "motion-tag", false},
-		"status_light":   led,
-	}
-	if irLights {
-		m["irled"] = cloudSetting{"camera", "infrared-mode", false}
-	}
-	return m
-}
-
-var (
-	spotlight5  = capability{"spotlight", 5}
-	floodlight4 = capability{"floodlight", 4}
-	ledOn       = cloudSetting{"indicator-light", "on", false}
-	ledMode     = cloudSetting{"indicator-light", "mode", true}
-)
-
-// deviceMgmtModels are the cameras on the devicemgmt service.
+// deviceMgmtModels are the cameras on the devicemgmt service. An iid is
+// the model's own.
 var deviceMgmtModels = map[string]deviceMgmtSpec{
-	"LD_CFP":  {light: floodlight4, siren: 7, restart: true, settings: newSettings(ledOn, false)},
-	"AN_RSCW": {light: spotlight5, siren: 4, battery: 7, restart: true, settings: newSettings(ledMode, true)},
-	"ME_WCO3": {light: spotlight5, lightBool: true, siren: 4, battery: 7, restart: true, settings: newSettings(ledMode, true)},
-	"HL_PAN4": {light: spotlight5, siren: 4, restart: true, settings: newSettings(ledOn, true)},
-	"HL_BCP":  {light: floodlight4, lightBool: true, restart: true, settings: newSettings(ledOn, true)},
+	"LD_CFP":  {device: 1, camera: 2, light: floodlight(4), siren: 7, settings: newSettings(ledOn, rotation, settingSet{"siren_light": {group: "floodlight", prop: "flash-with-siren"}})},
+	"AN_RSCW": {device: 1, camera: 2, light: spotlight(5), siren: 4, battery: 7, settings: baseSettings(ledMode, irLights)},
+	"ME_WCO3": {device: 13, camera: 3, light: spotlight(21), lightBool: true, siren: 18, battery: 2,
+		settings: newSettings(ledMode, irLights, rotation, powerSaving, aiTrack, lightSettings("spotlight", "flash-at-siren"))},
+	"ME_DB1": {device: 3, noPower: true, camera: 1, siren: 9, battery: 4, settings: newSettings(ledMode, irLights, powerSaving, volume)},
+	"ME_BTC": {device: 8, camera: 3, light: spotlight(12), lightBool: true, battery: 2,
+		settings: newSettings(ledMode, irLights, rotation, lightSettings("spotlight", "flash-at-siren"))},
+	"HL_PAN4": {device: 10, camera: 3, light: spotlight(15), lightBool: true, siren: 13,
+		settings: newSettings(ledOn, irLights, nightTrigger, rotation, tracking, lightSettings("spotlight", "flash-at-siren"), soundSensitivity("sound-detection", "sensitivity"))},
+	// Only the live session switches the siren of these three.
+	"HL_BCP": {device: 6, camera: 2, light: floodlight(5), lightBool: true,
+		settings: newSettings(ledOn, irLights, nightTrigger, rotation, tracking, bulb, lightSettings("floodlight", "flash-with-siren"), soundSensitivity("motion-detection", "sensitivity-sound"))},
+	"HL_CAM4B": {device: 8, camera: 2, light: spotlight(12), lightBool: true,
+		settings: newSettings(ledOn, irLights, nightTrigger, rotation, lightSettings("spotlight", "flash-at-siren"))},
+	"HL_BC2": {device: 6, camera: 3, light: floodlight(12), lightBool: true,
+		settings: newSettings(ledOn, irLights, rotation, bulb, lightSettings("floodlight", "flash-with-siren"))},
 	// OG (tested): a "floodlight" write gets a success reply and does
 	// nothing.
-	"GW_GC1": {light: spotlight5, siren: 4},
-	"GW_GC2": {siren: 4},
+	"GW_GC1":   {device: 3, camera: 1, light: spotlight(7), siren: 6},
+	"GW_GC2":   {device: 3, camera: 1, siren: 6},
+	"GW_GC1B":  {device: 3, camera: 1, siren: 8},
+	"GW_OG2":   {device: 6, camera: 2, siren: 9},
+	"GW_WBDC":  {device: 6, camera: 2, siren: 9},
+	"GW_WC":    {device: 5, camera: 1, siren: 8},
+	"GW_PANOG": {device: 7, camera: 2, siren: 10},
+	"GW_DUO":   {device: 3, camera: 1, light: spotlight(8), lightBool: true, siren: 7},
+	"GW_DBD":   {device: 3, battery: 6},
 }
 
 // UsesDeviceMgmt says whether the camera's cloud settings are on the
@@ -98,70 +99,6 @@ func (c CameraInfo) HasCloudLight() bool {
 // service switches.
 func (c CameraInfo) HasCloudSiren() bool {
 	return deviceMgmtModels[c.Model].siren != 0
-}
-
-// HasCloudReboot says whether the Wyze cloud can reboot the camera.
-func (c CameraInfo) HasCloudReboot() bool {
-	return !c.UsesDeviceMgmt() || deviceMgmtModels[c.Model].restart
-}
-
-// HasCloudSetting says whether SetDeviceSetting takes the setting for the
-// camera: night_vision, irled, status_light or motion_tagging.
-func (c CameraInfo) HasCloudSetting(name string) bool {
-	_, ok := deviceMgmtModels[c.Model].settings[name]
-	return ok
-}
-
-// SetDeviceSetting writes a setting of a devicemgmt camera: "on", "off", or
-// "auto" for night vision.
-func (c *Client) SetDeviceSetting(cam CameraInfo, name, value string) error {
-	set, ok := deviceMgmtModels[cam.Model].settings[name]
-	if !ok {
-		return ErrNotSupported
-	}
-	var v any = value
-	if !set.word {
-		v = value == "on"
-	}
-	return c.deviceMgmtRun(cam, map[string]any{
-		"name":       set.group,
-		"properties": []any{map[string]any{"prop": set.prop, "value": v}},
-	})
-}
-
-// GetDeviceSettings reads the settings that SetDeviceSetting writes. A
-// setting that the camera does not report is absent.
-func (c *Client) GetDeviceSettings(cam CameraInfo) (map[string]string, error) {
-	settings := deviceMgmtModels[cam.Model].settings
-	if len(settings) == 0 {
-		return nil, ErrNotSupported
-	}
-	byGroup := map[string][]string{}
-	for _, set := range settings {
-		byGroup[set.group] = append(byGroup[set.group], set.prop)
-	}
-	var groups []any
-	for _, name := range slices.Sorted(maps.Keys(byGroup)) {
-		slices.Sort(byGroup[name])
-		groups = append(groups, map[string]any{"name": name, "properties": byGroup[name]})
-	}
-	props, err := c.deviceMgmtGet(cam, groups)
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]string{}
-	for name, set := range settings {
-		v := props[set.group][set.prop]
-		if on := optBool(v); on != nil {
-			out[name] = "off"
-			if *on {
-				out[name] = "on"
-			}
-		} else if set.word && v == "auto" {
-			out[name] = "auto"
-		}
-	}
-	return out, nil
 }
 
 // DeviceState is what the devicemgmt service says about a camera. nil is
@@ -186,9 +123,13 @@ func (c *Client) GetDeviceState(cam CameraInfo) (*DeviceState, error) {
 	group := func(at capability, props ...string) map[string]any {
 		return map[string]any{"iid": at.iid, "name": at.name, "properties": props}
 	}
-	groups := []any{
-		group(capability{"iot-device", 1}, "iot-state", "iot-power", "push-switch"),
-		group(capability{"camera", 2}, "motion-detect-recording"),
+	device := []string{"iot-state", "iot-power", "push-switch"}
+	if spec.noPower {
+		device = []string{"iot-state", "push-switch"}
+	}
+	groups := []any{group(capability{"iot-device", spec.device}, device...)}
+	if spec.camera != 0 {
+		groups = append(groups, group(capability{"camera", spec.camera}, "motion-detect-recording"))
 	}
 	light := spec.light
 	if light.name != "" {
@@ -240,14 +181,11 @@ func (c *Client) deviceMgmtAction(cam CameraInfo, action string) error {
 			name = "sleep"
 		}
 		return c.deviceMgmtRun(cam, map[string]any{
-			"iid":       1,
+			"iid":       deviceMgmtModels[cam.Model].device,
 			"name":      "iot-device",
 			"functions": []any{map[string]any{"name": name, "in": map[string]any{"wakeup-live-view": "1"}}},
 		})
 	case "restart":
-		if !cam.HasCloudReboot() {
-			return ErrNotSupported
-		}
 		return c.deviceMgmtRun(cam, map[string]any{
 			"name":      "iot-device",
 			"functions": []any{map[string]any{"name": "restart", "in": map[string]any{}}},
@@ -313,7 +251,7 @@ func (c *Client) deviceMgmtPost(cam CameraInfo, path string, groups []any) (map[
 	})
 }
 
-// setToggle writes one switch of the Wyze app's settings pages.
+// setToggle writes one switch of the toggle-management service.
 func (c *Client) setToggle(cam CameraInfo, page, toggle string, on bool) error {
 	_, err := c.withFreshAuth(func(auth *AuthState) (map[string]any, error) {
 		now := strconv.FormatInt(time.Now().UnixMilli(), 10)

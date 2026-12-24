@@ -432,6 +432,30 @@ func TestLakeOverride(t *testing.T) {
 	}
 }
 
+func TestLakeCommandsByFirmware(t *testing.T) {
+	for _, tc := range []struct {
+		model, fw string
+		siren     bool
+		light     string
+	}{
+		{"HL_BCP", "", true, "floodlight::on"},
+		{"HL_PAN4", "4.70.0.920", false, "spotlight::on"},
+		{"HL_PAN4", "4.69.9.9999", false, ""},
+		{"ME_WCO3", "2.0.0.1159", false, ""},
+		{"ME_WCO3", "2.0.0.1160", false, "spotlight::on"},
+		{"ME_WCO3", "2.0.1.5", true, "spotlight::on"},
+		{"ME_WCO3", "", false, ""},
+		{"ME_DB1", "1.0.0.1708", true, ""},
+		{"ME_DB1", "1.0.0", false, ""},
+		{"HL_CAM4", "99.0.0.0", false, ""},
+	} {
+		c := CameraInfo{Model: tc.model, FWVersion: tc.fw}
+		if c.HasLakeSiren() != tc.siren || c.LakeLight() != tc.light {
+			t.Errorf("%s %q: siren %v light %q", tc.model, tc.fw, c.HasLakeSiren(), c.LakeLight())
+		}
+	}
+}
+
 func TestBatteryOverride(t *testing.T) {
 	saved := modelRegistry["GW_BE1"]
 	t.Cleanup(func() {

@@ -85,3 +85,65 @@ test('a broken event stream is replaced by one new stream', () => {
     p.timers.at(-1)();
     assert.equal(p.sources.length, 2);
 });
+
+test('the settings drawer reads the camera once and keeps its tab', async () => {
+    const el = (attrs = {}, more = {}) => ({
+        attrs, on: {}, hidden: false, disabled: false, textContent: '',
+        getAttribute(k) { return this.attrs[k] ?? null; },
+        setAttribute(k, v) { this.attrs[k] = v; },
+        addEventListener(type, fn) { this.on[type] = fn; },
+        focus() { this.focused = true; },
+        querySelector: () => null, querySelectorAll: () => [],
+        ...more,
+    });
+    const tabs = ['Picture', 'Light'].map(textContent => el({}, { textContent }));
+    const panels = [el(), el({}, { hidden: true })];
+    const drawer = el({ 'data-cam': 'v4' }, {
+        hidden: true,
+        querySelectorAll: s => s === '[role="tab"]' ? tabs : s === '[role="tabpanel"]' ? panels : [],
+    });
+    const row = el({}, { hidden: true });
+    const byId = { 'camera-settings': drawer, 'drawer-btn': el(), 'drawer-close': el(), 'settings-state': el() };
+    const kept = {}, reads = [], keys = [];
+    const ctx = {
+        console, setInterval() {}, clearTimeout() {}, setTimeout() {},
+        localStorage: { getItem: k => kept[k] ?? null, setItem(k, v) { kept[k] = v; } },
+        fetch: url => {
+            reads.push(url);
+            return Promise.resolve({ status: 200, json: () => Promise.resolve({ settings: { night_trigger: 'dusk' } }) });
+        },
+        EventSource: class { addEventListener() {} close() {} },
+        document: {
+            readyState: 'complete', documentElement: el(),
+            addEventListener(type, fn) { if (type === 'keydown') keys.push(fn); },
+            getElementById: id => byId[id] || null,
+            querySelector: s => s === '.camera-controls' ? drawer : s === '.control[data-control="night_trigger"]' ? row : null,
+            querySelectorAll: () => [],
+        },
+    };
+    ctx.window = ctx;
+    ctx.addEventListener = () => {};
+    const load = () => vm.runInNewContext(fs.readFileSync('static/app.js', 'utf8'), ctx);
+
+    load();
+    assert.equal(drawer.hidden, true);
+    assert.equal(reads.length, 0);
+    byId['drawer-btn'].on.click();
+    await settle();
+    assert.equal(drawer.hidden, false);
+    assert.equal(row.hidden, false);
+    tabs[0].on.keydown({ key: 'ArrowRight', preventDefault() {} });
+    assert.deepEqual(panels.map(p => p.hidden), [true, false]);
+    keys.forEach(fn => fn({ key: 'Escape', target: el() }));
+    assert.equal(drawer.hidden, true);
+    byId['drawer-btn'].on.click();
+    assert.deepEqual(reads, ['/api/cameras/v4/settings']);
+
+    // The next page opens the same tab.
+    panels[0].hidden = false;
+    panels[1].hidden = true;
+    drawer.hidden = true;
+    load();
+    assert.equal(drawer.hidden, false);
+    assert.deepEqual(panels.map(p => p.hidden), [true, false]);
+});

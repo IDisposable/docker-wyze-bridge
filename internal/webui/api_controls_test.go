@@ -307,9 +307,9 @@ func TestRenderCamera_DeviceMgmt(t *testing.T) {
 	srv.camMgr.InjectCamera("og", og)
 	w := httptest.NewRecorder()
 	srv.handleCameraPage(w, httptest.NewRequest("GET", "/camera/og", nil))
-	for _, not := range []string{`class="reboot-btn`, `data-property="status_light"`, `data-property="irled"`} {
+	for _, not := range []string{`data-property="status_light"`, `data-property="irled"`} {
 		if strings.Contains(w.Body.String(), not) {
-			t.Errorf("OG page has %s", not)
+			t.Errorf("OG page with no gwell-proxy has %s", not)
 		}
 	}
 }
@@ -349,6 +349,8 @@ func (nopGwell) SetNightVision(context.Context, string, int, wyzectl.NightVision
 	return nil
 }
 
+func (nopGwell) SetSetting(context.Context, string, int, string, int) error { return nil }
+
 func TestRenderCamera_GwellNightVision(t *testing.T) {
 	// A Cam Pan Duo streams over WebRTC and takes night vision through
 	// gwell-proxy; flip stays TUTK only.
@@ -362,6 +364,14 @@ func TestRenderCamera_GwellNightVision(t *testing.T) {
 	body := w.Body.String()
 	if !strings.Contains(body, `data-property="night_vision" data-value="on"`) {
 		t.Error("Duo page has no night vision controls")
+	}
+	for _, want := range []string{"night_trigger", "irled", "status_light", "motion_tagging"} {
+		if !strings.Contains(body, `data-property="`+want+`"`) {
+			t.Errorf("Duo page has no %s", want)
+		}
+	}
+	if !strings.Contains(body, `data-control="night_trigger">`) {
+		t.Error("the night trigger is hidden, and nothing reads it to show it")
 	}
 	if strings.Contains(body, `data-property="hor_flip"`) {
 		t.Error("Duo page has flip controls")

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/IDisposable/docker-wyze-bridge/internal/camcmd"
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
@@ -19,6 +20,7 @@ type paramReader interface {
 	GetVideoParam(ctx context.Context, cam string) (wyzectl.VideoParam, error)
 	GetIRRange(ctx context.Context, cam string) (wyzectl.IRRange, error)
 	GetNightTrigger(ctx context.Context, cam string) (wyzectl.NightTrigger, error)
+	GetLight(ctx context.Context, cam string) (wyzectl.LightInfo, error)
 }
 
 // paramFormat turns a K10020 or K10050 value into the payload of the
@@ -93,6 +95,8 @@ func (c *Client) readParams(ctx context.Context, r paramReader, camName string) 
 	}
 	hasRange := c.readIRRange(ctx, r, camName)
 	c.readNightTrigger(ctx, r, camName)
+	c.readLight(ctx, r, camName)
+	c.publishValues(camName, camcmd.ParamValues(params))
 	published := make(map[string]bool, len(paramTopics))
 	for id, v := range params {
 		pt, ok := paramTopics[id]
@@ -281,7 +285,8 @@ func (c *Client) handleGetCommand(camName, property string) {
 // readable says whether property comes back from readParams.
 func readable(property string) bool {
 	switch property {
-	case "param_info", "ir_range", "night_trigger":
+	case "param_info", "ir_range", "night_trigger", "spotlight", "spotlight_brightness", "siren_light",
+		"time_watermark", "logo_watermark", "record_sound", "sound_detection", "motion_sensitivity", "sound_sensitivity":
 		return true
 	}
 	for _, pt := range paramTopics {

@@ -24,6 +24,44 @@ Edge builds are numbered `5.9.0-edgeYYYYMMDDHHMM`.
 	for this, you can turn it on again.
 - **Siren of the Bulb Cam Pan**, when **Siren** is on in the options. It
 	works only while the camera's stream runs. Not tested on hardware yet.
+- **Camera controls for more cameras**. These are not tested on a camera
+	yet. If a control does not work, tell us the model and the firmware:
+	- Siren, power, notifications and Reboot on the Cam Pan Duo, Cam Pan
+		Lite, Window Cam, OG Light, OG v2 and Window Bird Cam. The Doorbell
+		Duo has no siren. The spotlight of the Cam Pan Duo.
+	- Status light, IR lights, motion tagging and the dusk or dark setting
+		of night vision on the OG and the Cam Pan Duo.
+	- Night vision, IR lights, status light, motion tagging, siren and
+		battery level on the Battery Video Doorbell.
+	- Dusk or dark for night vision on the Pan v4 and the Bulb Cam Pan.
+	- Reboot on the OG and the OG 3X.
+	- Newer firmware of the Pan v4 and the Solar Cam Pan takes the light,
+		and on the Solar Cam Pan the siren, on the live stream. The bridge
+		now sends them there first.
+	- The camera page shows the current settings of these cameras that are
+		in the Wyze cloud.
+- **Camera settings panel**: the camera page has a bar below the video, and
+	its **Camera settings** button opens a panel with tabs. You see the
+	video while you change a setting, and you do not scroll. The pan and
+	tilt pad is on its own tab.
+- **New camera settings**, on the page, in MQTT and in Home Assistant. A
+	camera shows only the ones that it takes. These are not tested on a
+	camera yet:
+	- Date and time on the picture, the Wyze logo, recorded sound, and the
+		sensitivity of motion detection on most cameras.
+	- Sound detection and its sensitivity on cameras such as the V3 and V4.
+	- Rotate 180 degrees on most Lake cameras, the Floodlight Pro, the OG
+		and the Cam Pan Duo.
+	- Spotlight brightness on the V4, Floodlight v2, Bulb Cam and others,
+		and a light that flashes with the siren.
+	- The lamp of the Bulb Cam Pan and Bulb Cam 2, as a light with
+		brightness, white temperature and color.
+	- Motion tracking on the Pan v4, Bulb Cam Pan and Solar Cam Pan,
+		speaker volume on the Battery Video Doorbell, and power saving on
+		that doorbell and the Solar Cam Pan.
+	- The siren of the Bulb Cam.
+- **New models**, not tested yet: Battery Cam Solar (`ME_BTC`), Cam v4
+	Lite (`HL_CAM4B`) and Bulb Cam 2 (`HL_BC2`), all over Lake.
 - **Lake cameras keep the top resolution**
 	([#215](https://github.com/IDisposable/docker-wyze-bridge/pull/215)):
 	a Bulb Cam Pan could go down to 640x360 hours into a stream and stay

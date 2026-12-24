@@ -20,7 +20,7 @@ Four streaming paths, chosen per-camera from the model ID:
 | **TUTK** | Most models (V1, V2, V3, V3 Pro, V4, Doorbell v2, Pan V1/V2/V3/Pro, Floodlight v1/v2, Outdoor v1/v2) | go2rtc's built-in `wyze://` source speaks Wyze's pure-Go TUTK P2P. LAN-direct UDP; no binary SDK. |
 | **Gwell P2P** | Each `GW_` code but `GW_BE1`, also one that is not registered | `gwell-proxy` sidecar handles the Gwell/IoTVideo handshake and serves H.264 as MPEG-TS that go2rtc pulls (4.3). |
 | **WebRTC (KVS)** | Doorbell Pro (`GW_BE1`), Doorbell Pro 2 (`AN_RDB1`), Bulb Cam (`HL_BC`), Floodlight Pro (`LD_CFP`) | go2rtc's native `#format=wyze` source fetches the signaling URL + ICE servers from our loopback shim (`/internal/wyze/webrtc/<cam>`, which calls Wyze's `/v4/camera/get_streams`) and dials `wyze-mars-webcsrv.wyzecam.com` itself. No sidecar. The shim serves any camera with a MAC and a model, so a temporary go2rtc stream can try WebRTC on a TUTK camera; its errors are JSON `{"result": ...}`, because go2rtc decodes the body before the status. |
-| **Lake (Agora)** | Pan v4 (`HL_PAN4`), Bulb Cam Pan (`HL_BCP`), Solar Cam Pan (`ME_WCO3`), Battery Video Doorbell (`ME_DB1`) | The bridge holds the Agora gateway session (`internal/lake`), and go2rtc's `#format=lake` source receives the video from the gateway (4.5). No sidecar. |
+| **Lake (Agora)** | Pan v4 (`HL_PAN4`), Bulb Cam Pan (`HL_BCP`), Solar Cam Pan (`ME_WCO3`), Battery Video Doorbell (`ME_DB1`); not tested: Battery Cam Solar (`ME_BTC`), Cam v4 Lite (`HL_CAM4B`), Bulb Cam 2 (`HL_BC2`) | The bridge holds the Agora gateway session (`internal/lake`), and go2rtc's `#format=lake` source receives the video from the gateway (4.5). No sidecar. |
 
 The bridge orchestrates: Wyze API auth, camera discovery, go2rtc
 subprocess + stream registration (via API, not YAML), MQTT
@@ -211,11 +211,13 @@ expect it, and it costs 6 bytes per frame.
 
 ### 4.4 Gwell settings control
 
-gwell-proxy sets night vision on a camera with Gwell settings
-(`ModelSpec.GwellLenses`: `GW_DUO` 2 lenses, `GW_GC1` 1 lens). The
-bridge sends `night_vision` for such a camera (MQTT `set`, the detail
-page) to `PUT /control/<MAC>/nightvision` on gwell-proxy's loopback
-port, and publishes the value only when gwell-proxy replies 200.
+gwell-proxy writes the settings of a camera with
+`ModelSpec.GwellLenses` (`GW_DUO` 2 lenses, `GW_GC1` 1 lens). The bridge
+sends `night_vision` for such a camera (MQTT `set`, the detail page) to
+`PUT /control/<MAC>/nightvision` on gwell-proxy's loopback port, and
+the other settings in the table below to
+`PUT /control/<MAC>/setting/<name>`. It publishes the value only when
+gwell-proxy replies 200.
 The frame layouts and the timing come from PR #195, which proved them
 on a GW_DUO. The OG layout is verified on firmware 1.1.0.123.
 
@@ -240,14 +242,25 @@ device list, the open waits for the spacing and runs once more.
 
 **Frames.** A 0xB7 reads the `ProWritable` data object; the 0xB8
 reply is JSON, often zipped with QuickLZ 1.5.0 level 2 and split into
-0x70 fragments. A 0xAE writes
-`ProWritable.videoSetting.setVal.nightViewMode`; the 0xAF reply holds
-an error code. Each reply carries the sqnum of its request, so
-requests for different cameras run at once on one session. The value
-has one byte per lens (byte 0 the pan lens on the Duo): 0 auto, 1 off,
-2 on.
+0x70 fragments. A 0xAE writes one number by its path; the 0xAF reply
+holds an error code. Each reply carries the sqnum of its request, so
+requests for different cameras run at once on one session.
 
-**Set.** gwell-proxy reads the value, writes it when it differs, then
+| Setting | Path after `ProWritable.` | Value |
+| ------- | ------------------------- | ----- |
+| `night_vision` | `videoSetting.setVal.nightViewMode` | One byte per lens (byte 0 the pan lens on the Duo): 0 auto, 1 off, 2 on |
+| `night_trigger` | `videoSetting.setVal.nightVisionCon` | One byte per lens: 1 dusk, 0 dark |
+| `irled` | `light.setVal.iRLight` | One byte per lens: 1 on, 0 off |
+| `status_light` | `light.setVal.statusLight` | 1 on, 0 off |
+| `motion_tagging` | `motionDetect.setVal.motionTagging` | One bit per lens: 1 on, 0 off |
+| `motion_sensitivity` | `motionDetect.setVal.sensitivity` | One byte per lens: 1 to 100 |
+| `rotate`, `time_watermark`, `logo_watermark`, `record_sound` | `videoSetting.setVal.` `flip`, `showTimestamp`, `showLogo`, `recordSound` | 1 on, 0 off |
+
+A write can name only these paths (`gwell.NightViewMode`,
+`gwell.Settings`). All but `night_vision` are not tested on a camera.
+
+**Set.** gwell-proxy reads the value, writes it when it differs (no
+write and a 501 when the camera's document does not have it), then
 reads every 3 s for 15 s until the camera shows it: a read returns
 the old value for about 10 s after a write. A set that no read
 confirms replies 504 and the bridge publishes nothing. A second try
@@ -260,6 +273,7 @@ API (loopback only):
 | ------- | ----- |
 | `GET /control/<MAC>/nightvision?lenses=N` | `{"value":514,"modes":["on","on"]}` |
 | `PUT /control/<MAC>/nightvision` `{"mode":"on","lenses":2}` | `{"before":0,"target":514,"value":514}`; 504 when not confirmed |
+| `PUT /control/<MAC>/setting/<name>` `{"value":1,"lenses":2}` | As `nightvision`; 501 when the camera does not have the setting |
 | `GET /control/<MAC>/prowritable` | The camera's ProWritable JSON, to find more settings |
 
 `MODEL_OVERRIDES=<MODEL>:gwell_lenses=N` turns the control on for
@@ -416,7 +430,7 @@ const (
 )
 ```
 
-**Devicemgmt models (`devicemgmt.go`).** `LD_CFP`, `AN_RSCW`, `GW_GC1`, `GW_GC2`, `HL_PAN4`, `HL_BCP` and `ME_WCO3` accept the calls above and ignore them. Their commands and state are on `devicemgmt-service-beta.wyze.com`. `Client.SetProperty` and `Client.RunAction` send the matching command for these models, so the callers do not change; a command that the service does not have returns `ErrNotSupported`. `Client.SetDeviceSetting` writes night vision, IR lights, status light and motion tagging (`CameraInfo.HasCloudSetting`), which have no P-id. `Client.GetDeviceState` and `Client.GetDeviceSettings` read the state for the MQTT cloud poll, in two requests: Wyze can refuse a whole request for one property that the camera does not have. `deviceMgmtModels` has the capability names and ids of each model.
+**Devicemgmt models (`devicemgmt.go`).** `LD_CFP`, `AN_RSCW`, the Lake cameras and each `GW_` camera but `GW_BE1` accept the calls above and ignore them. Their commands and state are on `devicemgmt-service-beta.wyze.com`. `Client.SetProperty` and `Client.RunAction` send the matching command for these models, so the callers do not change; a command that the service does not have returns `ErrNotSupported`. `Client.SetDeviceSetting` writes night vision, its dusk or dark trigger, IR lights, status light and motion tagging (`CameraInfo.HasCloudSetting`), which have no P-id. `Client.GetDeviceState` and `Client.GetDeviceSettings` read the state for the MQTT cloud poll, in two requests: Wyze can refuse a whole request for one property that the camera does not have. `deviceMgmtModels` has the capability names and ids of each model; the ids are different on each. A Lake camera also takes its light, and from some firmware its siren, on the live session (`ModelSpec.LakeLight`, `LakeSiren`): `camcmd` sends to the session first and then to the cloud, because the session gives no reply.
 
 ### 5.2 go2rtc Manager (`internal/go2rtcmgr/`)
 
@@ -669,6 +683,7 @@ The bridge status topics are retained and sent on connect and on the metrics tic
 {topic}/{cam}/set/ver_flip            "on" | "off"
 {topic}/{cam}/set/bitrate             integer kbps
 {topic}/{cam}/set/fps                 integer fps
+{topic}/{cam}/set/<setting>           each other setting of camcmd.Controls (MQTT_SPEC.md)
 {topic}/{cam}/state/set               "start" | "stop" (alias: on|off|1|0|true|false)
 {topic}/{cam}/power/set               "on" | "off" | "restart"
 {topic}/{cam}/snapshot/take           any payload → trigger snapshot

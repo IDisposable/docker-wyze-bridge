@@ -97,6 +97,14 @@ func TestClient_MethodRouting(t *testing.T) {
 			"/api/wyze/bitrate", `{"value":1000}`},
 		{"fps", func(c *Client) error { return c.SetFPS(context.Background(), "cam", 30) },
 			"/api/wyze/fps", `{"value":30}`},
+		{"record_sound", func(c *Client) error { return c.SetSwitch(context.Background(), "cam", "record_sound", false) },
+			"/api/wyze/record_sound", `{"on":false}`},
+		{"motion_sensitivity", func(c *Client) error { return c.SetPercent(context.Background(), "cam", "motion_sensitivity", 40) },
+			"/api/wyze/motion_sensitivity", `{"value":40}`},
+		{"light", func(c *Client) error {
+			n := 60
+			return c.SetLight(context.Background(), "cam", LightInfo{Brightness: &n})
+		}, "/api/wyze/light", `{"brightness":60}`},
 		{"take_photo", func(c *Client) error { return c.TakePhoto(context.Background(), "cam") },
 			"/api/wyze/take_photo", ""},
 		{"rotate_action left @ 50",

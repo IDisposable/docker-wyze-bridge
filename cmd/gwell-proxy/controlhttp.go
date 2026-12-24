@@ -18,10 +18,13 @@ import (
 //	PUT /control/{cam}/nightvision  {"mode":"on","lenses":2}
 //	    200 {"before":0,"target":514,"value":514}
 //	    504 the same body with "error" when no read showed the value
+//	PUT /control/{cam}/setting/{name}  {"value":1,"lenses":2}
+//	    replies as nightvision; 501 when the camera does not have it
 //	GET /control/{cam}/prowritable  the camera's ProWritable JSON
 //
-// mode is auto, on or off. lenses is how many lens bytes the camera
-// has (1 or 2, default 1); a set changes all of them.
+// mode is auto, on or off. name is a key of gwell.Settings, with value 0
+// or 1, or 1 to 100 for motion_sensitivity. lenses is how many lenses the camera has (1 or 2, default 1); a
+// set changes all of them.
 const (
 	ctlGetCap = 60 * time.Second
 	ctlSetCap = 90 * time.Second
@@ -32,6 +35,7 @@ var lensModes = []string{"auto", "off", "on"}
 func (p *proxy) controlRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /control/{cam}/nightvision", p.getNightView)
 	mux.HandleFunc("PUT /control/{cam}/nightvision", p.putNightView)
+	mux.HandleFunc("PUT /control/{cam}/setting/{name}", p.putSetting)
 	mux.HandleFunc("GET /control/{cam}/prowritable", p.getProWritable)
 }
 
@@ -106,9 +110,35 @@ func (p *proxy) putNightView(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "mode must be auto, on or off; lenses 1 or 2")
 		return
 	}
+	p.set(w, r, id, gwell.NightViewMode, req.Lenses, mode)
+}
+
+func (p *proxy) putSetting(w http.ResponseWriter, r *http.Request) {
+	id, ok := controlCam(w, r)
+	if !ok {
+		return
+	}
+	setting, ok := gwell.Settings[r.PathValue("name")]
+	if !ok {
+		writeJSONError(w, http.StatusNotFound, "unknown setting")
+		return
+	}
+	req := struct {
+		Value  int `json:"value"`
+		Lenses int `json:"lenses"`
+	}{Value: -1, Lenses: 1}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&req); err != nil ||
+		!setting.Takes(req.Value) || req.Lenses < 1 || req.Lenses > 2 {
+		writeJSONError(w, http.StatusBadRequest, "value must be 0 or 1, or 1 to 100 for a sensitivity; lenses 1 or 2")
+		return
+	}
+	p.set(w, r, id, setting, req.Lenses, req.Value)
+}
+
+func (p *proxy) set(w http.ResponseWriter, r *http.Request, id string, setting gwell.Setting, lenses, value int) {
 	ctx, cancel := context.WithTimeout(r.Context(), ctlSetCap)
 	defer cancel()
-	res, err := p.ctl.SetNightView(ctx, id, req.Lenses, mode)
+	res, err := p.ctl.Set(ctx, id, setting, lenses, value)
 	switch {
 	case errors.Is(err, errUnconfirmed):
 		writeJSON(w, http.StatusGatewayTimeout, map[string]any{
@@ -144,6 +174,8 @@ func writeControlError(w http.ResponseWriter, err error) {
 		code = http.StatusGatewayTimeout
 	case errors.Is(err, errShimNotFound), errors.Is(err, gwell.ErrNoDevice):
 		code = http.StatusNotFound
+	case errors.Is(err, gwell.ErrNoSetting):
+		code = http.StatusNotImplemented
 	}
 	writeJSONError(w, code, err.Error())
 }

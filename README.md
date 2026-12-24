@@ -129,8 +129,12 @@ configure the path, the bridge routes based on the model.
 | Wyze Video Doorbell Pro 2 | `AN_RDB1` | WebRTC | Expected (same lineage) |
 | Wyze Video Doorbell Duo | `GW_DBD` | Gwell P2P | Not tested yet. WebRTC connects but gives no video ([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170)) |
 | Wyze Battery Video Doorbell | `ME_DB1` | Lake (Agora) | Not tested yet ([#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162)) |
+| Wyze Battery Cam Solar | `ME_BTC` | Lake (Agora) | Not tested yet |
+| Wyze Cam v4 Lite | `HL_CAM4B` | Lake (Agora) | Not tested yet |
+| Wyze Bulb Cam 2 | `HL_BC2` | Lake (Agora) | Not tested yet |
 | Wyze Cam OG | `GW_GC1` | Gwell P2P | Confirmed (FW 1.1.0.123) |
 | Wyze Cam OG Telephoto 3X | `GW_GC2` | Gwell P2P | Not tested yet |
+| Wyze Cam OG Light, OG v2, Window Bird Cam | `GW_GC1B`, `GW_OG2`, `GW_WBDC` | Gwell P2P | Not tested yet |
 | Wyze Window Cam | `GW_WC` | Gwell P2P | LAN-direct |
 | Wyze Battery Cam Pro | `AN_RSCW` | — | Not supported |
 | Wyze Cam Floodlight Pro (2K) | `LD_CFP` | WebRTC | Confirmed |
@@ -312,37 +316,54 @@ own flip settings (see the detail page).
 
 ### Camera controls
 
-The detail page has a control for each MQTT command. A control shows
-only for a camera that can take it, with the same rules as the MQTT
-discovery entities:
+The bar below the video has the stream and recording buttons.
+**⚙ Camera settings** opens a panel with the settings of the camera, on
+tabs. The video stays in view, and the browser remembers the panel and its
+tab. Esc closes it.
+
+There is a control for each MQTT command. A control shows only for a
+camera that can take it, with the same rules as the MQTT discovery
+entities:
 
 | Control | Shows for | Sent through |
 |---|---|---|
 | Stop / Start (stream), Restart Stream | All cameras | go2rtc |
 | HD / SD, Audio on / off | All cameras | go2rtc |
 | Flip horizontal, flip vertical, bitrate, FPS, Take photo | TUTK cameras | the camera's TUTK session |
-| Status light, IR LED, motion tagging | TUTK cameras, and the devicemgmt models but the OG and OG 3X. No IR LED on Floodlight Pro | the camera's TUTK session, or the Wyze cloud for a devicemgmt model |
-| Auto night vision turns on at dusk / dark | A TUTK camera that reports the setting (V3, V4), when the live view is open | the camera's TUTK session |
+| Status light, IR LED, motion tagging | TUTK cameras, the devicemgmt models with no `GW_` code, the OG and the Cam Pan Duo. No IR LED on Floodlight Pro | the camera's TUTK session, the Wyze cloud for a devicemgmt model, or a Gwell control session |
+| Auto night vision turns on at dusk / dark | A TUTK camera that reports the setting (V3, V4), when the live view is open. Also the Pan v4, Bulb Cam Pan, V4 Lite, OG and Cam Pan Duo | the camera's TUTK session, the Wyze cloud, or a Gwell control session |
 | IR range (far / near / off) | A TUTK camera that reports far and near IR LEDs, when the live view is open | the camera's TUTK session |
-| Night vision (auto / on / off) | TUTK cameras, the devicemgmt models but the OG 3X, and the Cam Pan Duo | TUTK, the Wyze cloud for a devicemgmt model, or a Gwell control session (some seconds, up to about a minute) |
+| Night vision (auto / on / off) | TUTK cameras, the devicemgmt models with no `GW_` code, the OG and the Cam Pan Duo | TUTK, the Wyze cloud for a devicemgmt model, or a Gwell control session (some seconds, up to about a minute) |
+| Date and time, logo, record sound, motion sensitivity | The same cameras as the status light. No motion sensitivity on the V1, Outdoor Cam, Outdoor Cam v2 and Doorbell V1 | the camera's TUTK session, the Wyze cloud, or a Gwell control session |
+| Sound detection, sound sensitivity | TUTK cameras but the V1, Outdoor Cam, Outdoor Cam v2 and Doorbell V1. The Pan v4 and Bulb Cam Pan have only the sensitivity | the camera's TUTK session, or the Wyze cloud |
+| Rotate 180 degrees | Lake cameras but the Battery Video Doorbell, the Floodlight Pro, the OG and the Cam Pan Duo | the Wyze cloud or a Gwell control session |
 | Motion detection | TUTK cameras, and all cameras through the cloud | TUTK first, then the Wyze cloud |
 | Notifications | All cameras | Wyze cloud |
-| Spotlight | A camera with its own light or a light accessory, not the garage door controller | TUTK first, then the Wyze cloud |
-| Siren | TUTK cameras, and the devicemgmt models with a siren, with `SIREN_ENABLED=true`. The Bulb Cam Pan only while its stream runs | TUTK first, then the Wyze cloud. The Lake session for the Bulb Cam Pan |
+| Spotlight | A camera with its own light or a light accessory, not the garage door controller | TUTK or the Lake session first, then the Wyze cloud |
+| Spotlight brightness | The V4, Floodlight v2, Bulb Cam, and the Lake cameras with a light | TUTK, or the Wyze cloud |
+| Flash with the siren | Floodlight v2, Bulb Cam, Floodlight Pro, and the Lake cameras with a light | TUTK, or the Wyze cloud |
+| Bulb, with brightness, white and color | Bulb Cam Pan and Bulb Cam 2 | Wyze cloud |
+| Speaker volume | Battery Video Doorbell | Wyze cloud |
+| Power saving | Battery Video Doorbell, Solar Cam Pan | Wyze cloud |
+| Siren | TUTK cameras, and the devicemgmt models with a siren, with `SIREN_ENABLED=true`. The Bulb Cam Pan, V4 Lite, Bulb Cam 2 and Battery Cam Solar only while the stream runs | TUTK or the Lake session first, then the Wyze cloud |
 | Power on / off | All cameras | Wyze cloud |
-| **⟲ Reboot camera** | All cameras but the OG and OG 3X | Wyze cloud |
-| Pan cruise, motion tracking | Pan cameras over TUTK | the camera's TUTK session |
+| **⟲ Reboot camera** | All cameras | Wyze cloud |
+| Pan cruise | Pan cameras over TUTK | the camera's TUTK session |
+| Motion tracking | Pan cameras over TUTK, Pan v4, Bulb Cam Pan, Solar Cam Pan | the camera's TUTK session, or the Wyze cloud |
 | Cruise point 1 to 4 | Pan cameras over TUTK, Lake cameras | the camera's TUTK or Lake session |
 
 The devicemgmt models are the newer cameras that take their cloud
-commands from another Wyze service: Pan v4, Bulb Cam Pan, Solar Cam Pan,
-Battery Cam Pro, Floodlight Pro, OG and OG 3X.
+commands from another Wyze service: the Lake cameras, Battery Cam Pro,
+Floodlight Pro, and each `GW_` camera but the Doorbell Pro. A camera that
+does not have a setting gives an error for it. Most of these commands are
+not tested on a camera yet; reports are welcome.
 
 A change made here goes to the camera's MQTT state topic, so Home
 Assistant stays in step. Green means the camera took the command, red
-means it did not (the button's tooltip shows the error). The page reads
-the TUTK settings over the live stream's session and marks the
-current values; with no live stream they stay unmarked. Siren on,
+means it did not (the button's tooltip shows the error). The panel
+reads the settings when it opens and marks the current values: over the
+live stream's session on a TUTK camera, else from the Wyze cloud. A value
+that the bridge cannot read stays unmarked. Siren on,
 power off and reboot ask first. Power off stops the stream; power on
 starts it. Reboot restarts the camera (the stream drops for about a
 minute) and re-registers the go2rtc stream. Restart Stream only
@@ -367,7 +388,7 @@ REST, all `POST /api/cameras/{name}/...`:
 | `reboot` | none |
 
 `GET /api/cameras/{name}/settings` reads the TUTK settings (live
-session only, no wake). `POST /api/sidecars/{go2rtc|gwell_proxy}/restart`
+session only, no wake), or the cloud settings of a devicemgmt model. `POST /api/sidecars/{go2rtc|gwell_proxy}/restart`
 restarts a sidecar.
 
 ### What the badges mean
@@ -418,6 +439,30 @@ For scripts, read the health from these fields, not from `state`:
 | `video` | `<cam>/video` | `live`, `idle`, `no_video` or `unknown` |
 | `last_error`, `last_error_at`, `last_video` | `<cam>/video_attrs` (JSON) | The last go2rtc error for the camera and when video last flowed |
 | `error_count` | | Failed connects plus failed dials |
+
+`video` changes to `no_video` immediately on a go2rtc error, and 30 to 90
+seconds after a stream goes silent. It changes back to `live` within 30
+seconds after video starts again. A camera with no viewer is `idle`,
+which is not a fault.
+
+To reconnect a camera, send any payload to `<cam>/stream/restart`, or
+press its Reconnect button entity in Home Assistant. The bridge
+reconnects by itself too, with waits that become longer. This automation
+does not wait for that. Use the entity IDs that Home Assistant shows for
+your camera:
+
+```yaml
+alias: Reconnect the driveway camera
+triggers:
+  - trigger: state
+    entity_id: sensor.wyze_<mac>_video
+    to: "no_video"
+    for: "00:03:00"
+actions:
+  - action: button.press
+    target:
+      entity_id: button.wyze_<mac>_reconnect
+```
 
 ## Quick Start
 

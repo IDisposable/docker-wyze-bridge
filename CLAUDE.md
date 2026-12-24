@@ -9,7 +9,7 @@ Docker Wyze Bridge is a Go application that bridges Wyze cameras to standard str
 - **TUTK** (most of the fleet): go2rtc connects directly via its `wyze://` source.
 - **Gwell P2P** (each `GW_` code but `GW_BE1`, also one that is not registered): the `gwell-proxy` sidecar handles the LAN-direct UDP P2P and serves each camera as MPEG-TS on loopback HTTP, which go2rtc pulls. The P2P session runs only while there is a viewer.
 - **WebRTC (KVS)** (`GW_BE1` Doorbell Pro, `AN_RDB1`, `HL_BC`, `LD_CFP`; also the fallback when TUTK or Gwell keeps failing): go2rtc's native `#format=wyze` source pulls the Wyze KVS signaling URL + ICE servers from our loopback shim at `/internal/wyze/webrtc/<cam>` and dials Wyze's `wyze-mars-webcsrv.wyzecam.com` itself. **No sidecar.**
-- **Lake (Agora)** (`HL_PAN4` Pan v4, `HL_BCP` Bulb Cam Pan, `ME_WCO3` Solar Cam Pan, `ME_DB1` Battery Video Doorbell): the bridge holds the Agora gateway session, and go2rtc's `#format=lake` source (fork only) receives the video. The websocket `/internal/wyze/lake/<cam>` between them stays open as long as the stream (DESIGN.md 4.5). **No sidecar, no FFmpeg.**
+- **Lake (Agora)** (`HL_PAN4` Pan v4, `HL_BCP` Bulb Cam Pan, `ME_WCO3` Solar Cam Pan, `ME_DB1` Battery Video Doorbell; not tested: `ME_BTC`, `HL_CAM4B`, `HL_BC2`): the bridge holds the Agora gateway session, and go2rtc's `#format=lake` source (fork only) receives the video. The websocket `/internal/wyze/lake/<cam>` between them stays open as long as the stream (DESIGN.md 4.5). **No sidecar, no FFmpeg.**
 
 No Python, no binary SDK. FFmpeg is bundled for go2rtc (JPEG snapshots, substreams) and for bridge recording, alerts and speak.
 

@@ -26,7 +26,6 @@ type cameraControl interface {
 	SetPanCruise(ctx context.Context, cam string, on bool) error
 	GetCruisePoints(ctx context.Context, cam string) ([]wyzectl.CruisePoint, error)
 	SetCruisePoints(ctx context.Context, cam string, points []wyzectl.CruisePoint) error
-	SetMotionTracking(ctx context.Context, cam string, on bool) error
 }
 
 // SetCameraControl attaches the go2rtc control client. sirenEnabled
@@ -221,20 +220,6 @@ func (c *Client) applyTutkSet(camName string, cam *camera.Camera, property, raw 
 		err = c.ctl.SetCruisePoints(ctx, camName, points)
 		if err == nil {
 			c.publishCruisePoints(camName, points)
-		}
-	case "motion_tracking":
-		if !info.IsPanCam() {
-			c.log.Warn().Str("cam", camName).Msg("motion_tracking is only for pan cameras")
-			return
-		}
-		on, ok := parseOnOff(raw)
-		if !ok {
-			c.rejectPayload(camName, property, raw)
-			return
-		}
-		err = c.ctl.SetMotionTracking(ctx, camName, on)
-		if err == nil {
-			c.publish(fmt.Sprintf("%s/%s/motion_tracking", c.topic, camName), onOffWord(on), true)
 		}
 	case "rotary_action":
 		if !info.IsPanCam() {

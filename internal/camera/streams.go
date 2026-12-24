@@ -249,6 +249,9 @@ func (m *Manager) lightStreamSource(cam *Camera) string {
 	return cam.StreamURL()
 }
 
+// HasLightStream says whether cam gets a light stream when it connects.
+func (m *Manager) HasLightStream(cam *Camera) bool { return m.lightStreamSource(cam) != "" }
+
 // LightStream is the go2rtc stream for name's light commands when the
 // camera streams over WebRTC, or "".
 func (m *Manager) LightStream(name string) string {

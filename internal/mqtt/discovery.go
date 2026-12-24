@@ -6,6 +6,7 @@ import (
 	"maps"
 	"strings"
 
+	"github.com/IDisposable/docker-wyze-bridge/internal/camcmd"
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 )
@@ -85,17 +86,13 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 	})
 
 	// Reboot button entity
-	if !info.HasCloudReboot() {
-		c.publish(fmt.Sprintf("%s/button/%s_reboot/config", c.dtopic, mac), "", true)
-	} else {
-		c.publishDiscoveryConfig(fmt.Sprintf("%s/button/%s_reboot/config", c.dtopic, mac), map[string]any{
-			"name":          info.Nickname + " Reboot",
-			"unique_id":     "wyze_" + mac + "_reboot",
-			"command_topic": fmt.Sprintf("%s/%s/power/set", c.topic, name),
-			"payload_press": "restart",
-			"device":        device,
-		})
-	}
+	c.publishDiscoveryConfig(fmt.Sprintf("%s/button/%s_reboot/config", c.dtopic, mac), map[string]any{
+		"name":          info.Nickname + " Reboot",
+		"unique_id":     "wyze_" + mac + "_reboot",
+		"command_topic": fmt.Sprintf("%s/%s/power/set", c.topic, name),
+		"payload_press": "restart",
+		"device":        device,
+	})
 
 	// Reconnect drops and opens the stream; the camera keeps running.
 	c.publishDiscoveryConfig(fmt.Sprintf("%s/button/%s_reconnect/config", c.dtopic, mac), map[string]any{
@@ -213,6 +210,8 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 	})
 
 	c.publishCloudDiscovery(name, mac, info, device)
+	paths := c.paths(cam, info)
+	c.publishSettings(name, mac, paths, device)
 
 	for topic, cfg := range c.healthDiscovery(name, mac, info.Nickname, device) {
 		c.publishDiscoveryConfig(topic, cfg)
@@ -220,7 +219,7 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 
 	// TUTK-only controls require a local IOCtrl session.
 	if !cam.UsesTUTK() {
-		c.publishCloudControls(name, mac, info, device)
+		c.publishCloudControls(name, mac, paths, device)
 		if info.IsLakeStreamer() && info.IsPanCam() {
 			c.publishCruisePoint(name, mac, info.Nickname, device)
 		}
@@ -238,19 +237,23 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 	}
 }
 
-// publishCloudControls registers what the devicemgmt service switches on a
-// camera with no TUTK session.
-func (c *Client) publishCloudControls(name, mac string, info wyzeapi.CameraInfo, device map[string]any) {
-	if info.HasCloudSetting("status_light") {
+// publishCloudControls registers what the bridge switches on a camera that
+// does not stream over TUTK.
+func (c *Client) publishCloudControls(name, mac string, paths camcmd.Paths, device map[string]any) {
+	info := paths.Info
+	if paths.Has("status_light") {
 		c.publishStatusLight(name, mac, info.Nickname, device)
 	}
-	if info.HasCloudSetting("motion_tagging") {
+	if paths.Has("motion_tagging") {
 		c.publishMotionTagging(name, mac, info.Nickname, device)
 	}
-	if info.HasCloudLight() {
+	if paths.Has("night_trigger") {
+		c.publishNightTrigger(name, mac, info.Nickname, device)
+	}
+	if paths.Has("spotlight") {
 		c.publishSpotlight(name, mac, info.Nickname, device)
 	}
-	if (info.HasCloudSiren() || info.HasLakeSiren()) && c.sirenEnabled {
+	if paths.Has("siren") && c.sirenEnabled {
 		c.publishSiren(name, mac, info.Nickname, device)
 	}
 }
@@ -456,7 +459,6 @@ func (c *Client) publishPanControls(name, mac, nickname string, device map[strin
 		suffix, label, state string
 	}{
 		{"pan_cruise", "Pan Cruise", "pan_cruise"},
-		{"motion_tracking", "Motion Tracking", "motion_tracking"},
 	} {
 		cfg := map[string]any{
 			"name":          nickname + " " + sw.label,
@@ -546,11 +548,16 @@ func (c *Client) RemoveDiscovery(mac string) {
 		{"siren", "_alarm"},
 		{"button", "_take_photo"},
 		{"switch", "_pan_cruise"},
-		{"switch", "_motion_tracking"},
+		{"light", "_bulb"},
 		{"select", "_cruise_point"},
 		{"button", "_reset_rotation"},
 		{"binary_sensor", "_stream_ok"},
 		{"sensor", "_video"},
+	}
+	for _, ctl := range camcmd.Controls {
+		if ctl.Icon != "" {
+			c.publish(fmt.Sprintf("%s/%s/%s_%s/config", c.dtopic, component(ctl), mac, ctl.Property), "", true)
+		}
 	}
 	for _, e := range entities {
 		c.publish(fmt.Sprintf("%s/%s/%s%s/config", c.dtopic, e.component, mac, e.suffix), "", true)

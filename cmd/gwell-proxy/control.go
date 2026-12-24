@@ -45,7 +45,7 @@ var (
 type controlConn interface {
 	Device(name string) (uint64, error)
 	ReadProWritable(ctx context.Context, tid uint64) ([]byte, error)
-	WriteNightView(ctx context.Context, tid uint64, value int) error
+	Write(ctx context.Context, tid uint64, s gwell.Setting, value int) error
 	Done() <-chan struct{}
 	Close()
 }
@@ -387,41 +387,41 @@ func (b *controlBroker) NightView(ctx context.Context, camID string) (int, error
 	if err != nil {
 		return 0, err
 	}
-	return gwell.NightView(js)
+	return gwell.NightViewMode.Read(js)
 }
 
-// nightViewResult is the outcome of SetNightView.
-type nightViewResult struct {
+// setResult is the outcome of Set.
+type setResult struct {
 	Before int `json:"before"`
 	Target int `json:"target"`
 	Value  int `json:"value"`
 }
 
-// SetNightView puts mode (0 auto, 1 off, 2 on) on the first lenses
-// lenses and waits until a read shows it. The camera shows a new value
-// about 10 s after the write.
-func (b *controlBroker) SetNightView(ctx context.Context, camID string, lenses, mode int) (nightViewResult, error) {
-	var res nightViewResult
+// Set puts value on the first lenses lenses of setting and waits until a
+// read shows it. The camera shows a new value about 10 s after the write.
+// A camera without the setting gets no write.
+func (b *controlBroker) Set(ctx context.Context, camID string, setting gwell.Setting, lenses, value int) (setResult, error) {
+	var res setResult
 	err := b.do(ctx, camID, func(s controlConn, tid uint64) error {
 		js, err := readWithin(ctx, s, tid, ctlReadWait)
 		if err != nil {
 			return err
 		}
-		if res.Before, err = gwell.NightView(js); err != nil {
+		if res.Before, err = setting.Read(js); err != nil {
 			return err
 		}
-		res.Target = gwell.SetLensModes(res.Before, lenses, mode)
+		res.Target = setting.With(res.Before, lenses, value)
 		res.Value = res.Before
 		if res.Target == res.Before {
 			return nil
 		}
 		wctx, cancel := context.WithTimeout(ctx, ctlWriteWait)
-		err = s.WriteNightView(wctx, tid, res.Target)
+		err = s.Write(wctx, tid, setting, res.Target)
 		cancel()
 		if err != nil {
 			return err
 		}
-		log.Printf("[%s] night view %#04x written, was %#04x", camID, res.Target, res.Before)
+		log.Printf("[%s] %s %#04x written, was %#04x", camID, setting, res.Target, res.Before)
 		end := b.now().Add(ctlConfirmWindow)
 		for b.now().Before(end) {
 			select {
@@ -436,7 +436,7 @@ func (b *controlBroker) SetNightView(ctx context.Context, camID string, lenses, 
 			if err != nil {
 				continue
 			}
-			if v, err := gwell.NightView(js); err == nil {
+			if v, err := setting.Read(js); err == nil {
 				res.Value = v
 				if v == res.Target {
 					return nil

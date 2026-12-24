@@ -65,19 +65,20 @@ func TestDeviceMgmtCommands(t *testing.T) {
 		run         func(CameraInfo) error
 		want        string // JSON of the one capability
 	}{
-		{"on", "HL_PAN4", action("power_on"), `{"functions":[{"in":{"wakeup-live-view":"1"},"name":"wakeup"}],"iid":1,"name":"iot-device"}`},
-		{"off", "GW_GC1", action("power_off"), `{"functions":[{"in":{"wakeup-live-view":"1"},"name":"sleep"}],"iid":1,"name":"iot-device"}`},
+		{"on", "HL_PAN4", action("power_on"), `{"functions":[{"in":{"wakeup-live-view":"1"},"name":"wakeup"}],"iid":10,"name":"iot-device"}`},
+		{"off", "GW_GC1", action("power_off"), `{"functions":[{"in":{"wakeup-live-view":"1"},"name":"sleep"}],"iid":3,"name":"iot-device"}`},
 		{"siren", "LD_CFP", action("siren_on"), `{"functions":[{"in":{},"name":"siren-on"}],"name":"siren"}`},
-		{"spotlight", "HL_PAN4", light("1"), `{"iid":5,"name":"spotlight","properties":[{"prop":"on","value":"1"}]}`},
-		{"OG spotlight", "GW_GC1", light("1"), `{"iid":5,"name":"spotlight","properties":[{"prop":"on","value":"1"}]}`},
+		{"spotlight", "AN_RSCW", light("1"), `{"iid":5,"name":"spotlight","properties":[{"prop":"on","value":"1"}]}`},
+		{"OG spotlight", "GW_GC1", light("1"), `{"iid":7,"name":"spotlight","properties":[{"prop":"on","value":"1"}]}`},
 		{"floodlight", "LD_CFP", light("2"), `{"iid":4,"name":"floodlight","properties":[{"prop":"on","value":"0"}]}`},
-		{"boolean light", "HL_BCP", light("1"), `{"iid":4,"name":"floodlight","properties":[{"prop":"on","value":true}]}`},
-		{"boolean spotlight", "ME_WCO3", light("2"), `{"iid":5,"name":"spotlight","properties":[{"prop":"on","value":false}]}`},
+		{"boolean light", "HL_BCP", light("1"), `{"iid":5,"name":"floodlight","properties":[{"prop":"on","value":true}]}`},
+		{"boolean spotlight", "ME_WCO3", light("2"), `{"iid":21,"name":"spotlight","properties":[{"prop":"on","value":false}]}`},
 		{"restart", "HL_PAN4", action("restart"), `{"functions":[{"in":{},"name":"restart"}],"name":"iot-device"}`},
 		{"night vision", "LD_CFP", setting("night_vision", "auto"), `{"name":"camera","properties":[{"prop":"night-shot","value":"auto"}]}`},
 		{"IR lights", "AN_RSCW", setting("irled", "off"), `{"name":"camera","properties":[{"prop":"infrared-mode","value":false}]}`},
 		{"status light", "HL_BCP", setting("status_light", "on"), `{"name":"indicator-light","properties":[{"prop":"on","value":true}]}`},
 		{"status light mode", "ME_WCO3", setting("status_light", "on"), `{"name":"indicator-light","properties":[{"prop":"mode","value":"on"}]}`},
+		{"night trigger", "HL_PAN4", setting("night_trigger", "dusk"), `{"name":"camera","properties":[{"prop":"night-shot-condition","value":"dusk"}]}`},
 		{"motion tagging", "HL_PAN4", setting("motion_tagging", "on"), `{"name":"motion-detection","properties":[{"prop":"motion-tag","value":true}]}`},
 	} {
 		if err := tt.run(CameraInfo{MAC: "AABB", Model: tt.model}); err != nil {
@@ -102,9 +103,10 @@ func TestDeviceMgmtCommands(t *testing.T) {
 func TestDeviceMgmtNotSupported(t *testing.T) {
 	s, c := newDeviceMgmtServer(t, `{"code":1,"data":{}}`)
 	for name, err := range map[string]error{
-		"OG reboot":     c.RunAction(CameraInfo{Model: "GW_GC1"}, "restart"),
+
 		"OG setting":    c.SetDeviceSetting(CameraInfo{Model: "GW_GC1"}, "night_vision", "on"),
 		"IR lights":     c.SetDeviceSetting(CameraInfo{Model: "LD_CFP"}, "irled", "on"),
+		"night trigger": c.SetDeviceSetting(CameraInfo{Model: "ME_WCO3"}, "night_trigger", "dusk"),
 		"classic":       c.SetDeviceSetting(CameraInfo{Model: "HL_CAM4"}, "night_vision", "on"),
 		"no siren":      c.RunAction(CameraInfo{Model: "HL_BCP"}, "siren_on"),
 		"no light":      c.SetProperty(CameraInfo{Model: "GW_GC2"}, "P1056", "1"),
@@ -155,22 +157,54 @@ func TestDeviceMgmtToggle(t *testing.T) {
 
 func TestGetDeviceSettings(t *testing.T) {
 	s, c := newDeviceMgmtServer(t, `{"code":1,"data":{"capabilities":[
-		{"name":"camera","properties":{"night-shot":"auto","infrared-mode":true}},
+		{"name":"camera","properties":{"night-shot":"auto","infrared-mode":true,"rotate-angle":180,"time-watermark":false}},
 		{"name":"indicator-light","properties":{"mode":"off"}},
-		{"name":"motion-detection","properties":{"motion-tag":null}}]}}`)
+		{"name":"motion-detection","properties":{"motion-tag":null,"sensitivity-motion":"40"}}]}}`)
 	got, err := c.GetDeviceSettings(CameraInfo{Model: "ME_WCO3"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := `{"irled":"on","night_vision":"auto","status_light":"off"}`; compactJSON(t, got) != want {
+	if want := `{"irled":"on","motion_sensitivity":"40","night_vision":"auto","rotate":"on","status_light":"off","time_watermark":"off"}`; compactJSON(t, got) != want {
 		t.Errorf("settings %s, want %s", compactJSON(t, got), want)
 	}
-	want := `[{"name":"camera","properties":["infrared-mode","night-shot"]},{"name":"indicator-light","properties":["mode"]},{"name":"motion-detection","properties":["motion-tag"]}]`
+	want := `[{"name":"battery","properties":["power-saving"]},{"name":"camera","properties":["infrared-mode","logo-watermark","night-shot","rotate-angle","sound-collection-on","time-watermark"]},` +
+		`{"name":"camera-pnt","properties":["tracking-ai"]},{"name":"indicator-light","properties":["mode"]},{"name":"motion-detection","properties":["motion-tag","sensitivity-motion"]},` +
+		`{"name":"spotlight","properties":["brightness","flash-at-siren"]}]`
 	if got := compactJSON(t, s.body["capabilities"]); got != want {
 		t.Errorf("groups %s\nwant %s", got, want)
 	}
 	if _, err := c.GetDeviceSettings(CameraInfo{Model: "GW_GC1"}); !errors.Is(err, ErrNotSupported) {
 		t.Errorf("OG: %v", err)
+	}
+}
+
+func TestSetDeviceSettingForms(t *testing.T) {
+	s, c := newDeviceMgmtServer(t, `{"code":1}`)
+	for _, tt := range []struct{ name, value, want string }{
+		{"rotate", "on", `{"name":"camera","properties":[{"prop":"rotate-angle","value":180}]}`},
+		{"time_watermark", "off", `{"name":"camera","properties":[{"prop":"time-watermark","value":false}]}`},
+		{"motion_sensitivity", "40", `{"name":"motion-detection","properties":[{"prop":"sensitivity-motion","value":40}]}`},
+		{"bulb_color", "#ff8000", `{"name":"bulb","properties":[{"prop":"light-mode","value":"color"},{"prop":"color","value":"0xFF8000"}]}`},
+	} {
+		if err := c.SetDeviceSetting(CameraInfo{Model: "HL_BCP"}, tt.name, tt.value); err != nil {
+			t.Errorf("%s: %v", tt.name, err)
+			continue
+		}
+		if got := compactJSON(t, s.body["capabilities"]); got != "["+tt.want+"]" {
+			t.Errorf("%s: sent %s, want [%s]", tt.name, got, tt.want)
+		}
+	}
+	calls := s.calls
+	for name, value := range map[string]string{"rotate": "90", "motion_sensitivity": "high", "bulb_color": "red"} {
+		if err := c.SetDeviceSetting(CameraInfo{Model: "HL_BCP"}, name, value); err == nil {
+			t.Errorf("%s takes %q", name, value)
+		}
+	}
+	if s.calls != calls {
+		t.Error("a bad value went to the service")
+	}
+	if got := (cloudSetting{form: formColor}).decode("0xFF8000"); got != "#ff8000" {
+		t.Errorf("color %q", got)
 	}
 }
 
@@ -208,6 +242,7 @@ func TestGetDeviceState(t *testing.T) {
 		"GW_GC1":  "iot-device camera spotlight siren",
 		"GW_GC2":  "iot-device camera siren",
 		"AN_RSCW": "iot-device camera spotlight siren battery",
+		"GW_DBD":  "iot-device battery",
 	} {
 		if got := groups(model); got != want {
 			t.Errorf("%s: groups %q, want %q", model, got, want)
