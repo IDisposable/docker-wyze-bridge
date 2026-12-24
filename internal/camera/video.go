@@ -312,7 +312,7 @@ func (m *Manager) restartIfFrozen(cam *Camera, cur Video, connected bool, consum
 	if cur != VideoNoVideo || !connected || consumers == 0 {
 		return
 	}
-	if _, protocol := m.streamSourceFor(cam); protocol != "tutk" && protocol != "webrtc" && protocol != "lake" {
+	if _, protocol := m.streamSourceFor(cam); protocol != "tutk" && protocol != "rtsp" && protocol != "webrtc" && protocol != "lake" {
 		return
 	}
 	m.restartStream(cam, "connected but silent", now, frozenRestartGap)
@@ -384,6 +384,11 @@ func (m *Manager) retryIfStalled(cam *Camera, hasVideo bool, consumers int, now 
 	if newDialFailure {
 		_, protocol := m.streamSourceFor(cam)
 		switch protocol {
+		case "rtsp":
+			if m.recordRouteFailureAt(cam, protocol, now) {
+				reason = "left the RTSP server after repeated failures"
+				switched = true
+			}
 		case "tutk", "gwell":
 			if m.recordRouteFailureAt(cam, protocol, now) {
 				reason = "promoted to WebRTC after repeated failures"
@@ -477,7 +482,9 @@ func ConnectError(msg string) bool {
 		strings.Contains(lower, "timeout waiting for response") ||
 		strings.Contains(lower, "i/o timeout") ||
 		strings.Contains(lower, "connection refused") ||
+		strings.Contains(lower, "no route to host") ||
 		strings.Contains(lower, "bad handshake") ||
+		rtspLoginRefused(lower) ||
 		strings.Contains(lower, "get_streams") ||
 		strings.Contains(lower, "502 bad gateway") ||
 		strings.Contains(lower, "503 service unavailable")
@@ -604,6 +611,10 @@ func (m *Manager) RecordStreamError(ctx context.Context, name, msg string) {
 	}
 	if old != cur && m.onVideoChange != nil {
 		m.onVideoChange(cam, old, cur)
+	}
+	if protocol == "rtsp" && rtspLoginRefused(msg) {
+		m.leaveRefusedRTSP(ctx, cam, now)
+		return
 	}
 	if !strings.Contains(msg, "discovery timeout") {
 		return

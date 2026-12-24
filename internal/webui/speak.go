@@ -95,10 +95,11 @@ func (s *Server) handleSpeak(w http.ResponseWriter, r *http.Request, cam *camera
 	// a Wyze producer open while something consumes the stream.
 	keep := time.Duration(seconds*float64(time.Second)) + 15*time.Second
 	viewCtx, stopView := context.WithTimeout(s.rootCtx, keep)
-	startLoopbackViewer(viewCtx, s.cfg.Go2RTCRTSPPort, s.cfg.StreamAuth, name)
+	stream := s.camMgr.ControlStream(name)
+	startLoopbackViewer(viewCtx, s.cfg.Go2RTCRTSPPort, s.cfg.StreamAuth, stream)
 	done := func() { stopView(); cleanup() }
 
-	codec, err := waitBackchannel(r.Context(), g, name, 15*time.Second)
+	codec, err := waitBackchannel(r.Context(), g, stream, 15*time.Second)
 	if err != nil {
 		done()
 		if errors.Is(err, errNoSpeaker) {
@@ -110,7 +111,7 @@ func (s *Server) handleSpeak(w http.ResponseWriter, r *http.Request, cam *camera
 	}
 
 	src := fmt.Sprintf("ffmpeg:%s#audio=%s#input=file", out, go2rtcAudioArg(codec))
-	if err := g.PlayToStream(r.Context(), name, src); err != nil {
+	if err := g.PlayToStream(r.Context(), stream, src); err != nil {
 		done()
 		writeJSONError(w, http.StatusBadGateway, err.Error())
 		return

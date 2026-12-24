@@ -189,6 +189,39 @@ fallback streams the camera over WebRTC. The light needs TUTK.
 `MODEL_OVERRIDES=<MODEL>:port_sweep=true` turns the sweep on for
 another model, `HL_CFL2:port_sweep=false` turns it off.
 
+### RTSP server of the camera (V3, Pan v3, V4)
+
+Wyze added an RTSP server to the normal firmware of the
+[Cam v3 and Pan v3](https://forums.wyze.com/t/wyze-firmware-updates-2-2-2026/340669)
+(4.36.16 and 4.50.16) and to a
+[Cam v4 beta](https://forums.wyze.com/t/wyze-cam-v4-firmware-beta-test-7-27-2026/344026)
+(4.52.17). The bridge can take the video from it, in place of TUTK:
+
+1. In the Wyze app, turn on RTSP in the camera's Advanced Settings.
+2. Give the camera a fixed IP address in your router.
+3. Set the address that the app shows, with the login in front:
+
+```bash
+RTSP_URL_COOP=rtsp://user:password@192.168.1.20:554/stream0
+```
+
+In the HA add-on, it is `rtsp_url` in `camera.options`.
+
+- An `rtsps://` address (port 322) also works. The bridge does not check the
+  camera's certificate, because it is self-signed.
+- You can type the `@` of a password as it is. Type a `%` as `%25`.
+- A V3 sends H.264 1080p at 15 fps, and 640x360 on `/stream1`. Quality `sd`
+  and `SUBSTREAM` use `/stream1`.
+- With audio off, the camera uses TUTK. Its RTSP server does not send video
+  without audio.
+- The camera controls, pan and tilt, and voice messages still use TUTK.
+- After `TUTK_FALLBACK_THRESHOLD` failures, or one refused login, the camera
+  goes back to TUTK. **Reconnect** on the camera page tries RTSP again. After
+  some refused logins the camera refuses all RTSP connections for a minute
+  or more.
+- The URL also works for another RTSP server of the camera, such as the old
+  RTSP firmware.
+
 ### Bulb Cam (`HL_BC`)
 
 The Bulb Cam streams over WebRTC, like the Doorbell Pro. TUTK
@@ -849,6 +882,7 @@ QUALITY_FRONT_DOOR=sd      # hd (default) or sd
 AUDIO_BACKYARD=false       # audio off for this camera
 RECORD_GARAGE=true         # recording on for just this camera
 WEBRTC_PROFILE_BULB=2k     # WebRTC profile for this camera
+RTSP_URL_COOP=rtsp://user:password@192.168.1.20:554/stream0  # video from the camera's own RTSP server
 SUBSTREAM_WIDTH_DOORBELL=480  # substream width for this camera, 0 = none
 SUBSTREAM_CODEC_PAN_V4=h264   # full-size H.264 substream, or none
 SUBSTREAM_GARAGE=true      # SD channel substream for this camera

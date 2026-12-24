@@ -201,6 +201,7 @@ type CamOverride struct {
 	Record         *bool
 	RecordCmd      *string // per-camera RECORD_CMD_<CAM> — overrides global
 	WebRTCProfile  *string // per-camera WEBRTC_PROFILE_<CAM>
+	RTSPURL        *string // per-camera RTSP_URL_<CAM>: the camera's own RTSP server
 	ONVIFPort      *int    // per-camera ONVIF_PORT_<CAM>: a port of its own
 	SubstreamWidth *int    // per-camera SUBSTREAM_WIDTH_<CAM>; 0 is off
 	SubstreamCodec *string // per-camera SUBSTREAM_CODEC_<CAM>; "none" is off
@@ -410,6 +411,15 @@ func (c *Config) CamWebRTCProfile(camName string) string {
 		return *ov.WebRTCProfile
 	}
 	return c.WebRTCProfile
+}
+
+// CamRTSPURL returns the URL of the camera's own RTSP server, or "". It has
+// the login of the camera: do not log it.
+func (c *Config) CamRTSPURL(camName string) string {
+	if ov := c.CamOverrides[normalizeCamName(camName)]; ov.RTSPURL != nil {
+		return *ov.RTSPURL
+	}
+	return ""
 }
 
 // DefaultGwellPort is gwell-proxy's HTTP port when GWELL_PORT is unset.

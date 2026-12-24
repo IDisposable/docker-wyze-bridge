@@ -11,6 +11,8 @@ Docker Wyze Bridge is a Go application that bridges Wyze cameras to standard str
 - **WebRTC (KVS)** (`GW_BE1` Doorbell Pro, `AN_RDB1`, `HL_BC`, `LD_CFP`; also the fallback when TUTK or Gwell keeps failing): go2rtc's native `#format=wyze` source pulls the Wyze KVS signaling URL + ICE servers from our loopback shim at `/internal/wyze/webrtc/<cam>` and dials Wyze's `wyze-mars-webcsrv.wyzecam.com` itself. **No sidecar.**
 - **Lake (Agora)** (`HL_PAN4` Pan v4, `HL_BCP` Bulb Cam Pan, `ME_WCO3` Solar Cam Pan, `ME_DB1` Battery Video Doorbell; not tested: `ME_BTC`, `HL_CAM4B`, `HL_BC2`): the bridge holds the Agora gateway session, and go2rtc's `#format=lake` source (fork only) receives the video. The websocket `/internal/wyze/lake/<cam>` between them stays open as long as the stream (DESIGN.md 4.5). **No sidecar, no FFmpeg.**
 
+Any camera can take its video from its own RTSP server instead (`RTSP_URL_<CAM>`, `internal/camera/rtsp.go`); a TUTK camera's commands then go over `<cam>_tutk`.
+
 No Python, no binary SDK. FFmpeg is bundled for go2rtc (JPEG snapshots, substreams) and for bridge recording, alerts and speak.
 
 Canonical design doc: `DOCS/DESIGN.md`. User-facing upgrade notes: `MIGRATION.md`. `DOCS/GWELL_RELAY_HANDOFF.md` is historical context for the GW_BE1 streaming investigation — kept for archaeological value only.

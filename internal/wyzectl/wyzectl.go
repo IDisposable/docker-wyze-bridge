@@ -51,6 +51,7 @@ type Client struct {
 	httpClient *http.Client
 	log        zerolog.Logger
 	wake       string // wake query value, "" for none
+	stream     func(cam string) string
 
 	// Basic-auth credentials matching what go2rtc's api.username /
 	// api.password expect (see GO2RTC_API_USERNAME / GO2RTC_API_PASSWORD
@@ -107,6 +108,23 @@ func (c *Client) ControlWoken() *Client {
 func (c *Client) SetBasicAuth(username, password string) {
 	c.authUsername = username
 	c.authPassword = password
+}
+
+// SetStreams gives the name of the go2rtc stream that takes a camera's
+// commands, for a camera whose video does not come over TUTK. No viewer
+// keeps a session open there, so each command opens a commands-only one; a
+// read does it only on a Woken client. Call before Woken.
+func (c *Client) SetStreams(stream func(cam string) string) { c.stream = stream }
+
+// commandStream is the stream for cam's commands, and whether it is
+// another one than the video's.
+func (c *Client) commandStream(cam string) (name string, own bool) {
+	if c.stream != nil {
+		if s := c.stream(cam); s != cam {
+			return s, true
+		}
+	}
+	return cam, false
 }
 
 // ErrCameraOffline is returned when go2rtc has no active TUTK producer
@@ -510,8 +528,7 @@ func (c *Client) GetPTZPosition(ctx context.Context, cam string) (PTZPosition, e
 	if cam == "" {
 		return pos, errors.New("wyzectl: camera name required")
 	}
-	u := fmt.Sprintf("%s/api/wyze/ptz_state?src=%s", c.baseURL, url.QueryEscape(cam))
-	req, err := http.NewRequestWithContext(ctx, "GET", u, nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", c.url("ptz_state", cam), nil)
 	if err != nil {
 		return pos, fmt.Errorf("wyzectl: build ptz_state: %w", err)
 	}
@@ -716,9 +733,14 @@ func (c *Client) getJSON(ctx context.Context, cam, command string, out any) erro
 // url is the endpoint URL for command on cam, with the wake option of a
 // Woken or ControlWoken client.
 func (c *Client) url(command, cam string) string {
-	u := fmt.Sprintf("%s/api/wyze/%s?src=%s", c.baseURL, command, url.QueryEscape(cam))
-	if c.wake != "" {
-		u += "&wake=" + c.wake
+	name, own := c.commandStream(cam)
+	wake := c.wake
+	if own && wake != "" {
+		wake = "control"
+	}
+	u := fmt.Sprintf("%s/api/wyze/%s?src=%s", c.baseURL, command, url.QueryEscape(name))
+	if wake != "" {
+		u += "&wake=" + wake
 	}
 	return u
 }
@@ -733,6 +755,10 @@ func (c *Client) postJSON(ctx context.Context, cam, command string, body any) er
 	}
 	if command == "" {
 		return errors.New("wyzectl: command required")
+	}
+
+	if _, own := c.commandStream(cam); own && c.wake == "" {
+		c = c.ControlWoken()
 	}
 
 	var payload []byte

@@ -177,7 +177,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, cam *cam
 		return
 	}
 	light := ""
-	if s.camMgr != nil && !cam.UsesTUTK() {
+	if s.camMgr != nil {
 		light = s.camMgr.LightStream(cam.Name())
 	}
 	if info := cam.GetInfo(); !cam.UsesTUTK() && light == "" && s.gwellSettings(info) != nil {

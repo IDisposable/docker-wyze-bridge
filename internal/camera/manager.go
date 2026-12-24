@@ -242,6 +242,7 @@ func (m *Manager) Discover(ctx context.Context) error {
 			if m.needsGwellProxy(info) {
 				cam.SetForceWebRTC(true)
 			}
+			m.applyRTSP(cam)
 			m.applyPinLocked(cam)
 			m.applyQualityLocked(cam)
 			m.cameras[name] = cam
@@ -328,6 +329,8 @@ func (m *Manager) ConnectAll(ctx context.Context) {
 // API. The stream URL is picked by protocol:
 //
 //   - TUTK: wyze:// source — go2rtc dials the camera directly.
+//   - RTSP (RTSP_URL_<CAM>): the camera's own RTSP server. Commands go
+//     over <cam>_tutk.
 //   - WebRTC (GW_BE1, AN_RDB1, HL_BC, LD_CFP, and promoted cameras):
 //     webrtc:http://loopback/internal/wyze/webrtc/<cam>#format=wyze —
 //     go2rtc's native handler fetches the Wyze KVS signaling URL from
@@ -403,7 +406,7 @@ func (m *Manager) streamSourceFor(cam *Camera) (url, protocol string) {
 		url = withLinger(m.lakeSource(name), m.cfg.LakeLinger)
 	case "webrtc":
 		url = withLinger(m.webrtcSource(name, m.webrtcProfile(cam)), m.cfg.StreamLinger)
-	case "tutk":
+	case "tutk", "rtsp":
 		url = withLinger(url, m.cfg.StreamLinger)
 	case "gwell":
 		url = m.gwellSource(cam.GetInfo().MAC)
@@ -701,6 +704,7 @@ func (m *Manager) RestartStream(ctx context.Context, name string) {
 
 	m.startStreams(cam)
 	cam.resetRetry(time.Now())
+	m.retryRTSP(cam, time.Now())
 	m.changeState(cam, StateOffline)
 	m.connect(ctx, cam, true)
 	if _, protocol := m.streamSourceFor(cam); protocol == "gwell" && m.gwellReconnect != nil {
@@ -817,6 +821,9 @@ func (m *Manager) recordRouteFailure(cam *Camera, protocol string) bool {
 }
 
 func (m *Manager) recordRouteFailureAt(cam *Camera, protocol string, now time.Time) bool {
+	if protocol == "rtsp" {
+		return m.recordRTSPFailure(cam, now, m.cfg.TUTKFallbackThreshold)
+	}
 	if protocol != "tutk" && protocol != "gwell" {
 		return false
 	}

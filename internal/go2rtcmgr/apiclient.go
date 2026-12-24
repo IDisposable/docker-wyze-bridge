@@ -318,6 +318,10 @@ func (c *APIClient) AddStream(ctx context.Context, name, streamURL string) error
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
+		// The *url.Error text has the source, with the camera's login or key.
+		if ue, ok := errors.AsType[*url.Error](err); ok {
+			err = ue.Err
+		}
 		return fmt.Errorf("add stream %q: %w", name, err)
 	}
 	defer resp.Body.Close()

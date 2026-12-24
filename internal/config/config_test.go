@@ -350,3 +350,17 @@ func TestPresetWidths(t *testing.T) {
 		t.Error("DisableSubstreams turned off SUBSTREAM")
 	}
 }
+
+func TestCamRTSPURL(t *testing.T) {
+	t.Setenv("RTSP_URL_COOP", "rtsp://u:p=1@192.0.2.5:554/stream0")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u := cfg.CamRTSPURL("coop"); u != "rtsp://u:p=1@192.0.2.5:554/stream0" {
+		t.Errorf("CamRTSPURL(coop) = %q", u)
+	}
+	if u := cfg.CamRTSPURL("yard"); u != "" {
+		t.Errorf("CamRTSPURL(yard) = %q, want none", u)
+	}
+}

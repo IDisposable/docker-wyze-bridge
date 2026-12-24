@@ -252,6 +252,9 @@ func (s *Server) SetGo2RTCAPI(api *go2rtcmgr.APIClient) {
 	}
 	ctl := wyzectl.NewClient(api.BaseURL(), s.log.With().Str("c", "wyzectl").Logger())
 	ctl.SetBasicAuth(api.BasicAuthCreds())
+	if s.camMgr != nil {
+		ctl.SetStreams(s.camMgr.ControlStream)
+	}
 	s.ptz.Store(ctl)
 }
 

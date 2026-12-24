@@ -57,9 +57,10 @@ func (m *Manager) lanResolver() LANResolver {
 const dozeWindow = 30 * time.Minute
 
 // lanDialed reports whether a protocol reaches the camera at its LAN
-// address: go2rtc dials TUTK cameras, gwell-proxy dials Gwell P2P ones.
+// address: go2rtc dials TUTK cameras, gwell-proxy dials Gwell P2P ones. An
+// RTSP camera takes its commands over TUTK.
 func lanDialed(protocol string) bool {
-	return protocol == "tutk" || protocol == "gwell"
+	return protocol == "tutk" || protocol == "gwell" || protocol == "rtsp"
 }
 
 // reRegister adds the stream to go2rtc again so the next dial uses the

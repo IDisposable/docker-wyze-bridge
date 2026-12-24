@@ -229,7 +229,7 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 		// Network box: how the LAN resolver found (or didn't find) the
 		// camera. Only TUTK cameras are dialed on the LAN; the others
 		// stream through Wyze's servers or the gwell sidecar.
-		"LanDialed":   lanDialedProtocol(protocolFor(snap.Info, snap.ForceWebRTC)),
+		"LanDialed":   lanDialedProtocol(protocolOf(snap)),
 		"CloudIP":     cloudIP,
 		"LanSource":   LanSourceLabel(snap.LanSource),
 		"LanVerified": formatWhen(snap.LanVerifiedAt),

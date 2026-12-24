@@ -16,7 +16,7 @@ func (m *Manager) SetAudio(ctx context.Context, name string, on bool) {
 	if before == on || cam.GetState() != StateStreaming {
 		return
 	}
-	if _, protocol := m.streamSourceFor(cam); protocol != "tutk" && protocol != "lake" {
+	if _, protocol := m.streamSourceFor(cam); protocol != "tutk" && protocol != "rtsp" && protocol != "lake" {
 		return
 	}
 	go2rtc := m.go2rtcClient()

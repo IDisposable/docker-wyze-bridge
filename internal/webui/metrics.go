@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/issues"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 )
@@ -38,7 +39,7 @@ type CameraMetric struct {
 	Nickname  string `json:"nickname"`
 	Model     string `json:"model"`
 	ModelName string `json:"model_name"`
-	Protocol  string `json:"protocol"` // "tutk" | "gwell" | "webrtc" | "lake"
+	Protocol  string `json:"protocol"` // "tutk" | "rtsp" | "gwell" | "webrtc" | "lake"
 	// ProtocolForced is true when the current Protocol reflects a
 	// runtime TUTK→WebRTC auto-fallback rather than the model
 	// registry's default. Lets operators tell "Wyze pushed a bad FW"
@@ -123,7 +124,7 @@ func (s *Server) buildMetricsSnapshot() MetricsSnapshot {
 			Nickname:       cs.Info.Nickname,
 			Model:          cs.Info.Model,
 			ModelName:      cs.Info.ModelName(),
-			Protocol:       protocolFor(cs.Info, cs.ForceWebRTC),
+			Protocol:       protocolOf(cs),
 			ProtocolForced: cs.ForceWebRTC,
 			State:          state,
 			Quality:        cs.Quality,
@@ -173,10 +174,19 @@ func protocolFor(info wyzeapi.CameraInfo, forceWebRTC bool) string {
 	}
 }
 
+// protocolOf is the protocol of the camera's video. protocolFor is the one
+// of its commands.
+func protocolOf(snap camera.Snapshot) string {
+	if snap.RTSP {
+		return "rtsp"
+	}
+	return protocolFor(snap.Info, snap.ForceWebRTC)
+}
+
 // lanDialedProtocol reports whether the protocol dials the camera at
 // its LAN address, so the resolver and the pin apply.
 func lanDialedProtocol(protocol string) bool {
-	return protocol == "tutk" || protocol == "gwell"
+	return protocol == "tutk" || protocol == "gwell" || protocol == "rtsp"
 }
 
 // formatBytes renders a byte count as a human-readable string for the

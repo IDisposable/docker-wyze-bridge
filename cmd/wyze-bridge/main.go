@@ -207,6 +207,21 @@ func main() {
 	)
 
 	camMgr.OnProtocolFallback(func(camName, oldProtocol, newProtocol string, streak int) {
+		switch {
+		case newProtocol == "rtsp":
+			issueReg.Resolve("camera/rtsp/" + camName)
+			return
+		case oldProtocol == "rtsp":
+			issueReg.Report(issues.Issue{
+				ID:       "camera/rtsp/" + camName,
+				Severity: issues.SeverityWarn,
+				Scope:    "camera",
+				Camera:   camName,
+				Message:  fmt.Sprintf("The camera's RTSP server does not work; using %s", newProtocol),
+				Detail:   "Check that RTSP is on in the camera's Advanced Settings, and that RTSP_URL_<CAM> has the same address, user name and password. Then press Reconnect on the camera page.",
+			})
+			return
+		}
 		if newProtocol != "webrtc" {
 			issueReg.Resolve("camera/fallback/" + camName)
 			return
@@ -574,6 +589,7 @@ func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, 
 	}
 	ctl := wyzectl.NewClient(ctlBase, mqttLog)
 	ctl.SetBasicAuth(go2rtcAPI.BasicAuthCreds())
+	ctl.SetStreams(camMgr.ControlStream)
 	mqttClient.SetCameraControl(ctl, cfg.SirenEnabled)
 	mqttClient.SetLakeControl(lakeRemote)
 	if cfg.GwellEnabled {
