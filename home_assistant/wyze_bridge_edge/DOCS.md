@@ -105,6 +105,8 @@ camera:
       substream_width: 0
 ```
 
+**rtsp_url** takes the video from the RTSP server of a Cam v3, Pan v3 or Cam v4: `rtsp://user:password@<camera IP>:554/stream0`. First turn on RTSP in the camera's Advanced Settings in the Wyze app. Give the camera a fixed IP address in your router. The camera controls continue to work.
+
 **go2rtc.substream_width** (for example 640, at most 1280) adds a `<cam_name>_sub` stream to each camera at that width, for grid views and NVR substreams: `rtsp://<HA host>:8554/<cam_name>_sub`. go2rtc transcodes it with ffmpeg only while it has a viewer, and each viewer costs one encode, so check the CPU of a small host. **camera.options[].substream_width** sets one camera's width; `0` turns it off for that camera.
 
 **camera.options[].substream_codec: h264** makes a camera's `<cam_name>_sub` stream H.264 in the full size and frame rate of the camera, at most 8 Mbps. Use it for a camera that sends H.265 (such as the Pan v4) and an NVR that needs H.264, such as UniFi Protect. It wins over **go2rtc.substream_width**; the camera's own **substream_width** wins over it. go2rtc transcodes only while the stream has a viewer, but the CPU cost is high: a 2K or 4K camera can be too much for a small host, such as a Home Assistant Green. If the picture stops or falls behind, use **substream_width: 1280**. **go2rtc.substream_codec** sets it for all cameras; `none` turns it off for one.

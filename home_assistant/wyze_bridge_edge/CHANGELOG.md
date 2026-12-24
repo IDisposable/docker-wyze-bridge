@@ -6,6 +6,12 @@ Edge builds are numbered `5.9.0-edgeYYYYMMDDHHMM`.
 
 **Changes**
 
+- **Video from the camera's own RTSP server**, for a Cam v3, Pan v3 or
+	Cam v4 whose firmware has it. Turn on RTSP in the camera's Advanced
+	Settings in the Wyze app, and put the address with the login in the
+	camera's **RTSP URL** option. The camera controls continue to work. If the
+	RTSP server fails, the camera goes back to the normal connection. Tested
+	on the video of a V3; tell us about the other models.
 - **Full-size H.264 substream**: set **Substream Codec** to `h264` for a
 	camera, and its `<cam_name>_sub` stream is H.264 in the full size of
 	the camera. It is for a camera that sends H.265, such as the Pan v4,

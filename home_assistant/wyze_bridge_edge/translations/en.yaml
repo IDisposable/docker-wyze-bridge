@@ -157,6 +157,13 @@ configuration:
           webrtc_profile:
             name: WebRTC Profile
             description: WebRTC profile for this camera, e.g. 2k
+          rtsp_url:
+            name: RTSP URL
+            description: >-
+              Take the video from the RTSP server of the camera (V3, Pan v3
+              or V4 on recent firmware). The address that the Wyze app
+              shows, with the login in front, e.g.
+              rtsp://user:password@192.168.1.20:554/stream0
           onvif_port:
             name: ONVIF Port
             description: >-

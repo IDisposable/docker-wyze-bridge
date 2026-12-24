@@ -7,7 +7,7 @@ description: >-
 slug: wyze_bridge_edge
 url: https://github.com/IDisposable/docker-wyze-bridge/tree/dev
 image: ghcr.io/idisposable/docker-wyze-bridge-homeassistant-edge
-version: 5.9.0-edge202612240224
+version: 5.9.0-edge202612240302
 stage: experimental
 arch:
   - amd64
@@ -102,6 +102,7 @@ schema:
         audio: bool?
         record: bool?
         webrtc_profile: str?
+        rtsp_url: password?
         onvif_port: port?
         substream_width: int(0,1280)?
         substream_codec: list(none|h264)?

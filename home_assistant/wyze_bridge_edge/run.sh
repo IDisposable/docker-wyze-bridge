@@ -64,7 +64,7 @@ export_opt 'camera.ha_stream_cameras'       HA_STREAM_CAMERAS
 
 # ── Per-camera overrides ────────────────────────────────────────────────────
 # camera.options[] gives QUALITY_<NAME>, AUDIO_<NAME>, RECORD_<NAME>,
-# WEBRTC_PROFILE_<NAME>, ONVIF_PORT_<NAME>, RECORD_CMD_<NAME>,
+# WEBRTC_PROFILE_<NAME>, RTSP_URL_<NAME>, ONVIF_PORT_<NAME>, RECORD_CMD_<NAME>,
 # SUBSTREAM_WIDTH_<NAME>, SUBSTREAM_CODEC_<NAME> and SUBSTREAM_<NAME>. NAME
 # is cam_name in upper case, spaces made "_", other characters not in
 # [A-Z0-9_] removed so the name is a valid env var. A line break in a
@@ -80,7 +80,7 @@ done < <(jq -r '
        | implode) as $name
     | select($name != "")
     | {QUALITY: .quality, AUDIO: .audio, RECORD: .record,
-       WEBRTC_PROFILE: .webrtc_profile, ONVIF_PORT: .onvif_port,
+       WEBRTC_PROFILE: .webrtc_profile, RTSP_URL: .rtsp_url, ONVIF_PORT: .onvif_port,
        RECORD_CMD: .record_cmd, SUBSTREAM_WIDTH: .substream_width,
        SUBSTREAM_CODEC: .substream_codec, SUBSTREAM: .substream}
     | to_entries[]
