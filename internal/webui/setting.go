@@ -141,10 +141,35 @@ func (s *Server) cloudSettings(info wyzeapi.CameraInfo) settingsReader {
 	return r
 }
 
+// allowSlowReply takes the server's write timeout off the reply for a camera
+// with Gwell settings: a request can wait longer than that for a session. The
+// gwell-proxy client has its own timeout.
+func allowSlowReply(w http.ResponseWriter, info wyzeapi.CameraInfo) {
+	if info.GwellLenses() > 0 {
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
+	}
+}
+
+// gwellReader reads the settings of a camera through gwell-proxy.
+// *gwellctl.Client has it.
+type gwellReader interface {
+	Settings(ctx context.Context, mac string) (map[string]int, error)
+}
+
+// gwellSettings is the reader for a camera with Gwell settings, else nil.
+func (s *Server) gwellSettings(info wyzeapi.CameraInfo) gwellReader {
+	r, ok := s.gwell.(gwellReader)
+	if !ok || info.GwellLenses() == 0 {
+		return nil
+	}
+	return r
+}
+
 // handleSettings serves GET /api/cameras/{name}/settings: the camera's
 // settings, read over the live TUTK session with no wake. For a camera
-// with a light stream it opens a commands-only session, and for a
-// devicemgmt camera it reads the settings from the Wyze cloud.
+// with a light stream it opens a commands-only session, for a camera with
+// Gwell settings it asks gwell-proxy, and for a devicemgmt camera it reads
+// the settings from the Wyze cloud.
 func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, cam *camera.Camera) {
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", "GET")
@@ -154,6 +179,17 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, cam *cam
 	light := ""
 	if s.camMgr != nil && !cam.UsesTUTK() {
 		light = s.camMgr.LightStream(cam.Name())
+	}
+	if info := cam.GetInfo(); !cam.UsesTUTK() && light == "" && s.gwellSettings(info) != nil {
+		allowSlowReply(w, info)
+		read, err := s.gwellSettings(info).Settings(r.Context(), info.MAC)
+		if err != nil {
+			// 503 stops the page: gwell-proxy did its own retry.
+			writeJSONError(w, http.StatusServiceUnavailable, err.Error())
+			return
+		}
+		writeJSON(w, map[string]any{"status": "ok", "camera": cam.Name(), "settings": camcmd.GwellValues(info, read)})
+		return
 	}
 	if !cam.UsesTUTK() && light == "" {
 		r := s.cloudSettings(cam.GetInfo())

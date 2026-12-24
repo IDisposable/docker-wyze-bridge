@@ -307,6 +307,7 @@ func (s *Server) handleAPICameraAction(w http.ResponseWriter, r *http.Request) {
 			writeJSONError(w, http.StatusBadRequest, "invalid value for "+body.Property)
 			return
 		}
+		allowSlowReply(w, cam.GetInfo())
 		published, err := s.setCameraProperty(cam, body.Property, body.Value)
 		if err != nil {
 			status := http.StatusBadGateway

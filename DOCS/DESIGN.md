@@ -212,7 +212,9 @@ expect it, and it costs 6 bytes per frame.
 ### 4.4 Gwell settings control
 
 gwell-proxy writes the settings of a camera with
-`ModelSpec.GwellLenses` (`GW_DUO` 2 lenses, `GW_GC1` 1 lens). The bridge
+`ModelSpec.GwellLenses` (`GW_DUO` 2 lenses, `GW_GC1` and `GW_BE1` 1 lens).
+`GW_BE1` streams over WebRTC, so its settings session is its only Gwell
+session. The bridge
 sends `night_vision` for such a camera (MQTT `set`, the detail page) to
 `PUT /control/<MAC>/nightvision` on gwell-proxy's loopback port, and
 the other settings in the table below to
@@ -225,7 +227,7 @@ on a GW_DUO. The OG layout is verified on firmware 1.1.0.123.
 account's newest session. A video session stops getting ACKs as soon
 as a newer one opens, so settings never use one. gwell-proxy opens a
 control session (connect, certify, initInfo, no calling), uses it for
-every camera on the account, and closes it 20 s after the last
+every camera on the account, and closes it 45 s after the last
 request. A session takes no new request after 60 s or once a video
 handshake starts. A request that gets no ACK runs once more on a new
 session.
@@ -254,10 +256,20 @@ requests for different cameras run at once on one session.
 | `status_light` | `light.setVal.statusLight` | 1 on, 0 off |
 | `motion_tagging` | `motionDetect.setVal.motionTagging` | One bit per lens: 1 on, 0 off |
 | `motion_sensitivity` | `motionDetect.setVal.sensitivity` | One byte per lens: 1 to 100 |
+| `motion_level` (`GW_BE1` in place of `motion_sensitivity`) | `motionDetect.setVal.sensitivity` | 0 (level 5, the highest) to 4 (level 1) |
+| `wdr` (`GW_BE1`) | `videoSetting.setVal.enableWDR` | 1 on, 0 off |
 | `rotate`, `time_watermark`, `logo_watermark`, `record_sound` | `videoSetting.setVal.` `flip`, `showTimestamp`, `showLogo`, `recordSound` | 1 on, 0 off |
 
 A write can name only these paths (`gwell.NightViewMode`,
-`gwell.Settings`). All but `night_vision` are not tested on a camera.
+`gwell.Settings`). They are verified on the OG, firmware 1.1.0.123. The
+settings of `GW_BE1` are not tested on a camera.
+
+**Read.** The camera page reads the settings when its panel opens. This
+also opens the control session, so the first set does not wait for one.
+The page starts the camera's video at the same time, and a control
+handshake that comes first would delay the picture by 23 s. The read
+thus waits 2 s, and then until each stream with a reader has a frame, 32 s
+at most.
 
 **Set.** gwell-proxy reads the value, writes it when it differs (no
 write and a 501 when the camera's document does not have it), then
@@ -274,6 +286,7 @@ API (loopback only):
 | `GET /control/<MAC>/nightvision?lenses=N` | `{"value":514,"modes":["on","on"]}` |
 | `PUT /control/<MAC>/nightvision` `{"mode":"on","lenses":2}` | `{"before":0,"target":514,"value":514}`; 504 when not confirmed |
 | `PUT /control/<MAC>/setting/<name>` `{"value":1,"lenses":2}` | As `nightvision`; 501 when the camera does not have the setting |
+| `GET /control/<MAC>/settings` | `{"night_vision":2,"irled":1}`: each setting that the camera has, from its first lens |
 | `GET /control/<MAC>/prowritable` | The camera's ProWritable JSON, to find more settings |
 
 `MODEL_OVERRIDES=<MODEL>:gwell_lenses=N` turns the control on for

@@ -342,7 +342,8 @@ type Setting struct {
 var NightViewMode = Setting{group: "videoSetting", prop: "nightViewMode", bits: 8, max: 2}
 
 // Settings are the settings by the name that the bridge uses. 1 is on, or
-// dusk for night_trigger; motion_sensitivity is 1 to 100.
+// dusk for night_trigger; motion_sensitivity is 1 to 100. motion_level is the
+// same property on a GW_BE1: 0 is the highest of five levels.
 var Settings = map[string]Setting{
 	"night_trigger":  {group: "videoSetting", prop: "nightVisionCon", bits: 8, max: 1},
 	"irled":          {group: "light", prop: "iRLight", bits: 8, max: 1},
@@ -350,6 +351,8 @@ var Settings = map[string]Setting{
 	"motion_tagging": {group: "motionDetect", prop: "motionTagging", bits: 1, max: 1},
 
 	"motion_sensitivity": {group: "motionDetect", prop: "sensitivity", bits: 8, min: 1, max: 100},
+	"motion_level":       {group: "motionDetect", prop: "sensitivity", bits: 8, max: 4, oneField: true},
+	"wdr":                {group: "videoSetting", prop: "enableWDR", bits: 1, max: 1, oneField: true},
 	"rotate":             {group: "videoSetting", prop: "flip", bits: 1, max: 1, oneField: true},
 	"time_watermark":     {group: "videoSetting", prop: "showTimestamp", bits: 1, max: 1, oneField: true},
 	"logo_watermark":     {group: "videoSetting", prop: "showLogo", bits: 1, max: 1, oneField: true},
@@ -381,6 +384,9 @@ func (s Setting) With(v, lenses, n int) int {
 	}
 	return v
 }
+
+// First is the value of the first lens in v.
+func (s Setting) First(v int) int { return v & (1<<s.bits - 1) }
 
 // ErrNoSetting is a setting that the camera's document does not have.
 var ErrNoSetting = errors.New("the camera does not have this setting")

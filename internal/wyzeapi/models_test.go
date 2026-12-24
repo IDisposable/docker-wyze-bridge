@@ -384,17 +384,14 @@ func TestGwellLenses(t *testing.T) {
 	maps.Copy(saved, modelRegistry)
 	t.Cleanup(func() { modelRegistry = saved })
 
-	for model, want := range map[string]int{"GW_DUO": 2, "GW_GC1": 1, "GW_BE1": 0, "HL_CAM4": 0} {
+	for model, want := range map[string]int{"GW_DUO": 2, "GW_GC1": 1, "GW_BE1": 1, "GW_GC2": 0, "HL_CAM4": 0} {
 		if got := (CameraInfo{Model: model}).GwellLenses(); got != want {
 			t.Errorf("%s: %d, want %d", model, got, want)
 		}
 	}
-	if errs := ApplyModelOverrides("GW_BE1:gwell_lenses=1"); len(errs) != 0 {
-		t.Fatal(errs)
-	}
 	be1 := CameraInfo{Model: "GW_BE1"}
-	if be1.GwellLenses() != 1 || !be1.IsWebRTCStreamer() {
-		t.Errorf("override: lenses %d webrtc %v", be1.GwellLenses(), be1.IsWebRTCStreamer())
+	if errs := ApplyModelOverrides("GW_BE1:gwell_lenses=0"); len(errs) != 0 || be1.GwellLenses() != 0 || !be1.IsWebRTCStreamer() {
+		t.Errorf("override: %v lenses %d webrtc %v", errs, be1.GwellLenses(), be1.IsWebRTCStreamer())
 	}
 	if errs := ApplyModelOverrides("GW_BE1:gwell_lenses=3"); len(errs) != 1 {
 		t.Errorf("gwell_lenses=3: %v", errs)

@@ -53,7 +53,8 @@ type Local interface {
 type Gwell interface {
 	SetNightVision(ctx context.Context, mac string, lenses int, mode wyzectl.NightVisionMode) error
 	// SetSetting writes a setting of CameraInfo.HasGwellSetting: 1 is on
-	// or dusk, 0 is off or dark; a sensitivity is 1 to 100.
+	// or dusk, 0 is off or dark; motion_sensitivity is 1 to 100, and
+	// motion_level 0 (highest) to 4.
 	SetSetting(ctx context.Context, mac string, lenses int, name string, value int) error
 }
 
@@ -349,7 +350,7 @@ func (s *Sender) Set(ctx context.Context, t Target, property, raw string, applie
 			mark()
 		}
 	}
-	if spec.gwell != nil && s.Gwell != nil && !tutk && t.Info.GwellLenses() > 0 {
+	if spec.gwell != nil && s.Gwell != nil && !tutk && t.Info.HasGwellSetting(property) {
 		tried = true
 		if err := spec.gwell(ctx, s.Gwell, t.Info, v); err != nil {
 			errs = append(errs, fmt.Errorf("gwell: %w", err))

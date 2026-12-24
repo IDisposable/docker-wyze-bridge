@@ -734,6 +734,10 @@ main.settings { max-width: 960px; }
 .control:last-child { border-bottom: none; }
 .control-label { font-size: 0.86rem; color: var(--text-dim); }
 .camera-controls .prop-btn.active, .prop-btn.active, .act-btn.active { border-color: var(--accent-bright); color: var(--accent-bright); font-weight: 600; }
+/* A Gwell camera takes 10 s or more to confirm a setting. */
+.camera-controls button.sending, .act-btn.sending { animation: sending 1s ease-in-out infinite alternate; }
+@keyframes sending { from { opacity: 1; } to { opacity: 0.4; } }
+@media (prefers-reduced-motion: reduce) { .camera-controls button.sending, .act-btn.sending { animation: none; opacity: 0.6; } }
 .camera-controls button.sent, .act-btn.sent { background: var(--success); color: #fff; }
 .camera-controls button.failed, .act-btn.failed { background: var(--error); color: #fff; }
 .prop-num { display: flex; gap: 0.4rem; align-items: center; }

@@ -65,5 +65,5 @@ the camera. Left to do:
 - **Doorbell V1** (`WYZEDB3`,
   [#101](https://github.com/IDisposable/docker-wyze-bridge/issues/101),
   [#168](https://github.com/IDisposable/docker-wyze-bridge/issues/168)).
-  Streams since 5.8.0, but quality `hd` gave 640x480. The go2rtc fork now
-  asks for 1728x1296. Needs a test of that size and of `sd`.
+  Confirmed in the 5.9.0 edge build: quality `hd` is 1728x1296. Quality `sd`
+  is not tested.

@@ -75,10 +75,20 @@ func (c *Client) SetNightVision(ctx context.Context, mac string, lenses int, mod
 }
 
 // SetSetting writes the setting name on every lens of camera mac: 1 is on
-// or dusk, 0 is off or dark; motion_sensitivity is 1 to 100. It returns nil only when the
-// camera shows the new value.
+// or dusk, 0 is off or dark; motion_sensitivity is 1 to 100 and
+// motion_level 0 to 4. It returns nil only when the camera shows the new
+// value.
 func (c *Client) SetSetting(ctx context.Context, mac string, lenses int, name string, value int) error {
 	return c.put(ctx, mac, "setting/"+url.PathEscape(name), map[string]any{"value": value, "lenses": lenses})
+}
+
+// Settings reads the settings of camera mac by the names of SetSetting, with
+// night_vision 0 auto, 1 off and 2 on. A setting that the camera does not
+// have is absent.
+func (c *Client) Settings(ctx context.Context, mac string) (map[string]int, error) {
+	var out map[string]int
+	err := c.do(ctx, http.MethodGet, mac, "settings", nil, &out)
+	return out, err
 }
 
 func (c *Client) put(ctx context.Context, mac, path string, body any) error {
@@ -86,12 +96,18 @@ func (c *Client) put(ctx context.Context, mac, path string, body any) error {
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut,
+	return c.do(ctx, http.MethodPut, mac, path, data, nil)
+}
+
+func (c *Client) do(ctx context.Context, method, mac, path string, data []byte, out any) error {
+	req, err := http.NewRequestWithContext(ctx, method,
 		c.base+"/control/"+url.PathEscape(mac)+"/"+path, bytes.NewReader(data))
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Content-Type", "application/json")
+	if data != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return fmt.Errorf("gwellctl: %w", err)
@@ -106,6 +122,11 @@ func (c *Client) put(ctx context.Context, mac, path string, body any) error {
 			e.Error = string(data)
 		}
 		return fmt.Errorf("gwellctl: %s %s: %d %s", path, mac, resp.StatusCode, e.Error)
+	}
+	if out != nil {
+		if err := json.Unmarshal(data, out); err != nil {
+			return fmt.Errorf("gwellctl: %s %s: %w", path, mac, err)
+		}
 	}
 	return nil
 }

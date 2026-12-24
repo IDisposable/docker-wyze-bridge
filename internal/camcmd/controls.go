@@ -88,6 +88,10 @@ func (c Control) Switch() bool {
 
 var onOffOptions = []Option{{Value: "on", Label: "On"}, {Value: "off", Label: "Off"}}
 
+// motionLevels is the highest motion_level. The camera counts from 0, the
+// highest, down to the lowest.
+const motionLevels = 5
+
 // Controls are the settings of a camera in the order of the panel.
 var Controls = []Control{
 	{Property: "night_vision", Label: "Night vision", Group: Picture, Options: []Option{
@@ -105,11 +109,13 @@ var Controls = []Control{
 	{Property: "rotate", Label: "Rotate 180\u00b0", Group: Picture, Options: onOffOptions, Icon: "mdi:rotate-3d-variant"},
 	{Property: "time_watermark", Label: "Date and time", Group: Picture, Options: onOffOptions, Icon: "mdi:clock-outline"},
 	{Property: "logo_watermark", Label: "Logo", Group: Picture, Options: onOffOptions, Icon: "mdi:watermark"},
+	{Property: "wdr", Label: "Wide dynamic range", Group: Picture, Options: onOffOptions, Icon: "mdi:hdr"},
 	{Property: "bitrate", Label: "Bitrate", Group: Picture, Min: 1, Max: 1000, Unit: "kbps"},
 	{Property: "fps", Label: "FPS", Group: Picture, Min: 1, Max: 30},
 
 	{Property: "motion_detection", Label: "Motion detection", Group: Motion, Options: onOffOptions},
 	{Property: "motion_sensitivity", Label: "Motion sensitivity", Group: Motion, Min: 1, Max: 100, Unit: "%", Icon: "mdi:motion-sensor"},
+	{Property: "motion_level", Label: "Motion sensitivity", Group: Motion, Min: 1, Max: motionLevels, Icon: "mdi:motion-sensor"},
 	{Property: "motion_tagging", Label: "Motion tagging", Group: Motion, Options: onOffOptions},
 	{Property: "motion_tracking", Label: "Motion tracking", Group: Motion, Options: onOffOptions, Icon: "mdi:radar"},
 	{Property: "sound_detection", Label: "Sound detection", Group: Motion, Options: onOffOptions, Icon: "mdi:ear-hearing"},
@@ -146,6 +152,11 @@ func init() {
 		"motion_sensitivity": percentSetting("motion_sensitivity"),
 		"sound_sensitivity":  percentSetting("sound_sensitivity"),
 		"rotate":             {parse: parseWord, gwell: gwellSetting("rotate")},
+		"wdr":                {parse: parseWord, gwell: gwellSetting("wdr")},
+		"motion_level": {parse: parseNumber(1, motionLevels),
+			gwell: func(ctx context.Context, g Gwell, info wyzeapi.CameraInfo, v value) error {
+				return g.SetSetting(ctx, info.MAC, info.GwellLenses(), "motion_level", motionLevels-v.n)
+			}},
 		"motion_tracking": {parse: parseWord, models: panModels,
 			local: func(ctx context.Context, l Local, cam string, v value) error {
 				return l.SetMotionTracking(ctx, cam, v.n == 1)
@@ -244,6 +255,34 @@ func ParamValues(params map[string]any) map[string]string {
 		// The camera's scale is 1 to 255.
 		if n, ok := paramInt(params[id]); ok && n >= 1 && n <= 255 {
 			out[name] = strconv.Itoa((n*100 + 254) / 255)
+		}
+	}
+	return out
+}
+
+// GwellValues turns the settings that gwell-proxy read into the published
+// values of the settings that the camera takes over Gwell.
+func GwellValues(info wyzeapi.CameraInfo, read map[string]int) map[string]string {
+	out := map[string]string{}
+	for name, n := range read {
+		if !info.HasGwellSetting(name) {
+			continue
+		}
+		words := []string{"off", "on"}
+		switch name {
+		case "motion_sensitivity":
+			out[name] = strconv.Itoa(n)
+			continue
+		case "motion_level":
+			out[name] = strconv.Itoa(motionLevels - n)
+			continue
+		case "night_vision":
+			words = []string{"auto", "off", "on"}
+		case "night_trigger":
+			words = []string{string(wyzectl.NightTriggerDark), string(wyzectl.NightTriggerDusk)}
+		}
+		if n >= 0 && n < len(words) {
+			out[name] = words[n]
 		}
 	}
 	return out

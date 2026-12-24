@@ -107,7 +107,7 @@ var modelRegistry = map[string]ModelSpec{
 	// Gwell P2P route. The Doorbell Pro is the exception: it streams over
 	// WebRTC. Its Gwell session gives video too (FW 1.0.77), but only
 	// through Wyze's relay when the bridge does not find its LAN IP.
-	"GW_BE1":  {Name: "Doorbell Pro", IsGwell: true, IsWebRTCStreamer: true, IsDoorbell: true, Battery: true},
+	"GW_BE1":  {Name: "Doorbell Pro", IsGwell: true, IsWebRTCStreamer: true, IsDoorbell: true, Battery: true, GwellLenses: 1},
 	"AN_RDB1": {Name: "Doorbell Pro 2", IsGwell: true, IsWebRTCStreamer: true, IsDoorbell: true},
 	// The Doorbell Duo connects over WebRTC but sends no media.
 	"GW_DBD": {Name: "Doorbell Duo", IsGwell: true, IsGwellP2P: true, IsDoorbell: true, Battery: true},
@@ -453,10 +453,17 @@ func (c CameraInfo) IsTutkStreamer() bool {
 // HasGwellSetting says whether gwell-proxy can write the setting on a
 // camera with GwellLenses.
 func (c CameraInfo) HasGwellSetting(name string) bool {
+	if c.GwellLenses() == 0 {
+		return false
+	}
+	doorbell := c.Model == "GW_BE1"
 	switch name {
-	case "night_vision", "night_trigger", "irled", "status_light", "motion_tagging",
-		"rotate", "time_watermark", "logo_watermark", "record_sound", "motion_sensitivity":
-		return c.GwellLenses() > 0
+	case "night_vision", "time_watermark", "logo_watermark", "record_sound":
+		return true
+	case "wdr", "motion_level":
+		return doorbell
+	case "night_trigger", "irled", "status_light", "motion_tagging", "rotate", "motion_sensitivity":
+		return !doorbell
 	}
 	return false
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"testing"
 
@@ -444,6 +445,45 @@ func TestSettingsOverGwell(t *testing.T) {
 	}
 }
 
+func TestDoorbellProSettings(t *testing.T) {
+	g := &fakeGwell{}
+	s := &Sender{Gwell: g, Log: zerolog.Nop()}
+	door := Target{Name: "door", Info: wyzeapi.CameraInfo{Model: "GW_BE1", MAC: "AABB"}}
+	for _, set := range [][2]string{{"wdr", "on"}, {"motion_level", "5"}, {"motion_level", "1"}} {
+		if _, err := send(t, s, door, set[0], set[1]); err != nil {
+			t.Errorf("%v: %v", set, err)
+		}
+	}
+	want := []string{"AABB:1 wdr=1", "AABB:1 motion_level=0", "AABB:1 motion_level=4"}
+	if !slices.Equal(g.calls, want) {
+		t.Errorf("calls %v\nwant %v", g.calls, want)
+	}
+	// Both names are the same property on the camera, with other scales.
+	for _, name := range []string{"motion_sensitivity", "irled"} {
+		if _, err := send(t, s, door, name, "1"); !errors.Is(err, ErrNoRoute) {
+			t.Errorf("%s on GW_BE1: %v", name, err)
+		}
+	}
+	for _, level := range []string{"0", "6"} {
+		if _, ok := Parse("motion_level", level); ok {
+			t.Errorf("motion_level %s is accepted", level)
+		}
+	}
+}
+
+func TestGwellValues(t *testing.T) {
+	read := map[string]int{"night_vision": 2, "night_trigger": 1, "irled": 0, "wdr": 1, "motion_level": 1, "motion_sensitivity": 1, "other": 1}
+	for model, want := range map[string]map[string]string{
+		"GW_BE1": {"night_vision": "on", "wdr": "on", "motion_level": "4"},
+		"GW_GC1": {"night_vision": "on", "night_trigger": "dusk", "irled": "off", "motion_sensitivity": "1"},
+		"GW_GC2": {},
+	} {
+		if got := GwellValues(wyzeapi.CameraInfo{Model: model}, read); !maps.Equal(got, want) {
+			t.Errorf("%s: %v, want %v", model, got, want)
+		}
+	}
+}
+
 func TestNightVisionOverGwell(t *testing.T) {
 	l, g := &fakeLocal{}, &fakeGwell{}
 	s := &Sender{Local: l, Gwell: g, Log: zerolog.Nop()}
@@ -464,9 +504,9 @@ func TestNightVisionOverGwell(t *testing.T) {
 	if _, err := send(t, s, duo, "hor_flip", "on"); !errors.Is(err, ErrNoRoute) {
 		t.Errorf("flip on Duo: %v", err)
 	}
-	door := Target{Name: "door", Info: wyzeapi.CameraInfo{Model: "GW_BE1"}}
+	door := Target{Name: "door", Info: wyzeapi.CameraInfo{Model: "AN_RDB1"}}
 	if _, err := send(t, s, door, "night_vision", "on"); !errors.Is(err, ErrNoRoute) {
-		t.Errorf("night vision on GW_BE1: %v", err)
+		t.Errorf("night vision on AN_RDB1: %v", err)
 	}
 	if _, err := send(t, s, tutk, "night_vision", "auto"); err != nil || len(g.calls) != 0 || len(l.calls) != 1 {
 		t.Errorf("TUTK: err %v gwell %v local %v", err, g.calls, l.calls)

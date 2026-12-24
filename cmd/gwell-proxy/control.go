@@ -36,7 +36,7 @@ const (
 
 // Variables so tests can shorten them.
 var (
-	ctlIdle          = 20 * time.Second
+	ctlIdle          = 45 * time.Second // someone who changes one setting often changes the next
 	ctlConfirmDelay  = 3 * time.Second
 	ctlConfirmWindow = 15 * time.Second
 )

@@ -318,15 +318,16 @@
         try { return localStorage.getItem(key); } catch (e) { return null; }
     }
 
-    // Reads the camera's TUTK settings over its live session. The page's
-    // player opens that session, so a 409 (no session yet) or a 502 (the
-    // session failed) is tried again a few times.
+    // Reads the camera's settings. A TUTK camera gives them over its live
+    // session. The page's player opens that session, so a 409 (no session
+    // yet) or a 502 (the session failed) is tried again a few times.
     function loadSettings() {
         const box = document.querySelector('.camera-controls');
         const note = document.getElementById('settings-state');
         if (!box || !note) return;
         const cam = box.getAttribute('data-cam');
         let tries = 0;
+        note.textContent = 'Reading the current values...';
         function read() {
             fetch(B + '/api/cameras/' + cam + '/settings')
                 .then(function(resp) {
@@ -362,6 +363,7 @@
         const cam = btn.getAttribute('data-cam');
         const title = btn.getAttribute('title');
         btn.disabled = true;
+        btn.classList.add('sending');
         fetch(B + '/api/cameras/' + cam + '/' + action, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -387,6 +389,7 @@
                 btn.setAttribute('title', err.message);
             })
             .finally(function() {
+                btn.classList.remove('sending');
                 setTimeout(function() {
                     btn.classList.remove('sent', 'failed');
                     if (title === null) btn.removeAttribute('title'); else btn.setAttribute('title', title);

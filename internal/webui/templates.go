@@ -240,7 +240,7 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 		"Speak": protocolFor(snap.Info, snap.ForceWebRTC) == "tutk" && s.cfg.Go2RTCURL == "",
 		// Home, pan cruise and photo are TUTK commands only.
 		"TUTKSettings": protocolFor(snap.Info, snap.ForceWebRTC) == "tutk",
-		"Readback":     paths.TUTK || s.cloudSettings(snap.Info) != nil,
+		"Readback":     paths.TUTK || s.gwellSettings(snap.Info) != nil || s.cloudSettings(snap.Info) != nil,
 		"Tabs":         s.settingsTabs(snap, paths),
 		"Power":        s.cloud != nil,
 		"PowerState":   snap.Info.Power,

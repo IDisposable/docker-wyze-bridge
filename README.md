@@ -335,8 +335,9 @@ entities:
 | Status light, IR LED, motion tagging | TUTK cameras, the devicemgmt models with no `GW_` code, the OG and the Cam Pan Duo. No IR LED on Floodlight Pro | the camera's TUTK session, the Wyze cloud for a devicemgmt model, or a Gwell control session |
 | Auto night vision turns on at dusk / dark | A TUTK camera that reports the setting (V3, V4), when the live view is open. Also the Pan v4, Bulb Cam Pan, V4 Lite, OG and Cam Pan Duo | the camera's TUTK session, the Wyze cloud, or a Gwell control session |
 | IR range (far / near / off) | A TUTK camera that reports far and near IR LEDs, when the live view is open | the camera's TUTK session |
-| Night vision (auto / on / off) | TUTK cameras, the devicemgmt models with no `GW_` code, the OG and the Cam Pan Duo | TUTK, the Wyze cloud for a devicemgmt model, or a Gwell control session (some seconds, up to about a minute) |
-| Date and time, logo, record sound, motion sensitivity | The same cameras as the status light. No motion sensitivity on the V1, Outdoor Cam, Outdoor Cam v2 and Doorbell V1 | the camera's TUTK session, the Wyze cloud, or a Gwell control session |
+| Night vision (auto / on / off) | TUTK cameras, the devicemgmt models with no `GW_` code, the OG, the Cam Pan Duo and the Doorbell Pro | TUTK, the Wyze cloud for a devicemgmt model, or a Gwell control session (some seconds, up to about a minute) |
+| Date and time, logo, record sound, motion sensitivity | The same cameras as the status light, and the Doorbell Pro (sensitivity 1 to 5). No motion sensitivity on the V1, Outdoor Cam, Outdoor Cam v2 and Doorbell V1 | the camera's TUTK session, the Wyze cloud, or a Gwell control session |
+| Wide dynamic range | The Doorbell Pro | a Gwell control session |
 | Sound detection, sound sensitivity | TUTK cameras but the V1, Outdoor Cam, Outdoor Cam v2 and Doorbell V1. The Pan v4 and Bulb Cam Pan have only the sensitivity | the camera's TUTK session, or the Wyze cloud |
 | Rotate 180 degrees | Lake cameras but the Battery Video Doorbell, the Floodlight Pro, the OG and the Cam Pan Duo | the Wyze cloud or a Gwell control session |
 | Motion detection | TUTK cameras, and all cameras through the cloud | TUTK first, then the Wyze cloud |
@@ -357,8 +358,11 @@ entities:
 The devicemgmt models are the newer cameras that take their cloud
 commands from another Wyze service: the Lake cameras, Battery Cam Pro,
 Floodlight Pro, and each `GW_` camera but the Doorbell Pro. A camera that
-does not have a setting gives an error for it. Most of these commands are
-not tested on a camera yet; reports are welcome.
+does not have a setting gives an error for it. Most of the commands for these
+models are not tested on a camera yet; reports are welcome.
+
+The V3, the V4 and the OG are tested. A setting on the OG takes about 10
+seconds, and longer when the bridge has just connected to a Gwell camera.
 
 A change made here goes to the camera's MQTT state topic, so Home
 Assistant stays in step. Green means the camera took the command, red

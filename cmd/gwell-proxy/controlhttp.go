@@ -20,11 +20,14 @@ import (
 //	    504 the same body with "error" when no read showed the value
 //	PUT /control/{cam}/setting/{name}  {"value":1,"lenses":2}
 //	    replies as nightvision; 501 when the camera does not have it
+//	GET /control/{cam}/settings  {"night_vision":2,"irled":1}
+//	    each setting that the camera has, from its first lens
 //	GET /control/{cam}/prowritable  the camera's ProWritable JSON
 //
 // mode is auto, on or off. name is a key of gwell.Settings, with value 0
-// or 1, or 1 to 100 for motion_sensitivity. lenses is how many lenses the camera has (1 or 2, default 1); a
-// set changes all of them.
+// or 1, 1 to 100 for motion_sensitivity, or 0 to 4 for motion_level.
+// lenses is how many lenses the camera has (1 or 2, default 1); a set
+// changes all of them.
 const (
 	ctlGetCap = 60 * time.Second
 	ctlSetCap = 90 * time.Second
@@ -36,6 +39,7 @@ func (p *proxy) controlRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /control/{cam}/nightvision", p.getNightView)
 	mux.HandleFunc("PUT /control/{cam}/nightvision", p.putNightView)
 	mux.HandleFunc("PUT /control/{cam}/setting/{name}", p.putSetting)
+	mux.HandleFunc("GET /control/{cam}/settings", p.getSettings)
 	mux.HandleFunc("GET /control/{cam}/prowritable", p.getProWritable)
 }
 
@@ -129,7 +133,7 @@ func (p *proxy) putSetting(w http.ResponseWriter, r *http.Request) {
 	}{Value: -1, Lenses: 1}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&req); err != nil ||
 		!setting.Takes(req.Value) || req.Lenses < 1 || req.Lenses > 2 {
-		writeJSONError(w, http.StatusBadRequest, "value must be 0 or 1, or 1 to 100 for a sensitivity; lenses 1 or 2")
+		writeJSONError(w, http.StatusBadRequest, "value is out of range, or lenses is not 1 or 2")
 		return
 	}
 	p.set(w, r, id, setting, req.Lenses, req.Value)
@@ -149,6 +153,70 @@ func (p *proxy) set(w http.ResponseWriter, r *http.Request, id string, setting g
 	default:
 		writeJSON(w, http.StatusOK, res)
 	}
+}
+
+// getSettings is for a page that opens. The page starts the camera's video at
+// the same time, and a control handshake before the video's would delay the
+// picture by handshakeGap, so the read waits for the video.
+func (p *proxy) getSettings(w http.ResponseWriter, r *http.Request) {
+	id, ok := controlCam(w, r)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), ctlGetCap+videoGrace+videoWait)
+	defer cancel()
+	if !p.waitVideo(ctx) {
+		return
+	}
+	js, err := p.ctl.ProWritable(ctx, id)
+	if err != nil {
+		writeControlError(w, err)
+		return
+	}
+	out := map[string]int{}
+	if v, err := gwell.NightViewMode.Read(js); err == nil {
+		out["night_vision"] = gwell.NightViewMode.First(v)
+	}
+	for name, s := range gwell.Settings {
+		if v, err := s.Read(js); err == nil {
+			out[name] = s.First(v)
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// Variables so tests can shorten them.
+var (
+	videoGrace = 2 * time.Second  // for a reader to attach
+	videoWait  = 30 * time.Second // for the first frame
+)
+
+// waitVideo waits until no stream with a reader is before its first frame.
+// It returns false when ctx ends, and true after videoWait at the latest: a
+// camera that is off must not stop the settings of the others.
+func (p *proxy) waitVideo(ctx context.Context) bool {
+	end := time.Now().Add(videoGrace + videoWait)
+	for wait := videoGrace; ; wait = videoGrace / 4 {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(wait):
+		}
+		if !p.videoStarting() || time.Now().After(end) {
+			return true
+		}
+	}
+}
+
+func (p *proxy) videoStarting() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, h := range p.hubs {
+		if since := h.stats.activeSince.Load(); since != 0 && h.stats.lastData.Load() < since {
+			return true
+		}
+	}
+	return false
 }
 
 func (p *proxy) getProWritable(w http.ResponseWriter, r *http.Request) {

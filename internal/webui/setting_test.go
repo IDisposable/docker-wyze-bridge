@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -134,6 +135,39 @@ func TestHandleSettings_Cloud(t *testing.T) {
 	srv.cloud = settingsCloud{fakeCloud: &fakeCloud{}, err: errors.New("cloud down")}
 	if code, _ := get("pan4"); code != http.StatusServiceUnavailable {
 		t.Errorf("cloud error: %d", code)
+	}
+}
+
+type readGwell struct {
+	nopGwell
+	read map[string]int
+	err  error
+}
+
+func (g readGwell) Settings(context.Context, string) (map[string]int, error) { return g.read, g.err }
+
+func TestHandleSettings_Gwell(t *testing.T) {
+	srv, _ := testServer(t)
+	injectCam(srv, "door", "GW_BE1")
+	get := func() (int, string) {
+		w := httptest.NewRecorder()
+		srv.handleAPICameraAction(w, httptest.NewRequest("GET", "/api/cameras/door/settings", nil))
+		return w.Code, w.Body.String()
+	}
+	srv.gwell = readGwell{read: map[string]int{"motion_level": 0, "wdr": 1}}
+	if code, body := get(); code != http.StatusOK || !strings.Contains(body, `"motion_level":"5"`) || !strings.Contains(body, `"wdr":"on"`) {
+		t.Errorf("door: %d %s", code, body)
+	}
+	w := httptest.NewRecorder()
+	srv.handleCameraPage(w, httptest.NewRequest("GET", "/camera/door", nil))
+	for _, want := range []string{`id="settings-state"`, `data-property="motion_level"`, `data-property="wdr"`} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Errorf("the page has no %s", want)
+		}
+	}
+	srv.gwell = readGwell{err: errors.New("no reply")}
+	if code, _ := get(); code != http.StatusServiceUnavailable {
+		t.Errorf("error: %d", code)
 	}
 }
 

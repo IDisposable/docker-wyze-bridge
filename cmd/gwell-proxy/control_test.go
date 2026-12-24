@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/gwell/upstream/gwell"
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 )
 
 // fakeConn is one control session. The camera shows a written value
@@ -256,6 +257,48 @@ func waitClosed(t *testing.T, c *fakeConn) {
 	}
 }
 
+// A settings read waits for the first frame of a stream that starts.
+func TestSettingsWaitForVideo(t *testing.T) {
+	fastControl(t)
+	grace, wait := videoGrace, videoWait
+	videoGrace, videoWait = 20*time.Millisecond, 5*time.Second
+	t.Cleanup(func() { videoGrace, videoWait = grace, wait })
+
+	o := &fakeOpener{conns: []*fakeConn{newFakeConn(2, 0)}}
+	h := newHub("SETTLE", nil, time.Second, 20)
+	h.stats.setActive(time.Now())
+	t.Cleanup(func() { h.stats.setActive(time.Time{}) })
+	p := &proxy{ctl: newControlBroker(o.open), hubs: map[string]*hub{"SETTLE": h}}
+
+	reply := make(chan string, 1)
+	go safe.Call("settings", func() {
+		w := httptest.NewRecorder()
+		p.routes().ServeHTTP(w, httptest.NewRequest("GET", "/control/cam1/settings", nil))
+		reply <- w.Body.String()
+	})
+	select {
+	case body := <-reply:
+		t.Fatalf("read before the video: %s", body)
+	case <-time.After(150 * time.Millisecond):
+	}
+	h.stats.add(1)
+	select {
+	case body := <-reply:
+		if strings.TrimSpace(body) != `{"irled":0,"night_vision":2}` {
+			t.Fatalf("settings %s", body)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("no reply after the first frame")
+	}
+
+	// A camera that never sends a frame does not block the read for good.
+	videoWait = 50 * time.Millisecond
+	h.stats.setActive(time.Now().Add(time.Hour))
+	if !p.waitVideo(context.Background()) {
+		t.Fatal("no end to the wait")
+	}
+}
+
 func TestControlHTTP(t *testing.T) {
 	fastControl(t)
 	c := newFakeConn(0x0102, 0)
@@ -297,6 +340,8 @@ func TestControlHTTP(t *testing.T) {
 		{"motion_sensitivity", `{"value":0}`, 400},
 		{"motion_sensitivity", `{"value":101}`, 400},
 		{"motion_sensitivity", `{"value":40}`, 501},
+		{"motion_level", `{"value":5}`, 400},
+		{"wdr", `{"value":1}`, 501},
 		{"turnOff", `{"value":1}`, 404},
 	} {
 		if code, body := do("PUT", "/control/cam1/setting/"+tc.name, tc.body); code != tc.code {

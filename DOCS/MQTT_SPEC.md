@@ -182,6 +182,8 @@ A Lake pan camera has only `cruise_point` and `motion_tracking`.
 | `time_watermark`, `logo_watermark`, `record_sound` | `on` / `off` | Local K10072, K10076, K10332 |
 | `sound_detection` | `on` / `off` | Local K10256. Not on `WYZEC1`, `WYZEDB3`, `WVOD1`, `HL_WCO2` |
 | `motion_sensitivity`, `sound_sensitivity` | integer 1 to 100 | Local K10206, K10256. Not on `WYZEC1`, `WYZEDB3`, `WVOD1`, `HL_WCO2` |
+| `motion_level` | integer 1 to 5, 5 the most sensitive | Gwell, `GW_BE1` only |
+| `wdr` | `on` / `off` | Gwell, `GW_BE1` only |
 | `rotate` | `on` / `off` | Cloud or Gwell only. A TUTK camera has `hor_flip` and `ver_flip` |
 | `spotlight_brightness` | integer 1 to 100 | `HL_CFL2` and `HL_BC`: local K10790. `HL_CAM4`: cloud `P1067` |
 | `siren_light` | `on` / `off` | `HL_CFL2` and `HL_BC`: local K10790 |
@@ -220,7 +222,9 @@ and motion detection as in wyzeapy and jfarmer08/wyze-api):
 A camera with `gwell_lenses` (`GW_GC1`, `GW_DUO`) takes `night_vision`,
 `night_trigger`, `irled`, `status_light`, `motion_tagging`,
 `motion_sensitivity`, `rotate`, `time_watermark`, `logo_watermark` and
-`record_sound` over a Gwell control session (DESIGN.md 4.4). `HL_BC` streams
+`record_sound` over a Gwell control session (DESIGN.md 4.4). `GW_BE1` takes
+`night_vision`, `time_watermark`, `logo_watermark`, `record_sound`, `wdr` and
+`motion_level` over the same session. `HL_BC` streams
 over WebRTC and takes the local commands, with the siren, on its
 `<cam>_tutk` stream. A Lake camera takes `spotlight` and `alarm`
 on its live session too: `HL_PAN4` the light from firmware 4.70.0.920,
@@ -450,8 +454,8 @@ Confidence rating per command family:
 | SET `spotlight` (on/off) | K10646 | HW-verified: WYZEC3L | Silent no-op on plain V3 |
 | SET `spotlight` (`HL_CAM4`) | K10822 | HW-verified: HL_CAM4 4.52.17.26 | JSON body. K10646, K10790, K12060 and cloud writes to `P1056` or `P1063` have no effect |
 | SET `spotlight` (`HL_CFL2`, `HL_BC`) | K10790 | Third party: `HL_CFL2` (jdeath), `HL_BC` (SecKatie/ha-wyzeapi#1038). Not tested with this bridge | JSON body |
-| SET `time_watermark`, `logo_watermark`, `record_sound` | K10072, K10076, K10332 | Not tested with this bridge | 1=on, 2=off |
-| SET `motion_sensitivity`, `sound_detection`, `sound_sensitivity` | K10206, K10256 | Not tested with this bridge | `[state, sensitivity]`; 0 keeps the sensitivity |
+| SET `time_watermark`, `logo_watermark`, `record_sound` | K10072, K10076, K10332 | HW-verified: V3 4.36.17.43, V4 4.52.17.26 | 1=on, 2=off |
+| SET `motion_sensitivity`, `sound_detection`, `sound_sensitivity` | K10206, K10256 | HW-verified: V3 4.36.17.43, V4 4.52.17.26 | `[state, sensitivity]`; 0 keeps the sensitivity |
 | SET `spotlight_brightness`, `siren_light` (`HL_CFL2`, `HL_BC`) | K10790 | Not tested with this bridge | JSON body |
 | SET `siren` (on/off) | K10630 | HW-verified: V3 | See safety note below |
 | CMD `take_photo` | K10058 | HW-verified: V3 | |
