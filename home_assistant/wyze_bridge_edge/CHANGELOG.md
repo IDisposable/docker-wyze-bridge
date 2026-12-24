@@ -24,8 +24,9 @@ Edge builds are numbered `5.9.0-edgeYYYYMMDDHHMM`.
 	for this, you can turn it on again.
 - **Siren of the Bulb Cam Pan**, when **Siren** is on in the options. It
 	works only while the camera's stream runs. Not tested on hardware yet.
-- **Camera controls for more cameras**. These are not tested on a camera
-	yet. If a control does not work, tell us the model and the firmware:
+- **Camera controls for more cameras**. The controls of the OG are tested.
+	If a control on another model does not work, tell us the model and the
+	firmware:
 	- Siren, power, notifications and Reboot on the Cam Pan Duo, Cam Pan
 		Lite, Window Cam, OG Light, OG v2 and Window Bird Cam. The Doorbell
 		Duo has no siren. The spotlight of the Cam Pan Duo.
@@ -43,12 +44,20 @@ Edge builds are numbered `5.9.0-edgeYYYYMMDDHHMM`.
 - **Camera settings panel**: the camera page has a bar below the video, and
 	its **Camera settings** button opens a panel with tabs. You see the
 	video while you change a setting, and you do not scroll. The pan and
-	tilt pad is on its own tab.
+	tilt pad is on its own tab. A button pulses until the camera confirms the
+	setting.
+- **Faster settings on the OG and the Cam Pan Duo**: the panel now shows the
+	current values of these cameras. It connects to the camera's settings when
+	it opens, so a change does not have to wait for that. A change still takes
+	about 10 seconds, because the camera reports it late.
 - **New camera settings**, on the page, in MQTT and in Home Assistant. A
-	camera shows only the ones that it takes. These are not tested on a
-	camera yet:
+	camera shows only the ones that it takes. They are tested on the V3, the
+	V4 and the OG:
 	- Date and time on the picture, the Wyze logo, recorded sound, and the
 		sensitivity of motion detection on most cameras.
+	- Motion sensitivity (1 to 5), wide dynamic range, night vision, date
+		and time, logo and recorded sound on the Doorbell Pro. Not tested on
+		a doorbell yet.
 	- Sound detection and its sensitivity on cameras such as the V3 and V4.
 	- Rotate 180 degrees on most Lake cameras, the Floodlight Pro, the OG
 		and the Cam Pan Duo.
