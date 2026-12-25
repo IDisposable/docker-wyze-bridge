@@ -16,8 +16,11 @@ Edge builds are numbered `5.9.1-edgeYYYYMMDDHHMM`.
 - **Colors of the Cam Pan Duo**
 	([#218](https://github.com/IDisposable/docker-wyze-bridge/issues/218)):
 	the picture was green and magenta in Chrome on macOS, because the camera
-	sends wrong color values. The bridge corrects them. Not tested in Chrome
-	on macOS yet.
+	sends wrong color values. The bridge corrects them.
+- **Alerts with no picture**
+	([#219](https://github.com/IDisposable/docker-wyze-bridge/issues/219)):
+	the bridge refused the picture or clip of an alert when Wyze sent it
+	with a generic file type. It now looks at the file itself.
 
 ## 5.9.0-edge
 
