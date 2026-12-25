@@ -136,7 +136,8 @@ type Config struct {
 	StateDir string
 
 	// Webhooks
-	WebhookURLs string // comma-separated URLs
+	WebhookURLs     string // comma-separated URLs
+	CameraMapConfig string // optional file for a separate, allowlisted discovery export
 
 	// Debugging
 	LogLevel        zerolog.Level
@@ -317,7 +318,8 @@ func Load() (*Config, error) {
 		StateDir: env("STATE_DIR", "/config"),
 
 		// Webhooks
-		WebhookURLs: env("WEBHOOK_URLS", ""),
+		WebhookURLs:     env("WEBHOOK_URLS", ""),
+		CameraMapConfig: env("CAMERA_MAP_CONFIG", ""),
 
 		// Debugging
 		LogLevel:        parseLogLevel(env("LOG_LEVEL", "info")),
