@@ -175,8 +175,9 @@ func RegisterModel(model string, spec ModelSpec) {
 // Flag names (case-insensitive): name, is_gwell, is_gwell_p2p,
 // is_webrtc, is_pan, is_doorbell, port_sweep, no_webrtc, gwell_lenses,
 // stacked_lenses, is_lake, lake_resolution, lake_codec, lake_sealed,
-// lake_wakeup, is_battery. Returns a slice of (model, err) for entries that failed to parse so the caller can log them; the
-// successful entries are applied regardless.
+// lake_wakeup, is_battery. Returns a slice of (model, err) for entries
+// that failed to parse so the caller can log them; the successful
+// entries are applied regardless.
 func ApplyModelOverrides(raw string) []ModelOverrideError {
 	var errs []ModelOverrideError
 	for entry := range strings.SplitSeq(raw, ";") {

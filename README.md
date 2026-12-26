@@ -265,8 +265,9 @@ not send H.265, `lake_wakeup=true` for a battery camera, and
 `lake_sealed=true` for a camera that ignores plain commands and gives no
 video.
 
-`MODEL_OVERRIDES=<MODEL>:is_battery=true` adds the battery level sensor to a
-model that the bridge does not know as a battery camera.
+`MODEL_OVERRIDES=<MODEL>:is_battery=true` treats a model that the bridge does
+not know as a battery camera: it adds the battery level sensor, and the
+rules below apply.
 
 ### Battery cameras
 

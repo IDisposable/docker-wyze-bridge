@@ -476,7 +476,8 @@ configuration:
           `gwell_lenses` sets night vision over a Gwell control session.
           `stacked_lenses` splits a Gwell picture that has two lenses.
           `is_lake` streams over Wyze's Agora service and has priority over
-          the other paths. `is_battery` adds a battery level sensor. Not set,
+          the other paths. `is_battery` adds a battery level sensor
+          and leaves the camera asleep until you play it. Not set,
           `port_sweep`, `no_webrtc`,
           `gwell_lenses`, `stacked_lenses`, `is_lake`, the `lake_` options and
           `is_battery` keep the built-in value. See DEVELOPER.md, "Adding a
@@ -552,9 +553,10 @@ configuration:
           is_battery:
             name: Battery Camera
             description: >-
-              Show the battery level in Home Assistant. On for the Outdoor,
-              Outdoor V2, Battery Cam Pro, Solar Cam Pan, Doorbell Pro and
-              Doorbell Duo
+              Show the battery level in Home Assistant, and leave the camera
+              asleep until you play it. On for the Outdoor, Outdoor V2,
+              Battery Cam Pro, Solar Cam Pan, Battery Video Doorbell,
+              Doorbell Pro, Doorbell Duo and ME_BTC
 
   go2rtc:
     name: go2rtc
