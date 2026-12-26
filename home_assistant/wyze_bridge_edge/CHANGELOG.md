@@ -1,8 +1,8 @@
 # Changelog
 
-## 5.9.1-edge
+## 5.10.0-edge
 
-Edge builds are numbered `5.9.1-edgeYYYYMMDDHHMM`.
+Edge builds are numbered `5.10.0-edgeYYYYMMDDHHMM`.
 
 **Changes**
 
@@ -26,8 +26,9 @@ Edge builds are numbered `5.9.1-edgeYYYYMMDDHHMM`.
 	[#177](https://github.com/IDisposable/docker-wyze-bridge/issues/177)):
 	`<cam_name>_lens1` is the top lens and `<cam_name>_lens2` the bottom
 	lens. Each one has its own dashboard tile, RTSP stream, snapshot, Home
-	Assistant camera and ONVIF device. `<cam_name>` still has the two
-	lenses in one picture. The bridge converts the video of a lens while
+	Assistant camera and ONVIF device. The dashboard shows the two lens
+	tiles in place of the one tile. The stream `<cam_name>` still has the
+	two lenses in one picture. The bridge converts the video of a lens while
 	someone watches its stream, which uses CPU; the dashboard does not need
 	this. Set **One Camera for Each Lens** to off if you do not want them.
 	Not tested on a real Cam Pan Duo yet; tell us how it works. If you have
@@ -54,9 +55,11 @@ Edge builds are numbered `5.9.1-edgeYYYYMMDDHHMM`.
 	the dashboard shows the last picture of a battery camera and a **Play**
 	button, and does not start the video by itself. Interval snapshots
 	leave the camera out, unless the **Cameras** list of the snapshots has
-	it. If your doorbell is on wires, open its page in the WebUI and set
-	**Camera settings**, **Bridge**, **Play by itself** to On to get the old
-	behavior.
+	it or you set **Scheduled snapshots** to On for the camera. If your
+	doorbell is on wires, set **Play by itself** to On to get the old
+	behavior. The two settings are on the camera's page in the WebUI, in
+	**Camera settings**, **Bridge**. The camera's **Wake by Itself** option
+	in the add-on does the same as **Play by itself**.
 - **Bridge settings on the camera's page**: **Camera settings** has a
 	**Bridge** tab to change the play, snapshot, audio, record, substream,
 	lens and pan/tilt direction options of a camera with no restart of the

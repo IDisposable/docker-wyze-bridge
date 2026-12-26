@@ -3,7 +3,7 @@
 **Snapshot:** 2026-12-26 (UTC). 5.9.0 is the latest release.
 
 **Repository:** [IDisposable/docker-wyze-bridge](https://github.com/IDisposable/docker-wyze-bridge)
-**Scope:** 11 open issues and 2 open PRs.
+**Scope:** 7 open issues and 3 open PRs.
 
 This document sorts the backlog. It does not approve a merge. Check the current diff and tests before you take a change.
 
@@ -35,6 +35,7 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 | #177 | Pan Duo gives both lenses over Gwell (5.8.0). The open reports are in #218. |
 | #203 | Pan v1 on TUTK SDK 3.1.10 (5.8.0). The reporter confirmed it. |
 | #213 | OG spotlight switch and state (5.8.0). |
+| #219 | Alert pictures and clips with a generic content type (5.10.0). |
 | #60, #81, #90, #97, #103, #105, #124, #131, #136, #137, #140, #188, #210 | Closed. |
 
 ## Open PRs
@@ -42,20 +43,20 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 | PR | Base | Author | Recommendation |
 |---|---|---|---|
 | [#167](https://github.com/IDisposable/docker-wyze-bridge/pull/167) | `dev` | KTheMan | **Wait for AlexxIT/go2rtc#2637.** microSD download through an external helper. #2637 is on the `sd-download` branch of the go2rtc fork, not on `edge`. |
-| [#221](https://github.com/IDisposable/docker-wyze-bridge/pull/221) | `dev` | jaxzin | **Do not merge as it is.** Sends camera names and MAC addresses to one receiver over mutual TLS. It refuses each `GW_` device ID, its failures have no reason in the log, and `TestEdgeAddonMapsEveryEnvVar` fails. MQTT `<topic>/<cam>/camera_info` already has the MAC, IP address and model. Ask what is missing there. |
+| [#221](https://github.com/IDisposable/docker-wyze-bridge/pull/221) | `dev` | jaxzin | **Do not merge as it is.** Sends camera names and MAC addresses to one receiver over mutual TLS. It refuses each `GW_` device ID, its failures have no reason in the log, and `TestEdgeAddonMapsEveryEnvVar` fails. MQTT `<topic>/<cam>/camera_info` already has the MAC, IP address and model. The review of 2026-12-26 asks what is missing there. |
+| [#224](https://github.com/IDisposable/docker-wyze-bridge/pull/224) | `dev` | IDisposable (Copilot) | **Close.** It does nothing without #221, and it conflicts with `dev`. |
 
 ## Actionable issues
 
 | Issue | Next step |
 |---|---|
 | [#144](https://github.com/IDisposable/docker-wyze-bridge/issues/144) | Floodlight V2 discovery timeout. The port sweep is in 5.4.0, and #132 confirmed it. The camera uses WebRTC until the sweep finds the port, which is what the issue asks for. A test was asked for on 2026-12-20. Close in January 2027 if the reporter does not answer. |
-| [#218](https://github.com/IDisposable/docker-wyze-bridge/issues/218) | Gwell reports from racketier. The first connection and the colors are corrected, and the reporter confirmed both on 5.9.1-edge. Left: the 5 s wait after the network detect probe, which needs a test on a camera; and two Gwell sessions on one camera, which the bridge cannot change. |
-| [#216](https://github.com/IDisposable/docker-wyze-bridge/issues/216) | V4 and two Pan v2 on another network. On 5.9.0 all three give video over the internet, and the picture is not squished. Left: a test of the ONVIF stop, which the bridge now sends in order and tries again (5.9.1). The login page that the reporter asks for is `BRIDGE_AUTH`. |
-| [#219](https://github.com/IDisposable/docker-wyze-bridge/issues/219) | Alert pictures and clips with a generic content type. Corrected in 5.9.1. Close when the edge build is out. |
-| [#220](https://github.com/IDisposable/docker-wyze-bridge/issues/220) | Night vision for one lens of a `GW_DUO` in one write: the `modes` field (5.9.1). Left: a test on a camera. |
-| [#222](https://github.com/IDisposable/docker-wyze-bridge/issues/222) | A camera for each lens of a `GW_DUO` (`SPLIT_LENSES`, 5.9.1). Left: a test on a camera, and the CPU load of two lens streams. |
-| [#223](https://github.com/IDisposable/docker-wyze-bridge/issues/223) | Pan v3 directions follow the picture (`PTZ_INVERT_<CAM>`, 5.9.1). Left: a test on an upright and an upside-down camera. The reporter must remove the swap in their Home Assistant automations. |
-| [#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170) | Closed. The new requests in it are done in 5.9.1: battery cameras stay asleep (`AUTO_WAKE_<CAM>`), and Stop stays across a restart. Left: the picture size of a `GW_DBD`, to know if `stacked_lenses=2` applies. |
+| [#218](https://github.com/IDisposable/docker-wyze-bridge/issues/218) | Gwell reports from racketier. The first connection and the colors are corrected, and the reporter confirmed both on an edge build. Left: the 5 s wait after the network detect probe, which needs a test on a camera; and two Gwell sessions on one camera, which the bridge cannot change. |
+| [#216](https://github.com/IDisposable/docker-wyze-bridge/issues/216) | V4 and two Pan v2 on another network. On 5.9.0 all three give video over the internet, and the picture is not squished. Left: a test of the ONVIF stop, which the bridge now sends in order and tries again (5.10.0). The login page that the reporter asks for is `BRIDGE_AUTH`. |
+| [#220](https://github.com/IDisposable/docker-wyze-bridge/issues/220) | Closed. Night vision for one lens of a `GW_DUO` in one write: the `modes` field (5.10.0). Left: a test on a camera. |
+| [#222](https://github.com/IDisposable/docker-wyze-bridge/issues/222) | Closed. A camera for each lens of a `GW_DUO` (`SPLIT_LENSES`, 5.10.0). Left: a test on a camera, and the CPU load of two lens streams. |
+| [#223](https://github.com/IDisposable/docker-wyze-bridge/issues/223) | Closed. Pan v3 directions follow the picture (`PTZ_INVERT_<CAM>`, 5.10.0). Left: a test on an upright and an upside-down camera. The reporter must remove the swap in their Home Assistant automations. |
+| [#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170) | Closed. The new requests in it are done in 5.10.0: battery cameras stay asleep (`AUTO_WAKE_<CAM>`), and Stop stays across a restart. Left: the picture size of a `GW_DBD`, to know if `stacked_lenses=2` applies. |
 
 ## Model requests
 
@@ -64,7 +65,7 @@ Do not add a model without hardware evidence: discovery metadata, firmware and l
 | Issue | Model | Evidence in the issue | Test to ask for |
 |---|---|---|---|
 | [#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184) | Indoor Cam Pan (`WYZECPANL`) | Firmware 2.1.0.136, no RTSP option. No log. | A `LOG_LEVEL=debug` discovery line, for the real model code: `WYZECPANL` is the store number. It is probably `GW_PANOG` (Cam Pan Lite), which 5.8.0 streams over Gwell. |
-| [#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162) | `ME_DB1` doorbell | Firmware 1.0.1.2388. The Lake session starts and two uids have sound, but there is no video. | `lake_codec=h264` for `ME_DB1` in the model overrides (5.9.1), with a charged battery. |
+| [#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162) | `ME_DB1` doorbell | Firmware 1.0.1.2388. The Lake session starts and two uids have sound, but there is no video. | `lake_codec=h264` for `ME_DB1` in the model overrides (5.10.0), with a charged battery. |
 | [#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141) | `ME_WCO3` Solar Cam Pan | Video (H.265), pan and tilt, night vision and the status light work on 5.8.0. The live view stayed still in the browser, which probably does not play H.265. | The reporter tests 5.9.0 after the holidays: the live view with the H.264 substream, the battery level and the sound. |
 | [#80](https://github.com/IDisposable/docker-wyze-bridge/issues/80) | Battery video doorbell | No model code, no log. The user runs Docker with a `:go` image. | Probably `ME_DB1` (#162), which streams over Lake since 5.8.0. Ask for a test, or for a `LOG_LEVEL=debug` discovery line with the model code. |
 
