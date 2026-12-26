@@ -130,3 +130,42 @@ func TestConfigBuilder_SubstreamPresets(t *testing.T) {
 		t.Errorf("YAML has no preset:\n%s", data)
 	}
 }
+
+func TestConfigBuilder_LensPresets(t *testing.T) {
+	b := NewConfigBuilder("info", "", "")
+	b.SetLensPresets(true)
+	presets := b.Build().FFmpeg
+	for name, crop := range map[string]string{"h264/lens1of2": "-vf crop=iw:ih/2:0:ih*0/2", "h264/lens2of2": "-vf crop=iw:ih/2:0:ih*1/2"} {
+		if args := presets[name]; !strings.Contains(args, crop) || !strings.Contains(args, "libx264") {
+			t.Errorf("%s = %q, want %q", name, args, crop)
+		}
+	}
+	if got, want := LensSource("yard", 2), "ffmpeg:yard#video=h264/lens2of2#audio=copy"; got != want {
+		t.Errorf("LensSource = %q, want %q", got, want)
+	}
+}
+
+// go2rtc refuses a file with two ffmpeg sections.
+func TestWriteConfig_MergesTheOperatorsFFmpeg(t *testing.T) {
+	b := NewConfigBuilder("info", "", "")
+	b.SetLensPresets(true)
+	b.AppendRawYAML("ffmpeg:\n  bin: /opt/ffmpeg\n  h264/lens2of2: mine\npublish:\n  cam: rtmp://example/live\n")
+	path := filepath.Join(t.TempDir(), "go2rtc.yaml")
+	if err := b.WriteConfig(path); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		FFmpeg  map[string]string `yaml:"ffmpeg"`
+		Publish map[string]string `yaml:"publish"`
+	}
+	if err := yaml.Unmarshal(data, &got); err != nil {
+		t.Fatalf("%v in\n%s", err, data)
+	}
+	if got.FFmpeg["bin"] != "/opt/ffmpeg" || got.FFmpeg["h264/lens2of2"] != "mine" || got.FFmpeg["h264/lens1of2"] == "" || got.Publish["cam"] == "" {
+		t.Errorf("config = %+v", got)
+	}
+}

@@ -98,6 +98,10 @@ services:
             # - SUBSTREAM=true
             # - SUBSTREAM_WIDTH=640
             # - SUBSTREAM_CODEC_PAN_V4=h264
+            # A Cam Pan Duo has a stream for each lens, <cam>_lens1 and
+            # <cam>_lens2. Each one is an ffmpeg encode while watched
+            # outside the WebUI.
+            # - SPLIT_LENSES=false
 
             # ── MQTT (optional) ──────────────────────────────────
             # Any of the below MQTT_* implies MQTT_ENABLED=true.
@@ -212,7 +216,7 @@ services:
             #   MODEL[:flag=value]*[;MODEL:flag=value,...]
             # Flags: name, is_gwell, is_gwell_p2p, is_webrtc,
             # is_pan, is_doorbell, port_sweep, no_webrtc, gwell_lenses,
-            # is_lake, lake_resolution, lake_sealed, lake_wakeup, is_battery.
+            # stacked_lenses, is_lake, lake_resolution, lake_sealed, lake_wakeup, is_battery.
             # - MODEL_OVERRIDES=HL_CAM4:is_webrtc=true;GW_NEW:name=Made-up Cam,is_webrtc=true
 
             # ── Camera discovery cadence ─────────────────────────

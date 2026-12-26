@@ -180,6 +180,10 @@ type Config struct {
 	// substream presets, so a WebRTC substream is always a copy.
 	noSubstreamPresets bool
 
+	// SplitLenses adds a <cam>_lens<N> stream for each lens of a camera
+	// that sends the pictures of its lenses in one picture.
+	SplitLenses bool
+
 	// ONVIF server: one device per camera, all on ONVIFPort under
 	// /onvif/<cam_name>/. ONVIFUsername empty means the stream or
 	// bridge user (cmd/wyze-bridge/onvif.go).
@@ -210,6 +214,7 @@ type CamOverride struct {
 	SubstreamWidth *int    // per-camera SUBSTREAM_WIDTH_<CAM>; 0 is off
 	SubstreamCodec *string // per-camera SUBSTREAM_CODEC_<CAM>; "none" is off
 	Substream      *bool   // per-camera SUBSTREAM_<CAM>
+	SplitLenses    *bool   // per-camera SPLIT_LENSES_<CAM>
 }
 
 // Load reads configuration from environment variables, Docker secrets,
@@ -344,6 +349,7 @@ func Load() (*Config, error) {
 		SubstreamWidth:      EvenWidth(envInt("SUBSTREAM_WIDTH", 0)),
 		SubstreamCodec:      env("SUBSTREAM_CODEC", ""),
 		Substream:           envBool("SUBSTREAM", false),
+		SplitLenses:         envBool("SPLIT_LENSES", true),
 		ONVIFEnabled:        envBool("ONVIF_ENABLED", false),
 		ONVIFPort:           envInt("ONVIF_PORT", 8600),
 		ONVIFCameraPorts:    envBool("ONVIF_CAMERA_PORTS", false),
@@ -499,6 +505,18 @@ func (c *Config) CamSubstream(camName string) bool {
 	return c.Substream
 }
 
+// CamSplitLenses says whether each lens of the camera gets a stream of its
+// own. The streams need a go2rtc preset.
+func (c *Config) CamSplitLenses(camName string) bool {
+	if c.noSubstreamPresets {
+		return false
+	}
+	if ov := c.CamOverrides[normalizeCamName(camName)]; ov.SplitLenses != nil {
+		return *ov.SplitLenses
+	}
+	return c.SplitLenses
+}
+
 // MaxSubstreamWidth caps SUBSTREAM_WIDTH. The preset's 1.2 Mbps and
 // 15 fps limits make a larger width cost CPU for no gain.
 const MaxSubstreamWidth = 1280
@@ -559,8 +577,8 @@ func (c *Config) SubstreamPresets() bool {
 	return !c.noSubstreamPresets
 }
 
-// DisableSubstreams turns off the substreams that need a go2rtc
-// preset, for a go2rtc the bridge does not configure.
+// DisableSubstreams turns off the substreams and lens streams that need a
+// go2rtc preset, for a go2rtc the bridge does not configure.
 func (c *Config) DisableSubstreams() {
 	c.noSubstreamPresets = true
 	c.SubstreamWidth = 0

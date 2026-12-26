@@ -174,15 +174,18 @@ func (s *Server) proxyGet(w http.ResponseWriter, r *http.Request, go2rtc *go2rtc
 	proxy.ServeHTTP(w, r)
 }
 
-// streamCamera returns the camera that stream src belongs to: src, or
-// for its substream the camera without the suffix. "" when it is no
-// camera's stream.
+// streamCamera returns the camera that stream src belongs to: src, or for
+// its substream or the stream of a lens the camera without the suffix. ""
+// when it is no camera's stream.
 func (s *Server) streamCamera(src string) string {
 	if s.camMgr.GetCamera(src) != nil {
 		return src
 	}
 	if base, ok := strings.CutSuffix(src, go2rtcmgr.SubstreamSuffix); ok && s.camMgr.HasSubstream(base) {
 		return base
+	}
+	if cam, _, ok := s.camMgr.LensStream(src); ok {
+		return cam.Name()
 	}
 	return ""
 }

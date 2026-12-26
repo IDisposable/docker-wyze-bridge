@@ -50,6 +50,10 @@ type ModelSpec struct {
 	// setting, which gwell-proxy writes over a Gwell control session.
 	// 0 is no Gwell settings.
 	GwellLenses int
+	// StackedLenses: over Gwell, the camera sends the pictures of this many
+	// lenses in one picture, from top to bottom. 0 is one picture for each
+	// lens, or one lens.
+	StackedLenses int
 	// IsLake: streams over Agora RTC, which Wyze calls Lake. It has
 	// priority over the other path flags.
 	IsLake bool
@@ -122,8 +126,9 @@ var modelRegistry = map[string]ModelSpec{
 	"GW_WC":    {Name: "Window Cam", IsGwell: true, IsGwellP2P: true},
 	"GW_PANOG": {Name: "Cam Pan Lite", IsGwell: true, IsGwellP2P: true, IsPan: true},
 	// Both routes work on GW_DUO. Gwell gives the two lenses in one
-	// 2304x2592 picture.
-	"GW_DUO":  {Name: "Cam Pan Duo", IsGwell: true, IsGwellP2P: true, IsPan: true, GwellLenses: 2},
+	// 2304x2592 picture. WebRTC gives a small picture of one lens in the
+	// picture of the other.
+	"GW_DUO":  {Name: "Cam Pan Duo", IsGwell: true, IsGwellP2P: true, IsPan: true, GwellLenses: 2, StackedLenses: 2},
 	"WVOD1":   {Name: "Outdoor", Battery: true},
 	"HL_WCO2": {Name: "Outdoor V2", Battery: true},
 	"AN_RSCW": {Name: "Battery Cam Pro", Battery: true},
@@ -162,7 +167,8 @@ func RegisterModel(model string, spec ModelSpec) {
 //
 // Flag names (case-insensitive): name, is_gwell, is_gwell_p2p,
 // is_webrtc, is_pan, is_doorbell, port_sweep, no_webrtc, gwell_lenses,
-// is_lake, lake_resolution, lake_sealed, lake_wakeup, is_battery.
+// stacked_lenses, is_lake, lake_resolution, lake_sealed, lake_wakeup,
+// is_battery.
 // Returns a slice of (model, err)
 // for entries that failed to parse so the caller can log them; the
 // successful entries are applied regardless.
@@ -228,6 +234,12 @@ func ApplyModelOverrides(raw string) []ModelOverrideError {
 					entryErr = true
 				}
 				spec.GwellLenses = n
+			case "stacked_lenses":
+				if v != "0" && v != "2" {
+					errs = append(errs, ModelOverrideError{Entry: entry, Err: fmt.Errorf("stacked_lenses %q is not 0 or 2", v)})
+					entryErr = true
+				}
+				spec.StackedLenses, _ = strconv.Atoi(v)
 			default:
 				errs = append(errs, ModelOverrideError{Entry: entry, Err: fmt.Errorf("unknown flag %q", k)})
 				entryErr = true
@@ -473,6 +485,12 @@ func (c CameraInfo) HasGwellSetting(name string) bool {
 // setting; 0 when the bridge sends it no settings over Gwell.
 func (c CameraInfo) GwellLenses() int {
 	return ModelSpecFor(c.Model).GwellLenses
+}
+
+// StackedLenses is the number of lens pictures in the camera's Gwell
+// picture, from top to bottom; 0 when it is one picture.
+func (c CameraInfo) StackedLenses() int {
+	return ModelSpecFor(c.Model).StackedLenses
 }
 
 // IsPanCam returns true if this is a pan/tilt camera.

@@ -120,7 +120,7 @@ configure the path, the bridge routes based on the model.
 | Wyze Cam Pan v4 | `HL_PAN4` | Lake (Agora) | Confirmed, 4K HEVC ([#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161), see [Lake cameras](#lake-cameras-hl_pan4-hl_bcp-me_wco3)) |
 | Wyze Bulb Cam Pan | `HL_BCP` | Lake (Agora) | Confirmed, 2K HEVC ([#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161)) |
 | Wyze Solar Cam Pan | `ME_WCO3` | Lake (Agora) | Confirmed ([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)) |
-| Wyze Cam Pan Duo | `GW_DUO` | Gwell P2P / WebRTC | Confirmed ([#177](https://github.com/IDisposable/docker-wyze-bridge/issues/177)): both lenses in one 2304x2592 picture. `MODEL_OVERRIDES=GW_DUO:is_webrtc=true` selects WebRTC |
+| Wyze Cam Pan Duo | `GW_DUO` | Gwell P2P / WebRTC | Confirmed ([#177](https://github.com/IDisposable/docker-wyze-bridge/issues/177)): both lenses in one 2304x2592 picture, and a [stream for each lens](#cameras-with-two-lenses). `MODEL_OVERRIDES=GW_DUO:is_webrtc=true` selects WebRTC |
 | Wyze Cam Pan Lite | `GW_PANOG` | Gwell P2P | Not tested yet |
 | Wyze Cam Outdoor | `WVOD1` | TUTK via base station | Should work |
 | Wyze Cam Outdoor V2 | `HL_WCO2` | TUTK | Should work |
@@ -672,7 +672,8 @@ Turn it on in one of these places:
   **Enable ONVIF**. The add-on uses the option names in the table.
 
 A camera with a substream (`SUBSTREAM`, `SUBSTREAM_WIDTH`, `SUBSTREAM_CODEC`) is two devices:
-`<camera_name>` and `<camera_name>_sub`.
+`<camera_name>` and `<camera_name>_sub`. A camera with two lenses also has
+`<camera_name>_lens1` and `<camera_name>_lens2`.
 
 How to add a camera depends on what your NVR accepts:
 
@@ -906,6 +907,7 @@ RTSP_URL_COOP=rtsp://user:password@192.168.1.20:554/stream0  # video from the ca
 SUBSTREAM_WIDTH_DOORBELL=480  # substream width for this camera, 0 = none
 SUBSTREAM_CODEC_PAN_V4=h264   # full-size H.264 substream, or none
 SUBSTREAM_GARAGE=true      # SD channel substream for this camera
+SPLIT_LENSES_YARD=false    # no stream for each lens of this camera
 ```
 
 With audio off, a TUTK or Lake camera's stream has no audio track and no
@@ -1055,10 +1057,37 @@ SUBSTREAM_WIDTH_DOORBELL=480  # a transcode for a WebRTC doorbell
 SUBSTREAM_CODEC_PAN_V4=h264   # full-size H.264 for an H.265 camera
 ```
 
+#### Cameras with two lenses
+
+A Cam Pan Duo sends the pictures of its two lenses one above the other.
+The bridge also serves each lens as a camera:
+
+| Stream | Picture |
+|---|---|
+| `<cam>` | The two lenses, 2304x2592 |
+| `<cam>_lens1` | The top lens, 2304x1296 |
+| `<cam>_lens2` | The bottom lens, 2304x1296 |
+
+Each lens has its own dashboard tile, RTSP, HLS and WebRTC stream,
+snapshot (`/api/snapshot/<cam>_lens1`), MQTT thumbnail, Home Assistant
+camera and ONVIF device. The controls and settings are those of the
+camera. Recordings and the snapshot files have the full picture.
+
+go2rtc makes a lens stream with ffmpeg (H.264, at most 8 Mbps) only while
+it has a viewer, and each lens costs one encode. The camera keeps one
+connection. The dashboard tiles, the camera page and the snapshots cut the
+full picture themselves and need no encode. `SPLIT_LENSES=false` turns the
+lens streams and tiles off, and `SPLIT_LENSES_<CAM>=false` does so for one
+camera.
+
+There are no lens streams when the camera streams over WebRTC, because one
+lens is then a small picture in the other, and none with `GO2RTC_URL`. For
+another Gwell model that sends two lenses one above the other, use
+`MODEL_OVERRIDES=<MODEL>:stacked_lenses=2`, and tell us the model.
+
 **Verbatim YAML escape hatch** — appended after the managed
-section. Use for anything the knobs above don't cover. With
-substreams on, the managed section has an `ffmpeg:` key, so do not put
-one here:
+section. Use for anything the knobs above don't cover. An `ffmpeg:`
+section is merged with the presets of the bridge; your values win:
 
 ```bash
 GO2RTC_EXTRA_YAML="publish:

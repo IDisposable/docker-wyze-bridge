@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -81,29 +82,35 @@ func (s *Server) handleDashboardYAML(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(&b, "            name: %s\n", e.name)
 	}
 
-	for _, cam := range s.camMgr.Cameras() {
-		info := cam.GetInfo()
-		nick := info.Nickname
-		if nick == "" {
-			nick = cam.Name()
-		}
-		uid := "wyze_" + info.MAC
-
+	// card shows the picture of id, which is a camera or one lens, with the
+	// controls of the camera.
+	card := func(title, id, mac string) {
 		fmt.Fprintln(&b, "      - type: picture-glance")
-		fmt.Fprintf(&b, "        title: %s\n", yamlQuote(nick))
+		fmt.Fprintf(&b, "        title: %s\n", yamlQuote(title))
 		// A generic stream camera plays live; the MQTT camera has stills only.
-		if live, ok := registry[haEntityKey("camera", s.streamCams.EntryID(info.MAC))]; ok {
+		if live, ok := registry[haEntityKey("camera", s.streamCams.EntryID(id))]; ok {
 			fmt.Fprintf(&b, "        camera_image: %s\n", live)
 			fmt.Fprintln(&b, "        camera_view: live")
 		} else {
-			fmt.Fprintf(&b, "        camera_image: %s\n", entityID("camera", uid))
+			fmt.Fprintf(&b, "        camera_image: %s\n", entityID("camera", "wyze_"+id))
 		}
+		uid := "wyze_" + mac
 		fmt.Fprintln(&b, "        show_state: false")
 		fmt.Fprintln(&b, "        entities:")
 		fmt.Fprintf(&b, "          - entity: %s\n", entityID("switch", uid+"_recording"))
 		fmt.Fprintln(&b, "            icon: mdi:record-rec")
 		fmt.Fprintf(&b, "          - entity: %s\n", entityID("switch", uid+"_audio"))
 		fmt.Fprintf(&b, "          - entity: %s\n", entityID("select", uid+"_quality"))
+	}
+	for _, cam := range s.camMgr.Cameras() {
+		info := cam.GetInfo()
+		lenses := s.camMgr.Lenses(cam)
+		for _, l := range lenses {
+			card(cmp.Or(info.Nickname, cam.Name())+l.Suffix, mqtt.LensID(info.MAC, l), info.MAC)
+		}
+		if len(lenses) == 0 {
+			card(cmp.Or(info.Nickname, cam.Name()), info.MAC, info.MAC)
+		}
 	}
 
 	fmt.Fprintln(&b, "      - type: markdown")

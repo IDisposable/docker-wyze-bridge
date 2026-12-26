@@ -21,6 +21,20 @@ Edge builds are numbered `5.9.1-edgeYYYYMMDDHHMM`.
 	([#219](https://github.com/IDisposable/docker-wyze-bridge/issues/219)):
 	the bridge refused the picture or clip of an alert when Wyze sent it
 	with a generic file type. It now looks at the file itself.
+- **A camera for each lens of the Cam Pan Duo**
+	([#222](https://github.com/IDisposable/docker-wyze-bridge/issues/222),
+	[#177](https://github.com/IDisposable/docker-wyze-bridge/issues/177)):
+	`<cam_name>_lens1` is the top lens and `<cam_name>_lens2` the bottom
+	lens. Each one has its own dashboard tile, RTSP stream, snapshot, Home
+	Assistant camera and ONVIF device. `<cam_name>` still has the two
+	lenses in one picture. The bridge converts the video of a lens while
+	someone watches its stream, which uses CPU; the dashboard does not need
+	this. Set **One Camera for Each Lens** to off if you do not want them.
+	Not tested on a real Cam Pan Duo yet; tell us how it works. If you have
+	another camera with two lenses in one picture, try `stacked_lenses` in
+	**Model Overrides**.
+- **Your own `ffmpeg:` section in Extra YAML** now works together with the
+	substreams and the lens streams.
 
 ## 5.9.0-edge
 

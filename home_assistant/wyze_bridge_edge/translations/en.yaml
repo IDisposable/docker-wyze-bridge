@@ -141,6 +141,13 @@ configuration:
           camera, camera.wyze_<mac>_live, with its RTSP stream, so Home
           Assistant cards can play it live. Turning it off does not remove
           them; delete them in Devices & services.
+      split_lenses:
+        name: One Camera for Each Lens
+        description: >-
+          Default on. A Cam Pan Duo sends the pictures of its two lenses in
+          one picture. When on, each lens is also a camera of its own,
+          <camera>_lens1 (top) and <camera>_lens2 (bottom). The stream of a
+          lens uses CPU while someone watches it outside the WebUI.
       options:
         name: Per-Camera Overrides
         description: >-
@@ -194,6 +201,11 @@ configuration:
             description: >-
               Turns the SD channel substream on or off for this camera, in
               place of go2rtc's SD Substream.
+          split_lenses:
+            name: One Camera for Each Lens
+            description: >-
+              Turns the cameras for each lens on or off for this camera, in
+              place of the option for all cameras.
           record_cmd:
             name: Record Command
             description: >-
@@ -448,11 +460,13 @@ configuration:
           the port of a camera that does not answer TUTK discovery on UDP
           32761. `no_webrtc` keeps the camera on TUTK when TUTK fails.
           `gwell_lenses` sets night vision over a Gwell control session.
+          `stacked_lenses` splits a Gwell picture that has two lenses.
           `is_lake` streams over Wyze's Agora service and has priority over
           the other paths. `is_battery` adds a battery level sensor. Not set,
           `port_sweep`, `no_webrtc`,
-          `gwell_lenses`, `is_lake`, the `lake_` options and `is_battery` keep the
-          built-in value. See DEVELOPER.md, "Adding a camera model".
+          `gwell_lenses`, `stacked_lenses`, `is_lake`, the `lake_` options and
+          `is_battery` keep the built-in value. See DEVELOPER.md, "Adding a
+          camera model".
         fields:
           model:
             name: Model Code
@@ -490,6 +504,12 @@ configuration:
             description: >-
               Lens count of the camera's Gwell night vision setting, 0 to
               2. 2 for the Cam Pan Duo (GW_DUO), 1 for the OG (GW_GC1)
+          stacked_lenses:
+            name: Lenses in One Picture
+            description: >-
+              2 when the camera sends the pictures of its two lenses one
+              above the other in one picture, else 0. 2 for the Cam Pan Duo
+              (GW_DUO)
           is_lake:
             name: Lake (Agora)
             description: >-

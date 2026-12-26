@@ -649,7 +649,7 @@ func wireCameraStateChanges(ctx context.Context, cfg *config.Config, camMgr *cam
 		safe.Go(safe.Name{"state mqtt", name}, func() { publishStateMQTT(mqttClient, cam) })
 		safe.Go(safe.Name{"state webhook", name}, func() { sendStateWebhook(ctx, webhookClient, name, snap, newState) })
 		safe.Go("state save", func() { persistState(state, apiClient, cfg.StateDir) })
-		safe.Go(safe.Name{"ha stream camera", name}, func() { ensureHAStreamCamera(ctx, streamCams, cam, newState) })
+		safe.Go(safe.Name{"ha stream camera", name}, func() { ensureHAStreamCamera(ctx, streamCams, camMgr, cam, newState) })
 	})
 
 	// Ignore-list edits persist immediately; a crash between the click
@@ -1054,6 +1054,7 @@ func setupGo2RTC(ctx context.Context, cfg *config.Config, camMgr *camera.Manager
 	configBuilder.SetAPIAuth(cfg.Go2RTCAPIUsername, cfg.Go2RTCAPIPassword)
 	configBuilder.SetSubstreamWidths(cfg.PresetWidths())
 	configBuilder.SetFullSubstream(cfg.FullSubstreams())
+	configBuilder.SetLensPresets(true)
 
 	if cfg.StreamAuth != "" {
 		entries := go2rtcmgr.ParseStreamAuth(cfg.StreamAuth)

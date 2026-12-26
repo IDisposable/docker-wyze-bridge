@@ -67,9 +67,23 @@ func (s *Server) handleAPICameras(w http.ResponseWriter, r *http.Request) {
 	cameras := s.camMgr.Cameras()
 	result := make([]map[string]any, 0, len(cameras))
 	for _, cam := range cameras {
-		result = append(result, cam.StatusJSON())
+		result = append(result, s.cameraJSON(cam))
 	}
 	writeJSON(w, result)
+}
+
+// cameraJSON is the camera's StatusJSON, plus the lenses that have a stream
+// of their own.
+func (s *Server) cameraJSON(cam *camera.Camera) map[string]any {
+	status := cam.StatusJSON()
+	if lenses := s.camMgr.Lenses(cam); len(lenses) > 0 {
+		list := make([]map[string]any, len(lenses))
+		for i, l := range lenses {
+			list[i] = map[string]any{"lens": l.Number, "stream": l.Stream, "nickname": l.Nickname}
+		}
+		status["lenses"] = list
+	}
+	return status
 }
 
 // handleAPIDiscover triggers a bridge-wide Wyze API rediscovery on
@@ -108,7 +122,7 @@ func (s *Server) handleAPICameraAction(w http.ResponseWriter, r *http.Request) {
 
 	if len(parts) == 1 || parts[1] == "" {
 		// GET /api/cameras/{name}
-		writeJSON(w, cam.StatusJSON())
+		writeJSON(w, s.cameraJSON(cam))
 		return
 	}
 
@@ -792,6 +806,11 @@ func (s *Server) handleSnapshot(w http.ResponseWriter, r *http.Request) {
 	// Known cameras only: go2rtc's frame call creates and starts a
 	// stream from whatever source it's given, so an unchecked name
 	// ("rtsp://...", "exec:...") must never reach it.
+	lensCam, lens, isLens := s.camMgr.LensStream(name)
+	if isLens {
+		// The camera's own frame needs no video transcode.
+		name = lensCam.Name()
+	}
 	if s.camMgr.GetCamera(name) == nil {
 		writeJSONError(w, http.StatusNotFound, "camera not found")
 		return
@@ -815,10 +834,20 @@ func (s *Server) handleSnapshot(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusServiceUnavailable, "snapshot unavailable")
 		return
 	}
+	jpeg := c.jpeg
+	if isLens {
+		part, err := lens.Crop(jpeg)
+		if err != nil {
+			s.log.Warn().Err(err).Str("cam", name).Msg("cannot cut the snapshot of a lens")
+			writeJSONError(w, http.StatusServiceUnavailable, "snapshot unavailable")
+			return
+		}
+		jpeg = part
+	}
 
 	w.Header().Set("Content-Type", "image/jpeg")
 	w.Header().Set("Cache-Control", "no-cache")
-	w.Write(c.jpeg)
+	w.Write(jpeg)
 }
 
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
@@ -853,6 +882,10 @@ func (s *Server) handleStreamsM3U8(w http.ResponseWriter, r *http.Request) {
 	for _, cam := range s.camMgr.Cameras() {
 		fmt.Fprintf(w, "#EXTINF:-1,%s\n", cam.GetInfo().Nickname)
 		fmt.Fprintf(w, "rtsp://%s:%d/%s\n", bridgeIP, s.cfg.Go2RTCRTSPPort, cam.Name())
+		for _, l := range s.camMgr.Lenses(cam) {
+			fmt.Fprintf(w, "#EXTINF:-1,%s\n", l.Nickname)
+			fmt.Fprintf(w, "rtsp://%s:%d/%s\n", bridgeIP, s.cfg.Go2RTCRTSPPort, l.Stream)
+		}
 	}
 }
 
@@ -863,8 +896,12 @@ func (s *Server) handleStreamM3U8(w http.ResponseWriter, r *http.Request) {
 	path = strings.TrimPrefix(path, "/stream/")
 	name := strings.TrimSuffix(path, ".m3u8")
 
-	cam := s.camMgr.GetCamera(name)
-	if cam == nil {
+	nickname := ""
+	if cam := s.camMgr.GetCamera(name); cam != nil {
+		nickname = cam.GetInfo().Nickname
+	} else if _, lens, ok := s.camMgr.LensStream(name); ok {
+		nickname = lens.Nickname
+	} else {
 		http.NotFound(w, r)
 		return
 	}
@@ -873,8 +910,8 @@ func (s *Server) handleStreamM3U8(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
 	fmt.Fprintln(w, "#EXTM3U")
 	fmt.Fprintln(w, "#EXT-X-VERSION:3")
-	fmt.Fprintf(w, "#EXTINF:-1,%s\n", cam.GetInfo().Nickname)
-	fmt.Fprintf(w, "rtsp://%s:%d/%s\n", bridgeIP, s.cfg.Go2RTCRTSPPort, cam.Name())
+	fmt.Fprintf(w, "#EXTINF:-1,%s\n", nickname)
+	fmt.Fprintf(w, "rtsp://%s:%d/%s\n", bridgeIP, s.cfg.Go2RTCRTSPPort, name)
 }
 
 func writeJSON(w http.ResponseWriter, data any) {

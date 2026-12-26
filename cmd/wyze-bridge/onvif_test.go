@@ -8,8 +8,29 @@ import (
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/config"
+	"github.com/IDisposable/docker-wyze-bridge/internal/onvif"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 )
+
+// Each lens is a device with its own MAC, and moves the camera's motor.
+func TestONVIFCamerasLenses(t *testing.T) {
+	mgr := camera.NewManager(&config.Config{SplitLenses: true}, nil, nil, zerolog.Nop())
+	mgr.InjectCamera("yard", camera.NewCamera(wyzeapi.CameraInfo{Name: "yard", Nickname: "Yard", Model: "GW_DUO", MAC: "AABBCCDDEEFF", LanIP: "10.0.0.2"}, "hd", true, false))
+
+	macs := map[string]bool{onvif.SubMAC("AABBCCDDEEFF"): true}
+	names := map[string]string{}
+	for _, c := range onvifCameras(&config.Config{}, mgr) {
+		if macs[c.MAC] {
+			t.Errorf("%s: MAC %s is in use", c.Name, c.MAC)
+		}
+		macs[c.MAC] = true
+		names[c.Name] = c.Nickname + "/" + c.PTZName
+	}
+	want := map[string]string{"yard": "Yard/", "yard_lens1": "Yard lens 1/yard", "yard_lens2": "Yard lens 2/yard"}
+	if !maps.Equal(names, want) {
+		t.Errorf("devices %v\nwant %v", names, want)
+	}
+}
 
 func TestONVIFCamerasSubstream(t *testing.T) {
 	t.Setenv("STATE_DIR", t.TempDir())

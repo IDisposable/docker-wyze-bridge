@@ -377,3 +377,18 @@ func TestCamRTSPURL(t *testing.T) {
 		t.Errorf("CamRTSPURL(yard) = %q, want none", u)
 	}
 }
+
+func TestCamSplitLenses(t *testing.T) {
+	t.Setenv("SPLIT_LENSES_GARAGE", "false")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.CamSplitLenses("yard") || cfg.CamSplitLenses("garage") {
+		t.Errorf("yard %v, garage %v, want true false", cfg.CamSplitLenses("yard"), cfg.CamSplitLenses("garage"))
+	}
+	cfg.DisableSubstreams()
+	if cfg.CamSplitLenses("yard") {
+		t.Error("lens streams stay on with a go2rtc that has no presets")
+	}
+}

@@ -38,8 +38,7 @@
 
         eventSource.addEventListener('camera_removed', function(e) {
             const data = JSON.parse(e.data);
-            const card = document.querySelector('[data-cam="' + data.name + '"]');
-            if (card) card.remove();
+            document.querySelectorAll('.camera-card[data-cam="' + data.name + '"]').forEach(function(card) { card.remove(); });
             refreshChips();
         });
 
@@ -47,11 +46,10 @@
             // Only update placeholder <img> for non-streaming cards; streaming
             // cards show live video via <video-rtc> and don't need snapshots.
             const data = JSON.parse(e.data);
-            const img = document.querySelector('.camera-card[data-cam="' + data.name + '"] .camera-preview img');
-            if (img) {
+            document.querySelectorAll('.camera-card[data-cam="' + data.name + '"] .camera-preview img').forEach(function(img) {
                 img.src = B + '/api/snapshot/' + data.name + '?t=' + Date.now();
                 img.style.display = '';
-            }
+            });
         });
 
         eventSource.addEventListener('bridge_status', function(e) {
@@ -140,39 +138,38 @@
         const lv = document.querySelector('.cam-last-video[data-cam="' + data.name + '"]');
         if (lv && data.video === 'live') lv.textContent = 'just now';
         if (data.video === 'live') {
-            const hint = document.querySelector('.lan-hint[data-cam="' + data.name + '"]');
-            if (hint) hint.hidden = true;
+            document.querySelectorAll('.lan-hint[data-cam="' + data.name + '"]').forEach(function(hint) { hint.hidden = true; });
         }
     }
 
     // The hint stays hidden while video is flowing even if the resolver
     // can't see the camera (a VLAN'd camera that streams fine, say).
     function updateLanHint(name, absent, misses) {
-        const hint = document.querySelector('.lan-hint[data-cam="' + name + '"]');
-        if (!hint) return;
         const badge = document.querySelector('.video-badge[data-cam="' + name + '"]');
         const live = badge && badge.classList.contains('live');
-        const n = hint.querySelector('.lan-hint-misses');
-        if (n && typeof misses === 'number') n.textContent = misses;
-        hint.hidden = !(absent && !live);
+        document.querySelectorAll('.lan-hint[data-cam="' + name + '"]').forEach(function(hint) {
+            const n = hint.querySelector('.lan-hint-misses');
+            if (n && typeof misses === 'number') n.textContent = misses;
+            hint.hidden = !(absent && !live);
+        });
     }
 
     function updateCameraState(name, state, quality) {
-        const card = document.querySelector('[data-cam="' + name + '"]');
-        if (!card) return;
-
-        card.setAttribute('data-state', state);
-
-        const badge = card.querySelector('.state-badge');
-        if (badge) {
+        // A camera with two lenses has two cards.
+        document.querySelectorAll('.camera-card[data-cam="' + name + '"]').forEach(function(card) {
+            card.setAttribute('data-state', state);
+            if (state === 'streaming') addPlayer(card);
+        });
+        const badges = document.querySelectorAll('.state-badge[data-cam="' + name + '"]');
+        if (!badges.length) return;
+        badges.forEach(function(badge) {
             // Keep the degraded marker: whether video is arriving is
             // the camera_video event's to say, not this one's.
-            var degraded = badge.classList.contains('degraded');
+            const degraded = badge.classList.contains('degraded');
             badge.textContent = state;
             badge.className = 'state-badge ' + state;
             if (degraded && state === 'streaming') badge.classList.add('degraded');
-        }
-        if (state === 'streaming') addPlayer(card);
+        });
 
         // Update quality on detail page
         const qualityEl = document.getElementById('quality');
@@ -889,7 +886,7 @@
     // sees the same grid.
     function currentOrder() {
         return Array.prototype.map.call(document.querySelectorAll('#camera-grid .camera-card'), function(card) {
-            return card.getAttribute('data-cam');
+            return card.getAttribute('data-tile');
         });
     }
 
@@ -900,7 +897,7 @@
         document.querySelectorAll('#camera-grid .camera-card').forEach(function(card) {
             const preview = card.querySelector('.camera-preview');
             const deg = preview ? parseInt(preview.getAttribute('data-rot') || '0', 10) : 0;
-            if (deg) rot[card.getAttribute('data-cam')] = deg;
+            if (deg) rot[card.getAttribute('data-tile')] = deg;
         });
         return rot;
     }

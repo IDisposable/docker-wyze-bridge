@@ -43,9 +43,10 @@ function page(cams) {
             documentElement: el(),
             addEventListener(type, fn) { if (type === 'DOMContentLoaded') fn(); },
             getElementById: () => null,
-            querySelector: s => s.startsWith('.lan-hint') ? hint
-                : s.startsWith('[data-cam') ? card : null,
-            querySelectorAll: () => [],
+            querySelector: s => s === '[data-cam]' ? card : null,
+            querySelectorAll: s => s.startsWith('.lan-hint[') ? [hint]
+                : s.startsWith('.state-badge[') ? [badge]
+                : s.startsWith('.camera-card[') && s.endsWith(']') ? [card] : [],
         },
     };
     ctx.window = ctx;

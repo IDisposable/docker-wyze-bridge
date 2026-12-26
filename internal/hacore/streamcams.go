@@ -63,6 +63,8 @@ func (m *StreamCameras) EntryID(mac string) string {
 // Camera is what Ensure needs to know about one camera.
 type Camera struct {
 	MAC, Name, Nickname string
+	// Suffix follows the device name, for one lens of a camera.
+	Suffix string
 	// EntityID is the ID to give the new camera entity.
 	EntityID string
 	// Source is the unique_id of the MQTT camera entity. The generic
@@ -195,7 +197,7 @@ func (m *StreamCameras) setup(ctx context.Context, cam Camera, entryID string, c
 	if srcDev != nil {
 		name = cmp.Or(srcDev.NameByUser, srcDev.Name, name)
 	}
-	name = cmp.Or(name, cam.Name) + nameSuffix
+	name = cmp.Or(name, cam.Name) + cam.Suffix + nameSuffix
 	var area string
 	if src != nil {
 		area = src.AreaID

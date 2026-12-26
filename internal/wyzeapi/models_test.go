@@ -414,6 +414,24 @@ func TestGwellLenses(t *testing.T) {
 	}
 }
 
+func TestStackedLenses(t *testing.T) {
+	saved := make(map[string]ModelSpec, len(modelRegistry))
+	maps.Copy(saved, modelRegistry)
+	t.Cleanup(func() { modelRegistry = saved })
+
+	if errs := ApplyModelOverrides("GW_DBD:stacked_lenses=2"); len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	for model, want := range map[string]int{"GW_DUO": 2, "GW_DBD": 2, "GW_GC1": 0} {
+		if got := (CameraInfo{Model: model}).StackedLenses(); got != want {
+			t.Errorf("%s: %d, want %d", model, got, want)
+		}
+	}
+	if errs := ApplyModelOverrides("GW_GC1:stacked_lenses=3"); len(errs) != 1 {
+		t.Errorf("stacked_lenses=3: %v", errs)
+	}
+}
+
 func TestLakeRouting(t *testing.T) {
 	for _, model := range []string{"HL_PAN4", "HL_BCP", "ME_WCO3"} {
 		c := CameraInfo{Model: model}

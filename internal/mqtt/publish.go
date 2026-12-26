@@ -57,6 +57,9 @@ func (c *Client) PublishCameraInfo(cam *camera.Camera) {
 	if c.substream != nil && c.substream(name) {
 		streamInfo["rtsp_sub_url"] = fmt.Sprintf("rtsp://%s:%d/%s_sub", c.bridgeIP, c.rtspPort, name)
 	}
+	for _, l := range c.camMgr.Lenses(cam) {
+		streamInfo[fmt.Sprintf("rtsp_lens%d_url", l.Number)] = fmt.Sprintf("rtsp://%s:%d/%s", c.bridgeIP, c.rtspPort, l.Stream)
+	}
 	data, _ = json.Marshal(streamInfo)
 	c.publish(fmt.Sprintf("%s/%s/stream_info", c.topic, name), string(data), true)
 }
@@ -66,9 +69,22 @@ func (c *Client) PublishPower(camName, power string) {
 	c.publish(fmt.Sprintf("%s/%s/power", c.topic, camName), power, true)
 }
 
-// PublishThumbnail publishes a JPEG snapshot to the camera's thumbnail topic.
+// PublishThumbnail publishes a JPEG snapshot to the camera's thumbnail topic,
+// and the part of each lens to the topic of the lens.
 func (c *Client) PublishThumbnail(camName string, jpeg []byte) {
 	c.publishBytes(fmt.Sprintf("%s/%s/thumbnail", c.topic, camName), jpeg, true)
+	cam := c.camMgr.GetCamera(camName)
+	if cam == nil {
+		return
+	}
+	for _, l := range c.camMgr.Lenses(cam) {
+		part, err := l.Crop(jpeg)
+		if err != nil {
+			c.log.Warn().Err(err).Str("cam", camName).Msg("cannot cut the snapshot of a lens")
+			return
+		}
+		c.publishBytes(fmt.Sprintf("%s/%s/thumbnail", c.topic, l.Stream), part, true)
+	}
 }
 
 // PublishBridgeState publishes the bridge online/offline state.
