@@ -265,7 +265,7 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 		// Home, pan cruise and photo are TUTK commands only.
 		"TUTKSettings": protocolFor(snap.Info, snap.ForceWebRTC) == "tutk",
 		"Readback":     paths.TUTK || s.gwellSettings(snap.Info) != nil || s.cloudSettings(snap.Info) != nil,
-		"Tabs":         s.settingsTabs(snap, paths),
+		"Tabs":         append(s.settingsTabs(snap, paths), settingsTab{Name: "Bridge", Bridge: s.bridgeOptions(cam, snap)}),
 		"Power":        s.cloud != nil,
 		"PowerState":   snap.Info.Power,
 	}
@@ -686,7 +686,7 @@ const cameraHTML = `<!DOCTYPE html>
                 </span>
             </div>
             {{if .HEVC}}
-            <div class="lan-hint" id="hevc-hint" hidden>This camera sends H.265, which this browser does not play. Set Substream Codec to h264 for this camera (<code>SUBSTREAM_CODEC_&lt;CAM&gt;=h264</code>), and this page plays the substream.</div>
+            <div class="lan-hint" id="hevc-hint" hidden>This camera sends H.265, which this browser does not play. In <b>Camera settings</b>, <b>Bridge</b>, set <b>Substream</b> to H.264, and this page plays the substream.</div>
             {{end}}
             {{if .Speak}}
             <div class="speak" data-cam="{{.Name}}">
@@ -796,6 +796,16 @@ const cameraHTML = `<!DOCTYPE html>
                     {{else}}
                     <form class="prop-num" data-cam="{{$.Name}}" data-property="{{.Property}}" autocomplete="off"><input {{if .Color}}type="color"{{else}}type="number" min="{{.Min}}" max="{{.Max}}"{{if .Step}} step="{{.Step}}"{{end}} placeholder="{{.Min}}-{{.Max}}"{{end}} required aria-label="{{.Label}}{{with .Unit}} in {{.}}{{end}}">{{with .Unit}} <small>{{.}}</small>{{end}} <button type="submit">Set</button></form>
                     {{end}}
+                </div>
+                {{end}}
+                {{if .Bridge}}<p class="option-hint">Settings of the bridge for this camera, saved at once. Default uses the bridge's configuration.</p>{{end}}
+                {{range .Bridge}}
+                <div class="control bridge-option">
+                    <span class="control-label">{{.Label}}<small class="option-hint">{{.Hint}}</small></span>
+                    <span class="button-group" role="group" aria-label="{{.Label}}">
+                        {{$o := .}}{{range .Choices}}<button type="button" class="act-btn{{if eq .Value $o.Saved}} active{{end}}" data-cam="{{$.Name}}" data-action="option" data-body='{"option":"{{$o.Name}}","value":"{{.Value}}"}' data-property="option_{{$o.Name}}" data-value="{{.Value}}"{{if $o.Reload}} data-reload{{end}}>{{.Label}}</button>
+                        {{end}}
+                    </span>
                 </div>
                 {{end}}
                 {{if .Device}}

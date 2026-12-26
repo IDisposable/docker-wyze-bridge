@@ -768,6 +768,8 @@ main.settings { max-width: 960px; }
 .control { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 2.75rem; border-bottom: 1px solid var(--border); }
 .control:last-child { border-bottom: none; }
 .control-label { font-size: 0.86rem; color: var(--text-dim); }
+.bridge-option { flex-direction: column; align-items: flex-start; gap: 0.4rem; padding: 0.6rem 0; }
+.option-hint { display: block; margin-top: 0.15rem; font-size: 0.74rem; color: var(--text-dim); }
 .camera-controls .prop-btn.active, .prop-btn.active, .act-btn.active { border-color: var(--accent-bright); color: var(--accent-bright); font-weight: 600; }
 /* A Gwell camera takes 10 s or more to confirm a setting. */
 .camera-controls button.sending, .act-btn.sending { animation: sending 1s ease-in-out infinite alternate; }

@@ -98,8 +98,9 @@ func (c *Client) dispatchSet(camName, property, value string) {
 	case "audio":
 		on := value == "true"
 		c.runOrdered(camName, func() {
-			c.camMgr.SetAudio(c.rootCtx, camName, on)
-			c.publish(fmt.Sprintf("%s/%s/audio", c.topic, camName), value, true)
+			if err := c.camMgr.SetAudio(c.rootCtx, camName, on); err != nil {
+				c.log.Error().Err(err).Str("cam", camName).Msg("audio change failed")
+			}
 		})
 	case "alarm", "siren":
 		if !c.sirenEnabled {

@@ -34,6 +34,9 @@ type StateFile struct {
 	// (Settings page, detail page, MQTT). A camera without one gets
 	// QUALITY_<CAM> or QUALITY.
 	Qualities map[string]string `json:"qualities,omitempty"`
+	// CameraOptions are the options saved on the camera pages, keyed by MAC
+	// and then by option. See camera.Manager.SetOption.
+	CameraOptions map[string]map[string]string `json:"camera_options,omitempty"`
 	// Stopped are the MACs of the cameras that the user stopped.
 	Stopped []string `json:"stopped,omitempty"`
 	// Rules are the WebUI's runtime camera rules (network scope, name /
@@ -136,6 +139,14 @@ func (sf *StateFile) SetQualities(saved map[string]string) {
 		sf.Qualities = make(map[string]string, len(saved))
 		maps.Copy(sf.Qualities, saved)
 	}
+	sf.writeMu.Unlock()
+}
+
+// SetCameraOptions replaces the saved options under the same lock Save uses.
+// The caller does not write to the maps after the call.
+func (sf *StateFile) SetCameraOptions(saved map[string]map[string]string) {
+	sf.writeMu.Lock()
+	sf.CameraOptions = saved
 	sf.writeMu.Unlock()
 }
 

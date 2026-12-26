@@ -279,11 +279,14 @@ battery camera (`WVOD1`, `HL_WCO2`, `AN_RSCW`, `ME_WCO3`, `ME_DB1`,
   **Play** button.
 - Interval snapshots leave the camera out, but not while someone watches
   it, and not when `SNAPSHOT_CAMERAS` names it. Sunrise and sunset
-  snapshots include it.
+  snapshots include it. **Scheduled snapshots** on the camera's **Bridge**
+  tab changes this for one camera.
 
-`AUTO_WAKE_<CAM>=true` (add-on: `auto_wake` in `camera.options`) treats the
-camera as the others, for example a doorbell that is on wires. `false` does
-the opposite for any camera. The setting has no effect on recordings, an
+For a camera that is on wires, such as a wired doorbell, set **Play by
+itself** to **On** in **Camera settings**, **Bridge**. The bridge then
+treats it as the other cameras. **Off** does the opposite for any camera.
+`AUTO_WAKE_<CAM>=true` or `false` (add-on: `auto_wake` in
+`camera.options`) does the same. The setting has no effect on recordings, an
 NVR, Home Assistant or another client: each one that opens the stream wakes
 the camera.
 
@@ -399,7 +402,26 @@ The bar below the video has the stream and recording buttons.
 tabs. The video stays in view, and the browser remembers the panel and its
 tab. Esc closes it.
 
-There is a control for each MQTT command. A control shows only for a
+The **Bridge** tab has the settings of the bridge for this camera. The
+bridge saves a change at once and does not restart:
+
+| Setting | Shows for | Same as |
+|---|---|---|
+| Play by itself | All cameras | `AUTO_WAKE_<CAM>` |
+| Scheduled snapshots | All cameras, when `SNAPSHOT_INTERVAL` is set | A name in `SNAPSHOT_CAMERAS`, but for one camera |
+| Audio | TUTK and Lake cameras | `AUDIO_<CAM>` |
+| Record all the time | All cameras | `RECORD_<CAM>` |
+| Substream (off, SD, H.264) | All cameras. No SD for Gwell P2P cameras and the V1 | `SUBSTREAM_<CAM>`, `SUBSTREAM_CODEC_<CAM>` |
+| A camera for each lens | Cam Pan Duo | `SPLIT_LENSES_<CAM>` |
+| Invert pan and tilt | TUTK pan cameras | `PTZ_INVERT_<CAM>` |
+
+A choice on this tab wins over the environment variable or the add-on
+option. **Default** goes back to it, and its label shows the value that it
+gives. The Audio buttons below the video and the MQTT `audio` switch save
+the same choice. The choices stay with the camera when its name changes. With an external go2rtc, the tab does not have the
+recording, substream and lens settings.
+
+There is a control on the other tabs for each MQTT command. A control shows only for a
 camera that can take it, with the same rules as the MQTT discovery
 entities:
 
@@ -468,6 +490,7 @@ REST, all `POST /api/cameras/{name}/...`:
 | `photo` | none |
 | `ptz` | `{"action":"cruise","on":true}`, `{"action":"tracking","on":false}`, `{"action":"point","point":2}`, and the pan/tilt actions. A Lake camera takes `move`, `step` and `point` |
 | `reboot` | none |
+| `option` | `{"option":"auto_wake","value":"on"}`: `auto_wake`, `snapshot`, `audio`, `record` and `split_lenses` take `on` or `off`, `substream` takes `h264`, `sd` or `off`, `ptz_invert` takes `yes`, `no` or `follow`. An empty value is the default |
 
 `GET /api/cameras/{name}/settings` reads the TUTK settings (live
 session only, no wake), or the cloud settings of a devicemgmt model. `POST /api/sidecars/{go2rtc|gwell_proxy}/restart`
@@ -919,6 +942,10 @@ Everything is controlled by environment variables. See
 
 ### Per-Camera Overrides
 
+The most used ones are also on the camera's page, in **Camera settings**,
+**Bridge** (see [Camera controls](#camera-controls)). A choice there wins
+over the variable.
+
 Uppercase the normalized camera name, then prefix:
 
 ```bash
@@ -945,7 +972,8 @@ degrees (`ptz_position`, `goto`, the cruise points) stay the camera's own.
 
 With audio off, a TUTK or Lake camera's stream has no audio track and no
 intercom. The audio switch (WebUI, MQTT) restarts a streaming TUTK or
-Lake camera's stream.
+Lake camera's stream. The bridge saves the choice, and it wins over
+`AUDIO_<CAM>` and `AUDIO`.
 
 Quality can also be set per camera at runtime: the **Video quality**
 table on the Settings page, the HD / SD buttons on a camera's page,

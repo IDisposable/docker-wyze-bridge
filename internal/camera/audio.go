@@ -1,18 +1,26 @@
 package camera
 
-import "context"
+import (
+	"context"
 
-// SetAudio turns name's audio on or off. A streaming TUTK or Lake camera is
+	"github.com/IDisposable/docker-wyze-bridge/internal/config"
+)
+
+// SetAudio saves the audio choice of a camera and applies it.
+func (m *Manager) SetAudio(ctx context.Context, name string, on bool) error {
+	value := "off"
+	if on {
+		value = "on"
+	}
+	return m.SetOption(ctx, name, config.OptAudio, value)
+}
+
+// applyAudio turns cam's audio on or off. A streaming TUTK or Lake camera is
 // registered again: the wyze:// URL carries audio=false, and a Lake session
 // reads the setting when it starts.
-func (m *Manager) SetAudio(ctx context.Context, name string, on bool) {
-	cam := m.GetCamera(name)
-	if cam == nil {
-		return
-	}
+func (m *Manager) applyAudio(ctx context.Context, cam *Camera, on bool) {
 	before := cam.GetAudioOn()
 	cam.SetAudioOn(on)
-	m.log.Info().Str("cam", name).Bool("audio", on).Msg("audio set")
 	if before == on || cam.GetState() != StateStreaming {
 		return
 	}

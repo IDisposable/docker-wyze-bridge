@@ -67,6 +67,11 @@ type Manager struct {
 	// quality.go.
 	qualities       map[string]string
 	onQualityChange func(cam *Camera, quality string, saved map[string]string)
+	// options are the saved options of the cameras by MAC; see options.go.
+	// optionMu keeps the saves in order, also in the state file.
+	optionMu       sync.Mutex
+	options        map[string]map[string]string
+	onOptionChange func(cam *Camera, option string, saved map[string]map[string]string)
 	// stopped are the MACs of the cameras with a stop command; see
 	// stopped.go.
 	stopped         map[string]bool
@@ -237,6 +242,7 @@ func (m *Manager) Discover(ctx context.Context) error {
 			m.log.Debug().Str("cam", name).Str("ip", info.LanIP).Msg("camera info updated")
 		} else {
 			// New camera
+			m.applyOptionsLocked(name, info.MAC)
 			cam := NewCamera(
 				info,
 				m.cfg.CamQuality(name),

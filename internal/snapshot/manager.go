@@ -81,7 +81,7 @@ func (m *Manager) Run(ctx context.Context) {
 
 // captureAll captures snapshots for all applicable cameras in parallel.
 // Unless wake is set, it leaves out a camera that must not wake by itself,
-// but not while the camera streams or when SNAPSHOT_CAMERAS names it.
+// but not while the camera streams or when the user chose it (CamSnapshot).
 func (m *Manager) captureAll(ctx context.Context, wake bool) {
 	cameras := m.camMgr.Cameras()
 
@@ -93,11 +93,11 @@ func (m *Manager) captureAll(ctx context.Context, wake bool) {
 
 		name := cam.Name()
 
-		// Check if this camera is in the snapshot list
-		if len(m.cfg.SnapshotCameras) > 0 && !containsName(m.cfg.SnapshotCameras, name) {
-			continue
+		on, ok := m.cfg.CamSnapshot(name)
+		if !ok {
+			on = wake || m.camMgr.AutoWake(cam) || cam.Snapshot().Video == camera.VideoLive
 		}
-		if !wake && len(m.cfg.SnapshotCameras) == 0 && !m.camMgr.AutoWake(cam) && cam.Snapshot().Video != camera.VideoLive {
+		if !on {
 			continue
 		}
 
@@ -230,16 +230,6 @@ func (m *Manager) runSunEvents(ctx context.Context) {
 			safe.Call("snapshots", func() { m.captureAll(ctx, true) })
 		}
 	}
-}
-
-func containsName(list []string, name string) bool {
-	upper := strings.ToUpper(name)
-	for _, s := range list {
-		if strings.ToUpper(s) == upper {
-			return true
-		}
-	}
-	return false
 }
 
 // expandTemplate substitutes {cam_name}/{CAM_NAME} and the strftime-style

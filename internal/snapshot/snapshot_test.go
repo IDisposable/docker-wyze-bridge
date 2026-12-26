@@ -220,19 +220,23 @@ func TestManager_CaptureAll_LeavesBatteryCamerasAsleep(t *testing.T) {
 		got = append(got, name)
 	})
 	for _, tc := range []struct {
-		wake bool
-		list []string
-		want []string
+		wake  bool
+		list  []string
+		saved string // the option of the bell
+		want  []string
 	}{
-		{false, nil, []string{"v4"}},
-		{true, nil, []string{"bell", "v4"}},
-		{false, []string{"bell"}, []string{"bell"}},
+		{false, nil, "", []string{"v4"}},
+		{true, nil, "", []string{"bell", "v4"}},
+		{false, []string{"bell"}, "", []string{"bell"}},
+		{false, nil, "on", []string{"bell", "v4"}},
+		{true, []string{"bell"}, "off", nil},
 	} {
 		got, cfg.SnapshotCameras = nil, tc.list
+		cfg.SetSavedOptions("bell", map[string]string{config.OptSnapshot: tc.saved})
 		m.captureAll(context.Background(), tc.wake)
 		slices.Sort(got)
 		if !slices.Equal(got, tc.want) {
-			t.Errorf("wake %v, list %v: %v, want %v", tc.wake, tc.list, got, tc.want)
+			t.Errorf("wake %v, list %v, saved %q: %v, want %v", tc.wake, tc.list, tc.saved, got, tc.want)
 		}
 	}
 }

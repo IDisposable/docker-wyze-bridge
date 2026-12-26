@@ -328,6 +328,19 @@ func TestStateFile_ONVIFPortsRoundTrip(t *testing.T) {
 	}
 }
 
+func TestStateFile_CameraOptionsRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	sf := &StateFile{Cameras: map[string]CameraInfo{}}
+	sf.SetCameraOptions(map[string]map[string]string{"D03F27B081EF": {"auto_wake": "on"}})
+	if err := sf.Save(dir); err != nil {
+		t.Fatal(err)
+	}
+	loaded, _ := LoadState(dir, zerolog.Nop())
+	if loaded.CameraOptions["D03F27B081EF"]["auto_wake"] != "on" {
+		t.Errorf("options = %v", loaded.CameraOptions)
+	}
+}
+
 func TestStateFile_QualitiesRoundTrip(t *testing.T) {
 	// Saved HD/SD choices load back as set, even if the caller edits its
 	// map afterwards. Clearing them drops qualities from the file.

@@ -31,7 +31,7 @@ func TestRegisterStream_LastChangeWins(t *testing.T) {
 		wg.Add(2)
 		go func() {
 			defer wg.Done()
-			mgr.SetAudio(context.Background(), "pet_cam", i%2 == 0)
+			_ = mgr.SetAudio(context.Background(), "pet_cam", i%2 == 0)
 		}()
 		go func() {
 			defer wg.Done()

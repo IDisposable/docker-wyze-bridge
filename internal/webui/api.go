@@ -166,9 +166,11 @@ func (s *Server) handleAPICameraAction(w http.ResponseWriter, r *http.Request) {
 			writeJSONError(w, http.StatusBadRequest, "invalid body")
 			return
 		}
-		s.camMgr.SetAudio(reqCtx, name, body.Enabled)
-		s.mirrorProperty(name, "audio", strconv.FormatBool(body.Enabled))
-		writeJSON(w, map[string]any{"status": "ok", "audio": body.Enabled})
+		if err := s.camMgr.SetAudio(s.rootCtx, name, body.Enabled); err != nil {
+			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(w, map[string]any{"status": "ok", "audio": body.Enabled, "settings": s.audioMarks(cam)})
 
 	case action == "stream" && r.Method == "POST":
 		// Start or stop the go2rtc stream: body {"action":"start"|"stop"},
@@ -289,6 +291,8 @@ func (s *Server) handleAPICameraAction(w http.ResponseWriter, r *http.Request) {
 		s.handleSpeak(w, r, cam)
 	case action == "settings":
 		s.handleSettings(w, r, cam)
+	case action == "option" && r.Method == "POST":
+		s.handleOption(w, r, cam)
 	case action == "property" && r.Method == "POST":
 		// Camera-side setting: body {"property":"hor_flip","value":"on"}.
 		// camcmd sends it locally first, then to the cloud; the reply

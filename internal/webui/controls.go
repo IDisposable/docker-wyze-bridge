@@ -13,6 +13,8 @@ type settingsTab struct {
 	PTZ bool
 	// Device adds the photo, power and reboot buttons.
 	Device bool
+	// Bridge has the settings of the bridge for this camera.
+	Bridge []bridgeOption
 }
 
 type settingsControl struct {

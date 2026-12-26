@@ -41,17 +41,3 @@ func TestExpandTemplate_UnixTime(t *testing.T) {
 		t.Errorf("expandTemplate produced no timestamp tail: %q", got)
 	}
 }
-
-func TestContainsName(t *testing.T) {
-	list := []string{"FRONT_DOOR", "BACKYARD"}
-
-	if !containsName(list, "front_door") {
-		t.Error("should match case-insensitive")
-	}
-	if !containsName(list, "BACKYARD") {
-		t.Error("should match exact")
-	}
-	if containsName(list, "garage") {
-		t.Error("should not match missing")
-	}
-}

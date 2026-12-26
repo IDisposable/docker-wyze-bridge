@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -155,6 +156,7 @@ func main() {
 	}
 	// Saved HD/SD choices too, so the first dial asks for the right size.
 	camMgr.SetSavedQualities(state.Qualities)
+	camMgr.SetSavedOptions(state.CameraOptions)
 	camMgr.SetSavedStopped(state.Stopped)
 	if len(state.Stopped) > 0 {
 		log.Info().Int("count", len(state.Stopped)).Msg("cameras stay stopped until a start command")
@@ -676,6 +678,27 @@ func wireCameraStateChanges(ctx context.Context, cfg *config.Config, camMgr *cam
 			mqttClient.PublishProperty(cam.Name(), "quality", quality)
 		}
 	})
+	camMgr.OnOptionChange(func(cam *camera.Camera, option string, saved map[string]map[string]string) {
+		state.SetCameraOptions(saved)
+		persistState(state, apiClient, cfg.StateDir)
+		switch option {
+		case config.OptAudio:
+			if mqttClient != nil {
+				mqttClient.PublishProperty(cam.Name(), "audio", strconv.FormatBool(cam.GetAudioOn()))
+			}
+		case config.OptRecord:
+			if recMgr.IsEnabled(cam.Name()) {
+				autoToggleRecording(ctx, recMgr, webServer, cam.Name(), cam.GetState())
+			} else {
+				recMgr.Stop(cam.Name())
+			}
+		case config.OptSplitLenses:
+			if mqttClient != nil && mqttClient.IsConnected() {
+				safe.Go("mqtt discovery", func() { mqttClient.PublishDiscovery(cam) })
+			}
+			safe.Go(safe.Name{"ha stream camera", cam.Name()}, func() { ensureHAStreamCamera(ctx, streamCams, camMgr, cam, cam.GetState()) })
+		}
+	})
 	camMgr.OnStoppedChange(func(macs []string) {
 		state.SetStopped(macs)
 		persistState(state, apiClient, cfg.StateDir)
@@ -1070,7 +1093,8 @@ func setupGo2RTC(ctx context.Context, cfg *config.Config, camMgr *camera.Manager
 	configBuilder.SetWebRTCPort(cfg.Go2RTCWebRTCPort)
 	configBuilder.SetAPIAuth(cfg.Go2RTCAPIUsername, cfg.Go2RTCAPIPassword)
 	configBuilder.SetSubstreamWidths(cfg.PresetWidths())
-	configBuilder.SetFullSubstream(cfg.FullSubstreams())
+	// All presets: a user can turn on these streams while go2rtc runs.
+	configBuilder.SetFullSubstream(true)
 	configBuilder.SetLensPresets(true)
 
 	if cfg.StreamAuth != "" {

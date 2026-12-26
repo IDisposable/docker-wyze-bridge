@@ -343,6 +343,9 @@ func TestEvenWidth(t *testing.T) {
 }
 
 func TestPresetWidths(t *testing.T) {
+	if got := (&Config{}).PresetWidths(); !slices.Equal(got, []int{WebRTCSubstreamWidth}) {
+		t.Errorf("PresetWidths with no setting = %v", got)
+	}
 	on, width := true, 1280
 	cfg := &Config{CamOverrides: map[string]CamOverride{
 		"DOORBELL": {Substream: &on},

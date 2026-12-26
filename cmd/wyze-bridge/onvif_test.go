@@ -106,7 +106,8 @@ func TestONVIFRTSPCreds(t *testing.T) {
 		{"no stream auth", config.Config{}, "viewer", "secret", ":"},
 		{"external go2rtc", config.Config{StreamAuth: "viewer:secret", Go2RTCURL: "http://nvr:1984"}, "viewer", "secret", ":"},
 	}
-	for _, tt := range tests {
+	for i := range tests {
+		tt := &tests[i]
 		u, p := onvifRTSPCreds(&tt.cfg, tt.user, tt.pass)
 		if got := u + ":" + p; got != tt.want {
 			t.Errorf("%s: got %q, want %q", tt.name, got, tt.want)

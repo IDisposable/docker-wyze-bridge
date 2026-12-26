@@ -54,8 +54,17 @@ Edge builds are numbered `5.9.1-edgeYYYYMMDDHHMM`.
 	the dashboard shows the last picture of a battery camera and a **Play**
 	button, and does not start the video by itself. Interval snapshots
 	leave the camera out, unless the **Cameras** list of the snapshots has
-	it. If your doorbell is on wires, set the camera's **Wake by Itself**
-	option to on to get the old behavior.
+	it. If your doorbell is on wires, open its page in the WebUI and set
+	**Camera settings**, **Bridge**, **Play by itself** to On to get the old
+	behavior.
+- **Bridge settings on the camera's page**: **Camera settings** has a
+	**Bridge** tab to change the play, snapshot, audio, record, substream,
+	lens and pan/tilt direction options of a camera with no restart of the
+	add-on. A choice there wins over the add-on option; **Default** goes
+	back to it.
+- **The audio choice stays**: the Audio buttons and the Home Assistant
+	audio switch keep their setting after a restart. The choice wins over
+	the camera's **Audio** option.
 - **Stop stays**
 	([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170)):
 	a camera that you stop stays off after a restart or an update, until

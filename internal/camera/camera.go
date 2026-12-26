@@ -500,6 +500,13 @@ func (c *Camera) SetQuality(q string) {
 	c.mu.Unlock()
 }
 
+// SetRecord replaces the record setting atomically.
+func (c *Camera) SetRecord(on bool) {
+	c.mu.Lock()
+	c.Record = on
+	c.mu.Unlock()
+}
+
 // GetAudioOn returns the current audio-on setting under RLock.
 func (c *Camera) GetAudioOn() bool {
 	c.mu.RLock()

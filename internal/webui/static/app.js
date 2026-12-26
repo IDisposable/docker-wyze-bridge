@@ -379,9 +379,10 @@
             .then(function(resp) {
                 return resp.json().catch(function() { return {}; }).then(function(j) {
                     if (!resp.ok) throw new Error(j.error || (resp.status + ' ' + resp.statusText));
+                    return j;
                 });
             })
-            .then(function() {
+            .then(function(j) {
                 btn.classList.add('sent');
                 const prop = btn.getAttribute('data-property');
                 if (prop && btn.hasAttribute('data-value')) {
@@ -389,6 +390,10 @@
                     s[prop] = btn.getAttribute('data-value');
                     markSettings(s);
                 }
+                // The change also shows on another control.
+                if (j.settings) markSettings(j.settings);
+                // The page has other controls or URLs after this change.
+                if (btn.hasAttribute('data-reload')) location.reload();
             })
             .catch(function(err) {
                 console.error(action + ' failed:', err);
