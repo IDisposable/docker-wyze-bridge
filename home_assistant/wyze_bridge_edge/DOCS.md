@@ -111,6 +111,8 @@ camera:
       substream_width: 0
 ```
 
+You can also set **auto_wake**, **audio**, **record**, the substream, **split_lenses** and **ptz_invert** on the camera's page in the WebUI: **Camera settings**, **Bridge**. The add-on does not restart. A choice there wins over the option here, and **Default** goes back to it. The tab also has **Scheduled snapshots**, which wins over the **snapshot.cameras** list for that camera. The audio switch in Home Assistant saves the same choice as the tab.
+
 **rtsp_url** takes the video from the RTSP server of a Cam v3, Pan v3 or Cam v4: `rtsp://user:password@<camera IP>:554/stream0`. First turn on RTSP in the camera's Advanced Settings in the Wyze app. Give the camera a fixed IP address in your router. The camera controls continue to work.
 
 **go2rtc.substream_width** (for example 640, at most 1280) adds a `<cam_name>_sub` stream to each camera at that width, for grid views and NVR substreams: `rtsp://<HA host>:8554/<cam_name>_sub`. go2rtc transcodes it with ffmpeg only while it has a viewer, and each viewer costs one encode, so check the CPU of a small host. **camera.options[].substream_width** sets one camera's width; `0` turns it off for that camera.
