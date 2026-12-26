@@ -29,6 +29,26 @@ Edge builds are numbered `5.10.1-edgeYYYYMMDDHHMM`.
 	restart.
 - **MQTT `stream_info`** now changes at once when you change the substream or
 	the lens cameras on the **Bridge** tab.
+- **Battery Video Doorbell** (`ME_DB1`,
+	[#80](https://github.com/IDisposable/docker-wyze-bridge/issues/80),
+	[#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162)):
+	it sends H.264, and the bridge now asks for that. You can remove the
+	`lake_codec` entry for `ME_DB1` from **Model Overrides**.
+- **H.265 cameras in the web page**
+	([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)):
+	a browser can say that it plays H.265 and then show nothing. After 15
+	seconds of video data with no picture, the page now plays the H.264
+	substream, or tells you to turn it on.
+- **Battery level without MQTT**: the bridge read the battery level of the
+	Solar Cam Pan and the other newer battery cameras only with MQTT on. The
+	camera's page now has it without MQTT too.
+- **Step size for pan and tilt**
+	([#223](https://github.com/IDisposable/docker-wyze-bridge/issues/223)):
+	choose 5, 15 or 30 degrees for a tap on an arrow. The browser remembers
+	it for each camera. The speed is only for a held arrow, and some cameras,
+	such as the Pan v3, can have only one speed.
+- **`ROTATE_DOOR`** from version 3 has no effect. The bridge now says so in
+	the log, and `MIGRATION.md` has the alternatives.
 
 ## 5.10.0-edge
 

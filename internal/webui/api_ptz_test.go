@@ -201,6 +201,9 @@ func TestCameraPage_PTZControlsOnlyForPanCams(t *testing.T) {
 		if got := strings.Contains(w.Body.String(), `class="ptz"`); got != want {
 			t.Errorf("%s: ptz controls rendered = %v, want %v", cam, got, want)
 		}
+		if got := strings.Contains(w.Body.String(), `<select class="ptz-step">`); got != want {
+			t.Errorf("%s: step size rendered = %v, want %v", cam, got, want)
+		}
 	}
 }
 

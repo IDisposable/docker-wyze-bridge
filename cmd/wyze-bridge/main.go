@@ -450,6 +450,8 @@ func main() {
 				func(name string) bool { return recMgr.IsRecording(name) },
 			)
 		})
+	} else {
+		go safe.Loop(ctx, "battery poller", func(ctx context.Context) { runBatteryPoller(ctx, apiClient, camMgr, camLog) })
 	}
 
 	// Wait for shutdown

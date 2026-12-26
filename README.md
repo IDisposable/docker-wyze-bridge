@@ -121,7 +121,7 @@ configure the path, the bridge routes based on the model.
 | Wyze Bulb Cam Pan | `HL_BCP` | Lake (Agora) | Confirmed, 2K HEVC ([#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161)) |
 | Wyze Solar Cam Pan | `ME_WCO3` | Lake (Agora) | Confirmed ([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)) |
 | Wyze Cam Pan Duo | `GW_DUO` | Gwell P2P / WebRTC | Confirmed ([#177](https://github.com/IDisposable/docker-wyze-bridge/issues/177)): both lenses in one 2304x2592 picture, and a [stream for each lens](#cameras-with-two-lenses). `MODEL_OVERRIDES=GW_DUO:is_webrtc=true` selects WebRTC |
-| Wyze Cam Pan Lite | `GW_PANOG` | Gwell P2P | Not tested yet |
+| Wyze Cam Pan Lite | `GW_PANOG` | Gwell P2P | Confirmed on firmware 2.1.0.99 ([#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184)), without pan and tilt |
 | Wyze Cam Outdoor | `WVOD1` | TUTK via base station | Should work |
 | Wyze Cam Outdoor V2 | `HL_WCO2` | TUTK | Should work |
 | Wyze Cam Doorbell V1 | `WYZEDB3` | TUTK | Confirmed, 1728x1296 at quality `hd` ([#101](https://github.com/IDisposable/docker-wyze-bridge/issues/101)) |
@@ -129,13 +129,14 @@ configure the path, the bridge routes based on the model.
 | Wyze Video Doorbell Pro | `GW_BE1` | WebRTC | **Confirmed 2026-04-20** |
 | Wyze Video Doorbell Pro 2 | `AN_RDB1` | WebRTC | Expected (same lineage) |
 | Wyze Video Doorbell Duo | `GW_DBD` | Gwell P2P | Confirmed on firmware 1.0.24.21 ([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170)). WebRTC connects but gives no video |
-| Wyze Battery Video Doorbell | `ME_DB1` | Lake (Agora) | Not tested yet ([#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162)) |
+| Wyze Battery Video Doorbell | `ME_DB1` | Lake (Agora) | Confirmed on firmware 1.0.0.1689, H.264 ([#80](https://github.com/IDisposable/docker-wyze-bridge/issues/80)) |
 | Wyze Battery Cam Solar | `ME_BTC` | Lake (Agora) | Not tested yet |
 | Wyze Cam v4 Lite | `HL_CAM4B` | Lake (Agora) | Not tested yet |
 | Wyze Bulb Cam 2 | `HL_BC2` | Lake (Agora) | Not tested yet |
 | Wyze Cam OG | `GW_GC1` | Gwell P2P | Confirmed (FW 1.1.0.123) |
 | Wyze Cam OG Telephoto 3X | `GW_GC2` | Gwell P2P | Not tested yet |
-| Wyze Cam OG Light, OG v2, Window Bird Cam | `GW_GC1B`, `GW_OG2`, `GW_WBDC` | Gwell P2P | Not tested yet |
+| Wyze Cam OG v2 | `GW_OG2` | Gwell P2P | Streams on a beta unit ([#80](https://github.com/IDisposable/docker-wyze-bridge/issues/80)) |
+| Wyze Cam OG Light, Window Bird Cam | `GW_GC1B`, `GW_WBDC` | Gwell P2P | Not tested yet |
 | Wyze Window Cam | `GW_WC` | Gwell P2P | LAN-direct |
 | Wyze Battery Cam Pro | `AN_RSCW` | — | Not supported |
 | Wyze Cam Floodlight Pro (2K) | `LD_CFP` | WebRTC | Confirmed |
@@ -240,11 +241,13 @@ has a viewer, and for 15 s after the last one leaves (`LAKE_LINGER`, `0`
 ends it at once). A battery camera must wake up first, so its first
 picture can take 20 s or more.
 
-- **HEVC.** The cameras send H.265: up to 3840x2160 on the Pan v4 and
-  2560x1440 on the Bulb Cam Pan. Not all browsers play it. For an H.264
+- **HEVC.** The Battery Video Doorbell sends H.264. The other cameras send
+  H.265: up to 3840x2160 on the Pan v4 and 2560x1440 on the Bulb Cam Pan.
+  Not all browsers play it. For an H.264
   stream, use `<cam>_sub`: set `SUBSTREAM_CODEC_<CAM>=h264` for the full
   size, or `SUBSTREAM=true` or `SUBSTREAM_WIDTH` for a small one. The
-  WebUI plays `<cam>_sub` in a browser that does not play H.265.
+  WebUI plays `<cam>_sub` in a browser that does not play H.265, or that
+  shows no picture 15 seconds after the first video data.
 - **Bundled go2rtc only.** An external go2rtc (`GO2RTC_URL`) must be the
   [IDisposable/go2rtc](https://github.com/IDisposable/go2rtc) fork on the
   same host.
@@ -1062,7 +1065,7 @@ connection. It applies to all cameras of the model. The camera's page shows
 the model code.
 
 ```bash
-MODEL_OVERRIDES="HL_CAM4:is_webrtc=true;ME_DB1:lake_codec=h264"
+MODEL_OVERRIDES="HL_CAM4:is_webrtc=true;ME_BTC:lake_codec=h264"
 ```
 
 An entry is `MODEL:flag=value,flag=value`, and `;` separates the entries. A
@@ -1081,7 +1084,8 @@ restart.
 | `is_lake` | Streams over Lake (Agora), and wins over the other connections. See [Lake cameras](#lake-cameras-hl_pan4-hl_bcp-me_wco3) |
 | `lake_resolution`, `lake_codec`, `lake_sealed`, `lake_wakeup` | Settings of the Lake connection. Try `lake_codec=h264` when a Lake camera connects but gives no picture |
 | `is_battery` | Adds the battery level, and leaves the camera asleep until you play it |
-| `is_pan`, `is_doorbell` | Shows the pan and tilt controls, or shows the camera as a doorbell |
+| `is_pan` | Shows the pan and tilt controls on a TUTK or Lake camera. The bridge has no pan and tilt over Gwell |
+| `is_doorbell` | Marks the model as a doorbell. It changes nothing in the bridge, and it does not rotate the picture |
 
 In the add-on, use **Camera Model Registry**, **Model Overrides**. An entry
 there works differently: it sets `is_gwell`, `is_gwell_p2p`, `is_webrtc`,
@@ -1232,7 +1236,7 @@ The bridge also serves each lens as a camera:
 |---|---|
 | `<cam>` | The two lenses, 2304x2592 |
 | `<cam>_lens1` | The top lens, 2304x1296 |
-| `<cam>_lens2` | The bottom lens, 2304x1296 |
+| `<cam>_lens2` | The bottom lens, 2304x1296: the one that pans and tilts |
 
 Each lens has its own dashboard tile, RTSP, HLS and WebRTC stream,
 snapshot (`/api/snapshot/<cam>_lens1`), MQTT thumbnail, Home Assistant
@@ -1240,9 +1244,10 @@ camera and ONVIF device. The controls and settings are those of the
 camera. Recordings and the snapshot files have the full picture.
 
 go2rtc makes a lens stream with ffmpeg (H.264, at most 8 Mbps) only while
-it has a viewer, and each lens costs one encode. The camera keeps one
-connection. The dashboard tiles, the camera page and the snapshots cut the
-full picture themselves and need no encode. `SPLIT_LENSES=false` turns the
+it has a viewer, and each lens costs one encode: about 17% of two threads of
+an i5-12500T, and 125 MB of memory. The camera keeps one connection. The
+dashboard tiles, the camera page and the snapshots cut the full picture
+themselves and need no encode. `SPLIT_LENSES=false` turns the
 lens streams and tiles off, and `SPLIT_LENSES_<CAM>=false` does so for one
 camera.
 

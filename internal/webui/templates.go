@@ -763,8 +763,9 @@ const cameraHTML = `<!DOCTYPE html>
                         <button type="button" class="ptz-btn ptz-right" data-dir="right" title="Pan right (hold)" aria-label="Pan right">&#9654;</button>
                         <button type="button" class="ptz-btn ptz-down" data-dir="down" title="Tilt down (hold)" aria-label="Tilt down">&#9660;</button>
                     </div>
-                    {{if $.TUTKSettings}}<label class="ptz-speed">Speed <input type="range" min="1" max="9" value="5"></label>{{end}}
-                    <p class="ptz-hint">Tap to step {{if not $.TUTKSettings}}about {{end}}15&deg;; hold to move continuously. Arrow keys work too.</p>
+                    <label class="ptz-degrees">Step {{if not $.TUTKSettings}}about {{end}}<select class="ptz-step"><option value="5">5&deg;</option><option value="15" selected>15&deg;</option><option value="30">30&deg;</option></select></label>
+                    {{if $.TUTKSettings}}<label class="ptz-speed" title="Some cameras have only one speed">Speed while held <input type="range" min="1" max="9" value="5"></label>{{end}}
+                    <p class="ptz-hint">Tap to step; hold to move continuously. Arrow keys work too.</p>
                 </div>
                 {{if $.TUTKSettings}}
                 <div class="control">

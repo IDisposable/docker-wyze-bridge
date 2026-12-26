@@ -164,6 +164,72 @@ test('a browser without H.265 gets the H.264 stream or the hint', () => {
     delete document.getElementById;
 });
 
+// hevcPlayer is an H.265 player in a browser that says it plays H.265 and
+// has had video data since t = 1000.
+function hevcPlayer(h264) {
+    const el = new StreamEl();
+    el.setAttribute('data-hevc', '');
+    el.setAttribute('src', 'ws://localhost/ws?src=cam');
+    if (h264) el.setAttribute('data-h264', h264);
+    el.oninit();
+    el.src = 'ws://localhost/ws?src=cam';
+    el.mediaAt = 1000;
+    return el;
+}
+
+test('an H.265 player with data and no picture takes the H.264 stream', () => {
+    window.MediaSource = mediaSource(true);
+    try {
+        const el = hevcPlayer('ws://localhost/ws?src=cam_sub');
+        el.video.currentTime = 9; // the sound moves the clock
+        let frames = 0;
+        el.video.getVideoPlaybackQuality = () => ({ totalVideoFrames: frames });
+        assert.equal(el.hevcStuck(15_999), false);
+        assert.equal(el.hevcStuck(16_000), true);
+        frames = 1;
+        assert.equal(el.hevcStuck(16_000), false);
+
+        el.dropHEVC();
+        assert.equal(el.wsURL, 'ws://localhost/ws?src=cam_sub');
+        assert.equal(el.ws.url, 'ws://localhost/ws?src=cam_sub');
+        frames = 0;
+        el.mediaAt = 1000;
+        assert.equal(el.hevcStuck(99_000), false, 'one change only');
+    } finally {
+        delete window.MediaSource;
+    }
+});
+
+test('an H.265 player with no H.264 stream shows the hint and keeps its stream', () => {
+    const hint = { hidden: true };
+    document.getElementById = () => hint;
+    window.MediaSource = mediaSource(true);
+    try {
+        const el = hevcPlayer();
+        const ws = el.ws;
+        el.dropHEVC();
+        assert.equal(hint.hidden, false);
+        assert.equal(el.ws, ws);
+    } finally {
+        delete window.MediaSource;
+        delete document.getElementById;
+    }
+});
+
+test('a paused or hidden H.265 player, or one with no data, is not stuck', () => {
+    const el = hevcPlayer('/ws?src=cam_sub');
+    el.video.paused = true;
+    assert.equal(el.hevcStuck(99_000), false);
+    el.video.paused = false;
+    assert.equal(el.hevcStuck(99_001), false, 'the wait starts again');
+    el.mediaAt = 0;
+    assert.equal(el.hevcStuck(999_000), false);
+    const plain = new StreamEl();
+    plain.oninit();
+    plain.mediaAt = 1000;
+    assert.equal(plain.hevcStuck(99_000), false);
+});
+
 test('rewriteHlsPlaylist handles bridge root, HTTPS, ingress subpath, and direct go2rtc', () => {
     const master = '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nhls/playlist.m3u8?id=abc\n';
 

@@ -21,6 +21,7 @@ var legacyVars = []LegacyVar{
 	{"SNAPSHOT_INT", "SNAPSHOT_INTERVAL"},
 	{"SNAPSHOT_FORMAT", ""},
 	{"MQTT_DTOPIC", "MQTT_DISCOVERY_TOPIC"},
+	{"ROTATE_DOOR", ""},
 }
 
 // SetLegacyVars returns the old variable names that are set in the

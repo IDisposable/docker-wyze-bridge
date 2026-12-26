@@ -3,7 +3,7 @@
 Lake is Wyze's name for live view over Agora RTC. A Lake camera does not
 answer TUTK, Gwell P2P or Kinesis (KVS) WebRTC. This file records the
 protocol and the evidence for it. [DESIGN.md](DESIGN.md) 4.5 has the bridge's
-design. The bridge's Lake source has no hardware test yet.
+design.
 
 ## Cameras
 
@@ -13,7 +13,7 @@ design. The bridge's Lake source has no hardware test yet.
 | `HL_PAN4` | Cam Pan v4 | PR #161 streamed native HEVC 3840x2160 over Lake (firmware 4.70.6.4312). | [#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161), [#147](https://github.com/IDisposable/docker-wyze-bridge/issues/147) |
 | `HL_BCP` | Bulb Cam Pan | seitzbg streamed native HEVC 2560x1440 at 20 fps on a changed #161 build (firmware 21.2.2.1677). One camera. | [#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161), [t0nyz0#2](https://github.com/t0nyz0/docker-wyze-bridge/pull/2) |
 | `GW_GC1` | Cam OG | my.wyze.com uses the full Lake flow (needs a subscription). The bridge streams it over Gwell LAN-direct, so Lake is not needed. | [#181](https://github.com/IDisposable/docker-wyze-bridge/issues/181) |
-| `ME_DB1` | Battery Video Doorbell | Not tested. The bridge uses Lake, with the wakeup call and a plain data stream. | [#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162) |
+| `ME_DB1` | Battery Video Doorbell | Streams H.264 on firmware 1.0.0.1689. No picture with `h265`. | [#80](https://github.com/IDisposable/docker-wyze-bridge/issues/80), [#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162) |
 
 The cloud sends no LAN IP for `ME_WCO3` and `HL_BCP`, so a Lake model gets
 past discovery with MAC and model only.
@@ -117,7 +117,7 @@ degrees is 14 to 20 position units sideways and 9 to 14 up.
 | `camera-position::move-position` | `{"direction":"left","step":1000}` | Turns until the stop action |
 | `camera-position::stop-move-position` | `{}` | Stops the turn |
 | `camera-position::set-position` | `{"horizontal":h,"vertical":v}` | Goes to a position, in the units of the camera |
-| `siren::siren-on`, `siren::siren-off` | `{}` | The siren of `HL_BCP` (`LakeSiren`). Not tested |
+| `siren::siren-on`, `siren::siren-off` | `{}` | The siren of `HL_BCP` (`LakeSiren`). Works (#161) |
 
 `POST /app/v2/waypoint/get_list` gives the waypoints saved in the Wyze app,
 in the same units.
@@ -136,7 +136,7 @@ in the same units.
 |---|---|---|
 | `IsLake` | `is_lake` | Streams over Lake, before all other paths |
 | `LakeResolution` | `lake_resolution` | `camera::resolution` value; empty is `2k` |
-| `LakeCodec` | `lake_codec` | Codec of the channel, `h264` or `h265`; empty is `h265`. H.264 is not tested on a camera |
+| `LakeCodec` | `lake_codec` | Codec of the channel, `h264` or `h265`; empty is `h265`. `ME_DB1` sends `h264` |
 | `LakeSealed` | `lake_sealed` | Seals the data stream payloads |
 | `LakeWakeup` | `lake_wakeup` | Sends `device/wakeup` before the join |
 | `LakeSiren` | none | Sends the siren command on the live session |
@@ -149,7 +149,6 @@ in the same units.
 - Do the audio packets of `HL_PAN4` have sound? The track is there (#161),
   but nobody listened to it.
 - Does a mains-powered `ME_WCO3` need the wakeup call?
-- Does `ME_DB1` stream over Lake, and with which video codec?
 
 - Does Lake permit one viewer only? The Wyze app dropped twice in 3 minutes
   while the bridge held an `HL_BCP` session (one test).

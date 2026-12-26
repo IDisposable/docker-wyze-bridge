@@ -1,0 +1,51 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
+	"github.com/rs/zerolog"
+)
+
+type fakeStates struct {
+	levels map[string]int
+	reads  []string
+}
+
+func (f *fakeStates) GetDeviceState(cam wyzeapi.CameraInfo) (*wyzeapi.DeviceState, error) {
+	f.reads = append(f.reads, cam.Name)
+	level, ok := f.levels[cam.Name]
+	if !ok {
+		return nil, errors.New("no answer")
+	}
+	return &wyzeapi.DeviceState{Battery: &level}, nil
+}
+
+func TestReadBatteries(t *testing.T) {
+	var cams []*camera.Camera
+	for _, c := range [][2]string{
+		{"bell", "ME_DB1"},       // the read fails
+		{"alley", "ME_WCO3"},     // has a level
+		{"mains", "HL_PAN4"},     // no battery
+		{"outdoor", "WVOD1"},     // level in the device list
+		{"v3", "WYZE_CAKP2JFUS"}, // neither
+	} {
+		cams = append(cams, camera.NewCamera(wyzeapi.CameraInfo{Name: c[0], Model: c[1]}, "hd", true, false))
+	}
+	api := &fakeStates{levels: map[string]int{"alley": 87}}
+	readBatteries(context.Background(), api, cams, zerolog.Nop())
+
+	if want := []string{"bell", "alley"}; !slices.Equal(api.reads, want) {
+		t.Errorf("reads %v, want %v", api.reads, want)
+	}
+	if got := cams[1].GetInfo().Battery; got == nil || *got != 87 {
+		t.Errorf("alley battery = %v, want 87", got)
+	}
+	if got := cams[0].GetInfo().Battery; got != nil {
+		t.Errorf("bell battery = %d, want none", *got)
+	}
+}

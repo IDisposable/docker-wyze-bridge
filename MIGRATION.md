@@ -298,3 +298,5 @@ rely on an earlier behavior, set the env var explicitly.
 ### Ignored Variables (silently dropped)
 
 `MTX_*`, `ON_DEMAND`, `CONNECT_TIMEOUT`, `OFFLINE_ERRNO`, `IGNORE_OFFLINE`, `SUB_QUALITY`, `SUB_RECORD`, `RTSP_FW`, `LLHLS`, `SUBJECT_ALT_NAME`, `FRESH_DATA`, `SUPERVISOR_TOKEN`
+
+`ROTATE_DOOR`, `ROTATE_CAM_<CAM>` and `ROTATE_IMG_<CAM>`: the bridge does not rotate streams or snapshots. The ⟳ button on a dashboard tile rotates only the picture on the web page. For an RTSP client, rotate the video there, for example with the ffmpeg filter `transpose=1`.
