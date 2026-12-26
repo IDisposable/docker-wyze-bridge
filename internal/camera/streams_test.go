@@ -126,7 +126,7 @@ func TestDeleteStreams_FailedDeleteKeepsFlag(t *testing.T) {
 	cam := NewCamera(wyzeapi.CameraInfo{Name: "porch", Model: "HL_CFL2", MAC: "80482CAE6502"}, "hd", true, false)
 	cam.streams.light.Store(true)
 
-	mgr.stopStreams(context.Background(), client, cam)
+	mgr.stopStreams(context.Background(), client, cam, true)
 	if !cam.streams.light.Load() {
 		t.Fatal("light flag cleared after a failed delete")
 	}
@@ -134,7 +134,7 @@ func TestDeleteStreams_FailedDeleteKeepsFlag(t *testing.T) {
 	mu.Lock()
 	fail = false
 	mu.Unlock()
-	mgr.stopStreams(context.Background(), client, cam)
+	mgr.stopStreams(context.Background(), client, cam, true)
 	if cam.streams.light.Load() {
 		t.Error("light flag still set after the delete went through")
 	}
@@ -161,7 +161,7 @@ func TestDeleteStreams_UnreachableCountsAsGone(t *testing.T) {
 	cam := NewCamera(wyzeapi.CameraInfo{Name: "porch", Model: "HL_CFL2", MAC: "80482CAE6502"}, "hd", true, false)
 	cam.streams.light.Store(true)
 
-	mgr.stopStreams(context.Background(), client, cam)
+	mgr.stopStreams(context.Background(), client, cam, true)
 	if cam.streams.light.Load() {
 		t.Error("light flag still set with go2rtc down")
 	}

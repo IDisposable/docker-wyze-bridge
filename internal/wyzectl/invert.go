@@ -2,6 +2,8 @@ package wyzectl
 
 import (
 	"context"
+	"errors"
+	"net/url"
 	"sync"
 	"time"
 )
@@ -56,30 +58,42 @@ const (
 
 type flipState struct {
 	horizontal, vertical bool
+	known                bool // the setting was read at least once
 	at                   time.Time
 }
 
-// flips keeps the flip settings by camera. All copies of a Client share it.
-type flips struct {
+// Inverter has the direction rule and the last known flip settings of the
+// cameras. All clients share one, so a flip that one client sets counts for
+// the moves of the others.
+type Inverter struct {
+	rule func(cam string) Invert
+
 	mu   sync.Mutex
 	cams map[string]flipState
 }
 
-func (f *flips) get(cam string) (flipState, bool) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	st, ok := f.cams[cam]
-	return st, ok
+// NewInverter returns an Inverter with the direction rule of each camera.
+func NewInverter(rule func(cam string) Invert) *Inverter {
+	return &Inverter{rule: rule, cams: map[string]flipState{}}
 }
 
-func (f *flips) set(cam string, st flipState) {
+func (f *Inverter) get(cam string) flipState {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.cams[cam]
+}
+
+func (f *Inverter) set(cam string, st flipState) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.cams[cam] = st
 }
 
 // expire makes the next move read the setting again.
-func (f *flips) expire(cam string) {
+func (f *Inverter) expire(cam string) {
+	if f == nil {
+		return
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	st := f.cams[cam]
@@ -87,8 +101,8 @@ func (f *flips) expire(cam string) {
 	f.cams[cam] = st
 }
 
-// SetInvert gives the direction rule of each camera. Call before Woken.
-func (c *Client) SetInvert(rule func(cam string) Invert) { c.invert = rule }
+// SetInvert gives the direction rules. Call before Woken.
+func (c *Client) SetInvert(inv *Inverter) { c.invert = inv }
 
 // PTZSwap says which motor directions of cam are the other way round in its
 // picture. When the flip setting cannot be read, the last known one counts,
@@ -97,7 +111,7 @@ func (c *Client) PTZSwap(ctx context.Context, cam string) Swap {
 	if c.invert == nil {
 		return Swap{}
 	}
-	switch c.invert(cam) {
+	switch c.invert.rule(cam) {
 	case InvertAlways:
 		return Swap{Horizontal: true, Vertical: true}
 	case InvertFlipped:
@@ -111,17 +125,25 @@ func (c *Client) PTZSwap(ctx context.Context, cam string) Swap {
 }
 
 func (c *Client) flipState(ctx context.Context, cam string) flipState {
-	st, ok := c.flips.get(cam)
-	if ok && time.Since(st.at) < flipTTL {
+	st := c.invert.get(cam)
+	if time.Since(st.at) < flipTTL {
 		return st
 	}
-	ctx, cancel := context.WithTimeout(ctx, flipReadTimeout)
-	defer cancel()
+	// With no known setting, a client that dials the camera waits for the
+	// dial: the move needs it too, and a guess can turn the wrong way.
+	if st.known || c.wake == "" {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, flipReadTimeout)
+		defer cancel()
+	}
 	params, err := c.GetParams(ctx, cam)
 	if err != nil {
 		c.log.Debug().Err(err).Str("cam", cam).Msg("cannot read the flip setting for pan/tilt")
-		st.at = time.Now().Add(flipRetry - flipTTL)
-		c.flips.set(cam, st)
+		// A camera that was not there says nothing about its next answer.
+		if st.known || !unreached(err) {
+			st.at = time.Now().Add(flipRetry - flipTTL)
+			c.invert.set(cam, st)
+		}
 		return st
 	}
 	// Params 6 and 7: 1 is normal, 2 is flipped.
@@ -129,7 +151,13 @@ func (c *Client) flipState(ctx context.Context, cam string) flipState {
 		n, _ := params[id].(float64)
 		return n == 2
 	}
-	st = flipState{horizontal: flipped("6"), vertical: flipped("7"), at: time.Now()}
-	c.flips.set(cam, st)
+	st = flipState{horizontal: flipped("6"), vertical: flipped("7"), known: true, at: time.Now()}
+	c.invert.set(cam, st)
 	return st
+}
+
+// unreached says whether a read failed with no answer from the camera.
+func unreached(err error) bool {
+	var transport *url.Error
+	return errors.Is(err, ErrCameraOffline) || errors.As(err, &transport)
 }

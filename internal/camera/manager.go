@@ -16,6 +16,7 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
 	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
 )
 
 // StateChangeFunc is called when a camera's state changes.
@@ -76,6 +77,7 @@ type Manager struct {
 	// stopped.go.
 	stopped         map[string]bool
 	onStoppedChange func(macs []string)
+	stoppedMu       sync.Mutex // orders the saves of the stopped cameras
 	// rules are the Settings page's runtime camera rules, excluded the
 	// cameras they dropped at the last Discover; see rules.go.
 	rules         *rulesState
@@ -95,6 +97,7 @@ type Manager struct {
 	onStreamError   func(cam *Camera, msg string)
 	onStreamRestart func(cam *Camera, reason string)
 	gwellReconnect  func(ctx context.Context, mac string) error
+	ptzInverter     *wyzectl.Inverter
 }
 
 // chronicErrorThreshold is the consecutive-error count at which a
@@ -126,6 +129,7 @@ func NewManager(
 		chronicReported: make(map[string]bool),
 		ignored:         make(map[string]wyzeapi.IgnoredCamera),
 	}
+	m.ptzInverter = wyzectl.NewInverter(m.PTZInvert)
 	if go2rtcAPI != nil {
 		m.go2rtc.Store(go2rtcAPI)
 	}
@@ -713,7 +717,7 @@ func (m *Manager) RestartStream(ctx context.Context, name string) {
 	}
 
 	m.startStreams(cam)
-	m.saveStopped(cam, false)
+	m.saveStopped(cam)
 	cam.resetRetry(time.Now())
 	m.retryRTSP(cam, time.Now())
 	m.changeState(cam, StateOffline)
@@ -735,7 +739,7 @@ func (m *Manager) StartStream(ctx context.Context, name string) {
 		return
 	}
 	m.startStreams(cam)
-	m.saveStopped(cam, false)
+	m.saveStopped(cam)
 	if cam.GetState() == StateStreaming {
 		return
 	}
@@ -743,14 +747,24 @@ func (m *Manager) StartStream(ctx context.Context, name string) {
 	m.connectCamera(ctx, cam)
 }
 
-// StopStream removes a stream from go2rtc and marks the camera offline.
+// StopStream removes a stream from go2rtc and marks the camera offline until
+// a start, also across a restart of the bridge.
 func (m *Manager) StopStream(ctx context.Context, name string) {
 	cam := m.GetCamera(name)
 	if cam == nil {
 		return
 	}
-	m.stopStreams(ctx, m.go2rtcClient(), cam)
-	m.saveStopped(cam, true)
+	m.stopStreams(ctx, m.go2rtcClient(), cam, true)
+	m.saveStopped(cam)
+}
+
+// PowerOffStream is StopStream for a camera that was powered off. This stop
+// ends with the bridge: the user can power the camera on in the Wyze app,
+// and the bridge does not see that as a start.
+func (m *Manager) PowerOffStream(ctx context.Context, name string) {
+	if cam := m.GetCamera(name); cam != nil {
+		m.stopStreams(ctx, m.go2rtcClient(), cam, false)
+	}
 }
 
 func (m *Manager) changeState(cam *Camera, newState State) {

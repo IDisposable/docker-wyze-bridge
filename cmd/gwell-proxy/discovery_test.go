@@ -101,6 +101,18 @@ func TestDiscoveryRunsOnceForTwoCameras(t *testing.T) {
 	}
 }
 
+// A camera that waits for the discovery of another one can stop.
+func TestDiscoveryStopsBehindAnother(t *testing.T) {
+	client, n := newDiscoveryTest(t, nil)
+	discoverMu <- struct{}{}
+	defer func() { <-discoverMu }()
+	done := make(chan struct{})
+	close(done)
+	if err := refreshDiscovery(client, "cam", done); err == nil || *n != 0 {
+		t.Errorf("err = %v with %d discoveries, want a stop", err, *n)
+	}
+}
+
 func TestDiscoveryStops(t *testing.T) {
 	client, n := newDiscoveryTest(t, nil)
 	handshakes.started(time.Now())

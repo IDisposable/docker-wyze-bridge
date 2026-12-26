@@ -32,14 +32,21 @@ func (m *Manager) OnStoppedChange(fn func(macs []string)) {
 func (m *Manager) applyStoppedLocked(cam *Camera) {
 	if m.stopped[normalizeIgnoreMAC(cam.Info.MAC)] {
 		cam.streams.stopped.Store(true)
+		cam.streams.held.Store(true)
 	}
 }
 
-func (m *Manager) saveStopped(cam *Camera, stopped bool) {
+// saveStopped saves whether cam's stop holds across a restart. It reads the
+// flag under stoppedMu, so of two commands at the same time the last save
+// has the state of the camera.
+func (m *Manager) saveStopped(cam *Camera) {
 	mac := normalizeIgnoreMAC(cam.GetInfo().MAC)
 	if mac == "" {
 		return
 	}
+	m.stoppedMu.Lock()
+	defer m.stoppedMu.Unlock()
+	stopped := cam.streams.held.Load()
 	m.mu.Lock()
 	if m.stopped[mac] == stopped {
 		m.mu.Unlock()

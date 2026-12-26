@@ -16,6 +16,19 @@ Edge builds are numbered `5.10.1-edgeYYYYMMDDHHMM`.
 - **Power state in Home Assistant**: on the newer cameras, the power switch
 	could change back and forth when Wyze gave two different values. The
 	bridge now uses the value it reads from the camera's own state.
+- **Pan and tilt over ONVIF**: a stop had too little time when the move
+	before it was slow, and a command that failed cancelled the stop at the
+	end of a move. In both cases the camera could turn to its limit.
+- **Directions of the Pan v3**: after a change of the picture rotation in the
+	WebUI, moves over ONVIF and MQTT could go the wrong way for a minute. The
+	first moves of an upside-down camera that was not connected could too.
+- **Power off** from the bridge no longer keeps the stream stopped after a
+	restart of the bridge, so a camera that you turn on again in the Wyze app
+	comes back. **Stop** still holds across a restart.
+- **Stop and start at the same time** could save the wrong one for the next
+	restart.
+- **MQTT `stream_info`** now changes at once when you change the substream or
+	the lens cameras on the **Bridge** tab.
 
 ## 5.10.0-edge
 

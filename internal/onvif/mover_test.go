@@ -93,6 +93,73 @@ func TestOldTimeoutLeavesNewMove(t *testing.T) {
 	}
 }
 
+func waitFor(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(2 * time.Second); !ok(); time.Sleep(2 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("no %s", what)
+		}
+	}
+}
+
+// A command that failed takes no move's place, so the move still stops.
+func TestFailedCommandLeavesTheTimeoutStop(t *testing.T) {
+	mv, ptz, ctx := newTestMover(), &fakePTZ{}, context.Background()
+	_ = mv.start(ctx, ptz, wyzectl.RotationUp, 5, 50*time.Millisecond)
+	if err := mv.do(ctx, func(context.Context) error { return errors.New("no position") }); err == nil {
+		t.Fatal("no error")
+	}
+	waitFor(t, "stop", func() bool { return ptz.last() == "rotate pan 0 1" })
+
+	_ = mv.start(ctx, ptz, wyzectl.RotationUp, 5, 20*time.Millisecond)
+	_ = mv.do(ctx, func(context.Context) error { return nil })
+	time.Sleep(80 * time.Millisecond)
+	if got := ptz.last(); got != "rotate pan 3 5" {
+		t.Errorf("last = %q, want no stop after a command that worked", got)
+	}
+}
+
+// The timeout of the move sends the stop that the client could not.
+func TestTimeoutAfterAFailedStop(t *testing.T) {
+	stopRetryWait = time.Millisecond
+	t.Cleanup(func() { stopRetryWait = 300 * time.Millisecond })
+	fails := stopTries
+	ptz := &fakePTZ{rotate: func(dir wyzectl.RotationDirection) error {
+		if dir == wyzectl.RotationStop {
+			if fails--; fails >= 0 {
+				return errors.New("timeout")
+			}
+		}
+		return nil
+	}}
+	mv, ctx := newTestMover(), context.Background()
+	_ = mv.start(ctx, ptz, wyzectl.RotationUp, 5, 100*time.Millisecond)
+	if err := mv.stop(ctx, ptz); err == nil {
+		t.Fatal("the stop did not fail")
+	}
+	waitFor(t, "stop from the timeout", func() bool { return len(ptz.all()) == 1+stopTries+1 })
+}
+
+type ctxPTZ struct {
+	fakePTZ
+	err error
+}
+
+func (c *ctxPTZ) RotateByAction(ctx context.Context, _ string, _ wyzectl.RotationDirection, _ uint8) error {
+	c.err = ctx.Err()
+	return c.err
+}
+
+// The time a stop waits for an earlier command does not count for it.
+func TestStopHasItsOwnTime(t *testing.T) {
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	ptz := &ctxPTZ{}
+	if err := newTestMover().stop(ctx, ptz); err != nil || ptz.err != nil {
+		t.Errorf("stop: %v, context: %v", err, ptz.err)
+	}
+}
+
 func TestSwapXY(t *testing.T) {
 	x, y := swapXY(wyzectl.Swap{Horizontal: true}, 0.5, -1)
 	if x != -0.5 || y != -1 {

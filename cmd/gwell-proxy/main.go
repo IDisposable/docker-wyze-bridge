@@ -229,8 +229,10 @@ func main() {
 }
 
 // discoverMu lets one camera at a time look for the P2P server, so the
-// others use its result.
-var discoverMu sync.Mutex
+// others use its result. A channel, so that a waiter can stop.
+var discoverMu = make(chan struct{}, 1)
+
+var errDiscoveryStopped = errors.New("discovery: stopped")
 
 // discoverDevices is replaced in tests.
 var discoverDevices = gwell.DiscoverDevices
@@ -250,8 +252,12 @@ func refreshDiscovery(client *wyzeShimClient, cameraID string, done <-chan struc
 		return fmt.Errorf("parse token: %w", err)
 	}
 
-	discoverMu.Lock()
-	defer discoverMu.Unlock()
+	select {
+	case discoverMu <- struct{}{}:
+	case <-done:
+		return errDiscoveryStopped
+	}
+	defer func() { <-discoverMu }()
 	server := cachedServer()
 	if server != "" {
 		log.Println("[main] Using cached P2P server address:", server)
@@ -262,7 +268,7 @@ func refreshDiscovery(client *wyzeShimClient, cameraID string, done <-chan struc
 		sharedMu.Unlock()
 	} else {
 		if !lockHandshake(cameraID, handshakes.videoReadyAt, done) {
-			return errors.New("discovery: stopped")
+			return errDiscoveryStopped
 		}
 		defer connectMu.Unlock()
 		log.Println("[main] Running device discovery...")

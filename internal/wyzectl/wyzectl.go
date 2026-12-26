@@ -61,8 +61,7 @@ type Client struct {
 
 	ir, night, light *support
 
-	invert func(cam string) Invert
-	flips  *flips
+	invert *Inverter // nil for no rules
 }
 
 // NewClient constructs a wyzectl Client. baseURL is the go2rtc HTTP
@@ -78,7 +77,6 @@ func NewClient(baseURL string, log zerolog.Logger) *Client {
 		ir:         &support{cams: map[string]supportState{}},
 		night:      &support{cams: map[string]supportState{}},
 		light:      &support{cams: map[string]supportState{}},
-		flips:      &flips{cams: map[string]flipState{}},
 	}
 }
 
@@ -399,7 +397,7 @@ func (c *Client) SetSiren(ctx context.Context, cam string, on bool) error {
 // K10052 variant, 6-byte payload with horizontal at index [4].
 // 1=on, 2=off.
 func (c *Client) SetHorizontalFlip(ctx context.Context, cam string, on bool) error {
-	defer c.flips.expire(cam)
+	defer c.invert.expire(cam)
 	return c.postJSON(ctx, cam, "hor_flip", map[string]bool{"on": on})
 }
 
@@ -407,7 +405,7 @@ func (c *Client) SetHorizontalFlip(ctx context.Context, cam string, on bool) err
 // K10052 variant, 6-byte payload with vertical at index [5].
 // 1=on, 2=off. Combine both for 180° rotation.
 func (c *Client) SetVerticalFlip(ctx context.Context, cam string, on bool) error {
-	defer c.flips.expire(cam)
+	defer c.invert.expire(cam)
 	return c.postJSON(ctx, cam, "ver_flip", map[string]bool{"on": on})
 }
 

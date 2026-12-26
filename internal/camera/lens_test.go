@@ -67,7 +67,7 @@ func TestLensStreamsRemovedWithTheCamera(t *testing.T) {
 	mgr.cfg.SplitLenses = true
 	cam := newDuo(mgr)
 	mgr.registerStream(context.Background(), client, cam)
-	mgr.stopStreams(context.Background(), client, cam)
+	mgr.stopStreams(context.Background(), client, cam, true)
 
 	rec.mu.Lock()
 	defer rec.mu.Unlock()

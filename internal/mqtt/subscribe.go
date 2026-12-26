@@ -173,7 +173,7 @@ func (c *Client) handlePowerCommand(_ paho.Client, msg paho.Message) {
 	case "off", "stop", "0", "false":
 		c.runOrdered(camName, func() {
 			c.cloudPower(cam, "off")
-			c.camMgr.StopStream(c.rootCtx, camName)
+			c.camMgr.PowerOffStream(c.rootCtx, camName)
 		})
 	case "restart":
 

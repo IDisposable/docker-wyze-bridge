@@ -23,6 +23,9 @@ type streamSet struct {
 	// stopped is a stop command: no PUTs until a start. Written under mu,
 	// read without it to skip a connect.
 	stopped atomic.Bool
+	// held is a stop that also holds across a restart of the bridge.
+	// Written under mu.
+	held atomic.Bool
 }
 
 // registerStream is the go2rtc half of connectCamera: hand the stream
@@ -93,11 +96,15 @@ func (m *Manager) registerStream(ctx context.Context, go2rtc *go2rtcmgr.APIClien
 }
 
 // stopStreams removes cam's go2rtc streams and takes it offline until
-// startStreams. The camera stays in the registry. go2rtc may be nil.
-func (m *Manager) stopStreams(ctx context.Context, go2rtc *go2rtcmgr.APIClient, cam *Camera) {
+// startStreams. With hold, the stop also holds across a restart of the
+// bridge. The camera stays in the registry. go2rtc may be nil.
+func (m *Manager) stopStreams(ctx context.Context, go2rtc *go2rtcmgr.APIClient, cam *Camera, hold bool) {
 	cam.streams.mu.Lock()
 	defer cam.streams.mu.Unlock()
 	cam.streams.stopped.Store(true)
+	if hold {
+		cam.streams.held.Store(true)
+	}
 	if go2rtc != nil {
 		m.deleteStreamsLocked(ctx, go2rtc, cam)
 	}
@@ -109,6 +116,7 @@ func (m *Manager) startStreams(cam *Camera) {
 	cam.streams.mu.Lock()
 	defer cam.streams.mu.Unlock()
 	cam.streams.stopped.Store(false)
+	cam.streams.held.Store(false)
 }
 
 // removeStreams removes cam's go2rtc streams for good: the camera left

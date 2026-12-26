@@ -90,7 +90,7 @@ func setupONVIF(ctx context.Context, cfg *config.Config, state *wyzeapi.StateFil
 	ctl := wyzectl.NewClient(ctlBase, onvifLog)
 	ctl.SetBasicAuth(go2rtcAPI.BasicAuthCreds())
 	ctl.SetStreams(camMgr.ControlStream)
-	ctl.SetInvert(camMgr.PTZInvert)
+	ctl.SetInvert(camMgr.PTZInverter())
 	srv.SetPTZ(ptzRouter{tutk: ctl, lake: lakeRemote, isLake: func(name string) bool {
 		cam := camMgr.GetCamera(name)
 		return cam != nil && cam.GetInfo().IsLakeStreamer()

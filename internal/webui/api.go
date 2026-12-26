@@ -222,7 +222,7 @@ func (s *Server) handleAPICameraAction(w http.ResponseWriter, r *http.Request) {
 		if body.State == "on" {
 			safe.Go(safe.Name{"start", name}, func() { s.camMgr.StartStream(s.rootCtx, name) })
 		} else {
-			safe.Go(safe.Name{"stop", name}, func() { s.camMgr.StopStream(s.rootCtx, name) })
+			safe.Go(safe.Name{"stop", name}, func() { s.camMgr.PowerOffStream(s.rootCtx, name) })
 		}
 		writeJSON(w, map[string]string{"status": "ok", "camera": name, "power": body.State})
 

@@ -60,7 +60,7 @@ func TestRotateFollowsFlip(t *testing.T) {
 		{InvertUnflipped, upright, RotationStop, RotationStop, false},
 	} {
 		c := NewClient(srv.URL, zerolog.Nop())
-		c.SetInvert(func(string) Invert { return tc.rule })
+		c.SetInvert(NewInverter(func(string) Invert { return tc.rule }))
 		params, reads = tc.params, 0
 		if err := c.RotateByAction(context.Background(), "pan", tc.dir, 5); err != nil {
 			t.Fatal(err)
@@ -68,6 +68,26 @@ func TestRotateFollowsFlip(t *testing.T) {
 		if sent != tc.want || (reads > 0) != tc.mustRead {
 			t.Errorf("rule %d params %s: %d sent as %d after %d reads, want %d", tc.rule, tc.params, tc.dir, sent, reads, tc.want)
 		}
+	}
+}
+
+// A camera that was offline is asked again at the next move.
+func TestFlipOfAnOfflineCameraIsNotKept(t *testing.T) {
+	online := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if !online {
+			http.Error(w, "camera offline", http.StatusNotFound)
+			return
+		}
+		fmt.Fprint(w, `{"6":2,"7":2}`)
+	}))
+	defer srv.Close()
+	c := NewClient(srv.URL, zerolog.Nop())
+	c.SetInvert(NewInverter(func(string) Invert { return InvertUnflipped }))
+	c.PTZSwap(context.Background(), "pan")
+	online = true
+	if s := c.PTZSwap(context.Background(), "pan"); s.Horizontal || s.Vertical {
+		t.Errorf("swap %+v, want none for a camera that hangs upside down", s)
 	}
 }
 
@@ -81,14 +101,17 @@ func TestFlipIsReadAgainAfterAChange(t *testing.T) {
 	}))
 	defer srv.Close()
 	c := NewClient(srv.URL, zerolog.Nop())
-	c.SetInvert(func(string) Invert { return InvertUnflipped })
+	inv := NewInverter(func(string) Invert { return InvertUnflipped })
+	c.SetInvert(inv)
+	other := NewClient(srv.URL, zerolog.Nop())
+	other.SetInvert(inv)
 	ctx := context.Background()
 	c.PTZSwap(ctx, "pan")
 	if s := c.Woken().PTZSwap(ctx, "pan"); !s.Horizontal || !s.Vertical || reads != 1 {
 		t.Errorf("swap %+v after %d reads", s, reads)
 	}
 	params = `{"6":2,"7":1}`
-	if err := c.SetHorizontalFlip(ctx, "pan", true); err != nil {
+	if err := other.SetHorizontalFlip(ctx, "pan", true); err != nil {
 		t.Fatal(err)
 	}
 	if s := c.PTZSwap(ctx, "pan"); s.Horizontal || !s.Vertical || reads != 2 {
