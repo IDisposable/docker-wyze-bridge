@@ -29,12 +29,13 @@ type StateChangeFunc func(cam *Camera, oldState, newState State)
 // that needs go2rtc before it's attached is a no-op that logs a warning
 // rather than panicking on a nil pointer.
 type Manager struct {
-	log     zerolog.Logger
-	cfg     *config.Config
-	api     *wyzeapi.Client
-	go2rtc  atomic.Pointer[go2rtcmgr.APIClient]
-	filter  *Filter
-	cameras map[string]*Camera // keyed by normalized name
+	log       zerolog.Logger
+	cfg       *config.Config
+	api       *wyzeapi.Client
+	go2rtc    atomic.Pointer[go2rtcmgr.APIClient]
+	filter    *Filter
+	cameraMap *mapExporter
+	cameras   map[string]*Camera // keyed by normalized name
 	// copies maps a go2rtc stream that only re-serves a camera's
 	// stream (a dashboard panel's ffmpeg leg, say) to that camera, so
 	// go2rtc's errors about the copy reach the camera. Rebuilt from
@@ -121,6 +122,12 @@ func NewManager(
 		chronicReported: make(map[string]bool),
 		ignored:         make(map[string]wyzeapi.IgnoredCamera),
 	}
+	if cfg.CameraMapConfig != "" {
+		m.cameraMap = loadMapExporter(cfg.CameraMapConfig)
+		if m.cameraMap == nil {
+			log.Warn().Msg("camera map disabled: invalid configuration")
+		}
+	}
 	if go2rtcAPI != nil {
 		m.go2rtc.Store(go2rtcAPI)
 	}
@@ -199,14 +206,35 @@ func (m *Manager) InjectCamera(name string, cam *Camera) {
 
 // Discover fetches cameras from the Wyze API and adds them.
 func (m *Manager) Discover(ctx context.Context) error {
-	cameras, err := m.api.GetCameraList()
+	var inventory mapInventory
+	var owner *mapState
+	var note func(string, string, bool)
+	if m.cameraMap != nil {
+		owner = m.cameraMap.begin()
+		note = inventory.note
+	}
+	cameras, err := m.api.GetCameraListWithObserver(note)
 	if err != nil {
+		if owner != nil {
+			m.cameraMap.finish(owner, nil)
+		}
 		return err
 	}
 
 	// Filter out unsupported and user-filtered cameras.
 	supported := m.supportedCameras(cameras)
 	filtered, dropped := m.applyRules(m.dropIgnored(m.filter.Apply(supported)))
+	if owner != nil {
+		var snapshot *mapSnapshot
+		if ctx.Err() == nil && !inventory.malformed {
+			snapshot = &mapSnapshot{
+				generation: owner.attempt,
+				observed:   time.Now().UTC().Truncate(time.Second),
+				rows:       inventory.project(m.cameraMap.config.Cameras, filtered),
+			}
+		}
+		m.cameraMap.finish(owner, snapshot)
+	}
 
 	m.log.Info().
 		Int("discovered", len(cameras)).

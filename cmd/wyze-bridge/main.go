@@ -413,6 +413,9 @@ func main() {
 	snapPruner := snapshot.NewPruner(cfg.SnapshotPath, cfg.SnapshotKeep, snapLog)
 
 	// Start all background goroutines. The WebUI listener is already running
+	if cfg.CameraMapConfig != "" {
+		safe.Go("camera map", func() { camMgr.RunCameraMap(ctx) })
+	}
 	go safe.Loop(ctx, "discovery", camMgr.RunDiscoveryLoop)
 	safe.Go("snapshots", func() { snapMgr.Run(ctx) })
 	go safe.Loop(ctx, "snapshot pruner", snapPruner.Run)

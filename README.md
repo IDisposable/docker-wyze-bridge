@@ -1237,6 +1237,8 @@ or do not publish port 1984.
 
 ## Observability
 
+[Camera map export](DOCS/CAMERA_MAP.md) can send selected camera aliases and MAC addresses to a private receiver over mutual TLS. It is disabled by default.
+
 The bridge exposes several operational endpoints at `http://HOST:5080`:
 
 | Path | Purpose |

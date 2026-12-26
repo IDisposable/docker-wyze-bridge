@@ -157,6 +157,7 @@ func (m *Manager) SetRules(r wyzeapi.CameraRules) error {
 	}
 	m.mu.Lock()
 	m.rules = st
+	m.invalidateCameraMap()
 	m.mu.Unlock()
 	if m.onRulesChange != nil {
 		m.onRulesChange(st.raw)

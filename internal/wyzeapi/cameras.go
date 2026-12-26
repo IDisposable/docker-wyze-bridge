@@ -35,6 +35,12 @@ func FixKVSSignalingURL(u string) string {
 
 // GetCameraList fetches the list of cameras from the Wyze API.
 func (c *Client) GetCameraList() ([]CameraInfo, error) {
+	return c.GetCameraListWithObserver(nil)
+}
+
+// GetCameraListWithObserver visits every raw record before exclusions and
+// name disambiguation. Even a skipped device can make an alias ambiguous.
+func (c *Client) GetCameraListWithObserver(note func(nickname, mac string, valid bool)) ([]CameraInfo, error) {
 	resp, err := c.withFreshAuth(func(auth *AuthState) (map[string]any, error) {
 		c.log.Info().Msg("fetching camera list from Wyze API")
 		return c.postJSON(
@@ -54,7 +60,11 @@ func (c *Client) GetCameraList() ([]CameraInfo, error) {
 
 	byMAC := make(map[string]map[string]any, len(deviceList))
 	for _, item := range deviceList {
-		if dev, ok := item.(map[string]any); ok {
+		dev, ok := item.(map[string]any)
+		if note != nil {
+			note(getString(dev, "nickname"), getString(dev, "mac"), ok && dev != nil)
+		}
+		if ok {
 			byMAC[strings.ToUpper(getString(dev, "mac"))] = dev
 		}
 	}

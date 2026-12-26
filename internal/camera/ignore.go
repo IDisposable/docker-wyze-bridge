@@ -121,6 +121,7 @@ func (m *Manager) Ignore(ctx context.Context, name string) (wyzeapi.IgnoredCamer
 
 	m.mu.Lock()
 	m.ignored[mac] = entry
+	m.invalidateCameraMap()
 	delete(m.cameras, name)
 	list := m.ignoredLocked()
 	m.mu.Unlock()
