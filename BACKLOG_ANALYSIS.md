@@ -93,7 +93,7 @@ From a source review of wyzeapy, ha-wyzeapi, wyze-sdk, jfarmer08/wyze-api, homeb
 | Lake source | A loopback websocket shim for go2rtc's `#format=lake`, and the Agora gateway session in the bridge, with no FFmpeg. Hardware test open. Protocol: [DOCS/LAKE_RESEARCH.md](DOCS/LAKE_RESEARCH.md). |
 | Lake resolution guard | **Done**: the bridge asks for the top resolution with each control message, every 12 s. #215 found the drop on an `HL_BCP` and measured the same change there: back in 1 to 11 s. |
 | `GW_DUO` night vision for one lens | **Done** in the gwell-proxy API (#220). The WebUI and MQTT set both lenses. |
-| Not in the go2rtc fork | Keep Gwell out of go2rtc. In go2rtc, a Gwell hang stops all cameras, the fork diverges more from upstream, and the GPL header of the vendored code mixes with go2rtc's MIT license. The separate process costs some duplicate memory. |
+| Not in the go2rtc fork | Keep Gwell out of go2rtc. In go2rtc, a Gwell hang stops all cameras, and the fork diverges more from upstream. The separate process costs some duplicate memory. |
 
 ## Close-out rules
 
