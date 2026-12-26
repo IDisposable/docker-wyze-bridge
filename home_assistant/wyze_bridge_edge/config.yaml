@@ -97,6 +97,7 @@ schema:
     tutk_fallback_threshold: int(0,)?
     refresh_interval: 'match(^\d+[smhd]?$)?'
     ha_stream_cameras: bool?
+    camera_map_config: str?
     options:
       - cam_name: str?
         quality: list(hd|sd)?

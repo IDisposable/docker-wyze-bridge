@@ -347,6 +347,17 @@ func TestEdgeAddonMapsEveryEnvVar(t *testing.T) {
 	}
 }
 
+func TestEdgeAddonCameraMapConfig(t *testing.T) {
+	a := loadAddon(t, edgeAddon)
+	camera, ok := a.schema["camera"].(map[string]any)
+	if !ok || camera["camera_map_config"] != "str?" {
+		t.Fatal("camera.camera_map_config must be an optional string")
+	}
+	if !regexp.MustCompile(`(?m)^export_opt\s+'camera\.camera_map_config'\s+CAMERA_MAP_CONFIG\s*$`).MatchString(a.runSh) {
+		t.Error("camera.camera_map_config must map to CAMERA_MAP_CONFIG")
+	}
+}
+
 // envReaders are the config helpers whose first argument is an env var.
 var envReaders = map[string]bool{
 	"env": true, "envBool": true, "envInt": true, "envFloat": true,

@@ -141,6 +141,11 @@ configuration:
           camera, camera.wyze_<mac>_live, with its RTSP stream, so Home
           Assistant cards can play it live. Turning it off does not remove
           them; delete them in Devices & services.
+      camera_map_config:
+        name: Camera Map Configuration Path
+        description: >-
+          Optional path to the camera map export JSON file in /config.
+          Requires a bridge version with camera map export support.
       options:
         name: Per-Camera Overrides
         description: >-

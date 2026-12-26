@@ -30,6 +30,10 @@ Under the **filter** section:
 - **names**, **models**, **macs** — each is a list; the UI gives you an "Add" button per entry. Narrows which cameras the bridge exposes.
 - **blocks** — when `true`, the lists above act as a block-list instead of an allow-list.
 
+## Camera Map Export
+
+On bridge versions that support camera map export, set **camera.camera_map_config** to the path of its JSON configuration file, for example `/config/camera-map/config.json`. Place `ca.crt`, `tls.crt` and `tls.key` in the same directory, and restrict access to the private key. Leave the option empty to disable export. `/config` is the add-on's persistent configuration directory.
+
 ## Cameras Whose IP Changed
 
 Wyze's cloud only knows a camera's IP from the last time the camera phoned home, so after a DHCP change the bridge used to dial a dead address until a restart. The add-on runs with host networking, so the bridge can ask the LAN itself: it verifies each TUTK camera's address by MAC (ARP) before go2rtc dials it, re-checks streaming cameras every couple of minutes, and sweeps the subnet as a last resort. All of that is on by default; the **camera** section has `lan_ip_resolve`, `lan_ip_sweep` and `lan_ip_recheck` if you need to turn any of it off or change the interval. The address that checked out is shown on the camera card and in `/api/cameras`.
