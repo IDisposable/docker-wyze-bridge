@@ -942,25 +942,92 @@ Everything is controlled by environment variables. See
 
 ### Per-Camera Overrides
 
-The most used ones are also on the camera's page, in **Camera settings**,
-**Bridge** (see [Camera controls](#camera-controls)). A choice there wins
-over the variable.
+An override changes one setting for one camera. You can make it in three
+places. The first place in this list that has a value wins:
 
-Uppercase the normalized camera name, then prefix:
+1. **The WebUI**: **Camera settings**, **Bridge** on the camera's page, and
+   the quality, audio and ONVIF port controls. The change works at once and
+   stays after a restart. The bridge saves it in the state file by the MAC
+   address of the camera, so it also stays when you rename the camera. In
+   Docker, `STATE_DIR` must be on a volume.
+2. **A variable for the camera** (`AUDIO_<CAM>`), or its entry in **Per-Camera
+   Overrides** (`camera.options`) in the add-on. The change needs a restart.
+3. **The setting for all cameras** (`AUDIO`), then the default.
 
-```bash
-QUALITY_FRONT_DOOR=sd      # hd (default) or sd
-AUDIO_BACKYARD=false       # audio off for this camera
-RECORD_GARAGE=true         # recording on for just this camera
-WEBRTC_PROFILE_BULB=2k     # WebRTC profile for this camera
-RTSP_URL_COOP=rtsp://user:password@192.168.1.20:554/stream0  # video from the camera's own RTSP server
-SUBSTREAM_WIDTH_DOORBELL=480  # substream width for this camera, 0 = none
-SUBSTREAM_CODEC_PAN_V4=h264   # full-size H.264 substream, or none
-SUBSTREAM_GARAGE=true      # SD channel substream for this camera
-SPLIT_LENSES_YARD=false    # no stream for each lens of this camera
-PTZ_INVERT_HALLWAY=follow  # pan/tilt directions: yes, no or follow
-AUTO_WAKE_DOORBELL=true    # dashboard and interval snapshots can wake this battery camera
+The one exception is the ONVIF port: `ONVIF_PORT_<CAM>` wins over the port on
+the Settings page.
+
+#### The camera name
+
+`<CAM>` is the name of the camera in the Wyze app, in uppercase, with `_`
+for each space. Letters without accents, digits, `_` and `-` stay. All other
+characters go. The add-on's **Camera Name** is the same name in lowercase, as
+in the stream URL.
+
+| Name in the Wyze app | Stream and add-on | Variable |
+|---|---|---|
+| Front Door | `front_door` | `AUDIO_FRONT_DOOR` |
+| Bob's Cam #2 | `bobs_cam_2` | `AUDIO_BOBS_CAM_2` |
+
+If you rename a camera in the Wyze app, also change its variables or its
+add-on entry.
+
+#### All per-camera settings
+
+| Variable | Add-on option | In the WebUI | Values | Not set |
+|---|---|---|---|---|
+| `QUALITY_<CAM>` | `quality` | HD / SD buttons, Settings page | `hd`, `sd`. TUTK cameras only | `QUALITY`, `hd` |
+| `AUDIO_<CAM>` | `audio` | Audio buttons, Bridge tab | `true`, `false` | `AUDIO`, on |
+| `RECORD_<CAM>` | `record` | Bridge tab | `true`, `false` | `RECORD_ALL`, off |
+| `RECORD_CMD_<CAM>` | `record_cmd` | No | An [ffmpeg command](#custom-ffmpeg-command-record_cmd--record_cmd_cam) | `RECORD_CMD`, the built-in command |
+| `AUTO_WAKE_<CAM>` | `auto_wake` | Bridge tab, **Play by itself** | `true`, `false` | Off for a [battery camera](#battery-cameras), on for the others |
+| No | No | Bridge tab, **Scheduled snapshots** | On, Off | `SNAPSHOT_CAMERAS`, then the same as `AUTO_WAKE_<CAM>` |
+| `SUBSTREAM_<CAM>` | `substream` | Bridge tab, **Substream**, SD | `true`, `false` | `SUBSTREAM`, off |
+| `SUBSTREAM_CODEC_<CAM>` | `substream_codec` | Bridge tab, **Substream**, H.264 | `h264`, `none` | `SUBSTREAM_CODEC`, off |
+| `SUBSTREAM_WIDTH_<CAM>` | `substream_width` | No | Pixels, at most 1280; `0` is off | `SUBSTREAM_WIDTH`, off |
+| `SPLIT_LENSES_<CAM>` | `split_lenses` | Bridge tab, **A camera for each lens** | `true`, `false`. See [Cameras with two lenses](#cameras-with-two-lenses) | `SPLIT_LENSES`, on |
+| `PTZ_INVERT_<CAM>` | `ptz_invert` | Bridge tab, **Invert pan and tilt** | `yes`, `no`, `follow` | `follow` for the Pan v3, `no` for the others |
+| `RTSP_URL_<CAM>` | `rtsp_url` | No, it has a login | The address of the camera's [own RTSP server](#rtsp-server-of-the-camera-v3-pan-v3-v4) | The normal connection |
+| `WEBRTC_PROFILE_<CAM>` | `webrtc_profile` | No | For example `2k`; `none` asks for nothing. WebRTC cameras only | `WEBRTC_PROFILE` |
+| `ONVIF_PORT_<CAM>` | `onvif_port` | Settings page | A free port. See [ONVIF](#onvif) | The shared port, or an automatic one |
+
+The three substream settings are explained in
+[go2rtc customization](#go2rtc-customization). A choice for **Substream** on
+the Bridge tab replaces all three for the camera.
+
+In Docker:
+
+```yaml
+environment:
+  AUDIO: "true"
+  AUDIO_BACKYARD: "false"           # no audio track for this camera
+  AUTO_WAKE_FRONT_DOOR: "true"      # a doorbell on wires plays by itself
+  SUBSTREAM_CODEC_PAN_V4: h264      # full-size H.264 for an H.265 camera
+  RTSP_URL_COOP: rtsp://user:password@192.168.1.20:554/stream0
 ```
+
+The same in the add-on, in the YAML view of the Configuration tab:
+
+```yaml
+camera:
+  audio: true
+  options:
+    - cam_name: backyard
+      audio: false
+    - cam_name: front_door
+      auto_wake: true
+    - cam_name: pan_v4
+      substream_codec: h264
+    - cam_name: coop
+      rtsp_url: rtsp://user:password@192.168.1.20:554/stream0
+```
+
+If an override has no effect, look at the Bridge tab: a choice there wins.
+**Default** goes back to the variable or the add-on option, and shows its
+value. For quality, choose the default in the **Video quality** table on the
+Settings page.
+
+#### Notes on some settings
 
 `PTZ_INVERT_<CAM>` (add-on: `ptz_invert` in `camera.options`) is for a
 pan camera that turns the wrong way. `yes` changes left with right and
@@ -986,6 +1053,44 @@ much lower bitrate, which helps a camera on weak Wi-Fi. There's one
 stream per camera, so the dashboard, Home Assistant, RTSP clients and
 recordings all get the same one. Doorbells and Gwell cameras pick
 their own and aren't listed.
+
+### Per-Model Overrides
+
+`MODEL_OVERRIDES` changes how the bridge treats a camera model. Use it for a
+new model that the bridge does not know, or when a camera needs another
+connection. It applies to all cameras of the model. The camera's page shows
+the model code.
+
+```bash
+MODEL_OVERRIDES="HL_CAM4:is_webrtc=true;ME_DB1:lake_codec=h264"
+```
+
+An entry is `MODEL:flag=value,flag=value`, and `;` separates the entries. A
+flag that you do not give keeps its built-in value. The change needs a
+restart.
+
+| Flag | What it does |
+|---|---|
+| `name` | The name of the model in the WebUI |
+| `is_webrtc` | Streams over Wyze WebRTC |
+| `no_webrtc` | Keeps the camera on TUTK when TUTK fails |
+| `port_sweep` | Searches for the port of a TUTK camera that does not answer. See [Floodlight V2](#floodlight-v2-hl_cfl2) |
+| `is_gwell`, `is_gwell_p2p` | Streams over Gwell on the LAN. Set the two flags |
+| `gwell_lenses` | The number of lenses for the Gwell night vision setting, 0 to 2 |
+| `stacked_lenses` | `2`: the picture has two lenses, one above the other. See [Cameras with two lenses](#cameras-with-two-lenses) |
+| `is_lake` | Streams over Lake (Agora), and wins over the other connections. See [Lake cameras](#lake-cameras-hl_pan4-hl_bcp-me_wco3) |
+| `lake_resolution`, `lake_codec`, `lake_sealed`, `lake_wakeup` | Settings of the Lake connection. Try `lake_codec=h264` when a Lake camera connects but gives no picture |
+| `is_battery` | Adds the battery level, and leaves the camera asleep until you play it |
+| `is_pan`, `is_doorbell` | Shows the pan and tilt controls, or shows the camera as a doorbell |
+
+In the add-on, use **Camera Model Registry**, **Model Overrides**. An entry
+there works differently: it sets `is_gwell`, `is_gwell_p2p`, `is_webrtc`,
+`is_pan` and `is_doorbell` to off when you do not turn them on. Turn on each
+one that the model needs. For example, a new Gwell pan camera needs
+`is_gwell`, `is_gwell_p2p` and `is_pan`.
+
+If an override makes a camera work, open an issue with the model code and the
+flags, so that it becomes the built-in value.
 
 ### Camera Filtering
 
