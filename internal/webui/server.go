@@ -254,6 +254,7 @@ func (s *Server) SetGo2RTCAPI(api *go2rtcmgr.APIClient) {
 	ctl.SetBasicAuth(api.BasicAuthCreds())
 	if s.camMgr != nil {
 		ctl.SetStreams(s.camMgr.ControlStream)
+		ctl.SetInvert(s.camMgr.PTZInvert)
 	}
 	s.ptz.Store(ctl)
 }

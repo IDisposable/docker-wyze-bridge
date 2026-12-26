@@ -271,6 +271,11 @@ Other properties have no readback and are ignored.
 | `{topic}/{cam}/set/cruise_points` | JSON list of `{vertical, horizontal, time}` | K11012SetCruisePoints. `time` is the wait in seconds; `0` or no `time` is 10 |
 | `{topic}/{cam}/set/ptz_position` | position | K11018SetPTZPosition |
 
+The words `left`, `right`, `up` and `down` follow the picture. The motor
+directions of a Pan v3 are right only while its picture is flipped, so the
+bridge reads the flip settings and changes the direction when they are off
+(`PTZ_INVERT_<CAM>`). Positions and numeric degrees go to the camera
+unchanged.
 
 A Lake pan camera takes two of these, and only while its stream runs:
 `rotary_action` (one step of about 15 degrees) and `cruise_point` (a

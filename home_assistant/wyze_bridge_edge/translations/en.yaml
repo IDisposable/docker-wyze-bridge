@@ -206,6 +206,12 @@ configuration:
             description: >-
               Turns the cameras for each lens on or off for this camera, in
               place of the option for all cameras.
+          ptz_invert:
+            name: Invert Pan and Tilt
+            description: >-
+              yes changes left with right and up with down. no does not.
+              follow uses the camera's Rotate 180 setting. Empty is follow
+              for the Pan v3 and no for the other models.
           record_cmd:
             name: Record Command
             description: >-

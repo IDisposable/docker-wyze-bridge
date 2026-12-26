@@ -102,6 +102,9 @@ services:
             # <cam>_lens2. Each one is an ffmpeg encode while watched
             # outside the WebUI.
             # - SPLIT_LENSES=false
+            # Pan/tilt directions of one camera: yes, no, or follow the
+            # camera's Rotate 180 setting (default for the Pan v3).
+            # - PTZ_INVERT_HALLWAY=follow
 
             # ── MQTT (optional) ──────────────────────────────────
             # Any of the below MQTT_* implies MQTT_ENABLED=true.

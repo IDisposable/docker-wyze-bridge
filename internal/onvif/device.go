@@ -25,10 +25,9 @@ type device struct {
 	own  *http.Server // own port listener; guarded by srv.mu
 	want int          // own port asked for; guarded by srv.mu
 
-	mu        sync.Mutex
-	cam       Camera
-	port      int // own port; 0 means the shared port
-	moveTimer *time.Timer
+	mu   sync.Mutex
+	cam  Camera
+	port int // own port; 0 means the shared port
 }
 
 func (d *device) setPort(p int) {

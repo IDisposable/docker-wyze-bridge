@@ -392,3 +392,16 @@ func TestCamSplitLenses(t *testing.T) {
 		t.Error("lens streams stay on with a go2rtc that has no presets")
 	}
 }
+
+func TestCamPTZInvert(t *testing.T) {
+	for raw, want := range map[string]string{"YES": PTZInvertYes, "false": PTZInvertNo, "Follow": PTZInvertFollow, "maybe": "", "": ""} {
+		t.Setenv("PTZ_INVERT_FRONT_DOOR", raw)
+		cfg, err := Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := cfg.CamPTZInvert("front_door"); got != want {
+			t.Errorf("PTZ_INVERT_FRONT_DOOR=%q: %q, want %q", raw, got, want)
+		}
+	}
+}

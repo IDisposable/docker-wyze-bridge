@@ -1201,6 +1201,7 @@ SUBSTREAM           bool     adds <cam>_sub from the SD channel (TUTK) or the ma
 SUBSTREAM_{CAM_NAME} bool    per camera
 SPLIT_LENSES        bool     adds <cam>_lens1 and <cam>_lens2 for a camera with StackedLenses; default true
 SPLIT_LENSES_{CAM_NAME} bool per camera
+PTZ_INVERT_{CAM_NAME} string "yes" | "no" | "follow" (the camera's flip settings); default follow on HL_PAN3, no on the others
 
 # ── ONVIF (see 5.10) ─────────────────────────────────────────────────────────
 ONVIF_ENABLED       bool     one ONVIF device per camera, default false
@@ -1262,7 +1263,7 @@ client that takes one camera per device sees every camera. `cmd/wyze-bridge/onvi
 | Host in URIs | The host the client dialed; in a ProbeMatch, the local address on the route to the client. Not `BRIDGE_IP`: it can be a public name for remote WebRTC viewers, and ONVIF is for the LAN |
 | Stream URI user | `go2rtcmgr.RTSPCreds` gives the RTSP user (one `STREAM_AUTH` entry, no camera list). When it is also the ONVIF user, the URI carries it (`rtsp://user:pass@host`), for clients such as UniFi Protect that do not send it to RTSP. The caller already authenticated with it. Never with an external go2rtc. |
 | Auth | WS-Security UsernameToken (digest or text) or HTTP Basic. The ONVIF core pre-auth operations (`GetSystemDateAndTime`, `GetCapabilities`, `GetServices`, `GetServiceCapabilities`, `GetHostname`, `GetWsdlUrl`) need none. |
-| PTZ | Through `wyzectl` to go2rtc's `/api/wyze/*`. ContinuousMove takes the larger velocity axis and speed 1-9, and stops after its Timeout (default 5 s). Generic space x = -1 is full left (Wyze horizontal 359), y = 1 is full up (Wyze vertical 0). No presets. A Lake camera goes to `lake.Remote`, which has ContinuousMove and Stop only. |
+| PTZ | Through `wyzectl` to go2rtc's `/api/wyze/*`. ContinuousMove takes the larger velocity axis and speed 1-9, and stops after its Timeout (default 5 s). A `mover` for each camera sends the commands one at a time and drops a move that a newer command replaces. It does not depend on the client's connection. It tries a stop up to 3 times, and sends one after a move that failed, because the camera can have started. Directions follow the picture (`wyzectl.Swap`, `PTZ_INVERT_<CAM>`). Generic space x = -1 is full left (Wyze horizontal 359), y = 1 is full up (Wyze vertical 0). No presets. A Lake camera goes to `lake.Remote`, which has ContinuousMove and Stop only. |
 | WS-Discovery | UDP 3702 on 239.255.255.250. One ProbeMatch per device for an ONVIF probe, Hello when a device comes up, Bye when it goes. Needs host networking. |
 | Sync | The device list follows the camera manager every 15 s. |
 

@@ -110,6 +110,7 @@ schema:
         substream_codec: list(none|h264)?
         substream: bool?
         split_lenses: bool?
+        ptz_invert: list(yes|no|follow)?
         record_cmd: str?
   snapshot:
     path: str?

@@ -67,8 +67,8 @@ export_opt 'camera.split_lenses'            SPLIT_LENSES
 # ── Per-camera overrides ────────────────────────────────────────────────────
 # camera.options[] gives QUALITY_<NAME>, AUDIO_<NAME>, RECORD_<NAME>,
 # WEBRTC_PROFILE_<NAME>, RTSP_URL_<NAME>, ONVIF_PORT_<NAME>, RECORD_CMD_<NAME>,
-# SUBSTREAM_WIDTH_<NAME>, SUBSTREAM_CODEC_<NAME>, SUBSTREAM_<NAME> and
-# SPLIT_LENSES_<NAME>. NAME is cam_name in upper
+# SUBSTREAM_WIDTH_<NAME>, SUBSTREAM_CODEC_<NAME>, SUBSTREAM_<NAME>,
+# SPLIT_LENSES_<NAME> and PTZ_INVERT_<NAME>. NAME is cam_name in upper
 # case, spaces made "_", other characters not in [A-Z0-9_] removed so the
 # name is a valid env var. A line break in a value becomes a space: each
 # value must stay on one line.
@@ -86,7 +86,7 @@ done < <(jq -r '
        WEBRTC_PROFILE: .webrtc_profile, RTSP_URL: .rtsp_url, ONVIF_PORT: .onvif_port,
        RECORD_CMD: .record_cmd, SUBSTREAM_WIDTH: .substream_width,
        SUBSTREAM_CODEC: .substream_codec, SUBSTREAM: .substream,
-       SPLIT_LENSES: .split_lenses}
+       SPLIT_LENSES: .split_lenses, PTZ_INVERT: .ptz_invert}
     | to_entries[]
     | select(.value != null and .value != "")
     | "\(.key)_\($name)=\(.value | tostring | gsub("\n"; " "))"' "$OPTIONS")

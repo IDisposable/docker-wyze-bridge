@@ -591,6 +591,7 @@ func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, 
 	ctl := wyzectl.NewClient(ctlBase, mqttLog)
 	ctl.SetBasicAuth(go2rtcAPI.BasicAuthCreds())
 	ctl.SetStreams(camMgr.ControlStream)
+	ctl.SetInvert(camMgr.PTZInvert)
 	mqttClient.SetCameraControl(ctl, cfg.SirenEnabled)
 	mqttClient.SetLakeControl(lakeRemote)
 	if cfg.GwellEnabled {

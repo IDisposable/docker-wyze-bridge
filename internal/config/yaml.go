@@ -119,8 +119,8 @@ func (c *Config) loadYAML() error {
 
 // loadCamOverrides scans environment for QUALITY_{CAM}, AUDIO_{CAM},
 // RECORD_{CAM}, RECORD_CMD_{CAM}, WEBRTC_PROFILE_{CAM}, RTSP_URL_{CAM}, ONVIF_PORT_{CAM},
-// SUBSTREAM_WIDTH_{CAM}, SUBSTREAM_CODEC_{CAM}, SUBSTREAM_{CAM} and
-// SPLIT_LENSES_{CAM}.
+// SUBSTREAM_WIDTH_{CAM}, SUBSTREAM_CODEC_{CAM}, SUBSTREAM_{CAM},
+// SPLIT_LENSES_{CAM} and PTZ_INVERT_{CAM}.
 // Prefix order matters:
 // RECORD_CMD_ is listed before RECORD_ so a longer match wins
 // (otherwise RECORD_CMD_FRONT_DOOR=... would be interpreted as RECORD
@@ -129,7 +129,7 @@ func (c *Config) loadYAML() error {
 // prefix to prevent fallthrough.
 func (c *Config) loadCamOverrides() {
 	for _, e := range os.Environ() {
-		for _, prefix := range []string{"QUALITY_", "AUDIO_", "RECORD_CMD_", "RECORD_", "WEBRTC_PROFILE_", "RTSP_URL_", "ONVIF_PORT_", "SUBSTREAM_WIDTH_", "SUBSTREAM_CODEC_", "SUBSTREAM_", "SPLIT_LENSES_"} {
+		for _, prefix := range []string{"QUALITY_", "AUDIO_", "RECORD_CMD_", "RECORD_", "WEBRTC_PROFILE_", "RTSP_URL_", "ONVIF_PORT_", "SUBSTREAM_WIDTH_", "SUBSTREAM_CODEC_", "SUBSTREAM_", "SPLIT_LENSES_", "PTZ_INVERT_"} {
 			key, val, ok := cutEnvPrefix(e, prefix)
 			if !ok {
 				continue
@@ -176,6 +176,8 @@ func (c *Config) loadCamOverrides() {
 			case "SPLIT_LENSES_":
 				b := parseBool(val, true)
 				ov.SplitLenses = &b
+			case "PTZ_INVERT_":
+				ov.PTZInvert = parsePTZInvert(val)
 			}
 			c.CamOverrides[camKey] = ov
 			break

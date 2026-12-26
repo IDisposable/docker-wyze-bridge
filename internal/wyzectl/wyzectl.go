@@ -60,6 +60,9 @@ type Client struct {
 	authPassword string
 
 	ir, night, light *support
+
+	invert func(cam string) Invert
+	flips  *flips
 }
 
 // NewClient constructs a wyzectl Client. baseURL is the go2rtc HTTP
@@ -75,6 +78,7 @@ func NewClient(baseURL string, log zerolog.Logger) *Client {
 		ir:         &support{cams: map[string]supportState{}},
 		night:      &support{cams: map[string]supportState{}},
 		light:      &support{cams: map[string]supportState{}},
+		flips:      &flips{cams: map[string]flipState{}},
 	}
 }
 
@@ -395,6 +399,7 @@ func (c *Client) SetSiren(ctx context.Context, cam string, on bool) error {
 // K10052 variant, 6-byte payload with horizontal at index [4].
 // 1=on, 2=off.
 func (c *Client) SetHorizontalFlip(ctx context.Context, cam string, on bool) error {
+	defer c.flips.expire(cam)
 	return c.postJSON(ctx, cam, "hor_flip", map[string]bool{"on": on})
 }
 
@@ -402,6 +407,7 @@ func (c *Client) SetHorizontalFlip(ctx context.Context, cam string, on bool) err
 // K10052 variant, 6-byte payload with vertical at index [5].
 // 1=on, 2=off. Combine both for 180° rotation.
 func (c *Client) SetVerticalFlip(ctx context.Context, cam string, on bool) error {
+	defer c.flips.expire(cam)
 	return c.postJSON(ctx, cam, "ver_flip", map[string]bool{"on": on})
 }
 
@@ -444,8 +450,8 @@ func ParseRotationDirection(raw string) (RotationDirection, bool) {
 	return 0, false
 }
 
-// RotateByAction starts the pan/tilt motor moving in a direction at
-// speed 1-9 (0 = firmware default 5). The motor keeps going until it
+// RotateByAction starts the pan/tilt motor moving in a direction of the
+// picture at speed 1-9 (0 = firmware default 5). The motor keeps going until it
 // hits its travel limit or receives RotationStop, so press-and-hold
 // UIs send the direction on press and RotationStop on release.
 //
@@ -453,6 +459,9 @@ func ParseRotationDirection(raw string) (RotationDirection, bool) {
 func (c *Client) RotateByAction(ctx context.Context, cam string, dir RotationDirection, speed uint8) error {
 	if dir > RotationDown {
 		return fmt.Errorf("wyzectl: rotate_action direction %d outside [0, 4]", dir)
+	}
+	if dir != RotationStop {
+		dir = c.PTZSwap(ctx, cam).Direction(dir)
 	}
 	// Dir is the field the fork's handler reads (no json tag).
 	// direction is the name this client has always sent. Both go out

@@ -90,6 +90,7 @@ func setupONVIF(ctx context.Context, cfg *config.Config, state *wyzeapi.StateFil
 	ctl := wyzectl.NewClient(ctlBase, onvifLog)
 	ctl.SetBasicAuth(go2rtcAPI.BasicAuthCreds())
 	ctl.SetStreams(camMgr.ControlStream)
+	ctl.SetInvert(camMgr.PTZInvert)
 	srv.SetPTZ(ptzRouter{tutk: ctl, lake: lakeRemote, isLake: func(name string) bool {
 		cam := camMgr.GetCamera(name)
 		return cam != nil && cam.GetInfo().IsLakeStreamer()
@@ -133,6 +134,13 @@ func (p ptzRouter) RotateByAction(ctx context.Context, cam string, dir wyzectl.R
 		return p.lake.RotateByAction(ctx, cam, dir, speed)
 	}
 	return p.tutk.RotateByAction(ctx, cam, dir, speed)
+}
+
+func (p ptzRouter) PTZSwap(ctx context.Context, cam string) wyzectl.Swap {
+	if p.isLake(cam) {
+		return wyzectl.Swap{}
+	}
+	return p.tutk.PTZSwap(ctx, cam)
 }
 
 func (p ptzRouter) SetPTZPosition(ctx context.Context, cam string, vertical uint8, horizontal uint16) error {

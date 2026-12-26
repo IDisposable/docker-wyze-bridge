@@ -908,7 +908,16 @@ SUBSTREAM_WIDTH_DOORBELL=480  # substream width for this camera, 0 = none
 SUBSTREAM_CODEC_PAN_V4=h264   # full-size H.264 substream, or none
 SUBSTREAM_GARAGE=true      # SD channel substream for this camera
 SPLIT_LENSES_YARD=false    # no stream for each lens of this camera
+PTZ_INVERT_HALLWAY=follow  # pan/tilt directions: yes, no or follow
 ```
+
+`PTZ_INVERT_<CAM>` (add-on: `ptz_invert` in `camera.options`) is for a
+pan camera that turns the wrong way. `yes` changes left with right and
+up with down, `no` does not, and `follow` uses the flip settings of the
+camera (Rotate 180 in the Wyze app). The default is `follow` for the Pan
+v3 and `no` for the other models. It applies to the WebUI arrows, the
+MQTT words `left`, `right`, `up` and `down`, and ONVIF. Positions in
+degrees (`ptz_position`, `goto`, the cruise points) stay the camera's own.
 
 With audio off, a TUTK or Lake camera's stream has no audio track and no
 intercom. The audio switch (WebUI, MQTT) restarts a streaming TUTK or

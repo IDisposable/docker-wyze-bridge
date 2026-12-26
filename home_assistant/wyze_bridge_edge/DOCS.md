@@ -121,6 +121,8 @@ camera:
 
 **camera.split_lenses** (on by default) makes one camera for each lens of a Cam Pan Duo: `<cam_name>_lens1` is the top lens and `<cam_name>_lens2` the bottom lens. Each one has its own tile, RTSP stream, snapshot, Home Assistant camera and ONVIF device. The stream `<cam_name>` keeps the full picture with the two lenses, and recordings use it. go2rtc makes a lens stream with ffmpeg only while it has a viewer, and each lens costs one 1296p encode. The WebUI needs no encode for its tiles. If a small host cannot do the encode, use the full picture. To have no lens cameras, turn the option off, or set **camera.options[].split_lenses: false** for one camera. A Cam Pan Duo on WebRTC has one camera: that picture cannot be split.
 
+**camera.options[].ptz_invert** is for a pan camera that turns the wrong way: `yes`, `no` or `follow`. `follow` uses the camera's Rotate 180 setting, and is the default for the Pan v3. It has an effect on the WebUI arrows, the MQTT words `left`, `right`, `up` and `down`, and ONVIF. MQTT positions in degrees stay the camera's own.
+
 With **audio: false**, a TUTK or Lake camera's stream has no audio track and no intercom.
 
 Camera names are matched case-insensitively; spaces become underscores. Only letters, digits, and underscores are preserved — cameras with other punctuation in their Wyze-account names can't be matched via this option.

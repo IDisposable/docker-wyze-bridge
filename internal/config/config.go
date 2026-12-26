@@ -215,6 +215,7 @@ type CamOverride struct {
 	SubstreamCodec *string // per-camera SUBSTREAM_CODEC_<CAM>; "none" is off
 	Substream      *bool   // per-camera SUBSTREAM_<CAM>
 	SplitLenses    *bool   // per-camera SPLIT_LENSES_<CAM>
+	PTZInvert      string  // per-camera PTZ_INVERT_<CAM>; "" is the rule of the model
 }
 
 // Load reads configuration from environment variables, Docker secrets,
@@ -503,6 +504,31 @@ func (c *Config) CamSubstream(camName string) bool {
 		return *ov.Substream
 	}
 	return c.Substream
+}
+
+// Values of PTZ_INVERT_<CAM>: turn the pan/tilt directions around always,
+// never, or as the flip settings of the camera ask for.
+const (
+	PTZInvertYes    = "yes"
+	PTZInvertNo     = "no"
+	PTZInvertFollow = "follow"
+)
+
+// CamPTZInvert returns PTZ_INVERT_<CAM>, or "" when it is not set.
+func (c *Config) CamPTZInvert(camName string) string {
+	return c.CamOverrides[normalizeCamName(camName)].PTZInvert
+}
+
+func parsePTZInvert(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "yes", "true", "1", "on":
+		return PTZInvertYes
+	case "no", "false", "0", "off":
+		return PTZInvertNo
+	case "follow":
+		return PTZInvertFollow
+	}
+	return ""
 }
 
 // CamSplitLenses says whether each lens of the camera gets a stream of its

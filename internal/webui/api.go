@@ -521,7 +521,7 @@ func (s *Server) handlePTZ(w http.ResponseWriter, r *http.Request, cam *camera.C
 			writePTZError(w, perr)
 			return
 		}
-		v, h := stepPosition(pos, dir, deg)
+		v, h := stepPosition(pos, ctl.PTZSwap(ctx, name).Direction(dir), deg)
 		err = ctl.SetPTZPosition(ctx, name, v, h)
 	case "home":
 		err = ctl.ResetRotation(ctx, name)
@@ -643,7 +643,8 @@ func (s *Server) handleLakePTZ(w http.ResponseWriter, r *http.Request, cam *came
 	writeJSON(w, map[string]string{"status": "ok", "camera": name})
 }
 
-// stepPosition computes the absolute target for a relative step.
+// stepPosition computes the absolute target for a relative step in a motor
+// direction (wyzectl.Swap).
 // Observed on HL_PAN3: horizontal grows as the camera turns left
 // (0-359, hard stops at both ends, no wraparound) and vertical grows
 // as it tilts down (0 = straight up, 180 = straight down). Targets

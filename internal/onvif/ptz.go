@@ -9,7 +9,11 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
+	"sync"
+	"sync/atomic"
 	"time"
+
+	"github.com/rs/zerolog"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
@@ -23,7 +27,14 @@ const (
 
 	defaultMoveTimeout = 5 * time.Second
 	ptzCallTimeout     = 10 * time.Second
+	stopTries          = 3
+	// failedMoveTime is how long a move that gave an error can turn the
+	// motor. The client saw the error and may send no stop.
+	failedMoveTime = time.Second
 )
+
+// stopRetryWait is the wait before a stop that failed is sent again.
+var stopRetryWait = 300 * time.Millisecond
 
 // Wyze positions: horizontal 0-359 grows as the camera turns left;
 // vertical 0-180 grows as it tilts down. ONVIF generic spaces are -1 to
@@ -97,8 +108,10 @@ func (d *device) ptzOp(r *http.Request, op *node) (string, *soapFault) {
 	}
 	c := d.camera()
 	cam := cmp.Or(c.PTZName, c.Name)
-	ctx, cancel := context.WithTimeout(r.Context(), ptzCallTimeout)
+	// A client that goes away must not cut off a stop.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), ptzCallTimeout)
 	defer cancel()
+	mv := d.srv.mover(cam)
 
 	switch name {
 	case "ContinuousMove":
@@ -111,14 +124,15 @@ func (d *device) ptzOp(r *http.Request, op *node) (string, *soapFault) {
 			}
 		}
 		dir, speed := velocityToAction(x, y)
+		var err error
 		if dir == wyzectl.RotationStop {
-			d.stopMove()
-			return `<tptz:ContinuousMoveResponse/>`, ptzErr(ctl.RotateByAction(ctx, cam, wyzectl.RotationStop, 1))
+			err = mv.stop(ctx, ctl)
+		} else {
+			err = mv.start(ctx, ctl, dir, speed, timeout)
 		}
-		if err := ctl.RotateByAction(ctx, cam, dir, speed); err != nil {
+		if err != nil {
 			return "", ptzErr(err)
 		}
-		d.scheduleStop(ctl, cam, timeout)
 		return `<tptz:ContinuousMoveResponse/>`, nil
 
 	case "Stop":
@@ -126,8 +140,7 @@ func (d *device) ptzOp(r *http.Request, op *node) (string, *soapFault) {
 		if v := op.child("PanTilt").value(); v == "false" {
 			return `<tptz:StopResponse/>`, nil
 		}
-		d.stopMove()
-		if err := ctl.RotateByAction(ctx, cam, wyzectl.RotationStop, 1); err != nil {
+		if err := mv.stop(ctx, ctl); err != nil {
 			return "", ptzErr(err)
 		}
 		return `<tptz:StopResponse/>`, nil
@@ -137,9 +150,11 @@ func (d *device) ptzOp(r *http.Request, op *node) (string, *soapFault) {
 		if pt == nil {
 			return "", faultInvalidArg("AbsoluteMove needs Position/PanTilt")
 		}
-		v, h := toWyze(attrFloat(pt, "x"), attrFloat(pt, "y"))
-		d.stopMove()
-		if err := ctl.SetPTZPosition(ctx, cam, v, h); err != nil {
+		err := mv.do(func() error {
+			v, h := toWyze(swapXY(ctl.PTZSwap(ctx, cam), attrFloat(pt, "x"), attrFloat(pt, "y")))
+			return ctl.SetPTZPosition(ctx, cam, v, h)
+		})
+		if err != nil {
 			return "", ptzErr(err)
 		}
 		return `<tptz:AbsoluteMoveResponse/>`, nil
@@ -149,20 +164,22 @@ func (d *device) ptzOp(r *http.Request, op *node) (string, *soapFault) {
 		if pt == nil {
 			return "", faultInvalidArg("RelativeMove needs Translation/PanTilt")
 		}
-		pos, err := ctl.GetPTZPosition(ctx, cam)
+		err := mv.do(func() error {
+			pos, err := ctl.GetPTZPosition(ctx, cam)
+			if err != nil {
+				return err
+			}
+			x, y := swapXY(ctl.PTZSwap(ctx, cam), attrFloat(pt, "x"), attrFloat(pt, "y"))
+			v, h := relativeTarget(pos, x, y)
+			return ctl.SetPTZPosition(ctx, cam, v, h)
+		})
 		if err != nil {
-			return "", ptzErr(err)
-		}
-		v, h := relativeTarget(pos, attrFloat(pt, "x"), attrFloat(pt, "y"))
-		d.stopMove()
-		if err := ctl.SetPTZPosition(ctx, cam, v, h); err != nil {
 			return "", ptzErr(err)
 		}
 		return `<tptz:RelativeMoveResponse/>`, nil
 
 	case "GotoHomePosition":
-		d.stopMove()
-		if err := ctl.ResetRotation(ctx, cam); err != nil {
+		if err := mv.do(func() error { return ctl.ResetRotation(ctx, cam) }); err != nil {
 			return "", ptzErr(err)
 		}
 		return `<tptz:GotoHomePositionResponse/>`, nil
@@ -173,6 +190,7 @@ func (d *device) ptzOp(r *http.Request, op *node) (string, *soapFault) {
 			return "", ptzErr(err)
 		}
 		x, y := fromWyze(pos)
+		x, y = swapXY(ctl.PTZSwap(ctx, cam), x, y)
 		return fmt.Sprintf(`<tptz:GetStatusResponse><tptz:PTZStatus><tt:Position>`+
 			`<tt:PanTilt x="%s" y="%s" space="%s"/></tt:Position>`+
 			`<tt:UtcTime>%s</tt:UtcTime></tptz:PTZStatus></tptz:GetStatusResponse>`,
@@ -181,31 +199,89 @@ func (d *device) ptzOp(r *http.Request, op *node) (string, *soapFault) {
 	return "", faultNotSupported(name)
 }
 
-// scheduleStop stops a continuous move after timeout, unless another
-// move or a Stop comes first.
-func (d *device) scheduleStop(ctl PTZ, cam string, timeout time.Duration) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if d.moveTimer != nil {
-		d.moveTimer.Stop()
-	}
-	d.moveTimer = time.AfterFunc(timeout, func() {
-		defer safe.Recover(safe.Name{"onvif move stop", cam})
-		ctx, cancel := context.WithTimeout(context.Background(), ptzCallTimeout)
-		defer cancel()
-		if err := ctl.RotateByAction(ctx, cam, wyzectl.RotationStop, 1); err != nil {
-			d.srv.log.Debug().Err(err).Str("cam", cam).Msg("ONVIF move timeout: stop failed")
-		}
-	})
+// mover sends the pan/tilt commands of one camera one at a time, for all
+// the devices of that camera. Clients send a move and its stop on separate
+// connections, and a slow camera connection can hold up the move. A command
+// that waits behind a later one is dropped, so no move goes out after the
+// stop that ends it.
+type mover struct {
+	cam string
+	log zerolog.Logger
+
+	send sync.Mutex    // held while a command goes to the camera
+	last atomic.Uint64 // number of the newest command
 }
 
-func (d *device) stopMove() {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if d.moveTimer != nil {
-		d.moveTimer.Stop()
-		d.moveTimer = nil
+func (s *Server) mover(cam string) *mover {
+	mv, _ := s.movers.LoadOrStore(cam, &mover{cam: cam, log: s.log})
+	return mv.(*mover)
+}
+
+// start turns the motor until a stop, another command or timeout. A move
+// that failed gets the stop too: the camera can have it all the same.
+func (mv *mover) start(ctx context.Context, ctl PTZ, dir wyzectl.RotationDirection, speed uint8, timeout time.Duration) error {
+	n := mv.last.Add(1)
+	mv.send.Lock()
+	defer mv.send.Unlock()
+	if mv.last.Load() != n {
+		return nil
 	}
+	err := ctl.RotateByAction(ctx, mv.cam, dir, speed)
+	if errors.Is(err, wyzectl.ErrCameraOffline) || errors.Is(err, wyzectl.ErrControlNotSupported) {
+		return err
+	}
+	if err != nil {
+		timeout = min(timeout, failedMoveTime)
+	}
+	time.AfterFunc(timeout, func() {
+		defer safe.Recover(safe.Name{"onvif move stop", mv.cam})
+		ctx, cancel := context.WithTimeout(context.Background(), ptzCallTimeout)
+		defer cancel()
+		mv.send.Lock()
+		defer mv.send.Unlock()
+		if err := mv.sendStop(ctx, ctl, n); err != nil {
+			mv.log.Warn().Err(err).Str("cam", mv.cam).Msg("ONVIF move timeout: stop failed")
+		}
+	})
+	return err
+}
+
+func (mv *mover) stop(ctx context.Context, ctl PTZ) error {
+	n := mv.last.Add(1)
+	mv.send.Lock()
+	defer mv.send.Unlock()
+	return mv.sendStop(ctx, ctl, n)
+}
+
+// sendStop sends the stop until it works, or until a command after n comes.
+// Call with send held.
+func (mv *mover) sendStop(ctx context.Context, ctl PTZ, n uint64) error {
+	var err error
+	for try := range stopTries {
+		if try > 0 {
+			select {
+			case <-time.After(stopRetryWait):
+			case <-ctx.Done():
+				return err
+			}
+		}
+		if mv.last.Load() != n {
+			return nil
+		}
+		err = ctl.RotateByAction(ctx, mv.cam, wyzectl.RotationStop, 1)
+		if err == nil || errors.Is(err, wyzectl.ErrCameraOffline) || errors.Is(err, wyzectl.ErrControlNotSupported) {
+			return err
+		}
+	}
+	return err
+}
+
+// do runs a command that ends by itself.
+func (mv *mover) do(command func() error) error {
+	mv.last.Add(1)
+	mv.send.Lock()
+	defer mv.send.Unlock()
+	return command()
 }
 
 func ptzErr(err error) *soapFault {
@@ -244,6 +320,17 @@ func velocityToAction(x, y float64) (wyzectl.RotationDirection, uint8) {
 }
 
 func clamp1(v float64) float64 { return math.Max(-1, math.Min(1, v)) }
+
+// swapXY turns around the axes that run the other way in the picture.
+func swapXY(s wyzectl.Swap, x, y float64) (float64, float64) {
+	if s.Horizontal {
+		x = -x
+	}
+	if s.Vertical {
+		y = -y
+	}
+	return x, y
+}
 
 // toWyze maps a generic position to the camera's vertical and
 // horizontal degrees.

@@ -37,6 +37,10 @@ type ModelSpec struct {
 	LightPID string
 	// NoLight: no built-in light. An accessory can still add one.
 	NoLight bool
+	// PTZUpsideDown: the motor directions are the ones of a camera that
+	// hangs upside down with the picture flipped. While the picture is not
+	// flipped, left is right and up is down.
+	PTZUpsideDown bool
 	// PortSweep: the camera does not answer discovery on UDP 32761, so
 	// go2rtc sweeps for its port (sweep=true).
 	PortSweep bool
@@ -88,7 +92,7 @@ var modelRegistry = map[string]ModelSpec{
 	"HL_CAM3P":       {Name: "V3 Pro"},
 	"WYZECP1_JEF":    {Name: "Pan", IsPan: true, NoLight: true},
 	"HL_PAN2":        {Name: "Pan V2", IsPan: true, NoLight: true},
-	"HL_PAN3":        {Name: "Pan V3", IsPan: true, NoLight: true},
+	"HL_PAN3":        {Name: "Pan V3", IsPan: true, NoLight: true, PTZUpsideDown: true},
 	"HL_PANP":        {Name: "Pan Pro", IsPan: true},
 	// Lake cameras: 2k gives 3840x2160 on HL_PAN4. HL_BCP stays at
 	// 640x360 with 2k; 2.5k gives 2560x1440. HL_BCP sends video as uid 1

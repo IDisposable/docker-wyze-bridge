@@ -35,6 +35,19 @@ Edge builds are numbered `5.9.1-edgeYYYYMMDDHHMM`.
 	**Model Overrides**.
 - **Your own `ffmpeg:` section in Extra YAML** now works together with the
 	substreams and the lens streams.
+- **Pan and tilt directions of the Pan v3**
+	([#223](https://github.com/IDisposable/docker-wyze-bridge/issues/223)):
+	left and right, and up and down, were the wrong way around on a camera
+	that does not hang upside down. The directions now follow the camera's
+	Rotate 180 setting, in the WebUI, over MQTT and over ONVIF. If you
+	exchanged the directions in Home Assistant, undo that. For another
+	camera that turns the wrong way, set the camera's **Invert Pan and
+	Tilt** option.
+- **Pan and tilt over ONVIF**
+	([#216](https://github.com/IDisposable/docker-wyze-bridge/issues/216)):
+	a camera could continue to turn when its connection was slow, for
+	example over the internet. The bridge now sends the commands in order
+	and tries a failed stop again.
 
 ## 5.9.0-edge
 

@@ -45,6 +45,9 @@ type PTZ interface {
 	SetPTZPosition(ctx context.Context, cam string, vertical uint8, horizontal uint16) error
 	GetPTZPosition(ctx context.Context, cam string) (wyzectl.PTZPosition, error)
 	ResetRotation(ctx context.Context, cam string) error
+	// PTZSwap has the axes whose positions run the other way in the picture.
+	// RotateByAction takes the directions of the picture.
+	PTZSwap(ctx context.Context, cam string) wyzectl.Swap
 }
 
 // Config configures the server.
@@ -88,6 +91,7 @@ type Server struct {
 	ptz    atomic.Pointer[ptzHolder]
 	nonces nonceCache
 	lost   sync.Map // clients that asked for no camera, so the warning shows once
+	movers sync.Map // *mover by the camera that takes the pan/tilt
 
 	saveMu sync.Mutex // taken before mu
 
@@ -492,7 +496,6 @@ func (s *Server) removeDevice(key string, d *device) {
 	if s.wsd != nil {
 		s.wsd.bye(d)
 	}
-	d.stopMove()
 	if d.own != nil {
 		_ = d.own.Close()
 	}
