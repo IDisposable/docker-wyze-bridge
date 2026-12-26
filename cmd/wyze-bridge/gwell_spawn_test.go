@@ -29,7 +29,8 @@ func TestGo2RTCRTSPTarget(t *testing.T) {
 		{"external ipv6", config.Config{Go2RTCURL: "http://[fd00::5]:1984"}, "fd00::5", 8554, false},
 		{"external without host", config.Config{Go2RTCURL: "nvr:1984"}, "", 0, true},
 	}
-	for _, tt := range tests {
+	for i := range tests {
+		tt := &tests[i]
 		host, port, err := go2rtcRTSPTarget(&tt.cfg)
 		if (err != nil) != tt.wantErr {
 			t.Errorf("%s: err = %v, wantErr %v", tt.name, err, tt.wantErr)

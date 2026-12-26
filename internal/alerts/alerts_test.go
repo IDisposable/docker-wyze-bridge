@@ -1,6 +1,7 @@
 package alerts
 
 import (
+	"bytes"
 	"context"
 	"net/http"
 	"net/http/httptest"
@@ -139,5 +140,48 @@ func TestLabels(t *testing.T) {
 	}
 	if macFromURL("https://x/resource/d03f27/2026/a.jpg") != "D03F27" {
 		t.Error("macFromURL")
+	}
+}
+
+func TestMediaType(t *testing.T) {
+	jpeg := []byte{0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 'J', 'F', 'I', 'F'}
+	mp4 := []byte("\x00\x00\x00\x1cftypiso5\x00\x00\x02\x00")
+	for _, tc := range []struct {
+		header string
+		head   []byte
+		want   string
+	}{
+		{"image/jpeg", nil, "image/jpeg"},
+		{"Image/JPEG; q=1", nil, "image/jpeg"},
+		{"application/octet-stream", jpeg, "image/jpeg"},
+		{"binary/octet-stream", mp4, "video/mp4"},
+		{"", mp4, "video/mp4"},
+		{"application/json", jpeg, "application/json"},
+		{"application/octet-stream", []byte(`{"code":1}`), "text/plain; charset=utf-8"},
+		{"application/octet-stream", nil, "text/plain; charset=utf-8"},
+	} {
+		if got := mediaType(tc.header, tc.head); got != tc.want {
+			t.Errorf("mediaType(%q, %q) = %q, want %q", tc.header, tc.head, got, tc.want)
+		}
+	}
+}
+
+func TestDownloadGenericContentType(t *testing.T) {
+	body := append([]byte{0xff, 0xd8, 0xff, 0xe0}, bytes.Repeat([]byte("x"), 5000)...)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Write(body)
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	m := NewManager(dir, time.Minute, 0, &fakeAPI{}, func() []Camera { return nil }, zerolog.Nop())
+	if err := m.download(context.Background(), srv.URL, "a.jpg", "image/"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "a.jpg")); err != nil || !bytes.Equal(got, body) {
+		t.Errorf("file = %d bytes, %v, want %d", len(got), err, len(body))
+	}
+	if err := m.download(context.Background(), srv.URL, "a.mp4", "video/"); err == nil {
+		t.Error("a picture was accepted as a clip")
 	}
 }

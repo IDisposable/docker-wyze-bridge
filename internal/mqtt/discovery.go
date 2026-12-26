@@ -53,6 +53,8 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 		"device":                device,
 	})
 
+	c.publishLensDiscovery(cam, info, device)
+
 	// Stream switch entity
 	c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_stream/config", c.dtopic, mac), map[string]any{
 		"name":                  info.Nickname + " Stream",
@@ -234,6 +236,36 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 	}
 	if info.IsPanCam() {
 		c.publishPanControls(name, mac, info.Nickname, device)
+	}
+}
+
+// LensID identifies one lens in unique IDs: the camera's MAC and the lens.
+func LensID(mac string, l camera.Lens) string {
+	return fmt.Sprintf("%s_lens%d", mac, l.Number)
+}
+
+// publishLensDiscovery registers a camera entity for each lens of a camera
+// with stacked pictures, on the camera's device. It removes the entities
+// when the lenses have no streams.
+func (c *Client) publishLensDiscovery(cam *camera.Camera, info wyzeapi.CameraInfo, device map[string]any) {
+	lenses := c.camMgr.Lenses(cam)
+	if len(lenses) == 0 {
+		for n := 1; n <= info.StackedLenses(); n++ {
+			c.publish(fmt.Sprintf("%s/camera/%s/config", c.dtopic, LensID(info.MAC, camera.Lens{Number: n})), "", true)
+		}
+		return
+	}
+	for _, l := range lenses {
+		id := LensID(info.MAC, l)
+		c.publishDiscoveryConfig(fmt.Sprintf("%s/camera/%s/config", c.dtopic, id), map[string]any{
+			"name":                  l.Nickname,
+			"unique_id":             "wyze_" + id,
+			"topic":                 fmt.Sprintf("%s/%s/thumbnail", c.topic, l.Stream),
+			"availability_topic":    fmt.Sprintf("%s/%s/state", c.topic, cam.Name()),
+			"payload_available":     "connected",
+			"payload_not_available": "disconnected",
+			"device":                device,
+		})
 	}
 }
 
@@ -521,6 +553,8 @@ func (c *Client) RemoveDiscovery(mac string) {
 		suffix    string
 	}{
 		{"camera", ""},
+		{"camera", "_lens1"},
+		{"camera", "_lens2"},
 		{"switch", "_stream"},
 		{"switch", "_power"},
 		{"button", "_reboot"},

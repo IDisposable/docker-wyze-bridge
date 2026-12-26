@@ -9,6 +9,7 @@ function page(cams) {
         textContent: '', className: '', hidden: false, title: '', attrs: {},
         classList: { contains: () => false, toggle() {}, add() {}, remove() {} },
         setAttribute(k, v) { this.attrs[k] = v; },
+        getAttribute(k) { return this.attrs[k] ?? null; },
         querySelector: () => null,
         ...extra,
     });
@@ -43,9 +44,10 @@ function page(cams) {
             documentElement: el(),
             addEventListener(type, fn) { if (type === 'DOMContentLoaded') fn(); },
             getElementById: () => null,
-            querySelector: s => s.startsWith('.lan-hint') ? hint
-                : s.startsWith('[data-cam') ? card : null,
-            querySelectorAll: () => [],
+            querySelector: s => s === '[data-cam]' ? card : null,
+            querySelectorAll: s => s.startsWith('.lan-hint[') ? [hint]
+                : s.startsWith('.state-badge[') ? [badge]
+                : s.startsWith('.camera-card[') && s.endsWith(']') ? [card] : [],
         },
     };
     ctx.window = ctx;
@@ -66,6 +68,14 @@ test('a tile gets its player once when the camera starts to stream', () => {
     send('streaming');
     assert.equal(p.shown.player, 1);
     assert.equal(p.shown.img, false);
+});
+
+test('a battery camera does not play by itself', () => {
+    const p = page([]);
+    p.card.attrs['data-manual'] = '1';
+    p.sources[0].on.camera_state({ data: JSON.stringify({ name: cam.name, state: 'streaming' }) });
+    assert.equal(p.card.attrs['data-state'], 'streaming');
+    assert.equal(p.shown.player, 0);
 });
 
 test('an open event stream reads the state that the page missed', async () => {
@@ -146,4 +156,43 @@ test('the settings drawer reads the camera once and keeps its tab', async () => 
     load();
     assert.equal(drawer.hidden, false);
     assert.deepEqual(panels.map(p => p.hidden), [true, false]);
+});
+
+test('an audio choice shows on both audio controls', async () => {
+    const button = attrs => ({
+        attrs, on: {}, active: false,
+        getAttribute(k) { return this.attrs[k] ?? null; },
+        setAttribute(k, v) { this.attrs[k] = v; },
+        removeAttribute(k) { delete this.attrs[k]; },
+        hasAttribute(k) { return k in this.attrs; },
+        addEventListener(type, fn) { this.on[type] = fn; },
+        classList: { add() {}, remove() {}, toggle: () => {} },
+    });
+    const make = (property, value, action) => {
+        const b = button({ 'data-cam': 'v4', 'data-action': action, 'data-body': '{}', 'data-property': property, 'data-value': value });
+        b.classList.toggle = (c, on) => { b.active = on; };
+        return b;
+    };
+    const bar = make('audio', 'off', 'audio');
+    const saved = make('option_audio', 'off', 'option');
+    const fallback = make('option_audio', '', 'option');
+    const all = [bar, saved, fallback];
+    const ctx = {
+        console, setInterval() {}, clearTimeout() {}, setTimeout() {},
+        fetch: () => Promise.resolve({ ok: true, json: () => Promise.resolve({ settings: { audio: 'off', option_audio: 'off' } }) }),
+        EventSource: class { addEventListener() {} close() {} },
+        document: {
+            readyState: 'complete', documentElement: button({}),
+            addEventListener(type, fn) { if (type === 'DOMContentLoaded') fn(); },
+            getElementById: () => null, querySelector: () => null,
+            querySelectorAll: s => s.includes('.act-btn') ? all : [],
+        },
+    };
+    ctx.window = ctx;
+    ctx.addEventListener = () => {};
+    vm.runInNewContext(fs.readFileSync('static/app.js', 'utf8'), ctx);
+    bar.on.click({ preventDefault() {} });
+    await settle();
+    await settle();
+    assert.deepEqual(all.map(b => b.active), [true, true, false]);
 });

@@ -379,10 +379,15 @@ func (s Setting) With(v, lenses, n int) int {
 		lenses = 1
 	}
 	for i := range lenses {
-		shift := s.bits * i
-		v = v&^((1<<s.bits-1)<<shift) | n<<shift
+		v = s.WithLens(v, i, n)
 	}
 	return v
+}
+
+// WithLens puts n in the field of one lens of v; lens 0 is the first.
+func (s Setting) WithLens(v, lens, n int) int {
+	shift := s.bits * lens
+	return v&^((1<<s.bits-1)<<shift) | n<<shift
 }
 
 // First is the value of the first lens in v.

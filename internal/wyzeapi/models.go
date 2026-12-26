@@ -37,6 +37,10 @@ type ModelSpec struct {
 	LightPID string
 	// NoLight: no built-in light. An accessory can still add one.
 	NoLight bool
+	// PTZUpsideDown: the motor directions are the ones of a camera that
+	// hangs upside down with the picture flipped. While the picture is not
+	// flipped, left is right and up is down.
+	PTZUpsideDown bool
 	// PortSweep: the camera does not answer discovery on UDP 32761, so
 	// go2rtc sweeps for its port (sweep=true).
 	PortSweep bool
@@ -50,12 +54,19 @@ type ModelSpec struct {
 	// setting, which gwell-proxy writes over a Gwell control session.
 	// 0 is no Gwell settings.
 	GwellLenses int
+	// StackedLenses: over Gwell, the camera sends the pictures of this many
+	// lenses in one picture, from top to bottom. 0 is one picture for each
+	// lens, or one lens.
+	StackedLenses int
 	// IsLake: streams over Agora RTC, which Wyze calls Lake. It has
 	// priority over the other path flags.
 	IsLake bool
 	// LakeResolution: the camera::resolution value of the camera's top
 	// resolution. "" is 2k.
 	LakeResolution string
+	// LakeCodec: the video codec of the camera's channel, h264 or h265. ""
+	// is h265.
+	LakeCodec string
 	// LakeSealed: the camera ignores data stream commands that are not
 	// encrypted.
 	LakeSealed bool
@@ -84,7 +95,7 @@ var modelRegistry = map[string]ModelSpec{
 	"HL_CAM3P":       {Name: "V3 Pro"},
 	"WYZECP1_JEF":    {Name: "Pan", IsPan: true, NoLight: true},
 	"HL_PAN2":        {Name: "Pan V2", IsPan: true, NoLight: true},
-	"HL_PAN3":        {Name: "Pan V3", IsPan: true, NoLight: true},
+	"HL_PAN3":        {Name: "Pan V3", IsPan: true, NoLight: true, PTZUpsideDown: true},
 	"HL_PANP":        {Name: "Pan Pro", IsPan: true},
 	// Lake cameras: 2k gives 3840x2160 on HL_PAN4. HL_BCP stays at
 	// 640x360 with 2k; 2.5k gives 2560x1440. HL_BCP sends video as uid 1
@@ -122,8 +133,9 @@ var modelRegistry = map[string]ModelSpec{
 	"GW_WC":    {Name: "Window Cam", IsGwell: true, IsGwellP2P: true},
 	"GW_PANOG": {Name: "Cam Pan Lite", IsGwell: true, IsGwellP2P: true, IsPan: true},
 	// Both routes work on GW_DUO. Gwell gives the two lenses in one
-	// 2304x2592 picture.
-	"GW_DUO":  {Name: "Cam Pan Duo", IsGwell: true, IsGwellP2P: true, IsPan: true, GwellLenses: 2},
+	// 2304x2592 picture. WebRTC gives a small picture of one lens in the
+	// picture of the other.
+	"GW_DUO":  {Name: "Cam Pan Duo", IsGwell: true, IsGwellP2P: true, IsPan: true, GwellLenses: 2, StackedLenses: 2},
 	"WVOD1":   {Name: "Outdoor", Battery: true},
 	"HL_WCO2": {Name: "Outdoor V2", Battery: true},
 	"AN_RSCW": {Name: "Battery Cam Pro", Battery: true},
@@ -162,10 +174,10 @@ func RegisterModel(model string, spec ModelSpec) {
 //
 // Flag names (case-insensitive): name, is_gwell, is_gwell_p2p,
 // is_webrtc, is_pan, is_doorbell, port_sweep, no_webrtc, gwell_lenses,
-// is_lake, lake_resolution, lake_sealed, lake_wakeup, is_battery.
-// Returns a slice of (model, err)
-// for entries that failed to parse so the caller can log them; the
-// successful entries are applied regardless.
+// stacked_lenses, is_lake, lake_resolution, lake_codec, lake_sealed,
+// lake_wakeup, is_battery. Returns a slice of (model, err) for entries
+// that failed to parse so the caller can log them; the successful
+// entries are applied regardless.
 func ApplyModelOverrides(raw string) []ModelOverrideError {
 	var errs []ModelOverrideError
 	for entry := range strings.SplitSeq(raw, ";") {
@@ -215,6 +227,12 @@ func ApplyModelOverrides(raw string) []ModelOverrideError {
 				spec.IsLake = parseBoolFlag(v)
 			case "lake_resolution":
 				spec.LakeResolution = v
+			case "lake_codec":
+				spec.LakeCodec = strings.ToLower(v)
+				if spec.LakeCodec != "h264" && spec.LakeCodec != "h265" {
+					errs = append(errs, ModelOverrideError{Entry: entry, Err: fmt.Errorf("lake_codec %q is not h264 or h265", v)})
+					entryErr = true
+				}
 			case "lake_sealed":
 				spec.LakeSealed = parseBoolFlag(v)
 			case "lake_wakeup":
@@ -228,6 +246,12 @@ func ApplyModelOverrides(raw string) []ModelOverrideError {
 					entryErr = true
 				}
 				spec.GwellLenses = n
+			case "stacked_lenses":
+				if v != "0" && v != "2" {
+					errs = append(errs, ModelOverrideError{Entry: entry, Err: fmt.Errorf("stacked_lenses %q is not 0 or 2", v)})
+					entryErr = true
+				}
+				spec.StackedLenses, _ = strconv.Atoi(v)
 			default:
 				errs = append(errs, ModelOverrideError{Entry: entry, Err: fmt.Errorf("unknown flag %q", k)})
 				entryErr = true
@@ -446,6 +470,11 @@ func (c CameraInfo) IsLakeStreamer() bool {
 	return ModelSpecFor(c.Model).IsLake
 }
 
+// SendsHEVC says whether the video is H.265, which not all browsers play.
+func (c CameraInfo) SendsHEVC() bool {
+	return c.IsLakeStreamer() && ModelSpecFor(c.Model).LakeCodec != "h264"
+}
+
 // IsTutkStreamer reports whether the camera defaults to the TUTK path.
 func (c CameraInfo) IsTutkStreamer() bool {
 	return !(c.IsLakeStreamer() || c.IsWebRTCStreamer() || c.IsGwell())
@@ -473,6 +502,12 @@ func (c CameraInfo) HasGwellSetting(name string) bool {
 // setting; 0 when the bridge sends it no settings over Gwell.
 func (c CameraInfo) GwellLenses() int {
 	return ModelSpecFor(c.Model).GwellLenses
+}
+
+// StackedLenses is the number of lens pictures in the camera's Gwell
+// picture, from top to bottom; 0 when it is one picture.
+func (c CameraInfo) StackedLenses() int {
+	return ModelSpecFor(c.Model).StackedLenses
 }
 
 // IsPanCam returns true if this is a pan/tilt camera.

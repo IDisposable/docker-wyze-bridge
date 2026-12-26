@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,6 +27,17 @@ type fakePTZ struct {
 	mu    sync.Mutex
 	calls []string
 	pos   wyzectl.PTZPosition
+	swap  wyzectl.Swap
+	// rotate replaces the reply of RotateByAction.
+	rotate func(dir wyzectl.RotationDirection) error
+}
+
+func (f *fakePTZ) PTZSwap(context.Context, string) wyzectl.Swap { return f.swap }
+
+func (f *fakePTZ) all() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.calls)
 }
 
 func (f *fakePTZ) record(s string) {
@@ -45,6 +57,9 @@ func (f *fakePTZ) last() string {
 
 func (f *fakePTZ) RotateByAction(_ context.Context, cam string, dir wyzectl.RotationDirection, speed uint8) error {
 	f.record(fmt.Sprintf("rotate %s %d %d", cam, dir, speed))
+	if f.rotate != nil {
+		return f.rotate(dir)
+	}
 	return nil
 }
 

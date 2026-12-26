@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -65,7 +66,7 @@ func doPTZ(srv *Server, method, cam, body string) *httptest.ResponseRecorder {
 
 func TestPTZ_MoveAndStop(t *testing.T) {
 	srv, calls := ptzServer(t, false)
-	injectCam(srv, "pan", "HL_PAN3")
+	injectCam(srv, "pan", "HL_PAN2")
 
 	if w := doPTZ(srv, "POST", "pan", `{"action":"move","direction":"left","speed":7}`); w.Code != http.StatusOK {
 		t.Fatalf("move: %d %s", w.Code, w.Body)
@@ -205,7 +206,7 @@ func TestCameraPage_PTZControlsOnlyForPanCams(t *testing.T) {
 
 func TestPTZ_StepReadsThenGoes(t *testing.T) {
 	srv, calls := ptzServer(t, false) // fake reports v=90 h=180
-	injectCam(srv, "pan", "HL_PAN3")
+	injectCam(srv, "pan", "HL_PAN2")
 	if w := doPTZ(srv, "POST", "pan", `{"action":"step","direction":"left","degrees":20}`); w.Code != http.StatusOK {
 		t.Fatalf("step: %d %s", w.Code, w.Body)
 	}
@@ -219,6 +220,33 @@ func TestPTZ_StepReadsThenGoes(t *testing.T) {
 		if w := doPTZ(srv, "POST", "pan", body); w.Code != http.StatusBadRequest {
 			t.Errorf("%s: code = %d, want 400", body, w.Code)
 		}
+	}
+}
+
+// The motor directions of a Pan v3 are the ones of a camera that hangs
+// upside down.
+func TestPTZ_PanV3FollowsThePicture(t *testing.T) {
+	srv, calls := ptzServer(t, false)
+	injectCam(srv, "pan", "HL_PAN3")
+	body := func(path string) string {
+		for _, c := range slices.Backward(*calls) {
+			if c.path == path {
+				return c.body
+			}
+		}
+		return ""
+	}
+	if w := doPTZ(srv, "POST", "pan", `{"action":"move","direction":"left"}`); w.Code != http.StatusOK {
+		t.Fatalf("move: %d %s", w.Code, w.Body)
+	}
+	if b := body("/api/wyze/rotate_action"); !strings.Contains(b, `"direction":2`) {
+		t.Errorf("move body = %s, want direction 2", b)
+	}
+	if w := doPTZ(srv, "POST", "pan", `{"action":"step","direction":"left","degrees":20}`); w.Code != http.StatusOK {
+		t.Fatalf("step: %d %s", w.Code, w.Body)
+	}
+	if b := body("/api/wyze/ptz_position"); !strings.Contains(b, `"h":160`) {
+		t.Errorf("step body = %s, want h=160", b)
 	}
 }
 

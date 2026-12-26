@@ -57,8 +57,9 @@ func haRTSPBase(cfg *config.Config) (*url.URL, error) {
 	return u, nil
 }
 
-// ensureHAStreamCamera makes cam's HA stream camera when it streams.
-func ensureHAStreamCamera(ctx context.Context, m *hacore.StreamCameras, cam *camera.Camera, newState camera.State) {
+// ensureHAStreamCamera makes cam's HA stream camera when it streams, and one
+// for each lens.
+func ensureHAStreamCamera(ctx context.Context, m *hacore.StreamCameras, camMgr *camera.Manager, cam *camera.Camera, newState camera.State) {
 	if m == nil || newState != camera.StateStreaming {
 		return
 	}
@@ -70,6 +71,17 @@ func ensureHAStreamCamera(ctx context.Context, m *hacore.StreamCameras, cam *cam
 		EntityID: mqtt.EntityID("camera", "wyze_"+info.MAC+"_live"),
 		Source:   "wyze_" + info.MAC,
 	})
+	for _, l := range camMgr.Lenses(cam) {
+		id := mqtt.LensID(info.MAC, l)
+		m.Ensure(ctx, hacore.Camera{
+			MAC:      id,
+			Name:     l.Stream,
+			Nickname: info.Nickname,
+			Suffix:   l.Suffix,
+			EntityID: mqtt.EntityID("camera", "wyze_"+id+"_live"),
+			Source:   "wyze_" + id,
+		})
+	}
 }
 
 // go2rtcRTSPTarget is go2rtc's RTSP server: loopback for the embedded

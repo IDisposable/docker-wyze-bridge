@@ -44,12 +44,13 @@ func (s *Server) displayHost(r *http.Request) string {
 // renderIndex renders the camera grid page.
 func (s *Server) renderIndex(w http.ResponseWriter, r *http.Request) {
 	layout := s.Layout()
-	cameras := orderCameras(s.camMgr.Cameras(), layout.Order)
 	bridgeIP := s.displayHost(r)
 	basePath := ingressBasePath(r)
 
 	type camData struct {
 		Name        string
+		Tile        string // layout key: the stream of the picture
+		Lens        int    // the tile shows one lens; 0 is the full picture
 		Nickname    string
 		Model       string
 		ModelName   string
@@ -67,6 +68,7 @@ func (s *Server) renderIndex(w http.ResponseWriter, r *http.Request) {
 		HLSURL      string
 		WebRTCURL   string
 		SnapshotURL string
+		Manual      bool // play only when the user asks for it
 		Go2RTCURL   string
 		HEVC        bool   // the stream is H.265, which not all browsers play
 		H264URL     string // the substream's Go2RTCURL for such a browser, or empty
@@ -74,13 +76,18 @@ func (s *Server) renderIndex(w http.ResponseWriter, r *http.Request) {
 
 	var cams []camData
 	liveCount, noVideoCount := 0, 0
-	for _, cam := range cameras {
+	for _, t := range s.tiles(layout.Order) {
+		cam := t.cam
 		name := cam.Name()
 		recording := false
 		if s.recMgr != nil {
 			recording = s.recMgr.IsRecording(name)
 		}
 		snap := cam.Snapshot()
+		nickname := snap.Info.Nickname
+		if t.lens.Number > 0 {
+			nickname = t.lens.Nickname
+		}
 		switch snap.Video {
 		case camera.VideoLive:
 			liveCount++
@@ -89,7 +96,9 @@ func (s *Server) renderIndex(w http.ResponseWriter, r *http.Request) {
 		}
 		cams = append(cams, camData{
 			Name:       name,
-			Nickname:   snap.Info.Nickname,
+			Tile:       t.key,
+			Lens:       t.lens.Number,
+			Nickname:   nickname,
 			Model:      snap.Info.Model,
 			ModelName:  snap.Info.ModelName(),
 			State:      snap.State.String(),
@@ -98,19 +107,22 @@ func (s *Server) renderIndex(w http.ResponseWriter, r *http.Request) {
 			VideoTitle: videoTitle(snap),
 			LanAbsent:  snap.LanAbsent && snap.Video != camera.VideoLive,
 			LanMisses:  snap.LanMisses,
-			Rotation:   layout.Rotation[name],
+			Rotation:   layout.Rotation[t.key],
 			Quality:    snap.Quality,
 			IP:         snap.Info.LanIP,
 			Recording:  recording,
-			RTSPURL:    template.URL(fmt.Sprintf("rtsp://%s:%d/%s", bridgeIP, s.cfg.Go2RTCRTSPPort, name)),
+			RTSPURL:    template.URL(fmt.Sprintf("rtsp://%s:%d/%s", bridgeIP, s.cfg.Go2RTCRTSPPort, t.key)),
 			// Absolute URL through our bridge so it's usable when copied into
 			// an external HLS player. Relative paths work in-browser too but
 			// break when pasted elsewhere.
-			HLSURL:      fmt.Sprintf("http://%s:%d/hls/%s.m3u8", bridgeIP, s.cfg.BridgePort, name),
-			WebRTCURL:   fmt.Sprintf("http://%s:%d/api/webrtc?src=%s", bridgeIP, s.cfg.Go2RTCAPIPort, name),
+			HLSURL:    fmt.Sprintf("http://%s:%d/hls/%s.m3u8", bridgeIP, s.cfg.BridgePort, t.key),
+			WebRTCURL: fmt.Sprintf("http://%s:%d/api/webrtc?src=%s", bridgeIP, s.cfg.Go2RTCAPIPort, t.key),
+			// The tile of a lens plays the camera's stream and shows a part
+			// of it, so the dashboard needs no transcode.
 			SnapshotURL: fmt.Sprintf("%s/api/snapshot/%s", basePath, name),
+			Manual:      !s.camMgr.AutoWake(cam),
 			Go2RTCURL:   fmt.Sprintf("%s/ws?src=%s", basePath, name),
-			HEVC:        snap.Info.IsLakeStreamer(),
+			HEVC:        snap.Info.SendsHEVC(),
 			H264URL:     s.h264URL(snap.Info, name, basePath),
 		})
 	}
@@ -166,7 +178,7 @@ func (s *Server) renderIndex(w http.ResponseWriter, r *http.Request) {
 // stream is H.265 (Lake), or empty. In external go2rtc mode that substream is
 // a copy, so it is H.265 too.
 func (s *Server) h264URL(info wyzeapi.CameraInfo, name, basePath string) string {
-	if !info.IsLakeStreamer() || s.cfg.Go2RTCURL != "" || !s.camMgr.HasSubstream(name) {
+	if !info.SendsHEVC() || s.cfg.Go2RTCURL != "" || !s.camMgr.HasSubstream(name) {
 		return ""
 	}
 	return fmt.Sprintf("%s/ws?src=%s%s", basePath, name, go2rtcmgr.SubstreamSuffix)
@@ -197,6 +209,15 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 	snap := cam.Snapshot()
 	cloudIP, _ := cam.LanIPs()
 	paths := s.settingPaths(cam, snap)
+	lenses := s.camMgr.Lenses(cam)
+	lens, rotation := 0, s.rotationFor(name)
+	var lensURLs []template.URL
+	for _, l := range lenses {
+		lensURLs = append(lensURLs, template.URL(fmt.Sprintf("rtsp://%s:%d/%s", bridgeIP, s.cfg.Go2RTCRTSPPort, l.Stream)))
+		if r.URL.Query().Get("lens") == strconv.Itoa(l.Number) {
+			lens, rotation = l.Number, s.rotationFor(l.Stream)
+		}
+	}
 	data := map[string]any{
 		"Version":    s.version,
 		"BasePath":   basePath,
@@ -208,7 +229,10 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 		"StateClass": stateClass(snap),
 		"Video":      snap.Video.String(),
 		"VideoTitle": videoTitle(snap),
-		"Rotation":   s.rotationFor(name),
+		"Rotation":   rotation,
+		"Lenses":     lenses,
+		"Lens":       lens,
+		"LensURLs":   lensURLs,
 		"LastVideo":  formatWhen(snap.LastVideo),
 		"LastError":  formatError(snap),
 		"Quality":    snap.Quality,
@@ -220,9 +244,9 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 		"RTSPURL":    template.URL(fmt.Sprintf("rtsp://%s:%d/%s", bridgeIP, s.cfg.Go2RTCRTSPPort, name)),
 		"HLSURL":     fmt.Sprintf("http://%s:%d/hls/%s.m3u8", bridgeIP, s.cfg.BridgePort, name),
 		"RTSPSubURL": rtspSubURL(s.camMgr.HasSubstream(name), bridgeIP, s.cfg.Go2RTCRTSPPort, name),
-		"ONVIFURLs":  s.onvifURLs(bridgeIP, name),
+		"ONVIFURLs":  s.onvifURLs(bridgeIP, cam),
 		"Go2RTCURL":  fmt.Sprintf("%s/ws?src=%s", basePath, name),
-		"HEVC":       snap.Info.IsLakeStreamer(),
+		"HEVC":       snap.Info.SendsHEVC(),
 		"H264URL":    s.h264URL(snap.Info, name, basePath),
 		"Battery":    batteryLabel(snap.Info),
 		"BridgeIP":   bridgeIP,
@@ -241,7 +265,7 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 		// Home, pan cruise and photo are TUTK commands only.
 		"TUTKSettings": protocolFor(snap.Info, snap.ForceWebRTC) == "tutk",
 		"Readback":     paths.TUTK || s.gwellSettings(snap.Info) != nil || s.cloudSettings(snap.Info) != nil,
-		"Tabs":         s.settingsTabs(snap, paths),
+		"Tabs":         append(s.settingsTabs(snap, paths), settingsTab{Name: "Bridge", Bridge: s.bridgeOptions(cam, snap)}),
 		"Power":        s.cloud != nil,
 		"PowerState":   snap.Info.Power,
 	}
@@ -322,12 +346,13 @@ func (s *Server) SetONVIF(o ONVIF) { s.onvif.Store(&o) }
 type onvifURL struct {
 	Device  string // stream name
 	URL     string
-	Sub     bool // the substream's device
-	OwnPort bool // the port is enough to find it
+	Part    string // "substream", "lens 1", or empty for the camera's own
+	OwnPort bool   // the port is enough to find it
 }
 
-// onvifURLs lists the ONVIF devices of a camera: its own and its substream's.
-func (s *Server) onvifURLs(bridgeHost, name string) []onvifURL {
+// onvifURLs lists the ONVIF devices of a camera: its own, one for each lens
+// and its substream's.
+func (s *Server) onvifURLs(bridgeHost string, cam *camera.Camera) []onvifURL {
 	info := s.onvif.Load()
 	if info == nil {
 		return nil
@@ -335,20 +360,21 @@ func (s *Server) onvifURLs(bridgeHost, name string) []onvifURL {
 	host := cmp.Or(info.Host, bridgeHost)
 	byName := info.Devices()
 	var urls []onvifURL
-	for _, sub := range []bool{false, true} {
-		n := name
-		if sub {
-			n += go2rtcmgr.SubstreamSuffix
-		}
-		if d, ok := byName[n]; ok {
+	add := func(device, part string) {
+		if d, ok := byName[device]; ok {
 			urls = append(urls, onvifURL{
-				Device:  n,
+				Device:  device,
 				URL:     "http://" + host + ":" + d,
-				Sub:     sub,
+				Part:    part,
 				OwnPort: strings.HasSuffix(d, "/onvif/device_service"),
 			})
 		}
 	}
+	add(cam.Name(), "")
+	for _, l := range s.camMgr.Lenses(cam) {
+		add(l.Stream, strings.TrimSpace(l.Suffix))
+	}
+	add(cam.Name()+go2rtcmgr.SubstreamSuffix, "substream")
 	return urls
 }
 
@@ -380,12 +406,12 @@ func (s *Server) onvifCard(bridgeHost string) *onvifCard {
 	var rows []onvifRow
 	for _, cam := range s.camMgr.Cameras() {
 		nick := cmp.Or(cam.GetInfo().Nickname, cam.Name())
-		for _, u := range s.onvifURLs(bridgeHost, cam.Name()) {
+		for _, u := range s.onvifURLs(bridgeHost, cam) {
 			row := onvifRow{Device: u.Device, Camera: nick, URL: u.URL}
 			fixed, isFixed := s.cfg.CamONVIFPort(u.Device)
 			row.Fixed = isFixed
-			if u.Sub {
-				row.Camera += " (substream)"
+			if u.Part != "" {
+				row.Camera += " (" + u.Part + ")"
 			}
 			if u.OwnPort {
 				hostPort, _, _ := strings.Cut(strings.TrimPrefix(u.URL, "http://"), "/")
@@ -528,23 +554,26 @@ const indexHTML = `<!DOCTYPE html>
     <main>
         <div class="camera-grid {{if .Locked}}locked{{else}}arranging{{end}}" id="camera-grid">
         {{range .Cameras}}
-            <div class="camera-card" data-cam="{{.Name}}" data-state="{{.State}}" data-search="{{.Nickname}} {{.ModelName}} {{.Model}} {{.IP}}">
+            <div class="camera-card" data-cam="{{.Name}}" data-tile="{{.Tile}}"{{if .Manual}} data-manual="1"{{end}} data-state="{{.State}}" data-search="{{.Nickname}} {{.ModelName}} {{.Model}} {{.IP}}">
                 <span class="drag-handle" title="Drag to reorder" aria-label="Drag to reorder">⠿</span>
                 <button type="button" class="rotate-btn" data-cam="{{.Name}}" title="Rotate the picture a quarter turn (this page only)" aria-label="Rotate picture">⟳</button>
                 <div class="camera-preview" data-rot="{{.Rotation}}">
-                    {{if eq .State "streaming"}}
+                    {{if .Lens}}<div class="lens" data-lens="{{.Lens}}">{{end}}
+                    {{if and (eq .State "streaming") (not .Manual)}}
                     <video-rtc{{if .HEVC}} data-hevc{{end}}{{with .H264URL}} data-h264="{{.}}"{{end}} src="{{.Go2RTCURL}}" data-poster="{{.SnapshotURL}}" mode="mse" buffer="2.5" muted></video-rtc>
                     {{else}}
-                    <img src="{{.SnapshotURL}}" alt="{{.Nickname}}" loading="lazy"
+                    <img src="{{.SnapshotURL}}{{if .Manual}}?cached=1{{end}}" alt="{{.Nickname}}" loading="lazy"
                          onerror="this.style.display='none'">
                     <template class="player"><video-rtc{{if .HEVC}} data-hevc{{end}}{{with .H264URL}} data-h264="{{.}}"{{end}} src="{{.Go2RTCURL}}" data-poster="{{.SnapshotURL}}" mode="mse" buffer="2.5" muted></video-rtc></template>
                     {{end}}
+                    {{if .Lens}}</div>{{end}}
                     <span class="state-badge {{.StateClass}}" data-cam="{{.Name}}" title="{{.VideoTitle}}">{{.State}}</span>
                     <span class="video-badge {{.Video}}" data-cam="{{.Name}}" title="{{.VideoTitle}}">{{videoLabel .Video}}</span>
-                    <a class="camera-preview-overlay" href="{{$.BasePath}}/camera/{{.Name}}" aria-label="{{.Nickname}} details"></a>
+                    <a class="camera-preview-overlay" href="{{$.BasePath}}/camera/{{.Name}}{{if .Lens}}?lens={{.Lens}}{{end}}" aria-label="{{.Nickname}} details"></a>
+                    {{if .Manual}}<button type="button" class="play-btn" title="Wake the camera and play its video" aria-label="Play {{.Nickname}}">▶ Play</button>{{end}}
                     <button type="button" class="reconnect-btn" data-cam="{{.Name}}" title="Connect to the camera now, without the retry wait">Reconnect</button>
                 </div>
-                <a href="{{$.BasePath}}/camera/{{.Name}}" class="camera-info">
+                <a href="{{$.BasePath}}/camera/{{.Name}}{{if .Lens}}?lens={{.Lens}}{{end}}" class="camera-info">
                     <h3>{{.Nickname}}</h3>
                     <p>{{.ModelName}} &middot; {{.Quality}}{{if .IP}} &middot; <span class="cam-ip">{{.IP}}</span>{{end}}</p>
                 </a>
@@ -627,9 +656,18 @@ const cameraHTML = `<!DOCTYPE html>
     <main class="camera-detail">
         <div class="camera-stage">
             <div class="player-container" data-rot="{{.Rotation}}">
+                {{if .Lens}}<div class="lens" data-lens="{{.Lens}}">{{end}}
                 <video-rtc{{if .HEVC}} data-hevc{{end}}{{with .H264URL}} data-h264="{{.}}"{{end}} src="{{.Go2RTCURL}}"></video-rtc>
+                {{if .Lens}}</div>{{end}}
             </div>
             <div class="actions camera-toolbar">
+                {{if .Lenses}}
+                <span class="button-group" role="group" aria-label="Lens">
+                    <button type="button"{{if not .Lens}} class="active"{{end}} onclick="location.href='{{.BasePath}}/camera/{{.Name}}'">Both lenses</button>
+                    {{range .Lenses}}<button type="button"{{if eq .Number $.Lens}} class="active"{{end}} onclick="location.href='{{$.BasePath}}/camera/{{$.Name}}?lens={{.Number}}'">Lens {{.Number}}</button>
+                    {{end}}
+                </span>
+                {{end}}
                 <button type="button" class="drawer-btn" id="drawer-btn" aria-expanded="false" aria-controls="camera-settings" title="Settings on the camera itself">⚙ Camera settings</button>
                 <button type="button" class="snap-btn" data-cam="{{.Name}}" title="Take snapshot (saves to SNAPSHOT_PATH)">📷 Snapshot</button>
                 <button type="button" class="record-btn {{if .Recording}}on{{end}}" data-cam="{{.Name}}" data-recording="{{.Recording}}">{{if .Recording}}⏹ Stop Recording{{else}}⏺ Start Recording{{end}}</button>
@@ -648,7 +686,7 @@ const cameraHTML = `<!DOCTYPE html>
                 </span>
             </div>
             {{if .HEVC}}
-            <div class="lan-hint" id="hevc-hint" hidden>This camera sends H.265, which this browser does not play. Set Substream Codec to h264 for this camera (<code>SUBSTREAM_CODEC_&lt;CAM&gt;=h264</code>), and this page plays the substream.</div>
+            <div class="lan-hint" id="hevc-hint" hidden>This camera sends H.265, which this browser does not play. In <b>Camera settings</b>, <b>Bridge</b>, set <b>Substream</b> to H.264, and this page plays the substream.</div>
             {{end}}
             {{if .Speak}}
             <div class="speak" data-cam="{{.Name}}">
@@ -698,7 +736,9 @@ const cameraHTML = `<!DOCTYPE html>
                 <code class="copy-btn" data-url="{{.RTSPURL}}" title="Click to copy">{{.RTSPURL}}</code>
                 <code class="copy-btn" data-url="{{.HLSURL}}" title="Click to copy">{{.HLSURL}}</code>
                 {{if .RTSPSubURL}}<code class="copy-btn" data-url="{{.RTSPSubURL}}" title="Click to copy (substream)">{{.RTSPSubURL}}</code>{{end}}
-                {{range .ONVIFURLs}}<code class="copy-btn" data-url="{{.URL}}" title="Click to copy (ONVIF device{{if .Sub}}, substream{{end}})">{{.URL}}</code>
+                {{range $i, $u := .LensURLs}}<code class="copy-btn" data-url="{{$u}}" title="Click to copy ({{(index $.Lenses $i).Nickname}})">{{$u}}</code>
+                {{end}}
+                {{range .ONVIFURLs}}<code class="copy-btn" data-url="{{.URL}}" title="Click to copy (ONVIF device{{with .Part}}, {{.}}{{end}})">{{.URL}}</code>
                 {{end}}
             </div>
         </div>
@@ -756,6 +796,16 @@ const cameraHTML = `<!DOCTYPE html>
                     {{else}}
                     <form class="prop-num" data-cam="{{$.Name}}" data-property="{{.Property}}" autocomplete="off"><input {{if .Color}}type="color"{{else}}type="number" min="{{.Min}}" max="{{.Max}}"{{if .Step}} step="{{.Step}}"{{end}} placeholder="{{.Min}}-{{.Max}}"{{end}} required aria-label="{{.Label}}{{with .Unit}} in {{.}}{{end}}">{{with .Unit}} <small>{{.}}</small>{{end}} <button type="submit">Set</button></form>
                     {{end}}
+                </div>
+                {{end}}
+                {{if .Bridge}}<p class="option-hint">Settings of the bridge for this camera, saved at once. Default uses the bridge's configuration.</p>{{end}}
+                {{range .Bridge}}
+                <div class="control bridge-option">
+                    <span class="control-label">{{.Label}}<small class="option-hint">{{.Hint}}</small></span>
+                    <span class="button-group" role="group" aria-label="{{.Label}}">
+                        {{$o := .}}{{range .Choices}}<button type="button" class="act-btn{{if eq .Value $o.Saved}} active{{end}}" data-cam="{{$.Name}}" data-action="option" data-body='{"option":"{{$o.Name}}","value":"{{.Value}}"}' data-property="option_{{$o.Name}}" data-value="{{.Value}}"{{if $o.Reload}} data-reload{{end}}>{{.Label}}</button>
+                        {{end}}
+                    </span>
                 </div>
                 {{end}}
                 {{if .Device}}

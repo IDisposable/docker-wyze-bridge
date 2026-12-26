@@ -18,7 +18,7 @@ func TestSetAudio_AddsAudioFalseAndRestartsOnce(t *testing.T) {
 	var reasons []string
 	mgr.OnStreamRestart(func(_ *Camera, reason string) { reasons = append(reasons, reason) })
 
-	mgr.SetAudio(context.Background(), "pet_cam", false)
+	_ = mgr.SetAudio(context.Background(), "pet_cam", false)
 	if cam.GetAudioOn() {
 		t.Fatal("audio still on")
 	}
@@ -30,12 +30,12 @@ func TestSetAudio_AddsAudioFalseAndRestartsOnce(t *testing.T) {
 	}
 
 	// Same value again: the stream is left alone.
-	mgr.SetAudio(context.Background(), "pet_cam", false)
+	_ = mgr.SetAudio(context.Background(), "pet_cam", false)
 	if len(puts()) != 1 {
 		t.Errorf("unchanged audio restarted the stream: %v", puts())
 	}
 
-	mgr.SetAudio(context.Background(), "pet_cam", true)
+	_ = mgr.SetAudio(context.Background(), "pet_cam", true)
 	if p := puts(); len(p) != 2 || strings.Contains(p[1], "audio=false") {
 		t.Errorf("go2rtc puts = %v, want a second without audio=false", p)
 	}

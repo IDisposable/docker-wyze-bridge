@@ -343,6 +343,9 @@ func TestEvenWidth(t *testing.T) {
 }
 
 func TestPresetWidths(t *testing.T) {
+	if got := (&Config{}).PresetWidths(); !slices.Equal(got, []int{WebRTCSubstreamWidth}) {
+		t.Errorf("PresetWidths with no setting = %v", got)
+	}
 	on, width := true, 1280
 	cfg := &Config{CamOverrides: map[string]CamOverride{
 		"DOORBELL": {Substream: &on},
@@ -375,5 +378,33 @@ func TestCamRTSPURL(t *testing.T) {
 	}
 	if u := cfg.CamRTSPURL("yard"); u != "" {
 		t.Errorf("CamRTSPURL(yard) = %q, want none", u)
+	}
+}
+
+func TestCamSplitLenses(t *testing.T) {
+	t.Setenv("SPLIT_LENSES_GARAGE", "false")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.CamSplitLenses("yard") || cfg.CamSplitLenses("garage") {
+		t.Errorf("yard %v, garage %v, want true false", cfg.CamSplitLenses("yard"), cfg.CamSplitLenses("garage"))
+	}
+	cfg.DisableSubstreams()
+	if cfg.CamSplitLenses("yard") {
+		t.Error("lens streams stay on with a go2rtc that has no presets")
+	}
+}
+
+func TestCamPTZInvert(t *testing.T) {
+	for raw, want := range map[string]string{"YES": PTZInvertYes, "false": PTZInvertNo, "Follow": PTZInvertFollow, "maybe": "", "": ""} {
+		t.Setenv("PTZ_INVERT_FRONT_DOOR", raw)
+		cfg, err := Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := cfg.CamPTZInvert("front_door"); got != want {
+			t.Errorf("PTZ_INVERT_FRONT_DOOR=%q: %q, want %q", raw, got, want)
+		}
 	}
 }

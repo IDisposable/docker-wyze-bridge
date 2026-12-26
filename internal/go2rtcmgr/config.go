@@ -2,7 +2,9 @@ package go2rtcmgr
 
 import (
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -75,6 +77,7 @@ type ConfigBuilder struct {
 	webrtcLogLevel  string
 	substreamWidths []int
 	fullSubstream   bool
+	lensPresets     bool
 	stunServer      string
 	wbIP            string
 	streamAuth      []StreamAuthEntry
@@ -238,6 +241,11 @@ func (b *ConfigBuilder) SetFullSubstream(on bool) {
 	b.fullSubstream = on
 }
 
+// SetLensPresets adds the go2rtc ffmpeg presets of LensSource.
+func (b *ConfigBuilder) SetLensPresets(on bool) {
+	b.lensPresets = on
+}
+
 // SubstreamSuffix is added to a camera name for its substream.
 const SubstreamSuffix = "_sub"
 
@@ -272,6 +280,30 @@ const fullSubstreamArgs = "-c:v libx264 -g 40 -preset:v ultrafast -tune:v zerola
 // FullSubstreamSource is SubstreamSource with the size of cam's stream.
 func FullSubstreamSource(cam string) string {
 	return "ffmpeg:" + cam + "#video=" + fullSubstreamPreset + "#audio=copy"
+}
+
+// LensSuffix and the lens number are added to a camera name for the stream
+// of one lens.
+const LensSuffix = "_lens"
+
+// StackedLenses is the number of lens pictures that LensSource divides a
+// picture into.
+const StackedLenses = 2
+
+func lensPreset(lens int) string {
+	return fmt.Sprintf("h264/lens%dof%d", lens, StackedLenses)
+}
+
+// lensArgs cuts the picture of one lens out of a stacked picture. The
+// camera sends one slice for the full picture, so this needs a transcode.
+func lensArgs(lens int) string {
+	return fullSubstreamArgs + fmt.Sprintf(" -vf crop=iw:ih/%d:0:ih*%d/%d", StackedLenses, lens-1, StackedLenses)
+}
+
+// LensSource is the go2rtc source of one lens of cam; lens 1 is the top of
+// the picture. As with SubstreamSource, ffmpeg runs only for a viewer.
+func LensSource(cam string, lens int) string {
+	return "ffmpeg:" + cam + "#video=" + lensPreset(lens) + "#audio=copy"
 }
 
 // CopySubstreamSource is a substream that re-serves cam's own stream
@@ -370,20 +402,22 @@ func (b *ConfigBuilder) Build() *Go2RTCConfig {
 
 	cfg.RTSP.Username, cfg.RTSP.Password = RTSPCreds(b.streamAuth)
 
+	presets := map[string]string{}
 	for _, w := range b.substreamWidths {
-		if w <= 0 {
-			continue
+		if w > 0 {
+			presets[substreamPreset(w)] = substreamArgs(w)
 		}
-		if cfg.FFmpeg == nil {
-			cfg.FFmpeg = map[string]string{}
-		}
-		cfg.FFmpeg[substreamPreset(w)] = substreamArgs(w)
 	}
 	if b.fullSubstream {
-		if cfg.FFmpeg == nil {
-			cfg.FFmpeg = map[string]string{}
+		presets[fullSubstreamPreset] = fullSubstreamArgs
+	}
+	if b.lensPresets {
+		for lens := 1; lens <= StackedLenses; lens++ {
+			presets[lensPreset(lens)] = lensArgs(lens)
 		}
-		cfg.FFmpeg[fullSubstreamPreset] = fullSubstreamArgs
+	}
+	if len(presets) > 0 {
+		cfg.FFmpeg = presets
 	}
 
 	if len(b.extraStreams) > 0 {
@@ -405,6 +439,13 @@ func (b *ConfigBuilder) Build() *Go2RTCConfig {
 // WriteConfig writes the go2rtc YAML config file.
 func (b *ConfigBuilder) WriteConfig(path string) error {
 	cfg := b.Build()
+	extra, ffmpeg := splitFFmpeg(b.extraYAML)
+	if len(ffmpeg) > 0 {
+		if cfg.FFmpeg == nil {
+			cfg.FFmpeg = map[string]string{}
+		}
+		maps.Copy(cfg.FFmpeg, ffmpeg)
+	}
 
 	data, err := yaml.Marshal(cfg)
 	if err != nil {
@@ -414,15 +455,44 @@ func (b *ConfigBuilder) WriteConfig(path string) error {
 	// Operator's GO2RTC_EXTRA_YAML escape hatch. Emitted after a
 	// visible marker so anyone reading the file understands what's
 	// managed vs. what came in verbatim.
-	if strings.TrimSpace(b.extraYAML) != "" {
+	if strings.TrimSpace(extra) != "" {
 		data = append(data, []byte(
 			"\n# --- managed by wyze-bridge; anything above is regenerated ---\n"+
 				"# GO2RTC_EXTRA_YAML (verbatim operator input):\n")...)
-		if !strings.HasSuffix(b.extraYAML, "\n") {
-			b.extraYAML += "\n"
+		if !strings.HasSuffix(extra, "\n") {
+			extra += "\n"
 		}
-		data = append(data, []byte(b.extraYAML)...)
+		data = append(data, []byte(extra)...)
 	}
 
 	return os.WriteFile(path, data, 0644)
+}
+
+// splitFFmpeg takes the top-level `ffmpeg:` section out of the operator's
+// YAML, because go2rtc refuses a file with two of them and the managed part
+// has one. It returns YAML that it cannot read as it is.
+func splitFFmpeg(extra string) (rest string, ffmpeg map[string]string) {
+	var doc yaml.Node
+	if yaml.Unmarshal([]byte(extra), &doc) != nil || len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
+		return extra, nil
+	}
+	root := doc.Content[0]
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if root.Content[i].Value != "ffmpeg" {
+			continue
+		}
+		if root.Content[i+1].Decode(&ffmpeg) != nil {
+			return extra, nil
+		}
+		root.Content = slices.Delete(root.Content, i, i+2)
+		if len(root.Content) == 0 {
+			return "", ffmpeg
+		}
+		data, err := yaml.Marshal(&doc)
+		if err != nil {
+			return extra, nil
+		}
+		return string(data), ffmpeg
+	}
+	return extra, nil
 }

@@ -228,9 +228,18 @@ func main() {
 	log.Println("[main] Shutdown complete")
 }
 
-// refreshDiscovery fetches a fresh token and runs device discovery.
-// Results are stored in shared state for all camera goroutines to use.
-func refreshDiscovery(client *wyzeShimClient, cameraID string, forceDiscover bool) error {
+// discoverMu lets one camera at a time look for the P2P server, so the
+// others use its result.
+var discoverMu sync.Mutex
+
+// discoverDevices is replaced in tests.
+var discoverDevices = gwell.DiscoverDevices
+
+// refreshDiscovery fetches a fresh token and finds the P2P server, from
+// the cache or with device discovery. Results are stored in shared state
+// for all camera goroutines to use. Discovery is a handshake too, so it
+// waits for the spacing and starts it again when it ends.
+func refreshDiscovery(client *wyzeShimClient, cameraID string, done <-chan struct{}) error {
 	cred, err := client.GetCameraToken(cameraID)
 	if err != nil {
 		return fmt.Errorf("get token: %w", err)
@@ -241,29 +250,33 @@ func refreshDiscovery(client *wyzeShimClient, cameraID string, forceDiscover boo
 		return fmt.Errorf("parse token: %w", err)
 	}
 
-	// Try cache first unless caller explicitly requests a fresh discovery.
-	cache := loadCache()
-	if !forceDiscover && cache != nil && cache.isValid() && cache.ServerAddr != "" {
-		log.Println("[main] Using cached P2P server address:", cache.ServerAddr)
+	discoverMu.Lock()
+	defer discoverMu.Unlock()
+	server := cachedServer()
+	if server != "" {
+		log.Println("[main] Using cached P2P server address:", server)
 		sharedMu.Lock()
 		sharedToken = token
-		sharedServer = cache.ServerAddr
+		sharedServer = server
 		// Keep existing devices if we have them
 		sharedMu.Unlock()
 	} else {
-		if forceDiscover {
-			log.Println("[main] Force discovery requested; bypassing cache")
+		if !lockHandshake(cameraID, handshakes.videoReadyAt, done) {
+			return errors.New("discovery: stopped")
 		}
+		defer connectMu.Unlock()
 		log.Println("[main] Running device discovery...")
-		result, err := gwell.DiscoverDevices(token)
+		result, err := discoverDevices(token)
+		handshakes.started(time.Now())
 		if err != nil {
 			return fmt.Errorf("discovery: %w", err)
 		}
 		log.Printf("[main] Discovery complete: server=%s, %d device(s)", result.ServerAddr, len(result.Devices))
 
+		server = result.ServerAddr
 		sharedMu.Lock()
 		sharedToken = token
-		sharedServer = result.ServerAddr
+		sharedServer = server
 		sharedDevices = result.Devices
 		sharedMu.Unlock()
 	}
@@ -271,12 +284,21 @@ func refreshDiscovery(client *wyzeShimClient, cameraID string, forceDiscover boo
 	saveCache(&tokenCache{
 		AccessID:    cred.AccessID,
 		AccessToken: cred.AccessToken,
-		ServerAddr:  sharedServer,
+		ServerAddr:  server,
 		CachedAt:    time.Now().Unix(),
 		TTLSeconds:  int64((7 * 24 * time.Hour).Seconds()),
 	})
 
 	return nil
+}
+
+// cachedServer returns the P2P server address in the cache, or "" when
+// there is none or the cache is too old.
+func cachedServer() string {
+	if cache := loadCache(); cache != nil && cache.isValid() {
+		return cache.ServerAddr
+	}
+	return ""
 }
 
 // getSharedState returns a snapshot of the current shared state.
@@ -297,7 +319,7 @@ func runCamera(client *wyzeShimClient, cameraID string, newSink func() io.Writer
 	// The first session needs the P2P server address. Discovery mints a
 	// token too, so the loop does not mint another one at once.
 	if _, server, _ := getSharedState(); server == "" {
-		if err := refreshDiscovery(client, cameraID, false); err != nil {
+		if err := refreshDiscovery(client, cameraID, stop); err != nil {
 			log.Printf("[%s] Discovery failed: %v", cameraID, err)
 		} else {
 			lastMint = time.Now()
@@ -363,7 +385,7 @@ func runCamera(client *wyzeShimClient, cameraID string, newSink func() io.Writer
 			log.Printf("[%s] Stream error: %v", cameraID, err)
 		}
 		if err != nil && !streamed {
-			if derr := refreshDiscovery(client, cameraID, false); derr != nil {
+			if derr := refreshDiscovery(client, cameraID, stop); derr != nil {
 				log.Printf("[%s] Re-discovery before reconnect failed: %v", cameraID, derr)
 			}
 		}

@@ -5,6 +5,7 @@
 package alerts
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -322,6 +323,8 @@ func (m *Manager) store(ctx context.Context, cam Camera, ev event) {
 		if err := m.download(ctx, u, p, "video/"); err == nil {
 			a.Clip = p
 			break
+		} else {
+			m.log.Debug().Err(err).Str("cam", cam.Name).Msg("alert clip download failed")
 		}
 	}
 	if a.Image == "" && a.Clip != "" {
@@ -361,7 +364,9 @@ func (m *Manager) download(ctx context.Context, url, rel, wantType string) error
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
-	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, wantType) {
+	body := bufio.NewReader(io.LimitReader(resp.Body, 100<<20))
+	head, _ := body.Peek(512)
+	if ct := mediaType(resp.Header.Get("Content-Type"), head); !strings.HasPrefix(ct, wantType) {
 		return fmt.Errorf("unexpected content-type %q", ct)
 	}
 	full := filepath.Join(m.dir, rel)
@@ -373,7 +378,7 @@ func (m *Manager) download(ctx context.Context, url, rel, wantType string) error
 	if err != nil {
 		return err
 	}
-	_, err = io.Copy(f, io.LimitReader(resp.Body, 100<<20))
+	_, err = io.Copy(f, body)
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
@@ -382,6 +387,22 @@ func (m *Manager) download(ctx context.Context, url, rel, wantType string) error
 		return err
 	}
 	return os.Rename(tmp, full)
+}
+
+// mediaType is the type of a download. Wyze sends some media with a generic
+// Content-Type; the first bytes then give the type.
+func mediaType(header string, head []byte) string {
+	ct, _, _ := strings.Cut(header, ";")
+	switch ct = strings.ToLower(strings.TrimSpace(ct)); ct {
+	case "", "application/octet-stream", "binary/octet-stream":
+	default:
+		return ct
+	}
+	// DetectContentType knows only some of the MP4 brands.
+	if len(head) >= 8 && string(head[4:8]) == "ftyp" {
+		return "video/mp4"
+	}
+	return http.DetectContentType(head)
 }
 
 func (m *Manager) indexPath() string { return filepath.Join(m.dir, "index.json") }

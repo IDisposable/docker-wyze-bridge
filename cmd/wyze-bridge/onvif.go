@@ -90,6 +90,7 @@ func setupONVIF(ctx context.Context, cfg *config.Config, state *wyzeapi.StateFil
 	ctl := wyzectl.NewClient(ctlBase, onvifLog)
 	ctl.SetBasicAuth(go2rtcAPI.BasicAuthCreds())
 	ctl.SetStreams(camMgr.ControlStream)
+	ctl.SetInvert(camMgr.PTZInvert)
 	srv.SetPTZ(ptzRouter{tutk: ctl, lake: lakeRemote, isLake: func(name string) bool {
 		cam := camMgr.GetCamera(name)
 		return cam != nil && cam.GetInfo().IsLakeStreamer()
@@ -133,6 +134,13 @@ func (p ptzRouter) RotateByAction(ctx context.Context, cam string, dir wyzectl.R
 		return p.lake.RotateByAction(ctx, cam, dir, speed)
 	}
 	return p.tutk.RotateByAction(ctx, cam, dir, speed)
+}
+
+func (p ptzRouter) PTZSwap(ctx context.Context, cam string) wyzectl.Swap {
+	if p.isLake(cam) {
+		return wyzectl.Swap{}
+	}
+	return p.tutk.PTZSwap(ctx, cam)
 }
 
 func (p ptzRouter) SetPTZPosition(ctx context.Context, cam string, vertical uint8, horizontal uint16) error {
@@ -194,8 +202,8 @@ func onvifRTSPCreds(cfg *config.Config, onvifUser, onvifPass string) (string, st
 }
 
 // onvifCameras lists one device for each camera, and one more for each
-// substream: some NVRs, such as UniFi Protect, do not let the user select a
-// stream of a device.
+// substream and for each lens: some NVRs, such as UniFi Protect, do not let
+// the user select a stream of a device.
 func onvifCameras(cfg *config.Config, camMgr *camera.Manager) []onvif.Camera {
 	cams := camMgr.Cameras()
 	out := make([]onvif.Camera, 0, len(cams))
@@ -213,6 +221,13 @@ func onvifCameras(cfg *config.Config, camMgr *camera.Manager) []onvif.Camera {
 			SD:        strings.EqualFold(c.GetQuality(), "sd"),
 		}
 		out = append(out, cam)
+		for _, l := range camMgr.Lenses(c) {
+			lens := cam
+			lens.Name, lens.Nickname = l.Stream, l.Nickname
+			lens.MAC = onvif.LensMAC(cam.MAC, l.Number)
+			lens.PTZName = cam.Name
+			out = append(out, lens)
+		}
 		if !camMgr.HasSubstream(cam.Name) {
 			continue
 		}

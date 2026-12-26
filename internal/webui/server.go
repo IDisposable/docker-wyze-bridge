@@ -100,9 +100,12 @@ type Server struct {
 	// snapshots holds the one go2rtc frame request in flight per
 	// camera; see handleSnapshot.
 	snapshots snapshotCalls
-	kvs       KVSStreamProvider
-	lake      LakeProvider
-	openLake  lakeOpener
+	// pictures is the last snapshot of each camera ([]byte by name), for a
+	// tile that must not wake its camera.
+	pictures sync.Map
+	kvs      KVSStreamProvider
+	lake     LakeProvider
+	openLake lakeOpener
 	// lakeRemote has the live Lake sessions, for pan/tilt and the siren.
 	lakeRemote *lake.Remote
 	issues     *issues.Registry // optional
@@ -254,6 +257,7 @@ func (s *Server) SetGo2RTCAPI(api *go2rtcmgr.APIClient) {
 	ctl.SetBasicAuth(api.BasicAuthCreds())
 	if s.camMgr != nil {
 		ctl.SetStreams(s.camMgr.ControlStream)
+		ctl.SetInvert(s.camMgr.PTZInvert)
 	}
 	s.ptz.Store(ctl)
 }

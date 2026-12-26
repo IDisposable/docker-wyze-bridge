@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -181,7 +183,7 @@ func TestManager_CaptureAll_FiltersCameras(t *testing.T) {
 	})
 
 	// No cameras in manager → nothing captured
-	m.captureAll(context.Background())
+	m.captureAll(context.Background(), false)
 	if captured != 0 {
 		t.Errorf("should capture 0 with no cameras, got %d", captured)
 	}
@@ -197,5 +199,44 @@ func TestManager_OnCapture(t *testing.T) {
 
 	if m.onCapture == nil {
 		t.Error("onCapture should be set")
+	}
+}
+
+func TestManager_CaptureAll_LeavesBatteryCamerasAsleep(t *testing.T) {
+	_, api := mockGo2RTC(t)
+	cfg := &config.Config{SnapshotPath: t.TempDir(), CamOverrides: make(map[string]config.CamOverride)}
+	camMgr := camera.NewManager(cfg, nil, api, zerolog.Nop())
+	for name, model := range map[string]string{"bell": "GW_DBD", "v4": "HL_CAM4"} {
+		cam := camera.NewCamera(wyzeapi.CameraInfo{Name: name, Model: model}, "hd", true, false)
+		cam.SetState(camera.StateStreaming)
+		camMgr.InjectCamera(name, cam)
+	}
+	m := NewManager(cfg, camMgr, api, zerolog.Nop())
+	var mu sync.Mutex
+	var got []string
+	m.OnCapture(func(name string, _ []byte) {
+		mu.Lock()
+		defer mu.Unlock()
+		got = append(got, name)
+	})
+	for _, tc := range []struct {
+		wake  bool
+		list  []string
+		saved string // the option of the bell
+		want  []string
+	}{
+		{false, nil, "", []string{"v4"}},
+		{true, nil, "", []string{"bell", "v4"}},
+		{false, []string{"bell"}, "", []string{"bell"}},
+		{false, nil, "on", []string{"bell", "v4"}},
+		{true, []string{"bell"}, "off", nil},
+	} {
+		got, cfg.SnapshotCameras = nil, tc.list
+		cfg.SetSavedOptions("bell", map[string]string{config.OptSnapshot: tc.saved})
+		m.captureAll(context.Background(), tc.wake)
+		slices.Sort(got)
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("wake %v, list %v, saved %q: %v, want %v", tc.wake, tc.list, tc.saved, got, tc.want)
+		}
 	}
 }

@@ -9,8 +9,8 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
 )
 
-// streamSet is one camera's go2rtc streams: <cam>, <cam>_sub and
-// <cam>_tutk. mu orders every PUT and DELETE for the camera, and each
+// streamSet is one camera's go2rtc streams: <cam>, <cam>_sub, <cam>_tutk
+// and <cam>_lens<N>. mu orders every PUT and DELETE for the camera, and each
 // source is built inside the lock, so the last call goes out with the
 // camera's state at that time. Manager.mu is never held across a go2rtc
 // call.
@@ -18,6 +18,7 @@ type streamSet struct {
 	mu      sync.Mutex
 	sub     atomic.Bool // <cam>_sub was put in go2rtc
 	light   atomic.Bool // <cam>_tutk was put in go2rtc
+	lenses  []string    // the <cam>_lens<N> streams put in go2rtc
 	removed bool        // the camera left the registry: no more PUTs
 	// stopped is a stop command: no PUTs until a start. Written under mu,
 	// read without it to skip a connect.
@@ -87,6 +88,7 @@ func (m *Manager) registerStream(ctx context.Context, go2rtc *go2rtcmgr.APIClien
 		Msg("camera connected successfully")
 	m.applySubstreamLocked(ctx, go2rtc, cam)
 	m.applyLightStreamLocked(ctx, go2rtc, cam)
+	m.applyLensesLocked(ctx, go2rtc, cam)
 	m.changeState(cam, StateStreaming)
 }
 
@@ -136,6 +138,7 @@ func (m *Manager) deleteStreamsLocked(ctx context.Context, go2rtc *go2rtcmgr.API
 			cam.streams.light.Store(true)
 		}
 	}
+	m.deleteLensesLocked(ctx, go2rtc, cam)
 }
 
 // deleteStream removes stream from go2rtc and says whether it is gone.

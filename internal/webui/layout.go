@@ -5,9 +5,11 @@ import (
 	"maps"
 	"net/http"
 	"sort"
+	"strings"
 	"sync"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
+	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 )
 
@@ -82,6 +84,57 @@ func (s *Server) rotationFor(name string) int {
 	s.layouts.mu.RLock()
 	defer s.layouts.mu.RUnlock()
 	return s.layouts.layout.Rotation[name]
+}
+
+// tile is one picture on the dashboard: a camera, or one lens of a camera
+// that has a stream for each lens.
+type tile struct {
+	key  string // name in the layout: the stream of the picture
+	cam  *camera.Camera
+	lens camera.Lens // Number is 0 for a full picture
+}
+
+// tiles lists the dashboard's pictures in the saved order. The lenses of a
+// camera that the order has only as a camera take its place, and the other
+// way round.
+func (s *Server) tiles(order []string) []tile {
+	cams := s.camMgr.Cameras()
+	byCam := make(map[string][]tile, len(cams))
+	for _, c := range cams {
+		for _, l := range s.camMgr.Lenses(c) {
+			byCam[c.Name()] = append(byCam[c.Name()], tile{key: l.Stream, cam: c, lens: l})
+		}
+		if byCam[c.Name()] == nil {
+			byCam[c.Name()] = []tile{{key: c.Name(), cam: c}}
+		}
+	}
+	placed := make(map[string]bool)
+	var out []tile
+	place := func(cam, key string) {
+		for _, t := range byCam[cam] {
+			if (key == "" || t.key == key) && !placed[t.key] {
+				placed[t.key] = true
+				out = append(out, t)
+			}
+		}
+	}
+	for _, name := range order {
+		if _, ok := byCam[name]; ok {
+			place(name, "")
+			continue
+		}
+		if i := strings.LastIndex(name, go2rtcmgr.LensSuffix); i > 0 {
+			key := name
+			if ts := byCam[name[:i]]; len(ts) == 1 {
+				key = ""
+			}
+			place(name[:i], key)
+		}
+	}
+	for _, c := range orderCameras(cams, order) {
+		place(c.Name(), "")
+	}
+	return out
 }
 
 // orderCameras applies a saved order: listed cameras first, in that

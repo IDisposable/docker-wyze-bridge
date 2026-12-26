@@ -23,16 +23,26 @@ runs no FFmpeg for it. The protocol is in
   `ME_WCO3` by ear. Video and pan and tilt work on the three models.
 - A test of the `HL_BCP` siren, which goes over the live session.
 - A hardware test of `ME_DB1` ([#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162)).
-  The bridge offers H.265 only; a camera that sends H.264 gives no video.
+  The session starts and gives no video. The model flag `lake_codec=h264` is
+  the next test.
 
 ## Gwell for the `GW_` cameras
 
 Each `GW_` model but `GW_BE1` streams through gwell-proxy. `GW_DUO`
-([#177](https://github.com/IDisposable/docker-wyze-bridge/issues/177)) and
-`GW_GC1` work on hardware. Left to do: a hardware test of `GW_DBD`
-([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170)),
-`GW_PANOG` ([#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184)),
+([#177](https://github.com/IDisposable/docker-wyze-bridge/issues/177)),
+`GW_DBD` ([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170))
+and `GW_GC1` work on hardware. Left to do:
+
+- A hardware test of `GW_PANOG` ([#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184)),
 `GW_GC2` and `GW_WC`.
+- A test of the camera for each lens on a `GW_DUO`
+  ([#222](https://github.com/IDisposable/docker-wyze-bridge/issues/222)), with
+  the CPU load of two lens streams.
+- The picture layout of a `GW_DBD`, to know if it can have a camera for each
+  lens ([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170)).
+- A shorter wait after the network detect probe, which takes 5 s of each
+  start ([#218](https://github.com/IDisposable/docker-wyze-bridge/issues/218)).
+  This needs a test on a camera.
 
 ## Next: full-size H.264 substream
 
@@ -45,10 +55,10 @@ the camera. Left to do:
 
 ## TUTK cameras on another network
 
-`TUTK_REMOTE` connects to a V3 and a V4 over the internet. Left to do
+`TUTK_REMOTE` connects to a V3, a V4 and a Pan v2 over the internet. Left to do
 ([#216](https://github.com/IDisposable/docker-wyze-bridge/issues/216)):
 
-- A test of the Pan v2 and Pan v3, with pan and tilt.
+- A test of pan and tilt on the Pan v2, with the ONVIF stop, and of the Pan v3.
 - A relay for a router that does not permit the direct connection.
 
 ## Later
@@ -62,16 +72,3 @@ the camera. Left to do:
   Needs the RDT client of
   [AlexxIT/go2rtc#2637](https://github.com/AlexxIT/go2rtc/pull/2637), which is
   on the `sd-download` branch of the go2rtc fork.
-- **Pan v1 on TUTK SDK 3.1.10**
-  ([#203](https://github.com/IDisposable/docker-wyze-bridge/issues/203)).
-  The camera uses the newer TUTK commands (`Session25`), but its version
-  number is below the one that go2rtc looked for. The fix is in the go2rtc
-  fork (`a2ac15e7`) and needs a hardware test.
-
-## Waits on others
-
-- **Doorbell V1** (`WYZEDB3`,
-  [#101](https://github.com/IDisposable/docker-wyze-bridge/issues/101),
-  [#168](https://github.com/IDisposable/docker-wyze-bridge/issues/168)).
-  Quality `hd` is 1728x1296, confirmed on hardware. Quality `sd` is not
-  tested.

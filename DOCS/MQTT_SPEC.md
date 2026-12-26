@@ -141,7 +141,7 @@ property is set from the WebUI's camera controls
 | `{topic}/{cam}/power_saving` | `on` / `off` | switch | Devicemgmt models: `battery` `power-saving` |
 | `{topic}/{cam}/recording` | `ON` / `OFF` | switch | Bridge-managed recording |
 | `{topic}/{cam}/camera_info` | JSON object | — | `{ip, model, fw_version, mac}` |
-| `{topic}/{cam}/stream_info` | JSON object | — | `{rtsp_url, webrtc_url, hls_url}`, and `rtsp_sub_url` when the camera has a substream |
+| `{topic}/{cam}/stream_info` | JSON object | — | `{rtsp_url, webrtc_url, hls_url}`, `rtsp_sub_url` when the camera has a substream, and `rtsp_lens1_url` and `rtsp_lens2_url` when each lens has a stream |
 | `{topic}/{cam}/thumbnail` | binary JPEG | camera | From snapshot manager |
 
 ### Pan-cam additional topics (IsPanCam)
@@ -270,6 +270,12 @@ Other properties have no readback and are ignored.
 | `{topic}/{cam}/set/cruise_point` | `1`–`4` | K11010GetCruisePoints, then K11018SetPTZPosition to that point |
 | `{topic}/{cam}/set/cruise_points` | JSON list of `{vertical, horizontal, time}` | K11012SetCruisePoints. `time` is the wait in seconds; `0` or no `time` is 10 |
 | `{topic}/{cam}/set/ptz_position` | position | K11018SetPTZPosition |
+
+The words `left`, `right`, `up` and `down` follow the picture. The motor
+directions of a Pan v3 are right only while its picture is flipped, so the
+bridge reads the flip settings and changes the direction when they are off
+(`PTZ_INVERT_<CAM>`). Positions and numeric degrees go to the camera
+unchanged.
 
 A Lake pan camera takes two of these, and only while its stream runs:
 `rotary_action` (one step of about 15 degrees) and `cruise_point` (a
@@ -456,7 +462,7 @@ Confidence rating per command family:
 | SET `spotlight` (`HL_CFL2`, `HL_BC`) | K10790 | Third party: `HL_CFL2` (jdeath), `HL_BC` (SecKatie/ha-wyzeapi#1038). Not tested with this bridge | JSON body |
 | SET `time_watermark`, `logo_watermark`, `record_sound` | K10072, K10076, K10332 | HW-verified: V3 4.36.17.43, V4 4.52.17.26 | 1=on, 2=off |
 | SET `motion_sensitivity`, `sound_detection`, `sound_sensitivity` | K10206, K10256 | HW-verified: V3 4.36.17.43, V4 4.52.17.26 | `[state, sensitivity]`; 0 keeps the sensitivity |
-| SET `spotlight_brightness`, `siren_light` (`HL_CFL2`, `HL_BC`) | K10790 | Not tested with this bridge | JSON body |
+| SET `spotlight_brightness`, `siren_light` (`HL_CFL2`, `HL_BC`) | K10790 | Not tested with this bridge. The level read with K10788 agrees with the Wyze app on `HL_BC` 21.1.7.1256 (IDisposable/go2rtc#5) | JSON body. The camera counts the brightness from 0 to 255; go2rtc converts it to percent. `HL_CAM4` counts in percent |
 | SET `siren` (on/off) | K10630 | HW-verified: V3 | See safety note below |
 | CMD `take_photo` | K10058 | HW-verified: V3 | |
 | SET `pan_cruise` (on/off) | K11016 | Spec-only | Pan-cam only |

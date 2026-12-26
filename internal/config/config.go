@@ -7,6 +7,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -180,6 +181,10 @@ type Config struct {
 	// substream presets, so a WebRTC substream is always a copy.
 	noSubstreamPresets bool
 
+	// SplitLenses adds a <cam>_lens<N> stream for each lens of a camera
+	// that sends the pictures of its lenses in one picture.
+	SplitLenses bool
+
 	// ONVIF server: one device per camera, all on ONVIFPort under
 	// /onvif/<cam_name>/. ONVIFUsername empty means the stream or
 	// bridge user (cmd/wyze-bridge/onvif.go).
@@ -193,6 +198,11 @@ type Config struct {
 
 	// Per-camera overrides keyed by normalized camera name (UPPER_CASE)
 	CamOverrides map[string]CamOverride
+
+	// saved are the options from the camera pages, with the same keys; see
+	// saved.go.
+	savedMu sync.RWMutex
+	saved   map[string]CamOverride
 
 	// Refresh interval for Wyze API camera list
 	RefreshInterval time.Duration
@@ -210,6 +220,10 @@ type CamOverride struct {
 	SubstreamWidth *int    // per-camera SUBSTREAM_WIDTH_<CAM>; 0 is off
 	SubstreamCodec *string // per-camera SUBSTREAM_CODEC_<CAM>; "none" is off
 	Substream      *bool   // per-camera SUBSTREAM_<CAM>
+	SplitLenses    *bool   // per-camera SPLIT_LENSES_<CAM>
+	AutoWake       *bool   // per-camera AUTO_WAKE_<CAM>
+	Snapshot       *bool   // saved on the camera's page only; see SNAPSHOT_CAMERAS
+	PTZInvert      string  // per-camera PTZ_INVERT_<CAM>; "" is the rule of the model
 }
 
 // Load reads configuration from environment variables, Docker secrets,
@@ -344,6 +358,7 @@ func Load() (*Config, error) {
 		SubstreamWidth:      EvenWidth(envInt("SUBSTREAM_WIDTH", 0)),
 		SubstreamCodec:      env("SUBSTREAM_CODEC", ""),
 		Substream:           envBool("SUBSTREAM", false),
+		SplitLenses:         envBool("SPLIT_LENSES", true),
 		ONVIFEnabled:        envBool("ONVIF_ENABLED", false),
 		ONVIFPort:           envInt("ONVIF_PORT", 8600),
 		ONVIFCameraPorts:    envBool("ONVIF_CAMERA_PORTS", false),
@@ -394,17 +409,28 @@ func (c *Config) CamQuality(camName string) string {
 
 // CamAudio returns the effective audio setting for a camera.
 func (c *Config) CamAudio(camName string) bool {
-	key := normalizeCamName(camName)
-	if ov, ok := c.CamOverrides[key]; ok && ov.Audio != nil {
+	if ov := c.override(camName); ov.Audio != nil {
 		return *ov.Audio
 	}
 	return c.Audio
 }
 
+// CamSnapshot says whether the scheduled snapshots include the camera: its
+// saved option, else SNAPSHOT_CAMERAS. ok is false when neither is set.
+func (c *Config) CamSnapshot(camName string) (on, ok bool) {
+	if ov := c.override(camName); ov.Snapshot != nil {
+		return *ov.Snapshot, true
+	}
+	if len(c.SnapshotCameras) == 0 {
+		return false, false
+	}
+	key := normalizeCamName(camName)
+	return slices.ContainsFunc(c.SnapshotCameras, func(s string) bool { return normalizeCamName(s) == key }), true
+}
+
 // CamRecord returns the effective record setting for a camera.
 func (c *Config) CamRecord(camName string) bool {
-	key := normalizeCamName(camName)
-	if ov, ok := c.CamOverrides[key]; ok && ov.Record != nil {
+	if ov := c.override(camName); ov.Record != nil {
 		return *ov.Record
 	}
 	return c.RecordAll
@@ -452,7 +478,7 @@ func (c *Config) CamONVIFPort(camName string) (int, bool) {
 // no substream of a set width. The camera's own codec setting wins over
 // the width for all cameras.
 func (c *Config) CamSubstreamWidth(camName string) int {
-	ov := c.CamOverrides[normalizeCamName(camName)]
+	ov := c.override(camName)
 	if ov.SubstreamWidth != nil {
 		return *ov.SubstreamWidth
 	}
@@ -468,7 +494,7 @@ func (c *Config) CamFullSubstream(camName string) bool {
 	if c.noSubstreamPresets || c.CamSubstreamWidth(camName) > 0 {
 		return false
 	}
-	if ov := c.CamOverrides[normalizeCamName(camName)]; ov.SubstreamCodec != nil {
+	if ov := c.override(camName); ov.SubstreamCodec != nil {
 		return isH264(*ov.SubstreamCodec)
 	}
 	return isH264(c.SubstreamCodec)
@@ -493,10 +519,55 @@ func isH264(codec string) bool {
 // CamSubstream says whether the camera wants a substream from its SD
 // channel. CamSubstreamWidth and CamFullSubstream win.
 func (c *Config) CamSubstream(camName string) bool {
-	if ov, ok := c.CamOverrides[normalizeCamName(camName)]; ok && ov.Substream != nil {
+	if ov := c.override(camName); ov.Substream != nil {
 		return *ov.Substream
 	}
 	return c.Substream
+}
+
+// Values of PTZ_INVERT_<CAM>: turn the pan/tilt directions around always,
+// never, or as the flip settings of the camera ask for.
+const (
+	PTZInvertYes    = "yes"
+	PTZInvertNo     = "no"
+	PTZInvertFollow = "follow"
+)
+
+// CamAutoWake returns AUTO_WAKE_<CAM>; ok is false when it is not set.
+func (c *Config) CamAutoWake(camName string) (on, ok bool) {
+	if ov := c.override(camName); ov.AutoWake != nil {
+		return *ov.AutoWake, true
+	}
+	return false, false
+}
+
+// CamPTZInvert returns PTZ_INVERT_<CAM>, or "" when it is not set.
+func (c *Config) CamPTZInvert(camName string) string {
+	return c.override(camName).PTZInvert
+}
+
+func parsePTZInvert(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "yes", "true", "1", "on":
+		return PTZInvertYes
+	case "no", "false", "0", "off":
+		return PTZInvertNo
+	case "follow":
+		return PTZInvertFollow
+	}
+	return ""
+}
+
+// CamSplitLenses says whether each lens of the camera gets a stream of its
+// own. The streams need a go2rtc preset.
+func (c *Config) CamSplitLenses(camName string) bool {
+	if c.noSubstreamPresets {
+		return false
+	}
+	if ov := c.override(camName); ov.SplitLenses != nil {
+		return *ov.SplitLenses
+	}
+	return c.SplitLenses
 }
 
 // MaxSubstreamWidth caps SUBSTREAM_WIDTH. The preset's 1.2 Mbps and
@@ -536,21 +607,15 @@ func (c *Config) SubstreamWidths() []int {
 const WebRTCSubstreamWidth = 640
 
 // PresetWidths returns each width go2rtc needs a substream preset for:
-// SubstreamWidths, plus WebRTCSubstreamWidth when SUBSTREAM is on for a
-// camera.
+// SubstreamWidths and WebRTCSubstreamWidth, because a user can turn on the
+// substream of a camera while go2rtc runs.
 func (c *Config) PresetWidths() []int {
 	widths := c.SubstreamWidths()
 	if c.noSubstreamPresets || slices.Contains(widths, WebRTCSubstreamWidth) {
 		return widths
 	}
-	sub := c.Substream
-	for _, ov := range c.CamOverrides {
-		sub = sub || (ov.Substream != nil && *ov.Substream)
-	}
-	if sub {
-		widths = append(widths, WebRTCSubstreamWidth)
-		slices.Sort(widths)
-	}
+	widths = append(widths, WebRTCSubstreamWidth)
+	slices.Sort(widths)
 	return widths
 }
 
@@ -559,8 +624,8 @@ func (c *Config) SubstreamPresets() bool {
 	return !c.noSubstreamPresets
 }
 
-// DisableSubstreams turns off the substreams that need a go2rtc
-// preset, for a go2rtc the bridge does not configure.
+// DisableSubstreams turns off the substreams and lens streams that need a
+// go2rtc preset, for a go2rtc the bridge does not configure.
 func (c *Config) DisableSubstreams() {
 	c.noSubstreamPresets = true
 	c.SubstreamWidth = 0

@@ -264,6 +264,10 @@ func (c *Client) publish(topic, payload string, retained bool) {
 }
 
 func (c *Client) publishBytes(topic string, payload []byte, retained bool) {
+	if c.publishHook != nil {
+		c.publishHook(topic, string(payload), retained)
+		return
+	}
 	c.publishGuarded(topic, payload, retained)
 }
 

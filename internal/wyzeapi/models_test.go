@@ -414,6 +414,24 @@ func TestGwellLenses(t *testing.T) {
 	}
 }
 
+func TestStackedLenses(t *testing.T) {
+	saved := make(map[string]ModelSpec, len(modelRegistry))
+	maps.Copy(saved, modelRegistry)
+	t.Cleanup(func() { modelRegistry = saved })
+
+	if errs := ApplyModelOverrides("GW_DBD:stacked_lenses=2"); len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	for model, want := range map[string]int{"GW_DUO": 2, "GW_DBD": 2, "GW_GC1": 0} {
+		if got := (CameraInfo{Model: model}).StackedLenses(); got != want {
+			t.Errorf("%s: %d, want %d", model, got, want)
+		}
+	}
+	if errs := ApplyModelOverrides("GW_GC1:stacked_lenses=3"); len(errs) != 1 {
+		t.Errorf("stacked_lenses=3: %v", errs)
+	}
+}
+
 func TestLakeRouting(t *testing.T) {
 	for _, model := range []string{"HL_PAN4", "HL_BCP", "ME_WCO3"} {
 		c := CameraInfo{Model: model}
@@ -438,6 +456,15 @@ func TestLakeOverride(t *testing.T) {
 	}
 	if s := ModelSpecFor("GW_GC1"); s.LakeResolution != "1080p" || !s.LakeSealed || !s.LakeWakeup {
 		t.Errorf("spec %+v", s)
+	}
+	if !c.SendsHEVC() {
+		t.Error("a Lake camera sends H.265 when no codec is set")
+	}
+	if errs := ApplyModelOverrides("GW_GC1:lake_codec=H264"); len(errs) > 0 || c.SendsHEVC() || ModelSpecFor("GW_GC1").LakeCodec != "h264" {
+		t.Errorf("lake_codec=H264: %v, %+v", errs, ModelSpecFor("GW_GC1"))
+	}
+	if errs := ApplyModelOverrides("GW_GC1:lake_codec=vp9"); len(errs) != 1 {
+		t.Errorf("lake_codec=vp9: %v", errs)
 	}
 	ApplyModelOverrides("GW_GC1:is_lake=false")
 	if c.IsLakeStreamer() || !c.IsGwellP2P() {

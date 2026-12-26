@@ -29,6 +29,7 @@ import (
 //     PPS are kept and go out with the next slice,
 //   - removes and re-inserts emulation prevention bytes (0x03), the same
 //     rewrite ffmpeg's CBS bitstream filters (h264_metadata) do,
+//   - corrects the color fields of an SPS (fixSPSColor),
 //
 // and writes it with a 4-byte start code. It does not reorder or pace
 // anything: a slice goes out as soon as the next start code arrives, the
@@ -155,7 +156,9 @@ func (e *nalEscaper) appendNAL(out, nal []byte) []byte {
 			}
 		}
 		e.held = kept
-	case t >= 6 && t <= 12: // SEI, SPS, PPS, end of sequence/stream, filler
+	case t == 7:
+		nal = fixSPSColor(nal)
+	case t >= 6 && t <= 12: // SEI, PPS, end of sequence/stream, filler
 	default: // 0 and 13..31: not from a camera encoder
 		return out
 	}

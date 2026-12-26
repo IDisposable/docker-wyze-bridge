@@ -323,7 +323,7 @@ func TestRenderIndex_PlayerWaitsForCamera(t *testing.T) {
 	// A camera that is not connected yet has its player in a template,
 	// which app.js puts on the page when the camera is streaming.
 	srv, _ := testServer(t)
-	cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "front_door", Model: "GW_BE1", MAC: "AABB"}, "hd", true, false)
+	cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "front_door", Model: "HL_CAM4", MAC: "AABB"}, "hd", true, false)
 	srv.camMgr.InjectCamera("front_door", cam)
 	const waiting = `<template class="player"><video-rtc src="/ws?src=front_door"`
 	for state, want := range map[camera.State]bool{camera.StateConnecting: true, camera.StateStreaming: false} {

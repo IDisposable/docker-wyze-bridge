@@ -70,7 +70,7 @@ go2rtc handles all TUTK cameras and all WebRTC (doorbell-lineage) cameras. For O
 | `internal/gwellctl/` | Bridge client for gwell-proxy's `/control/<MAC>/` API: night vision on `GW_DUO` and `GW_GC1` (`ModelSpec.GwellLenses`), the camcmd Gwell route |
 | `internal/webui/shim_kvs.go` | `/internal/wyze/webrtc/<cam>` shim — feeds go2rtc's native `#format=wyze` source with signaling URL + ICE servers minted from `/v4/camera/get_streams`. Used for `GW_BE1` / `GW_DBD` doorbells. |
 | `internal/lake/` + `internal/webui/shim_lake.go` | Agora gateway session of a Lake camera, and the websocket that go2rtc's `#format=lake` source signals through |
-| `internal/camera/` | Per-camera state machine (offline→discovering→connecting→streaming), filter, manager |
+| `internal/camera/` | Per-camera state machine (offline→discovering→connecting→streaming), filter, manager, lens streams of a stacked picture (`lens.go`), Stop across a restart and battery cameras that stay asleep (`stopped.go`) |
 | `internal/mqtt/` | Paho MQTT client, pub/sub, Home Assistant discovery messages |
 | `internal/webui/` | net/http server, REST API, SSE for real-time updates, embedded static assets |
 | `internal/snapshot/` | Interval + sunrise/sunset snapshot capture via go2rtc API, file pruning |
@@ -85,7 +85,7 @@ go2rtc handles all TUTK cameras and all WebRTC (doorbell-lineage) cameras. For O
 
 - **go2rtc as sidecar**: Managed subprocess, communication via HTTP API on 127.0.0.1:1984. Dynamic stream add/remove without restart.
 - **State machine per camera**: `StateOffline → StateDiscovering → StateConnecting → StateStreaming → StateError` with exponential backoff (`min(5s * 2^n, 5min)`).
-- **Config precedence**: Environment variables > YAML config > defaults. Per-camera overrides via `QUALITY_{CAM_NAME}`, `AUDIO_{CAM_NAME}`, `RECORD_{CAM_NAME}`.
+- **Config precedence**: Options saved on a camera's page (`camera_options` and `qualities` in the state file) > environment variables > YAML config > defaults. Per-camera overrides via `QUALITY_{CAM_NAME}`, `AUDIO_{CAM_NAME}`, `RECORD_{CAM_NAME}`.
 - **State persistence**: `$STATE_DIR/wyze-bridge.state.json` survives container restarts.
 - **SSE for WebUI**: Real-time camera state updates via Server-Sent Events, no polling.
 - **Non-blocking notifications**: State change callbacks fire SSE, MQTT, webhooks, and state save each in their own goroutine. Camera connections and snapshots fan out with `sync.WaitGroup`.

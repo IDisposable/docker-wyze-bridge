@@ -74,13 +74,15 @@ func (m *Manager) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			safe.Call("snapshots", func() { m.captureAll(ctx) })
+			safe.Call("snapshots", func() { m.captureAll(ctx, false) })
 		}
 	}
 }
 
 // captureAll captures snapshots for all applicable cameras in parallel.
-func (m *Manager) captureAll(ctx context.Context) {
+// Unless wake is set, it leaves out a camera that must not wake by itself,
+// but not while the camera streams or when the user chose it (CamSnapshot).
+func (m *Manager) captureAll(ctx context.Context, wake bool) {
 	cameras := m.camMgr.Cameras()
 
 	var wg sync.WaitGroup
@@ -91,8 +93,11 @@ func (m *Manager) captureAll(ctx context.Context) {
 
 		name := cam.Name()
 
-		// Check if this camera is in the snapshot list
-		if len(m.cfg.SnapshotCameras) > 0 && !containsName(m.cfg.SnapshotCameras, name) {
+		on, ok := m.cfg.CamSnapshot(name)
+		if !ok {
+			on = wake || m.camMgr.AutoWake(cam) || cam.Snapshot().Video == camera.VideoLive
+		}
+		if !on {
 			continue
 		}
 
@@ -222,19 +227,9 @@ func (m *Manager) runSunEvents(ctx context.Context) {
 			return
 		case <-time.After(time.Until(nextEvent)):
 			m.log.Info().Str("event", eventName).Msg("capturing sun event snapshots")
-			safe.Call("snapshots", func() { m.captureAll(ctx) })
+			safe.Call("snapshots", func() { m.captureAll(ctx, true) })
 		}
 	}
-}
-
-func containsName(list []string, name string) bool {
-	upper := strings.ToUpper(name)
-	for _, s := range list {
-		if strings.ToUpper(s) == upper {
-			return true
-		}
-	}
-	return false
 }
 
 // expandTemplate substitutes {cam_name}/{CAM_NAME} and the strftime-style

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -155,6 +156,11 @@ func main() {
 	}
 	// Saved HD/SD choices too, so the first dial asks for the right size.
 	camMgr.SetSavedQualities(state.Qualities)
+	camMgr.SetSavedOptions(state.CameraOptions)
+	camMgr.SetSavedStopped(state.Stopped)
+	if len(state.Stopped) > 0 {
+		log.Info().Int("count", len(state.Stopped)).Msg("cameras stay stopped until a start command")
+	}
 	// Runtime camera rules (Settings page) apply after the env filters
 	// on every discovery; the "local subnets only" scope needs to know
 	// this host's subnets.
@@ -591,6 +597,7 @@ func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, 
 	ctl := wyzectl.NewClient(ctlBase, mqttLog)
 	ctl.SetBasicAuth(go2rtcAPI.BasicAuthCreds())
 	ctl.SetStreams(camMgr.ControlStream)
+	ctl.SetInvert(camMgr.PTZInvert)
 	mqttClient.SetCameraControl(ctl, cfg.SirenEnabled)
 	mqttClient.SetLakeControl(lakeRemote)
 	if cfg.GwellEnabled {
@@ -649,7 +656,7 @@ func wireCameraStateChanges(ctx context.Context, cfg *config.Config, camMgr *cam
 		safe.Go(safe.Name{"state mqtt", name}, func() { publishStateMQTT(mqttClient, cam) })
 		safe.Go(safe.Name{"state webhook", name}, func() { sendStateWebhook(ctx, webhookClient, name, snap, newState) })
 		safe.Go("state save", func() { persistState(state, apiClient, cfg.StateDir) })
-		safe.Go(safe.Name{"ha stream camera", name}, func() { ensureHAStreamCamera(ctx, streamCams, cam, newState) })
+		safe.Go(safe.Name{"ha stream camera", name}, func() { ensureHAStreamCamera(ctx, streamCams, camMgr, cam, newState) })
 	})
 
 	// Ignore-list edits persist immediately; a crash between the click
@@ -670,6 +677,31 @@ func wireCameraStateChanges(ctx context.Context, cfg *config.Config, camMgr *cam
 		if mqttClient != nil {
 			mqttClient.PublishProperty(cam.Name(), "quality", quality)
 		}
+	})
+	camMgr.OnOptionChange(func(cam *camera.Camera, option string, saved map[string]map[string]string) {
+		state.SetCameraOptions(saved)
+		persistState(state, apiClient, cfg.StateDir)
+		switch option {
+		case config.OptAudio:
+			if mqttClient != nil {
+				mqttClient.PublishProperty(cam.Name(), "audio", strconv.FormatBool(cam.GetAudioOn()))
+			}
+		case config.OptRecord:
+			if recMgr.IsEnabled(cam.Name()) {
+				autoToggleRecording(ctx, recMgr, webServer, cam.Name(), cam.GetState())
+			} else {
+				recMgr.Stop(cam.Name())
+			}
+		case config.OptSplitLenses:
+			if mqttClient != nil && mqttClient.IsConnected() {
+				safe.Go("mqtt discovery", func() { mqttClient.PublishDiscovery(cam) })
+			}
+			safe.Go(safe.Name{"ha stream camera", cam.Name()}, func() { ensureHAStreamCamera(ctx, streamCams, camMgr, cam, cam.GetState()) })
+		}
+	})
+	camMgr.OnStoppedChange(func(macs []string) {
+		state.SetStopped(macs)
+		persistState(state, apiClient, cfg.StateDir)
 	})
 	camMgr.OnRulesChange(func(r wyzeapi.CameraRules) {
 		state.SetRules(r)
@@ -717,6 +749,11 @@ func wireCameraStateChanges(ctx context.Context, cfg *config.Config, camMgr *cam
 		pushVideo(cam)
 		if mqttClient != nil {
 			safe.Go("mqtt health", func() { mqttClient.PublishCameraHealth(cam) })
+		}
+		// The dashboard shows this picture when it does not play the
+		// camera. The camera is awake now, so it costs little.
+		if cur == camera.VideoLive && !camMgr.AutoWake(cam) {
+			webServer.RefreshSnapshot(cam.Name())
 		}
 		if cur != camera.VideoNoVideo && old != camera.VideoNoVideo {
 			return // live ↔ idle is routine
@@ -862,10 +899,13 @@ func persistState(state *wyzeapi.StateFile, apiClient *wyzeapi.Client, stateDir 
 }
 
 func wireSnapshotHandlers(webServer *webui.Server, snapMgr *snapshot.Manager, mqttClient *mqtt.Client) {
-	if mqttClient != nil {
-		snapMgr.OnCapture(func(camName string, jpeg []byte) {
+	snapMgr.OnCapture(func(camName string, jpeg []byte) {
+		webServer.KeepSnapshot(camName, jpeg)
+		if mqttClient != nil {
 			mqttClient.PublishThumbnail(camName, jpeg)
-		})
+		}
+	})
+	if mqttClient != nil {
 		mqttClient.OnSnapshotRequest(func(ctx context.Context, camName string) {
 			snapMgr.CaptureOne(ctx, camName)
 		})
@@ -1053,7 +1093,9 @@ func setupGo2RTC(ctx context.Context, cfg *config.Config, camMgr *camera.Manager
 	configBuilder.SetWebRTCPort(cfg.Go2RTCWebRTCPort)
 	configBuilder.SetAPIAuth(cfg.Go2RTCAPIUsername, cfg.Go2RTCAPIPassword)
 	configBuilder.SetSubstreamWidths(cfg.PresetWidths())
-	configBuilder.SetFullSubstream(cfg.FullSubstreams())
+	// All presets: a user can turn on these streams while go2rtc runs.
+	configBuilder.SetFullSubstream(true)
+	configBuilder.SetLensPresets(true)
 
 	if cfg.StreamAuth != "" {
 		entries := go2rtcmgr.ParseStreamAuth(cfg.StreamAuth)

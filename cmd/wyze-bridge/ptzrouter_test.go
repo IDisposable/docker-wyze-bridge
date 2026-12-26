@@ -11,6 +11,8 @@ import (
 
 type fakePTZ struct{ moved []string }
 
+func (f *fakePTZ) PTZSwap(context.Context, string) wyzectl.Swap { return wyzectl.Swap{} }
+
 func (f *fakePTZ) RotateByAction(_ context.Context, cam string, _ wyzectl.RotationDirection, _ uint8) error {
 	f.moved = append(f.moved, cam)
 	return nil

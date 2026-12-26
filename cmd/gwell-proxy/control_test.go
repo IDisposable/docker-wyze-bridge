@@ -109,6 +109,10 @@ func (o *fakeOpener) open(ctx context.Context, camID string) (controlConn, error
 	return c, nil
 }
 
+func allLenses(lenses, mode int) func(int) int {
+	return func(v int) int { return gwell.NightViewMode.With(v, lenses, mode) }
+}
+
 func fastControl(t *testing.T) {
 	t.Helper()
 	idle, delay, window := ctlIdle, ctlConfirmDelay, ctlConfirmWindow
@@ -120,7 +124,7 @@ func TestBrokerSetConfirms(t *testing.T) {
 	fastControl(t)
 	c := newFakeConn(0x0000, 3)
 	b := newControlBroker((&fakeOpener{conns: []*fakeConn{c}}).open)
-	res, err := b.Set(context.Background(), "CAM", gwell.NightViewMode, 2, 2)
+	res, err := b.Set(context.Background(), "CAM", gwell.NightViewMode, allLenses(2, 2))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +136,7 @@ func TestBrokerSetConfirms(t *testing.T) {
 	}
 
 	// The same value again sends no write.
-	if _, err := b.Set(context.Background(), "CAM", gwell.NightViewMode, 2, 2); err != nil || len(c.writes) != 1 {
+	if _, err := b.Set(context.Background(), "CAM", gwell.NightViewMode, allLenses(2, 2)); err != nil || len(c.writes) != 1 {
 		t.Fatalf("second set: %v, writes %v", err, c.writes)
 	}
 }
@@ -141,7 +145,7 @@ func TestBrokerSetOneLensKeepsOther(t *testing.T) {
 	fastControl(t)
 	c := newFakeConn(0x0200, 0)
 	b := newControlBroker((&fakeOpener{conns: []*fakeConn{c}}).open)
-	res, err := b.Set(context.Background(), "CAM", gwell.NightViewMode, 1, 1)
+	res, err := b.Set(context.Background(), "CAM", gwell.NightViewMode, allLenses(1, 1))
 	if err != nil || res.Target != 0x0201 {
 		t.Fatalf("%+v, %v", res, err)
 	}
@@ -151,7 +155,7 @@ func TestBrokerSetUnconfirmed(t *testing.T) {
 	fastControl(t)
 	c := newFakeConn(0, 1000)
 	b := newControlBroker((&fakeOpener{conns: []*fakeConn{c}}).open)
-	res, err := b.Set(context.Background(), "CAM", gwell.NightViewMode, 1, 2)
+	res, err := b.Set(context.Background(), "CAM", gwell.NightViewMode, allLenses(1, 2))
 	if !errors.Is(err, errUnconfirmed) || res.Value != 0 || res.Target != 2 {
 		t.Fatalf("%+v, %v", res, err)
 	}
@@ -329,6 +333,25 @@ func TestControlHTTP(t *testing.T) {
 	if code, body := do("PUT", "/control/cam1/nightvision", `{"mode":"auto","lenses":2}`); code != 200 || !strings.Contains(body, `"value":0`) {
 		t.Fatalf("put: %d %s", code, body)
 	}
+	// Lens 1 is auto and lens 2 off; only lens 2 changes, in one write.
+	c.mu.Lock()
+	c.value, c.pending = 0x0100, 0x0100
+	c.mu.Unlock()
+	if code, body := do("PUT", "/control/cam1/nightvision", `{"modes":["","on"]}`); code != 200 || !strings.Contains(body, `"before":256,"target":512,"value":512`) {
+		t.Fatalf("lens 2 on: %d %s", code, body)
+	}
+	if code, body := do("PUT", "/control/cam1/nightvision", `{"modes":["on","off"]}`); code != 200 || !strings.Contains(body, `"target":258`) {
+		t.Fatalf("a mode for each lens: %d %s", code, body)
+	}
+	for _, body := range []string{`{"modes":[]}`, `{"modes":["",""]}`, `{"modes":["on","dim"]}`, `{"modes":["on","on","on"]}`, `{"modes":["on"],"lenses":2}`} {
+		if code, _ := do("PUT", "/control/cam1/nightvision", body); code != 400 {
+			t.Errorf("%s: %d, want 400", body, code)
+		}
+	}
+	if len(c.writes) != 3 {
+		t.Fatalf("writes %v, want one for each set", c.writes)
+	}
+	c.writes = c.writes[:1]
 	for _, tc := range []struct {
 		name, body string
 		code       int
