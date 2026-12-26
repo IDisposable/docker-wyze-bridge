@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/config"
 )
 
 // The dashboard does not wake a battery camera: no player, and only a
@@ -30,5 +32,21 @@ func TestDashboardLeavesABatteryCameraAsleep(t *testing.T) {
 	injectCam(srv, "v4", "HL_CAM4")
 	if body := get(srv.handleIndex, "/").Body.String(); strings.Count(body, `class="play-btn"`) != 1 {
 		t.Error("a mains camera has a Play button")
+	}
+}
+
+// AUTO_WAKE_<CAM> plays a doorbell that is on wires by itself.
+func TestDashboardPlaysAWiredBatteryModel(t *testing.T) {
+	srv, _ := ptzServer(t, false)
+	on := true
+	srv.cfg.CamOverrides = map[string]config.CamOverride{"FRONT_DOOR": {AutoWake: &on}}
+	injectCam(srv, "front_door", "GW_BE1")
+
+	body := get(srv.handleIndex, "/").Body.String()
+	if !strings.Contains(body, "<video-rtc") || strings.Contains(body, `<template class="player">`) {
+		t.Error("the tile has no player that starts by itself")
+	}
+	if strings.Contains(body, `class="play-btn"`) || strings.Contains(body, "data-manual") || strings.Contains(body, "cached=1") {
+		t.Error("the tile waits for Play")
 	}
 }
