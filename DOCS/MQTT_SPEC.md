@@ -462,7 +462,7 @@ Confidence rating per command family:
 | SET `spotlight` (`HL_CFL2`, `HL_BC`) | K10790 | Third party: `HL_CFL2` (jdeath), `HL_BC` (SecKatie/ha-wyzeapi#1038). Not tested with this bridge | JSON body |
 | SET `time_watermark`, `logo_watermark`, `record_sound` | K10072, K10076, K10332 | HW-verified: V3 4.36.17.43, V4 4.52.17.26 | 1=on, 2=off |
 | SET `motion_sensitivity`, `sound_detection`, `sound_sensitivity` | K10206, K10256 | HW-verified: V3 4.36.17.43, V4 4.52.17.26 | `[state, sensitivity]`; 0 keeps the sensitivity |
-| SET `spotlight_brightness`, `siren_light` (`HL_CFL2`, `HL_BC`) | K10790 | Not tested with this bridge | JSON body |
+| SET `spotlight_brightness`, `siren_light` (`HL_CFL2`, `HL_BC`) | K10790 | Not tested with this bridge. The level read with K10788 agrees with the Wyze app on `HL_BC` 21.1.7.1256 (IDisposable/go2rtc#5) | JSON body. The camera counts the brightness from 0 to 255; go2rtc converts it to percent. `HL_CAM4` counts in percent |
 | SET `siren` (on/off) | K10630 | HW-verified: V3 | See safety note below |
 | CMD `take_photo` | K10058 | HW-verified: V3 | |
 | SET `pan_cruise` (on/off) | K11016 | Spec-only | Pan-cam only |

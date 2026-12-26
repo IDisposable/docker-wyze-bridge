@@ -69,6 +69,12 @@ Edge builds are numbered `5.9.1-edgeYYYYMMDDHHMM`.
 	([#220](https://github.com/IDisposable/docker-wyze-bridge/issues/220)):
 	for local programs that use the control API of gwell-proxy, a request
 	with `{"modes":["","on"]}` changes the second lens only.
+- **Spotlight brightness of the Bulb Cam and Floodlight v2**
+	([go2rtc#5](https://github.com/IDisposable/go2rtc/pull/5), thanks to
+	DenIrkhin): 100% gave only 39% of the full light, and the level that
+	the bridge showed did not agree with the Wyze app. If an automation
+	sets the brightness of one of these lights, the light is now brighter
+	for the same number.
 
 ## 5.9.0-edge
 
