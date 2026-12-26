@@ -104,7 +104,7 @@ property is set from the WebUI's camera controls
 | Topic | Payload | HA entity type | Notes |
 |---|---|---|---|
 | `{topic}/{cam}/state` | `connected` / `disconnected` | availability | Core streaming state |
-| `{topic}/{cam}/power` | `on` / `off` | switch | The Wyze cloud `power_switch` from the device list (1 on, 0 off), published at each refresh that changes it (`REFRESH_INTERVAL`, or Rediscover). Without it, `on` while streaming. Devicemgmt models: also `iot-power`, every 5 min |
+| `{topic}/{cam}/power` | `on` / `off` | switch | The Wyze cloud `power_switch` from the device list (1 on, 0 off), published at each refresh that changes it (`REFRESH_INTERVAL`, or Rediscover). Without it, `on` while streaming. Devicemgmt models: `iot-power`, every 5 min (25 s with a cloud light); it wins over `power_switch` for 15 min after a read |
 | `{topic}/{cam}/quality` | `hd` / `sd` | select | Configurable via `set` |
 | `{topic}/{cam}/audio` | `true` / `false` | switch | |
 | `{topic}/{cam}/night_vision` | `auto` / `on` / `off` | select | `param_info` 2: `3`/`1`/`2`. Devicemgmt models: `night-shot` |

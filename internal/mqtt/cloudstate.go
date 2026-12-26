@@ -188,7 +188,7 @@ func (c *Client) publishDeviceState(cam *camera.Camera, state *wyzeapi.DeviceSta
 	}
 	pub("power", state.Power, "on", "off")
 	if state.Power != nil {
-		cam.SetPower(onOffWord(*state.Power))
+		cam.ReadPower(onOffWord(*state.Power))
 	}
 	pub("notifications", state.Notifications, "1", "2")
 	if !cam.UsesTUTK() {

@@ -235,8 +235,7 @@ func (m *Manager) Discover(ctx context.Context) error {
 			// Update info (IP may have changed)
 			oldPower := existing.GetInfo().Power
 			existing.UpdateInfo(info)
-			if info.Power != "" && info.Power != oldPower && m.onPowerChange != nil {
-				power := info.Power
+			if power := existing.GetInfo().Power; power != "" && power != oldPower && m.onPowerChange != nil {
 				safe.Go(safe.Name{"power change", name}, func() { m.onPowerChange(existing, power) })
 			}
 			m.log.Debug().Str("cam", name).Str("ip", info.LanIP).Msg("camera info updated")

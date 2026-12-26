@@ -266,3 +266,43 @@ func TestDiscover_ReportsPowerChange(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 }
+
+func TestDiscover_KeepsPowerOfAStateRead(t *testing.T) {
+	// The device list says on. A recent cloud state read wins over it, and
+	// an old one does not.
+	mgr, _ := discoveringManager(t)
+	ctx := context.Background()
+	if err := mgr.Discover(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got := make(chan string, 4)
+	mgr.OnPowerChange(func(_ *Camera, power string) { got <- power })
+	cam := mgr.GetCamera("front_door")
+	cam.ReadPower("off")
+	if err := mgr.Discover(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case v := <-got:
+		t.Errorf("power change %q reported after a state read of off", v)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if p := cam.GetInfo().Power; p != "off" {
+		t.Errorf("power = %q, want off from the state read", p)
+	}
+
+	cam.mu.Lock()
+	cam.powerReadAt = time.Now().Add(-powerReadTTL)
+	cam.mu.Unlock()
+	if err := mgr.Discover(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case v := <-got:
+		if v != "on" {
+			t.Errorf("power change = %q, want on", v)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the device list did not win over an old state read")
+	}
+}
