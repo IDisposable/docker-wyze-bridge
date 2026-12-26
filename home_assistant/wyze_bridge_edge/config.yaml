@@ -7,7 +7,7 @@ description: >-
 slug: wyze_bridge_edge
 url: https://github.com/IDisposable/docker-wyze-bridge/tree/dev
 image: ghcr.io/idisposable/docker-wyze-bridge-homeassistant-edge
-version: 5.9.1-edge202612261128
+version: 5.10.0-edge202612261148
 stage: experimental
 arch:
   - amd64
