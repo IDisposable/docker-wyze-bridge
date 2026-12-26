@@ -279,8 +279,8 @@ write and a 501 when the camera's document does not have it), then
 reads every 3 s for 15 s until the camera shows it: a read returns
 the old value for about 10 s after a write. A set that no read
 confirms replies 504 and the bridge publishes nothing. A second try
-after a superseded session writes the same absolute value, so it is
-safe. One request runs at a time for each camera.
+after a superseded session reads again and writes the same modes, so it
+is safe. One request runs at a time for each camera.
 
 API (loopback only):
 
@@ -288,6 +288,7 @@ API (loopback only):
 | ------- | ----- |
 | `GET /control/<MAC>/nightvision?lenses=N` | `{"value":514,"modes":["on","on"]}` |
 | `PUT /control/<MAC>/nightvision` `{"mode":"on","lenses":2}` | `{"before":0,"target":514,"value":514}`; 504 when not confirmed |
+| `PUT /control/<MAC>/nightvision` `{"modes":["","on"]}` | The same reply. A mode for each lens in one write; `""` keeps the lens as it is |
 | `PUT /control/<MAC>/setting/<name>` `{"value":1,"lenses":2}` | As `nightvision`; 501 when the camera does not have the setting |
 | `GET /control/<MAC>/settings` | `{"night_vision":2,"irled":1}`: each setting that the camera has, from its first lens |
 | `GET /control/<MAC>/prowritable` | The camera's ProWritable JSON, to find more settings |

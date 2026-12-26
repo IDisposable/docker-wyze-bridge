@@ -396,10 +396,10 @@ type setResult struct {
 	Value  int `json:"value"`
 }
 
-// Set puts value on the first lenses lenses of setting and waits until a
-// read shows it. The camera shows a new value about 10 s after the write.
-// A camera without the setting gets no write.
-func (b *controlBroker) Set(ctx context.Context, camID string, setting gwell.Setting, lenses, value int) (setResult, error) {
+// Set writes the value that next makes from the camera's current one, and
+// waits until a read shows it. The camera shows a new value about 10 s after
+// the write. A camera without the setting gets no write.
+func (b *controlBroker) Set(ctx context.Context, camID string, setting gwell.Setting, next func(before int) int) (setResult, error) {
 	var res setResult
 	err := b.do(ctx, camID, func(s controlConn, tid uint64) error {
 		js, err := readWithin(ctx, s, tid, ctlReadWait)
@@ -409,7 +409,7 @@ func (b *controlBroker) Set(ctx context.Context, camID string, setting gwell.Set
 		if res.Before, err = setting.Read(js); err != nil {
 			return err
 		}
-		res.Target = setting.With(res.Before, lenses, value)
+		res.Target = next(res.Before)
 		res.Value = res.Before
 		if res.Target == res.Before {
 			return nil

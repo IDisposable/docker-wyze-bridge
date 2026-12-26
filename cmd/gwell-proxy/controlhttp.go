@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -18,6 +19,8 @@ import (
 //	PUT /control/{cam}/nightvision  {"mode":"on","lenses":2}
 //	    200 {"before":0,"target":514,"value":514}
 //	    504 the same body with "error" when no read showed the value
+//	PUT /control/{cam}/nightvision  {"modes":["","on"]}
+//	    a mode for each lens, in one write; "" keeps the lens as it is
 //	PUT /control/{cam}/setting/{name}  {"value":1,"lenses":2}
 //	    replies as nightvision; 501 when the camera does not have it
 //	GET /control/{cam}/settings  {"night_vision":2,"irled":1}
@@ -26,8 +29,8 @@ import (
 //
 // mode is auto, on or off. name is a key of gwell.Settings, with value 0
 // or 1, 1 to 100 for motion_sensitivity, or 0 to 4 for motion_level.
-// lenses is how many lenses the camera has (1 or 2, default 1); a set
-// changes all of them.
+// lenses is how many lenses the camera has (1 or 2, default 1); a set with
+// it changes all of them. Lens 1 of a Cam Pan Duo is the pan lens.
 const (
 	ctlGetCap = 60 * time.Second
 	ctlSetCap = 90 * time.Second
@@ -94,19 +97,31 @@ func (p *proxy) putNightView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Mode   string `json:"mode"`
-		Lenses int    `json:"lenses"`
+		Mode   string   `json:"mode"`
+		Lenses int      `json:"lenses"`
+		Modes  []string `json:"modes"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&req); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "bad body")
 		return
 	}
-	mode := -1
-	for i, m := range lensModes {
-		if strings.EqualFold(req.Mode, m) {
-			mode = i
+	if req.Modes != nil {
+		modes, ok := parseModes(req.Modes)
+		if !ok || req.Mode != "" || req.Lenses != 0 {
+			writeJSONError(w, http.StatusBadRequest, `modes must be 1 or 2 of auto, on, off or "", not all "", with no mode and no lenses`)
+			return
 		}
+		p.set(w, r, id, gwell.NightViewMode, func(v int) int {
+			for lens, m := range modes {
+				if m >= 0 {
+					v = gwell.NightViewMode.WithLens(v, lens, m)
+				}
+			}
+			return v
+		})
+		return
 	}
+	mode := parseMode(req.Mode)
 	if req.Lenses == 0 {
 		req.Lenses = 1
 	}
@@ -114,7 +129,29 @@ func (p *proxy) putNightView(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "mode must be auto, on or off; lenses 1 or 2")
 		return
 	}
-	p.set(w, r, id, gwell.NightViewMode, req.Lenses, mode)
+	p.set(w, r, id, gwell.NightViewMode, func(v int) int { return gwell.NightViewMode.With(v, req.Lenses, mode) })
+}
+
+// parseMode gives the number of a mode, or -1.
+func parseMode(s string) int {
+	return slices.IndexFunc(lensModes, func(m string) bool { return strings.EqualFold(s, m) })
+}
+
+// parseModes gives a mode for each lens; -1 keeps the lens as it is.
+func parseModes(names []string) ([]int, bool) {
+	if len(names) < 1 || len(names) > 2 {
+		return nil, false
+	}
+	modes := make([]int, len(names))
+	change := false
+	for i, name := range names {
+		modes[i] = parseMode(name)
+		if modes[i] < 0 && name != "" {
+			return nil, false
+		}
+		change = change || modes[i] >= 0
+	}
+	return modes, change
 }
 
 func (p *proxy) putSetting(w http.ResponseWriter, r *http.Request) {
@@ -136,13 +173,13 @@ func (p *proxy) putSetting(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "value is out of range, or lenses is not 1 or 2")
 		return
 	}
-	p.set(w, r, id, setting, req.Lenses, req.Value)
+	p.set(w, r, id, setting, func(v int) int { return setting.With(v, req.Lenses, req.Value) })
 }
 
-func (p *proxy) set(w http.ResponseWriter, r *http.Request, id string, setting gwell.Setting, lenses, value int) {
+func (p *proxy) set(w http.ResponseWriter, r *http.Request, id string, setting gwell.Setting, next func(int) int) {
 	ctx, cancel := context.WithTimeout(r.Context(), ctlSetCap)
 	defer cancel()
-	res, err := p.ctl.Set(ctx, id, setting, lenses, value)
+	res, err := p.ctl.Set(ctx, id, setting, next)
 	switch {
 	case errors.Is(err, errUnconfirmed):
 		writeJSON(w, http.StatusGatewayTimeout, map[string]any{

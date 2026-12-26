@@ -48,6 +48,10 @@ Edge builds are numbered `5.9.1-edgeYYYYMMDDHHMM`.
 	a camera could continue to turn when its connection was slow, for
 	example over the internet. The bridge now sends the commands in order
 	and tries a failed stop again.
+- **Night vision for one lens of the Cam Pan Duo**
+	([#220](https://github.com/IDisposable/docker-wyze-bridge/issues/220)):
+	for local programs that use the control API of gwell-proxy, a request
+	with `{"modes":["","on"]}` changes the second lens only.
 
 ## 5.9.0-edge
 
