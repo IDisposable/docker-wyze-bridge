@@ -3,7 +3,7 @@
 **Snapshot:** 2026-12-26 (UTC). 5.10.0 is the latest release.
 
 **Repository:** [IDisposable/docker-wyze-bridge](https://github.com/IDisposable/docker-wyze-bridge)
-**Scope:** 7 open issues and 3 open PRs.
+**Scope:** 5 open issues and 3 open PRs.
 
 This document sorts the backlog. It does not approve a merge. Check the current diff and tests before you take a change.
 
@@ -29,10 +29,11 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 | #130 | Frigate's own go2rtc is not our fork. Answered: use the bridge's RTSP streams. |
 | #133 | Doorbell V2 streams on firmware 4.51.3.6791 for the reporter and a second user. |
 | #145, #181 | OG on firmware 1.1.x streams over Gwell. Tested on 1.1.0.123. |
+| #144 | Floodlight V2 uses WebRTC until the port sweep finds the TUTK port (5.4.0). #132 confirmed the sweep. |
 | #147 | Pan v4 (#161) and Doorbell Duo (#170) work on 5.8.0. |
 | #169 | Discovery timeout on a Docker bridge network. The reporter fixed it with host networking. |
 | #170 | Doorbell Duo streams over Gwell on 5.8.0. A second user confirmed it, firmware 1.0.24.21. |
-| #177 | Pan Duo gives both lenses over Gwell (5.8.0). The open reports are in #218. |
+| #177 | Pan Duo gives both lenses over Gwell (5.8.0). |
 | #203 | Pan v1 on TUTK SDK 3.1.10 (5.8.0). The reporter confirmed it. |
 | #213 | OG spotlight switch and state (5.8.0). |
 | #219 | Alert pictures and clips with a generic content type (5.10.0). |
@@ -50,8 +51,7 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 
 | Issue | Next step |
 |---|---|
-| [#144](https://github.com/IDisposable/docker-wyze-bridge/issues/144) | Floodlight V2 discovery timeout. The port sweep is in 5.4.0, and #132 confirmed it. The camera uses WebRTC until the sweep finds the port, which is what the issue asks for. A test was asked for on 2026-12-20. Close in January 2027 if the reporter does not answer. |
-| [#218](https://github.com/IDisposable/docker-wyze-bridge/issues/218) | Gwell reports from racketier. The first connection and the colors are corrected, and the reporter confirmed both on an edge build. Left: the 5 s wait after the network detect probe, which needs a test on a camera; and two Gwell sessions on one camera, which the bridge cannot change. |
+| [#218](https://github.com/IDisposable/docker-wyze-bridge/issues/218) | Closed. The Gwell first connection and the colors (5.10.0), confirmed by the reporter. Left: the 5 s wait after the network detect probe, which needs a test on a camera; and two Gwell sessions on one camera, which the bridge cannot change. |
 | [#216](https://github.com/IDisposable/docker-wyze-bridge/issues/216) | V4 and two Pan v2 on another network. On 5.9.0 all three give video over the internet, and the picture is not squished. Left: a test of the ONVIF stop, which the bridge now sends in order and tries again (5.10.0). The login page that the reporter asks for is `BRIDGE_AUTH`. |
 | [#220](https://github.com/IDisposable/docker-wyze-bridge/issues/220) | Closed. Night vision for one lens of a `GW_DUO` in one write: the `modes` field (5.10.0). Left: a test on a camera. |
 | [#222](https://github.com/IDisposable/docker-wyze-bridge/issues/222) | Closed. A camera for each lens of a `GW_DUO` (`SPLIT_LENSES`, 5.10.0). Left: a test on a camera, and the CPU load of two lens streams. |
