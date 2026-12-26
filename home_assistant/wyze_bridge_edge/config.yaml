@@ -7,7 +7,7 @@ description: >-
 slug: wyze_bridge_edge
 url: https://github.com/IDisposable/docker-wyze-bridge/tree/dev
 image: ghcr.io/idisposable/docker-wyze-bridge-homeassistant-edge
-version: 5.9.1-edge202612240557
+version: 5.9.1-edge202612261040
 stage: experimental
 arch:
   - amd64
@@ -97,6 +97,7 @@ schema:
     tutk_fallback_threshold: int(0,)?
     refresh_interval: 'match(^\d+[smhd]?$)?'
     ha_stream_cameras: bool?
+    split_lenses: bool?
     options:
       - cam_name: str?
         quality: list(hd|sd)?
@@ -108,6 +109,9 @@ schema:
         substream_width: int(0,1280)?
         substream_codec: list(none|h264)?
         substream: bool?
+        split_lenses: bool?
+        ptz_invert: list(yes|no|follow)?
+        auto_wake: bool?
         record_cmd: str?
   snapshot:
     path: str?
@@ -178,8 +182,10 @@ schema:
         port_sweep: bool?
         no_webrtc: bool?
         gwell_lenses: int(0,2)?
+        stacked_lenses: int(0,2)?
         is_lake: bool?
         lake_resolution: str?
+        lake_codec: list(h264|h265)?
         lake_sealed: bool?
         lake_wakeup: bool?
         is_battery: bool?
