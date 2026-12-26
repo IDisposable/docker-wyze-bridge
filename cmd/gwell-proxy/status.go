@@ -21,6 +21,18 @@ type camStats struct {
 	lastData    atomic.Int64 // unix nano, 0 = no data yet
 	bytes       atomic.Uint64
 	activeSince atomic.Int64 // unix nano of the session loop start, 0 = no loop
+
+	// fullDetectWait: a session that cut the detect wait gave no video, so
+	// the next ones use all of it.
+	fullDetectWait atomic.Bool
+}
+
+// noteSession records whether a session that ended with err needs the full
+// detect wait next time.
+func (s *camStats) noteSession(err error, cutWait bool, bytesIn uint64) {
+	if err != nil && cutWait && bytesIn == 0 {
+		s.fullDetectWait.Store(true)
+	}
 }
 
 func (s *camStats) add(n int) {

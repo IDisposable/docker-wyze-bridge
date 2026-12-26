@@ -13,6 +13,28 @@ func resetStats() {
 	statsMu.Unlock()
 }
 
+func TestNoteSession(t *testing.T) {
+	failed := errors.New("stalled")
+	for _, tc := range []struct {
+		name  string
+		err   error
+		cut   bool
+		bytes uint64
+		want  bool
+	}{
+		{"cut wait and no video", failed, true, 0, true},
+		{"cut wait and video", failed, true, 1, false},
+		{"failed before the probe", failed, false, 0, false},
+		{"the viewer left", nil, true, 0, false},
+	} {
+		var s camStats
+		s.noteSession(tc.err, tc.cut, tc.bytes)
+		if got := s.fullDetectWait.Load(); got != tc.want {
+			t.Errorf("%s: full wait = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestSnapshotStatus(t *testing.T) {
 	resetStats()
 	statsFor("garage")

@@ -1,5 +1,22 @@
 # Changelog
 
+## 5.10.1-edge
+
+Edge builds are numbered `5.10.1-edgeYYYYMMDDHHMM`.
+
+**Changes**
+
+- **Faster start of a Gwell camera**
+	([#218](https://github.com/IDisposable/docker-wyze-bridge/issues/218)):
+	an OG, Pan Duo or other Gwell camera on your network can start about
+	5 seconds sooner. The bridge waited 5 seconds after a network test, also
+	when the answer came at once. If a camera gives no video after the short
+	wait, the bridge uses the full wait for it until the next restart. Not
+	tested on a real camera yet; tell us how it works.
+- **Power state in Home Assistant**: on the newer cameras, the power switch
+	could change back and forth when Wyze gave two different values. The
+	bridge now uses the value it reads from the camera's own state.
+
 ## 5.10.0-edge
 
 Edge builds are numbered `5.10.0-edgeYYYYMMDDHHMM`.

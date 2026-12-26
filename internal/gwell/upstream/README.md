@@ -107,6 +107,13 @@ the package references nothing across module paths.
    When rebasing, change each new `go` statement to `safe.Go`.
    `TestNoBareGoStatements` finds the ones you miss.
 
+9. **`gwell/session.go`: the wait after the network detect probe ends on
+   the 0xB9 answer.** Upstream always waits 5 s. An OG answers in about
+   30 ms, and after that only repeats of earlier messages arrive.
+   `SessionConfig.FullDetectWait` keeps the full wait; gwell-proxy sets
+   it for a camera whose session cut the wait and gave no video.
+   When rebasing, re-apply `networkDetect` and `CutDetectWait`.
+
 ## Updating
 
 When upstream cuts a new commit:

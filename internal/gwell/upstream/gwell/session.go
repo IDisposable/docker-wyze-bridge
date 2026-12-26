@@ -126,6 +126,10 @@ type SessionConfig struct {
 	// (a few seconds) gives a fast reconnect instead of a long freeze.
 	StallTimeout time.Duration
 
+	// FullDetectWait makes the session wait detectWait after the network
+	// detect probe, also when the answer comes sooner.
+	FullDetectWait bool
+
 	// OnStreaming, when set, is called once when the session enters
 	// the streaming state (handshake done). Callers use it to release
 	// the shared handshake lock early.
@@ -192,9 +196,14 @@ type Session struct {
 	lastMediaAt   time.Time // last time the DATA KCP delivered media
 
 	// Lifecycle
-	state  SessionState
-	closed int32
+	state      SessionState
+	closed     int32
+	detectOver atomic.Bool // the probe's answer ended the wait
 }
+
+// CutDetectWait says whether the session continued on the answer to the
+// network detect probe, before detectWait ended.
+func (s *Session) CutDetectWait() bool { return s.detectOver.Load() }
 
 // NewSession creates a new P2P session for a camera.
 func NewSession(cfg SessionConfig) *Session {
@@ -507,7 +516,11 @@ func (s *Session) initInfo() error {
 	return nil
 }
 
-// networkDetect sends Network Detect Probe (0xB9) if LAN IP is set.
+// detectWait is the longest wait for the answer to the network detect probe.
+var detectWait = 5 * time.Second
+
+// networkDetect sends Network Detect Probe (0xB9) if LAN IP is set, and
+// waits for the 0xB9 answer. An OG answers in about 30 ms.
 func (s *Session) networkDetect() {
 	if s.cfg.CameraLanIP == "" {
 		return
@@ -527,17 +540,21 @@ func (s *Session) networkDetect() {
 	s.conn.Write(detectProbe)
 	log.Printf("%s sent network detect probe (LAN IP=%s)", s.prefix, ourLanIP)
 
-	// Wait 5 seconds for camera to process
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
+	deadline := time.Now().Add(detectWait)
+	for time.Now().Before(deadline) && !s.isClosed() {
 		s.conn.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
 		n, err := s.conn.Read(buf)
 		if err != nil {
 			continue
 		}
 		decrypted, mode := TryDecrypt(buf, n, result.SessionKey, s.pwdKey)
-		if decrypted != nil {
-			log.Printf("%s network detect resp: sub=0x%02X (%s)", s.prefix, decrypted[1], mode)
+		if decrypted == nil {
+			continue
+		}
+		log.Printf("%s network detect resp: sub=0x%02X (%s)", s.prefix, decrypted[1], mode)
+		if decrypted[1] == SubTypeNetworkDetect && !s.cfg.FullDetectWait {
+			s.detectOver.Store(true)
+			return
 		}
 	}
 }

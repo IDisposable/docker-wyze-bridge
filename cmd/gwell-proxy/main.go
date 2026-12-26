@@ -468,13 +468,18 @@ func streamCamera(client *wyzeShimClient, cameraID string, sink io.Writer, stop 
 		H264Writer:   tracker,
 		Devices:      devices,
 		StallTimeout: opts.stallTimeout,
+
+		FullDetectWait: tracker.stats.fullDetectWait.Load(),
 		OnStreaming: func() {
 			streamedFlag.Store(true)
 			// Give the P2P server a moment before the next handshake.
 			time.AfterFunc(2*time.Second, unlock)
 		},
 	})
-	defer func() { streamed = streamedFlag.Load() }()
+	defer func() {
+		streamed = streamedFlag.Load()
+		tracker.stats.noteSession(err, sess.CutDetectWait(), tracker.bytesIn.Load())
+	}()
 
 	errCh := make(chan error, 1)
 	safe.Go(safe.Name{cameraID, "session"}, func() {
