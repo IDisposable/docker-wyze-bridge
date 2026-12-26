@@ -62,12 +62,14 @@ export_opt 'camera.tutk_remote'             TUTK_REMOTE
 export_opt 'camera.tutk_fallback_threshold' TUTK_FALLBACK_THRESHOLD
 export_opt 'camera.refresh_interval'        REFRESH_INTERVAL
 export_opt 'camera.ha_stream_cameras'       HA_STREAM_CAMERAS
+export_opt 'camera.split_lenses'            SPLIT_LENSES
 
 # ── Per-camera overrides ────────────────────────────────────────────────────
 # camera.options[] gives QUALITY_<NAME>, AUDIO_<NAME>, RECORD_<NAME>,
 # WEBRTC_PROFILE_<NAME>, RTSP_URL_<NAME>, ONVIF_PORT_<NAME>, RECORD_CMD_<NAME>,
-# SUBSTREAM_WIDTH_<NAME>, SUBSTREAM_CODEC_<NAME> and SUBSTREAM_<NAME>. NAME
-# is cam_name in upper case, spaces made "_", other characters not in
+# SUBSTREAM_WIDTH_<NAME>, SUBSTREAM_CODEC_<NAME>, SUBSTREAM_<NAME>,
+# SPLIT_LENSES_<NAME>, PTZ_INVERT_<NAME> and AUTO_WAKE_<NAME>. NAME is
+# cam_name in upper case, spaces made "_", other characters not in
 # [A-Z0-9_] removed so the name is a valid env var. A line break in a
 # value becomes a space: each value must stay on one line.
 cam_overrides=0
@@ -83,7 +85,9 @@ done < <(jq -r '
     | {QUALITY: .quality, AUDIO: .audio, RECORD: .record,
        WEBRTC_PROFILE: .webrtc_profile, RTSP_URL: .rtsp_url, ONVIF_PORT: .onvif_port,
        RECORD_CMD: .record_cmd, SUBSTREAM_WIDTH: .substream_width,
-       SUBSTREAM_CODEC: .substream_codec, SUBSTREAM: .substream}
+       SUBSTREAM_CODEC: .substream_codec, SUBSTREAM: .substream,
+       SPLIT_LENSES: .split_lenses, PTZ_INVERT: .ptz_invert,
+       AUTO_WAKE: .auto_wake}
     | to_entries[]
     | select(.value != null and .value != "")
     | "\(.key)_\($name)=\(.value | tostring | gsub("\n"; " "))"' "$OPTIONS")
@@ -192,7 +196,9 @@ export_jq MODEL_OVERRIDES ';' '
         (if .port_sweep != null then "port_sweep=\(.port_sweep)" else empty end),
         (if .no_webrtc != null then "no_webrtc=\(.no_webrtc)" else empty end),
         (if .gwell_lenses != null then "gwell_lenses=\(.gwell_lenses)" else empty end),
+        (if .stacked_lenses != null then "stacked_lenses=\(.stacked_lenses)" else empty end),
         (if .lake_resolution then "lake_resolution=\(.lake_resolution)" else empty end),
+        (if .lake_codec then "lake_codec=\(.lake_codec)" else empty end),
         (("is_lake", "lake_sealed", "lake_wakeup", "is_battery") as $f
          | if .[$f] != null then "\($f)=\(.[$f])" else empty end)
       ] | join(","))'

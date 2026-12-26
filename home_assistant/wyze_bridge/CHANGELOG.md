@@ -1,5 +1,96 @@
 # Changelog
 
+## 5.10.0
+
+The go2rtc fork pin moves from `e0d813f` to `0cc34d1`.
+
+**Breaking**
+
+- **Battery cameras stay asleep**
+	([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170),
+	[#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162)):
+	the dashboard shows the last picture of a battery camera and a **Play**
+	button, and does not start the video by itself. Interval snapshots
+	leave the camera out, unless the **Cameras** list of the snapshots has
+	it or you set **Scheduled snapshots** to On for the camera. If your
+	doorbell is on wires, set **Play by itself** to On to get the old
+	behavior. The two settings are on the camera's page in the WebUI, in
+	**Camera settings**, **Bridge**. The camera's **Wake by Itself** option
+	in the add-on does the same as **Play by itself**.
+- **Pan and tilt directions of the Pan v3**
+	([#223](https://github.com/IDisposable/docker-wyze-bridge/issues/223)):
+	left and right, and up and down, were the wrong way around on a camera
+	that does not hang upside down. The directions now follow the camera's
+	Rotate 180 setting, in the WebUI, over MQTT and over ONVIF. If you
+	exchanged the directions in Home Assistant, undo that. For another
+	camera that turns the wrong way, set the camera's **Invert Pan and
+	Tilt** option.
+- **Spotlight brightness of the Bulb Cam and Floodlight v2**
+	([go2rtc#5](https://github.com/IDisposable/go2rtc/pull/5), thanks to
+	DenIrkhin): 100% gave only 39% of the full light, and the level that
+	the bridge showed did not agree with the Wyze app. If an automation
+	sets the brightness of one of these lights, the light is now brighter
+	for the same number.
+
+**Changes**
+
+- **Bridge settings on the camera's page**: **Camera settings** has a
+	**Bridge** tab to change the play, snapshot, audio, record, substream,
+	lens and pan/tilt direction options of a camera with no restart of the
+	add-on. A choice there wins over the add-on option; **Default** goes
+	back to it.
+- **The audio choice stays**: the Audio buttons and the Home Assistant
+	audio switch keep their setting after a restart. The choice wins over
+	the camera's **Audio** option.
+- **Stop stays**
+	([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170)):
+	a camera that you stop stays off after a restart or an update, until
+	you press Start or Restart.
+- **A camera for each lens of the Cam Pan Duo**
+	([#222](https://github.com/IDisposable/docker-wyze-bridge/issues/222),
+	[#177](https://github.com/IDisposable/docker-wyze-bridge/issues/177)):
+	`<cam_name>_lens1` is the top lens and `<cam_name>_lens2` the bottom
+	lens. Each one has its own dashboard tile, RTSP stream, snapshot, Home
+	Assistant camera and ONVIF device. The dashboard shows the two lens
+	tiles in place of the one tile. The stream `<cam_name>` still has the
+	two lenses in one picture. The bridge converts the video of a lens while
+	someone watches its stream, which uses CPU; the dashboard does not need
+	this. Set **One Camera for Each Lens** to off if you do not want them.
+	Not tested on a real Cam Pan Duo yet; tell us how it works. If you have
+	another camera with two lenses in one picture, try `stacked_lenses` in
+	**Model Overrides**.
+- **Your own `ffmpeg:` section in Extra YAML** now works together with the
+	substreams and the lens streams.
+- **First connection of a Gwell camera**
+	([#218](https://github.com/IDisposable/docker-wyze-bridge/issues/218)):
+	on a new install, an OG, Pan Duo or other Gwell camera gave no video for
+	60 seconds, and then an error. The bridge connected to the camera too soon
+	after its search for the Wyze server. It now waits 23 seconds, so the
+	first picture takes about 40 seconds. This occurs once: the bridge saves
+	the server address.
+- **Colors of the Cam Pan Duo**
+	([#218](https://github.com/IDisposable/docker-wyze-bridge/issues/218)):
+	the picture was green and magenta in Chrome on macOS, because the camera
+	sends wrong color values. The bridge corrects them.
+- **Alerts with no picture**
+	([#219](https://github.com/IDisposable/docker-wyze-bridge/issues/219)):
+	the bridge refused the picture or clip of an alert when Wyze sent it
+	with a generic file type. It now looks at the file itself.
+- **Pan and tilt over ONVIF**
+	([#216](https://github.com/IDisposable/docker-wyze-bridge/issues/216)):
+	a camera could continue to turn when its connection was slow, for
+	example over the internet. The bridge now sends the commands in order
+	and tries a failed stop again.
+- **Battery Video Doorbell with no picture**
+	([#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162)):
+	the new model option `lake_codec` asks a camera for H.264 in place of
+	H.265. If this doorbell connects but gives no picture, set `h264` for
+	`ME_DB1` in **Model Overrides** and tell us the result.
+- **Night vision for one lens of the Cam Pan Duo**
+	([#220](https://github.com/IDisposable/docker-wyze-bridge/issues/220)):
+	for local programs that use the control API of gwell-proxy, a request
+	with `{"modes":["","on"]}` changes the second lens only.
+
 ## 5.9.0
 
 The go2rtc fork pin moves from `c40482e` to `e0d813f`.

@@ -1,6 +1,6 @@
 # Open issues and pull requests: triage
 
-**Snapshot:** 2026-12-26 (UTC). 5.9.0 is the latest release.
+**Snapshot:** 2026-12-26 (UTC). 5.10.0 is the latest release.
 
 **Repository:** [IDisposable/docker-wyze-bridge](https://github.com/IDisposable/docker-wyze-bridge)
 **Scope:** 7 open issues and 3 open PRs.
