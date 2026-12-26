@@ -155,6 +155,10 @@ func main() {
 	}
 	// Saved HD/SD choices too, so the first dial asks for the right size.
 	camMgr.SetSavedQualities(state.Qualities)
+	camMgr.SetSavedStopped(state.Stopped)
+	if len(state.Stopped) > 0 {
+		log.Info().Int("count", len(state.Stopped)).Msg("cameras stay stopped until a start command")
+	}
 	// Runtime camera rules (Settings page) apply after the env filters
 	// on every discovery; the "local subnets only" scope needs to know
 	// this host's subnets.
@@ -672,6 +676,10 @@ func wireCameraStateChanges(ctx context.Context, cfg *config.Config, camMgr *cam
 			mqttClient.PublishProperty(cam.Name(), "quality", quality)
 		}
 	})
+	camMgr.OnStoppedChange(func(macs []string) {
+		state.SetStopped(macs)
+		persistState(state, apiClient, cfg.StateDir)
+	})
 	camMgr.OnRulesChange(func(r wyzeapi.CameraRules) {
 		state.SetRules(r)
 		persistState(state, apiClient, cfg.StateDir)
@@ -718,6 +726,11 @@ func wireCameraStateChanges(ctx context.Context, cfg *config.Config, camMgr *cam
 		pushVideo(cam)
 		if mqttClient != nil {
 			safe.Go("mqtt health", func() { mqttClient.PublishCameraHealth(cam) })
+		}
+		// The dashboard shows this picture when it does not play the
+		// camera. The camera is awake now, so it costs little.
+		if cur == camera.VideoLive && !camMgr.AutoWake(cam) {
+			webServer.RefreshSnapshot(cam.Name())
 		}
 		if cur != camera.VideoNoVideo && old != camera.VideoNoVideo {
 			return // live ↔ idle is routine
@@ -863,10 +876,13 @@ func persistState(state *wyzeapi.StateFile, apiClient *wyzeapi.Client, stateDir 
 }
 
 func wireSnapshotHandlers(webServer *webui.Server, snapMgr *snapshot.Manager, mqttClient *mqtt.Client) {
-	if mqttClient != nil {
-		snapMgr.OnCapture(func(camName string, jpeg []byte) {
+	snapMgr.OnCapture(func(camName string, jpeg []byte) {
+		webServer.KeepSnapshot(camName, jpeg)
+		if mqttClient != nil {
 			mqttClient.PublishThumbnail(camName, jpeg)
-		})
+		}
+	})
+	if mqttClient != nil {
 		mqttClient.OnSnapshotRequest(func(ctx context.Context, camName string) {
 			snapMgr.CaptureOne(ctx, camName)
 		})

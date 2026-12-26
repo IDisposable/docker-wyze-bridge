@@ -267,6 +267,27 @@ no video.
 `MODEL_OVERRIDES=<MODEL>:is_battery=true` adds the battery level sensor to a
 model that the bridge does not know as a battery camera.
 
+### Battery cameras
+
+Video empties the battery, so the bridge does not start it by itself on a
+battery camera (`WVOD1`, `HL_WCO2`, `AN_RSCW`, `ME_WCO3`, `ME_DB1`,
+`ME_BTC`, `GW_BE1`, `GW_DBD`):
+
+- The dashboard shows the last picture that the bridge took, and a
+  **Play** button.
+- Interval snapshots leave the camera out, but not while someone watches
+  it, and not when `SNAPSHOT_CAMERAS` names it. Sunrise and sunset
+  snapshots include it.
+
+`AUTO_WAKE_<CAM>=true` (add-on: `auto_wake` in `camera.options`) treats the
+camera as the others, for example a doorbell that is on wires. `false` does
+the opposite for any camera. The setting has no effect on recordings, an
+NVR, Home Assistant or another client: each one that opens the stream wakes
+the camera.
+
+**Stop** on the camera's page (also MQTT and the API) takes a camera
+offline until **Start** or **Restart**, also after a restart of the bridge.
+
 ### Cameras whose LAN IP changed (`discovery timeout`)
 
 The Wyze cloud reports each camera's LAN IP, but only as of the last
@@ -909,6 +930,7 @@ SUBSTREAM_CODEC_PAN_V4=h264   # full-size H.264 substream, or none
 SUBSTREAM_GARAGE=true      # SD channel substream for this camera
 SPLIT_LENSES_YARD=false    # no stream for each lens of this camera
 PTZ_INVERT_HALLWAY=follow  # pan/tilt directions: yes, no or follow
+AUTO_WAKE_DOORBELL=true    # dashboard and interval snapshots can wake this battery camera
 ```
 
 `PTZ_INVERT_<CAM>` (add-on: `ptz_invert` in `camera.options`) is for a

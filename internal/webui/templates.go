@@ -68,6 +68,7 @@ func (s *Server) renderIndex(w http.ResponseWriter, r *http.Request) {
 		HLSURL      string
 		WebRTCURL   string
 		SnapshotURL string
+		Manual      bool // play only when the user asks for it
 		Go2RTCURL   string
 		HEVC        bool   // the stream is H.265, which not all browsers play
 		H264URL     string // the substream's Go2RTCURL for such a browser, or empty
@@ -119,6 +120,7 @@ func (s *Server) renderIndex(w http.ResponseWriter, r *http.Request) {
 			// The tile of a lens plays the camera's stream and shows a part
 			// of it, so the dashboard needs no transcode.
 			SnapshotURL: fmt.Sprintf("%s/api/snapshot/%s", basePath, name),
+			Manual:      !s.camMgr.AutoWake(cam),
 			Go2RTCURL:   fmt.Sprintf("%s/ws?src=%s", basePath, name),
 			HEVC:        snap.Info.IsLakeStreamer(),
 			H264URL:     s.h264URL(snap.Info, name, basePath),
@@ -552,15 +554,15 @@ const indexHTML = `<!DOCTYPE html>
     <main>
         <div class="camera-grid {{if .Locked}}locked{{else}}arranging{{end}}" id="camera-grid">
         {{range .Cameras}}
-            <div class="camera-card" data-cam="{{.Name}}" data-tile="{{.Tile}}" data-state="{{.State}}" data-search="{{.Nickname}} {{.ModelName}} {{.Model}} {{.IP}}">
+            <div class="camera-card" data-cam="{{.Name}}" data-tile="{{.Tile}}"{{if .Manual}} data-manual="1"{{end}} data-state="{{.State}}" data-search="{{.Nickname}} {{.ModelName}} {{.Model}} {{.IP}}">
                 <span class="drag-handle" title="Drag to reorder" aria-label="Drag to reorder">⠿</span>
                 <button type="button" class="rotate-btn" data-cam="{{.Name}}" title="Rotate the picture a quarter turn (this page only)" aria-label="Rotate picture">⟳</button>
                 <div class="camera-preview" data-rot="{{.Rotation}}">
                     {{if .Lens}}<div class="lens" data-lens="{{.Lens}}">{{end}}
-                    {{if eq .State "streaming"}}
+                    {{if and (eq .State "streaming") (not .Manual)}}
                     <video-rtc{{if .HEVC}} data-hevc{{end}}{{with .H264URL}} data-h264="{{.}}"{{end}} src="{{.Go2RTCURL}}" data-poster="{{.SnapshotURL}}" mode="mse" buffer="2.5" muted></video-rtc>
                     {{else}}
-                    <img src="{{.SnapshotURL}}" alt="{{.Nickname}}" loading="lazy"
+                    <img src="{{.SnapshotURL}}{{if .Manual}}?cached=1{{end}}" alt="{{.Nickname}}" loading="lazy"
                          onerror="this.style.display='none'">
                     <template class="player"><video-rtc{{if .HEVC}} data-hevc{{end}}{{with .H264URL}} data-h264="{{.}}"{{end}} src="{{.Go2RTCURL}}" data-poster="{{.SnapshotURL}}" mode="mse" buffer="2.5" muted></video-rtc></template>
                     {{end}}
@@ -568,6 +570,7 @@ const indexHTML = `<!DOCTYPE html>
                     <span class="state-badge {{.StateClass}}" data-cam="{{.Name}}" title="{{.VideoTitle}}">{{.State}}</span>
                     <span class="video-badge {{.Video}}" data-cam="{{.Name}}" title="{{.VideoTitle}}">{{videoLabel .Video}}</span>
                     <a class="camera-preview-overlay" href="{{$.BasePath}}/camera/{{.Name}}{{if .Lens}}?lens={{.Lens}}{{end}}" aria-label="{{.Nickname}} details"></a>
+                    {{if .Manual}}<button type="button" class="play-btn" title="Wake the camera and play its video" aria-label="Play {{.Nickname}}">▶ Play</button>{{end}}
                     <button type="button" class="reconnect-btn" data-cam="{{.Name}}" title="Connect to the camera now, without the retry wait">Reconnect</button>
                 </div>
                 <a href="{{$.BasePath}}/camera/{{.Name}}{{if .Lens}}?lens={{.Lens}}{{end}}" class="camera-info">

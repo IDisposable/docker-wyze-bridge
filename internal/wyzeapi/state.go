@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -33,6 +34,8 @@ type StateFile struct {
 	// (Settings page, detail page, MQTT). A camera without one gets
 	// QUALITY_<CAM> or QUALITY.
 	Qualities map[string]string `json:"qualities,omitempty"`
+	// Stopped are the MACs of the cameras that the user stopped.
+	Stopped []string `json:"stopped,omitempty"`
 	// Rules are the WebUI's runtime camera rules (network scope, name /
 	// MAC / model lists), applied after the env filters on every
 	// discovery. See camera.Manager.SetRules.
@@ -133,6 +136,14 @@ func (sf *StateFile) SetQualities(saved map[string]string) {
 		sf.Qualities = make(map[string]string, len(saved))
 		maps.Copy(sf.Qualities, saved)
 	}
+	sf.writeMu.Unlock()
+}
+
+// SetStopped replaces the list of stopped cameras under the same lock Save
+// uses.
+func (sf *StateFile) SetStopped(macs []string) {
+	sf.writeMu.Lock()
+	sf.Stopped = slices.Clone(macs)
 	sf.writeMu.Unlock()
 }
 

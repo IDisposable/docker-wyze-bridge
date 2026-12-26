@@ -74,13 +74,15 @@ func (m *Manager) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			safe.Call("snapshots", func() { m.captureAll(ctx) })
+			safe.Call("snapshots", func() { m.captureAll(ctx, false) })
 		}
 	}
 }
 
 // captureAll captures snapshots for all applicable cameras in parallel.
-func (m *Manager) captureAll(ctx context.Context) {
+// Unless wake is set, it leaves out a camera that must not wake by itself,
+// but not while the camera streams or when SNAPSHOT_CAMERAS names it.
+func (m *Manager) captureAll(ctx context.Context, wake bool) {
 	cameras := m.camMgr.Cameras()
 
 	var wg sync.WaitGroup
@@ -93,6 +95,9 @@ func (m *Manager) captureAll(ctx context.Context) {
 
 		// Check if this camera is in the snapshot list
 		if len(m.cfg.SnapshotCameras) > 0 && !containsName(m.cfg.SnapshotCameras, name) {
+			continue
+		}
+		if !wake && len(m.cfg.SnapshotCameras) == 0 && !m.camMgr.AutoWake(cam) && cam.Snapshot().Video != camera.VideoLive {
 			continue
 		}
 
@@ -222,7 +227,7 @@ func (m *Manager) runSunEvents(ctx context.Context) {
 			return
 		case <-time.After(time.Until(nextEvent)):
 			m.log.Info().Str("event", eventName).Msg("capturing sun event snapshots")
-			safe.Call("snapshots", func() { m.captureAll(ctx) })
+			safe.Call("snapshots", func() { m.captureAll(ctx, true) })
 		}
 	}
 }

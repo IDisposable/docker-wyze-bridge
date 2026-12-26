@@ -111,6 +111,7 @@ schema:
         substream: bool?
         split_lenses: bool?
         ptz_invert: list(yes|no|follow)?
+        auto_wake: bool?
         record_cmd: str?
   snapshot:
     path: str?

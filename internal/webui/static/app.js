@@ -47,7 +47,7 @@
             // cards show live video via <video-rtc> and don't need snapshots.
             const data = JSON.parse(e.data);
             document.querySelectorAll('.camera-card[data-cam="' + data.name + '"] .camera-preview img').forEach(function(img) {
-                img.src = B + '/api/snapshot/' + data.name + '?t=' + Date.now();
+                img.src = B + '/api/snapshot/' + data.name + '?cached=1&t=' + Date.now();
                 img.style.display = '';
             });
         });
@@ -158,7 +158,8 @@
         // A camera with two lenses has two cards.
         document.querySelectorAll('.camera-card[data-cam="' + name + '"]').forEach(function(card) {
             card.setAttribute('data-state', state);
-            if (state === 'streaming') addPlayer(card);
+            // A battery camera plays only from its Play button.
+            if (state === 'streaming' && !card.getAttribute('data-manual')) addPlayer(card);
         });
         const badges = document.querySelectorAll('.state-badge[data-cam="' + name + '"]');
         if (!badges.length) return;
@@ -176,6 +177,15 @@
         if (qualityEl && quality) {
             qualityEl.textContent = quality;
         }
+    }
+
+    function wirePlayButtons() {
+        document.querySelectorAll('.play-btn').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                addPlayer(btn.closest('.camera-card'));
+                btn.remove();
+            });
+        });
     }
 
     // A tile drawn before its camera connected has a still picture. Put
@@ -796,6 +806,7 @@
     // The button stays off for a while, because a connect takes some
     // seconds to give a picture.
     function wireReconnectButtons() {
+
         document.querySelectorAll('.reconnect-btn').forEach(function(btn) {
             btn.addEventListener('click', function(e) {
                 e.preventDefault();
@@ -1082,6 +1093,7 @@
         wireRecordButtons();
         wireIgnoreButtons();
         wireReconnectButtons();
+        wirePlayButtons();
         wireRestoreButtons();
         wirePropertyButtons();
         wireSettingsDrawer();

@@ -236,6 +236,24 @@ main { padding: 1.5rem; max-width: 1600px; margin: 0 auto; }
     font-weight: 650;
     cursor: pointer;
 }
+.play-btn {
+    display: none;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 4;
+    padding: 0.5rem 1.1rem;
+    border: 1px solid rgba(255, 255, 255, 0.6);
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.7);
+    color: #fff;
+    font-size: 0.9rem;
+    font-weight: 650;
+    cursor: pointer;
+}
+.play-btn:hover { background: #fff; color: #000; }
+.camera-card[data-state="streaming"] .play-btn { display: block; }
 .reconnect-btn:hover { background: var(--warning); color: #1a1407; }
 .reconnect-btn:disabled { opacity: 0.6; cursor: wait; }
 .camera-preview:has(.video-badge.no_video) .reconnect-btn,

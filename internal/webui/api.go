@@ -793,9 +793,51 @@ func (s *Server) snapshot(go2rtc *go2rtcmgr.APIClient, name string) *snapshotCal
 			if s.camMgr != nil {
 				s.camMgr.RecordSnapshotError(s.rootCtx, name, c.err)
 			}
+			return
 		}
+		s.KeepSnapshot(name, c.jpeg)
 	})
 	return c
+}
+
+// KeepSnapshot keeps the last picture of a camera for ?cached=1.
+func (s *Server) KeepSnapshot(name string, jpeg []byte) {
+	s.pictures.Store(name, jpeg)
+}
+
+// RefreshSnapshot takes a new picture of a camera for ?cached=1. It does
+// not wait for it.
+func (s *Server) RefreshSnapshot(name string) {
+	if go2rtc := s.go2rtc(); go2rtc != nil {
+		s.snapshot(go2rtc, name)
+	}
+}
+
+// snapshotFrame gives a picture of a camera: a new one, or with cached the
+// last one. nil is no picture.
+func (s *Server) snapshotFrame(ctx context.Context, cam *camera.Camera, cached bool) []byte {
+	if cached {
+		if pic, ok := s.pictures.Load(cam.Name()); ok {
+			return pic.([]byte)
+		}
+		if !s.camMgr.AutoWake(cam) {
+			return nil
+		}
+	}
+	go2rtc := s.go2rtc()
+	if go2rtc == nil {
+		return nil
+	}
+	c := s.snapshot(go2rtc, cam.Name())
+	select {
+	case <-c.done:
+		if c.err == nil {
+			return c.jpeg
+		}
+	case <-time.After(snapshotWait):
+	case <-ctx.Done():
+	}
+	return nil
 }
 
 func (s *Server) handleSnapshot(w http.ResponseWriter, r *http.Request) {
@@ -812,30 +854,16 @@ func (s *Server) handleSnapshot(w http.ResponseWriter, r *http.Request) {
 		// The camera's own frame needs no video transcode.
 		name = lensCam.Name()
 	}
-	if s.camMgr.GetCamera(name) == nil {
+	cam := s.camMgr.GetCamera(name)
+	if cam == nil {
 		writeJSONError(w, http.StatusNotFound, "camera not found")
 		return
 	}
-
-	go2rtc := s.go2rtc()
-	if go2rtc == nil {
-		writeJSONError(w, http.StatusServiceUnavailable, "bridge still starting; go2rtc not yet ready")
-		return
-	}
-	c := s.snapshot(go2rtc, name)
-	select {
-	case <-c.done:
-	case <-time.After(snapshotWait):
-		writeJSONError(w, http.StatusServiceUnavailable, "snapshot unavailable")
-		return
-	case <-r.Context().Done():
-		return
-	}
-	if c.err != nil {
+	jpeg := s.snapshotFrame(r.Context(), cam, r.URL.Query().Get("cached") != "")
+	if jpeg == nil {
 		writeJSONError(w, http.StatusServiceUnavailable, "snapshot unavailable")
 		return
 	}
-	jpeg := c.jpeg
 	if isLens {
 		part, err := lens.Crop(jpeg)
 		if err != nil {

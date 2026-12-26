@@ -215,6 +215,7 @@ type CamOverride struct {
 	SubstreamCodec *string // per-camera SUBSTREAM_CODEC_<CAM>; "none" is off
 	Substream      *bool   // per-camera SUBSTREAM_<CAM>
 	SplitLenses    *bool   // per-camera SPLIT_LENSES_<CAM>
+	AutoWake       *bool   // per-camera AUTO_WAKE_<CAM>
 	PTZInvert      string  // per-camera PTZ_INVERT_<CAM>; "" is the rule of the model
 }
 
@@ -513,6 +514,14 @@ const (
 	PTZInvertNo     = "no"
 	PTZInvertFollow = "follow"
 )
+
+// CamAutoWake returns AUTO_WAKE_<CAM>; ok is false when it is not set.
+func (c *Config) CamAutoWake(camName string) (on, ok bool) {
+	if ov := c.CamOverrides[normalizeCamName(camName)]; ov.AutoWake != nil {
+		return *ov.AutoWake, true
+	}
+	return false, false
+}
 
 // CamPTZInvert returns PTZ_INVERT_<CAM>, or "" when it is not set.
 func (c *Config) CamPTZInvert(camName string) string {

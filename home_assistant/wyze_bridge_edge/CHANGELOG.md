@@ -48,6 +48,18 @@ Edge builds are numbered `5.9.1-edgeYYYYMMDDHHMM`.
 	a camera could continue to turn when its connection was slow, for
 	example over the internet. The bridge now sends the commands in order
 	and tries a failed stop again.
+- **Battery cameras stay asleep**
+	([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170),
+	[#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162)):
+	the dashboard shows the last picture of a battery camera and a **Play**
+	button, and does not start the video by itself. Interval snapshots
+	leave the camera out, unless the **Cameras** list of the snapshots has
+	it. If your doorbell is on wires, set the camera's **Wake by Itself**
+	option to on to get the old behavior.
+- **Stop stays**
+	([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170)):
+	a camera that you stop stays off after a restart or an update, until
+	you press Start or Restart.
 - **Night vision for one lens of the Cam Pan Duo**
 	([#220](https://github.com/IDisposable/docker-wyze-bridge/issues/220)):
 	for local programs that use the control API of gwell-proxy, a request

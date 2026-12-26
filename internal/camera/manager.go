@@ -67,6 +67,10 @@ type Manager struct {
 	// quality.go.
 	qualities       map[string]string
 	onQualityChange func(cam *Camera, quality string, saved map[string]string)
+	// stopped are the MACs of the cameras with a stop command; see
+	// stopped.go.
+	stopped         map[string]bool
+	onStoppedChange func(macs []string)
 	// rules are the Settings page's runtime camera rules, excluded the
 	// cameras they dropped at the last Discover; see rules.go.
 	rules         *rulesState
@@ -245,6 +249,7 @@ func (m *Manager) Discover(ctx context.Context) error {
 			m.applyRTSP(cam)
 			m.applyPinLocked(cam)
 			m.applyQualityLocked(cam)
+			m.applyStoppedLocked(cam)
 			m.cameras[name] = cam
 			added = append(added, cam)
 			m.log.Info().
@@ -703,6 +708,7 @@ func (m *Manager) RestartStream(ctx context.Context, name string) {
 	}
 
 	m.startStreams(cam)
+	m.saveStopped(cam, false)
 	cam.resetRetry(time.Now())
 	m.retryRTSP(cam, time.Now())
 	m.changeState(cam, StateOffline)
@@ -724,6 +730,7 @@ func (m *Manager) StartStream(ctx context.Context, name string) {
 		return
 	}
 	m.startStreams(cam)
+	m.saveStopped(cam, false)
 	if cam.GetState() == StateStreaming {
 		return
 	}
@@ -738,6 +745,7 @@ func (m *Manager) StopStream(ctx context.Context, name string) {
 		return
 	}
 	m.stopStreams(ctx, m.go2rtcClient(), cam)
+	m.saveStopped(cam, true)
 }
 
 func (m *Manager) changeState(cam *Camera, newState State) {

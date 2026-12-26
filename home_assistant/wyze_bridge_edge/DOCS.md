@@ -60,7 +60,7 @@ Under the **snapshot** section:
 - **file_name** — filename template; `.jpg` auto-appended. Default: `%H-%M-%S` (time-of-day).
 - **interval** — seconds between captures. `0` disables periodic capture.
 - **keep** — auto-delete old snapshots. Same format as `record.keep`.
-- **cameras** — list of camera names to restrict snapshots to. Empty list = all cameras.
+- **cameras** — list of camera names to restrict snapshots to. Empty list = all cameras, but interval snapshots do not wake a battery camera that is not in the list.
 
 Both `path` and `file_name` accept `{cam_name}`, `{CAM_NAME}`, and strftime tokens `%Y %m %d %H %M %S %s`. Subdirectories in `path` are created automatically.
 
@@ -120,6 +120,8 @@ camera:
 **go2rtc.substream** adds the `<cam_name>_sub` stream from each TUTK camera's own SD channel (360p) instead, with no transcode and no CPU cost. A WebRTC camera gets a copy of its main stream, with no second session. When the main stream asks for a profile (**camera.webrtc_profile**, or `2k` on the Bulb Cam at quality `hd`), go2rtc transcodes it to 640 wide instead. A Lake camera (Pan v4, Bulb Cam Pan, Solar Cam Pan) gets a 640 wide H.264 transcode, for players that cannot show its HEVC stream. Use it for Frigate detect. On a TUTK camera it opens a second session to the camera; if the main stream drops to SD, turn it off for that camera with **camera.options[].substream: false**. Substream Width and Substream Codec win when they are set, and are the only kinds for Gwell P2P cameras and the V1 (`WYZEC1`), which streams only 1080p.
 
 **camera.split_lenses** (on by default) makes one camera for each lens of a Cam Pan Duo: `<cam_name>_lens1` is the top lens and `<cam_name>_lens2` the bottom lens. Each one has its own tile, RTSP stream, snapshot, Home Assistant camera and ONVIF device. The stream `<cam_name>` keeps the full picture with the two lenses, and recordings use it. go2rtc makes a lens stream with ffmpeg only while it has a viewer, and each lens costs one 1296p encode. The WebUI needs no encode for its tiles. If a small host cannot do the encode, use the full picture. To have no lens cameras, turn the option off, or set **camera.options[].split_lenses: false** for one camera. A Cam Pan Duo on WebRTC has one camera: that picture cannot be split.
+
+**camera.options[].auto_wake** is for battery cameras. The dashboard does not play a battery camera by itself: it shows the last picture and a **Play** button, and interval snapshots leave the camera out. Set **auto_wake: true** for a doorbell that is on wires. A recording, an NVR or a Home Assistant card that opens the stream always wakes the camera.
 
 **camera.options[].ptz_invert** is for a pan camera that turns the wrong way: `yes`, `no` or `follow`. `follow` uses the camera's Rotate 180 setting, and is the default for the Pan v3. It has an effect on the WebUI arrows, the MQTT words `left`, `right`, `up` and `down`, and ONVIF. MQTT positions in degrees stay the camera's own.
 

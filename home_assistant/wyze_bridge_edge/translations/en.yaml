@@ -212,6 +212,12 @@ configuration:
               yes changes left with right and up with down. no does not.
               follow uses the camera's Rotate 180 setting. Empty is follow
               for the Pan v3 and no for the other models.
+          auto_wake:
+            name: Wake by Itself
+            description: >-
+              When on, the dashboard plays this camera and interval
+              snapshots include it. Empty is off for a battery camera and
+              on for the others. Set it to on for a doorbell on wires.
           record_cmd:
             name: Record Command
             description: >-
@@ -240,7 +246,9 @@ configuration:
         description: Auto-delete snapshots older than this (e.g. 72h, 7d; 0 = keep forever)
       cameras:
         name: Cameras
-        description: Camera names to snapshot (one per entry; empty list = all cameras)
+        description: >-
+          Camera names to snapshot (one per entry). Empty list = all
+          cameras, but interval snapshots do not wake a battery camera
 
   record:
     name: Recording

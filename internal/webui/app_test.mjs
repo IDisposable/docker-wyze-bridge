@@ -9,6 +9,7 @@ function page(cams) {
         textContent: '', className: '', hidden: false, title: '', attrs: {},
         classList: { contains: () => false, toggle() {}, add() {}, remove() {} },
         setAttribute(k, v) { this.attrs[k] = v; },
+        getAttribute(k) { return this.attrs[k] ?? null; },
         querySelector: () => null,
         ...extra,
     });
@@ -67,6 +68,14 @@ test('a tile gets its player once when the camera starts to stream', () => {
     send('streaming');
     assert.equal(p.shown.player, 1);
     assert.equal(p.shown.img, false);
+});
+
+test('a battery camera does not play by itself', () => {
+    const p = page([]);
+    p.card.attrs['data-manual'] = '1';
+    p.sources[0].on.camera_state({ data: JSON.stringify({ name: cam.name, state: 'streaming' }) });
+    assert.equal(p.card.attrs['data-state'], 'streaming');
+    assert.equal(p.shown.player, 0);
 });
 
 test('an open event stream reads the state that the page missed', async () => {
