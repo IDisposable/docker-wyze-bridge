@@ -457,6 +457,15 @@ func TestLakeOverride(t *testing.T) {
 	if s := ModelSpecFor("GW_GC1"); s.LakeResolution != "1080p" || !s.LakeSealed || !s.LakeWakeup {
 		t.Errorf("spec %+v", s)
 	}
+	if !c.SendsHEVC() {
+		t.Error("a Lake camera sends H.265 when no codec is set")
+	}
+	if errs := ApplyModelOverrides("GW_GC1:lake_codec=H264"); len(errs) > 0 || c.SendsHEVC() || ModelSpecFor("GW_GC1").LakeCodec != "h264" {
+		t.Errorf("lake_codec=H264: %v, %+v", errs, ModelSpecFor("GW_GC1"))
+	}
+	if errs := ApplyModelOverrides("GW_GC1:lake_codec=vp9"); len(errs) != 1 {
+		t.Errorf("lake_codec=vp9: %v", errs)
+	}
 	ApplyModelOverrides("GW_GC1:is_lake=false")
 	if c.IsLakeStreamer() || !c.IsGwellP2P() {
 		t.Error("GW_GC1 did not go back to Gwell P2P")

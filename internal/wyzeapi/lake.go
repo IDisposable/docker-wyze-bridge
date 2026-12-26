@@ -2,6 +2,7 @@ package wyzeapi
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/binary"
@@ -53,6 +54,7 @@ type LakeSession struct {
 	Salt    []byte // media salt, 32 bytes
 
 	Resolution string // camera::resolution value of the top resolution
+	Codec      string // video codec of the channel, h264 or h265
 	Sealed     bool   // the camera takes encrypted data stream commands only
 	Audio      bool   // the receiver wants the camera's audio; set by the caller
 	AudioUID   int    // the Agora uid of the camera's audio; 0 is the video's
@@ -77,6 +79,7 @@ func (c *Client) GetLakeSession(ctx context.Context, mac, model string) (*LakeSe
 	if session.Resolution == "" {
 		session.Resolution = lakeDefaultResolution
 	}
+	session.Codec = cmp.Or(spec.LakeCodec, "h265")
 	session.Sealed = spec.LakeSealed
 	session.AudioUID = spec.LakeAudioUID
 	return session, nil

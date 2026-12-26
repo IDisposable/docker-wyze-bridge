@@ -806,7 +806,6 @@
     // The button stays off for a while, because a connect takes some
     // seconds to give a picture.
     function wireReconnectButtons() {
-
         document.querySelectorAll('.reconnect-btn').forEach(function(btn) {
             btn.addEventListener('click', function(e) {
                 e.preventDefault();

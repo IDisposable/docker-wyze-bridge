@@ -259,10 +259,11 @@ picture can take 20 s or more.
   `sysctl -w net.core.rmem_default=2097152 net.core.rmem_max=2097152`.
 
 `MODEL_OVERRIDES=<MODEL>:is_lake=true` streams another model over Lake.
-Three more flags tune it: `lake_resolution` (the top resolution value of
-the camera, `2k` when not set), `lake_wakeup=true` for a battery camera,
-and `lake_sealed=true` for a camera that ignores plain commands and gives
-no video.
+Four more flags tune it: `lake_resolution` (the top resolution value of
+the camera, `2k` when not set), `lake_codec=h264` for a camera that does
+not send H.265, `lake_wakeup=true` for a battery camera, and
+`lake_sealed=true` for a camera that ignores plain commands and gives no
+video.
 
 `MODEL_OVERRIDES=<MODEL>:is_battery=true` adds the battery level sensor to a
 model that the bridge does not know as a battery camera.

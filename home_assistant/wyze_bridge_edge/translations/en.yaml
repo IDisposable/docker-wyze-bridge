@@ -534,6 +534,11 @@ configuration:
             description: >-
               The camera's own value for its top resolution. Empty is 2k;
               2.5k for the Bulb Cam Pan
+          lake_codec:
+            name: Lake Video Codec
+            description: >-
+              Empty is h265. Try h264 when a Lake camera connects but gives
+              no video
           lake_sealed:
             name: Lake Sealed Commands
             description: >-

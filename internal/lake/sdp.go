@@ -10,10 +10,6 @@ import (
 	"strings"
 )
 
-// videoCodec is the only video codec the bridge offers to the gateway. With a
-// second codec in the offer the gateway can move the whole channel to it.
-const videoCodec = "H265"
-
 // offer is go2rtc's SDP offer in the form of the gateway's ORTC messages.
 type offer struct {
 	bundle      string
@@ -40,7 +36,9 @@ func (m *media) codec(pt string) object {
 	return nil
 }
 
-func parseOffer(sdp string) (*offer, error) {
+// parseOffer keeps only videoCodec of the video codecs. With a second codec in
+// the offer the gateway can move the whole channel to it.
+func parseOffer(sdp, videoCodec string) (*offer, error) {
 	o := &offer{}
 	var m *media
 	for line := range strings.Lines(sdp) {

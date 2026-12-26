@@ -64,6 +64,9 @@ type ModelSpec struct {
 	// LakeResolution: the camera::resolution value of the camera's top
 	// resolution. "" is 2k.
 	LakeResolution string
+	// LakeCodec: the video codec of the camera's channel, h264 or h265. ""
+	// is h265.
+	LakeCodec string
 	// LakeSealed: the camera ignores data stream commands that are not
 	// encrypted.
 	LakeSealed bool
@@ -171,10 +174,8 @@ func RegisterModel(model string, spec ModelSpec) {
 //
 // Flag names (case-insensitive): name, is_gwell, is_gwell_p2p,
 // is_webrtc, is_pan, is_doorbell, port_sweep, no_webrtc, gwell_lenses,
-// stacked_lenses, is_lake, lake_resolution, lake_sealed, lake_wakeup,
-// is_battery.
-// Returns a slice of (model, err)
-// for entries that failed to parse so the caller can log them; the
+// stacked_lenses, is_lake, lake_resolution, lake_codec, lake_sealed,
+// lake_wakeup, is_battery. Returns a slice of (model, err) for entries that failed to parse so the caller can log them; the
 // successful entries are applied regardless.
 func ApplyModelOverrides(raw string) []ModelOverrideError {
 	var errs []ModelOverrideError
@@ -225,6 +226,12 @@ func ApplyModelOverrides(raw string) []ModelOverrideError {
 				spec.IsLake = parseBoolFlag(v)
 			case "lake_resolution":
 				spec.LakeResolution = v
+			case "lake_codec":
+				spec.LakeCodec = strings.ToLower(v)
+				if spec.LakeCodec != "h264" && spec.LakeCodec != "h265" {
+					errs = append(errs, ModelOverrideError{Entry: entry, Err: fmt.Errorf("lake_codec %q is not h264 or h265", v)})
+					entryErr = true
+				}
 			case "lake_sealed":
 				spec.LakeSealed = parseBoolFlag(v)
 			case "lake_wakeup":
@@ -460,6 +467,11 @@ func (c CameraInfo) IsWebRTCStreamer() bool {
 // IsLakeStreamer reports whether the camera streams over Lake (Agora RTC).
 func (c CameraInfo) IsLakeStreamer() bool {
 	return ModelSpecFor(c.Model).IsLake
+}
+
+// SendsHEVC says whether the video is H.265, which not all browsers play.
+func (c CameraInfo) SendsHEVC() bool {
+	return c.IsLakeStreamer() && ModelSpecFor(c.Model).LakeCodec != "h264"
 }
 
 // IsTutkStreamer reports whether the camera defaults to the TUTK path.

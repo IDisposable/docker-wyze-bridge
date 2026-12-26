@@ -222,7 +222,8 @@ services:
             #   MODEL[:flag=value]*[;MODEL:flag=value,...]
             # Flags: name, is_gwell, is_gwell_p2p, is_webrtc,
             # is_pan, is_doorbell, port_sweep, no_webrtc, gwell_lenses,
-            # stacked_lenses, is_lake, lake_resolution, lake_sealed, lake_wakeup, is_battery.
+            # stacked_lenses, is_lake, lake_resolution, lake_codec,
+            # lake_sealed, lake_wakeup, is_battery.
             # - MODEL_OVERRIDES=HL_CAM4:is_webrtc=true;GW_NEW:name=Made-up Cam,is_webrtc=true
 
             # ── Camera discovery cadence ─────────────────────────

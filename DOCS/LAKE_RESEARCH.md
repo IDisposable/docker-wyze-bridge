@@ -136,6 +136,7 @@ in the same units.
 |---|---|---|
 | `IsLake` | `is_lake` | Streams over Lake, before all other paths |
 | `LakeResolution` | `lake_resolution` | `camera::resolution` value; empty is `2k` |
+| `LakeCodec` | `lake_codec` | Codec of the channel, `h264` or `h265`; empty is `h265`. H.264 is not tested on a camera |
 | `LakeSealed` | `lake_sealed` | Seals the data stream payloads |
 | `LakeWakeup` | `lake_wakeup` | Sends `device/wakeup` before the join |
 | `LakeSiren` | none | Sends the siren command on the live session |

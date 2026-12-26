@@ -60,6 +60,11 @@ Edge builds are numbered `5.9.1-edgeYYYYMMDDHHMM`.
 	([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170)):
 	a camera that you stop stays off after a restart or an update, until
 	you press Start or Restart.
+- **Battery Video Doorbell with no picture**
+	([#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162)):
+	the new model option `lake_codec` asks a camera for H.264 in place of
+	H.265. If this doorbell connects but gives no picture, set `h264` for
+	`ME_DB1` in **Model Overrides** and tell us the result.
 - **Night vision for one lens of the Cam Pan Duo**
 	([#220](https://github.com/IDisposable/docker-wyze-bridge/issues/220)):
 	for local programs that use the control API of gwell-proxy, a request

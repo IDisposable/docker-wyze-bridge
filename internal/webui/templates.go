@@ -122,7 +122,7 @@ func (s *Server) renderIndex(w http.ResponseWriter, r *http.Request) {
 			SnapshotURL: fmt.Sprintf("%s/api/snapshot/%s", basePath, name),
 			Manual:      !s.camMgr.AutoWake(cam),
 			Go2RTCURL:   fmt.Sprintf("%s/ws?src=%s", basePath, name),
-			HEVC:        snap.Info.IsLakeStreamer(),
+			HEVC:        snap.Info.SendsHEVC(),
 			H264URL:     s.h264URL(snap.Info, name, basePath),
 		})
 	}
@@ -178,7 +178,7 @@ func (s *Server) renderIndex(w http.ResponseWriter, r *http.Request) {
 // stream is H.265 (Lake), or empty. In external go2rtc mode that substream is
 // a copy, so it is H.265 too.
 func (s *Server) h264URL(info wyzeapi.CameraInfo, name, basePath string) string {
-	if !info.IsLakeStreamer() || s.cfg.Go2RTCURL != "" || !s.camMgr.HasSubstream(name) {
+	if !info.SendsHEVC() || s.cfg.Go2RTCURL != "" || !s.camMgr.HasSubstream(name) {
 		return ""
 	}
 	return fmt.Sprintf("%s/ws?src=%s%s", basePath, name, go2rtcmgr.SubstreamSuffix)
@@ -246,7 +246,7 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 		"RTSPSubURL": rtspSubURL(s.camMgr.HasSubstream(name), bridgeIP, s.cfg.Go2RTCRTSPPort, name),
 		"ONVIFURLs":  s.onvifURLs(bridgeIP, cam),
 		"Go2RTCURL":  fmt.Sprintf("%s/ws?src=%s", basePath, name),
-		"HEVC":       snap.Info.IsLakeStreamer(),
+		"HEVC":       snap.Info.SendsHEVC(),
 		"H264URL":    s.h264URL(snap.Info, name, basePath),
 		"Battery":    batteryLabel(snap.Info),
 		"BridgeIP":   bridgeIP,

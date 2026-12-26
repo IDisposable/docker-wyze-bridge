@@ -185,6 +185,7 @@ schema:
         stacked_lenses: int(0,2)?
         is_lake: bool?
         lake_resolution: str?
+        lake_codec: list(h264|h265)?
         lake_sealed: bool?
         lake_wakeup: bool?
         is_battery: bool?

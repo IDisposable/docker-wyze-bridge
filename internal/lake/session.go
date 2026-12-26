@@ -86,7 +86,7 @@ type inbound struct {
 // returns the SDP answer. The gateway sends the media straight to the
 // receiver, for as long as Run runs.
 func Open(ctx context.Context, params *wyzeapi.LakeSession, sdp string, renew Renewer, log zerolog.Logger) (*Session, string, error) {
-	o, err := parseOffer(sdp)
+	o, err := parseOffer(sdp, params.Codec)
 	if err != nil {
 		return nil, "", err
 	}
@@ -265,7 +265,7 @@ func (s *Session) handleStreamNotice(m message) error {
 func (s *Session) subscribe(kind string, stream object) error {
 	return s.send("subscribe", object{
 		"stream_id": stream["uid"], "stream_type": kind, "ssrcId": stream["ssrcId"],
-		"mode": "rtc", "codec": gatewayCodec, "p2p_id": 1, "twcc": false, "rtx": true, "extend": "",
+		"mode": "rtc", "codec": s.params.Codec, "p2p_id": 1, "twcc": false, "rtx": true, "extend": "",
 	})
 }
 
@@ -478,9 +478,6 @@ func (s *Session) sendLocked(kind string, body object) error {
 	return nil
 }
 
-// gatewayCodec is videoCodec in the gateway's messages.
-const gatewayCodec = "h265"
-
 // joinMessage has the values of the Agora Web SDK 4.24.0.
 func (s *Session) joinMessage(o *offer, e edge, key string) object {
 	return object{
@@ -494,7 +491,7 @@ func (s *Session) joinMessage(o *offer, e edge, key string) object {
 		"sdk_version":          "4.24.0",
 		"browser":              "Wyze Bridge WebRTC receiver",
 		"mode":                 "rtc",
-		"codec":                gatewayCodec,
+		"codec":                s.params.Codec,
 		"role":                 "host",
 		"has_changed_gateway":  false,
 		"ap_response":          e.lookup,

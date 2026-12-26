@@ -56,8 +56,24 @@ func decode(t *testing.T, s string) object {
 	return o
 }
 
+func TestOfferCodec(t *testing.T) {
+	for _, codec := range []string{"h264", "h265"} {
+		o, err := parseOffer(testOffer, codec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, c := range o.medias[0].codecs {
+			names = append(names, str(obj(c["rtpMap"])["encodingName"]))
+		}
+		if len(names) != 1 || !strings.EqualFold(names[0], codec) {
+			t.Errorf("%s: offer has %v", codec, names)
+		}
+	}
+}
+
 func TestOfferORTC(t *testing.T) {
-	o, err := parseOffer(testOffer)
+	o, err := parseOffer(testOffer, "h265")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,14 +110,14 @@ func TestParseOfferErrors(t *testing.T) {
 		"bad rtpmap":   strings.ReplaceAll(testOffer, "opus/48000/2", "opus"),
 		"data channel": testOffer + "m=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n",
 	} {
-		if _, err := parseOffer(sdp); err == nil {
+		if _, err := parseOffer(sdp, "h265"); err == nil {
 			t.Errorf("%s: no error", name)
 		}
 	}
 }
 
 func TestAnswer(t *testing.T) {
-	o, err := parseOffer(testOffer)
+	o, err := parseOffer(testOffer, "h265")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +163,7 @@ func TestAnswer(t *testing.T) {
 func testParams() *wyzeapi.LakeSession {
 	return &wyzeapi.LakeSession{
 		AppID: "app", Channel: "chan", Token: "token", UID: 12345, UserID: "user-1",
-		Key: strings.Repeat("k", 32), Salt: bytes.Repeat([]byte{7}, 32), Resolution: "2.5k",
+		Key: strings.Repeat("k", 32), Salt: bytes.Repeat([]byte{7}, 32), Resolution: "2.5k", Codec: "h265",
 	}
 }
 
@@ -283,7 +299,7 @@ func (g *gateway) cameraOnline() {
 func (g *gateway) open(renew Renewer) (*Session, string, error) {
 	srv := httptest.NewServer(g)
 	g.t.Cleanup(srv.Close)
-	o, err := parseOffer(testOffer)
+	o, err := parseOffer(testOffer, g.params.Codec)
 	if err != nil {
 		g.t.Fatal(err)
 	}
