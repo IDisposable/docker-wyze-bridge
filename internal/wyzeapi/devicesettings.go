@@ -130,6 +130,8 @@ var (
 	nightTrigger = settingSet{"night_trigger": {group: "camera", prop: "night-shot-condition", form: formWord}}
 	rotation     = settingSet{"rotate": {group: "camera", prop: "rotate-angle", form: formAngle}}
 	powerSaving  = settingSet{"power_saving": {group: "battery", prop: "power-saving"}}
+	wdr          = settingSet{"wdr": {group: "camera", prop: "wdr"}}
+	soundAlarm   = settingSet{"sound_detection": {group: "sound-detection", prop: "on"}}
 	volume       = settingSet{"speaker_volume": {group: "camera", prop: "volume", form: formNumber}}
 
 	// The camera follows a person with tracking-ai and each movement with

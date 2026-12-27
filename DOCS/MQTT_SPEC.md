@@ -139,9 +139,10 @@ property is set from the WebUI's camera controls
 | `{topic}/{cam}/time_watermark` | `on` / `off` | switch | `param_info` 8. Devicemgmt models: `time-watermark` |
 | `{topic}/{cam}/logo_watermark` | `on` / `off` | switch | `param_info` 47. Devicemgmt models: `logo-watermark` |
 | `{topic}/{cam}/record_sound` | `on` / `off` | switch | `param_info` 26. Devicemgmt models: `sound-collection-on` |
-| `{topic}/{cam}/sound_detection` | `on` / `off` | switch | `param_info` 15 |
+| `{topic}/{cam}/sound_detection` | `on` / `off` | switch | `param_info` 15. `HL_PAN4`, `ME_WCO3`: `sound-detection` `on` |
+| `{topic}/{cam}/wdr` | `on` / `off` | switch | `ME_WCO3`, `ME_DB1`, `HL_BC2`, `AN_RSCW`: `camera` `wdr`. `GW_BE1`: a Gwell control session |
 | `{topic}/{cam}/motion_sensitivity` | 1 to 100 | number | `param_info` 23, 1 to 255 on the camera. Devicemgmt models: `sensitivity-motion` |
-| `{topic}/{cam}/sound_sensitivity` | 1 to 100 | number | `param_info` 24, 1 to 255 on the camera. `HL_PAN4`, `HL_BCP`: from the devicemgmt service |
+| `{topic}/{cam}/sound_sensitivity` | 1 to 100 | number | `param_info` 24, 1 to 255 on the camera. `HL_PAN4`, `HL_BCP`, `ME_WCO3`: from the devicemgmt service |
 | `{topic}/{cam}/rotate` | `on` / `off` | switch | Devicemgmt models: `rotate-angle` |
 | `{topic}/{cam}/spotlight_brightness` | 1 to 100 | number | K10820 (`HL_CAM4`) or K10788 (`HL_CFL2`, `HL_BC`). Devicemgmt models: `brightness` |
 | `{topic}/{cam}/siren_light` | `on` / `off` | switch | The light flashes with the siren. K10788, or `flash-at-siren` / `flash-with-siren` |

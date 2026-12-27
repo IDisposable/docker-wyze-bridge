@@ -19,6 +19,11 @@ Edge builds are numbered `5.11.0-edgeYYYYMMDDHHMM`.
 	a fault or is not there, and most of them the used space in percent. It is on
 	the camera's page, in MQTT (`sd_card`, `sd_card_used`) and in Home Assistant
 	(**SD Card**, **SD Card Used**). Not tested on a real camera yet.
+- **More settings for the newer cameras**: wide dynamic range on the Solar Cam
+	Pan, Battery Video Doorbell, Bulb Cam 2 and Battery Cam Pro; the dusk or dark
+	start of night vision on the Solar Cam Pan and Bulb Cam 2; sound detection on
+	the Solar Cam Pan and Pan v4; sound sensitivity on the Solar Cam Pan; and the
+	speaker volume on the Bulb Cam 2. Not tested on a real camera yet.
 - **Faster start of a Gwell camera**
 	([#218](https://github.com/IDisposable/docker-wyze-bridge/issues/218)):
 	an OG, Pan Duo or other Gwell camera on your network can start about

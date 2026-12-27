@@ -102,7 +102,6 @@ They are devicemgmt properties, except in rows 6 and 9.
 
 | Order | Setting | Models | Work |
 |---|---|---|---|
-| 3 | Settings that the bridge has on other models: `wdr`, `night_trigger`, `speaker_volume`, `sound_detection`, `sound_sensitivity` | `ME_WCO3`: all but the volume. `ME_DB1`: `wdr`. `HL_BC2`: `wdr`, `night_trigger`, `speaker_volume`. `HL_PAN4`: `sound_detection` | Small. Table entries |
 | 4 | Pan scan, tracking and motor speed | `GW_PANOG`: all. `ME_WCO3`, `HL_PAN4`, `HL_BCP`: scan and speed | Small. `pan_cruise` and `motion_tracking` exist for TUTK |
 | 5 | Spotlight brightness | `GW_GC1`, `GW_OG2`, `AN_RSCW` | Small |
 | 6 | Picture, motion and sound settings | `GW_PANOG`, `GW_OG2`, `GW_WC`, `GW_WBDC`, `GW_GC1B`, `GW_GC2`, `GW_DBD` | Maybe no code. Ask an owner to test `MODEL_OVERRIDES=<MODEL>:gwell_lenses=1` first |
