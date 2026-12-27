@@ -114,10 +114,44 @@ func TestGetHardwareStatePower(t *testing.T) {
 	if hw.Charging == nil || !*hw.Charging || hw.PowerSource == nil || *hw.PowerSource != 2 {
 		t.Errorf("hardware = %+v", hw)
 	}
-	if want := `[{"name":"battery","properties":["charging-status","power-source"]}]`; compactJSON(t, s.body["capabilities"]) != want {
+	if want := `[{"name":"battery","properties":["charging-status","power-source"]},{"name":"memory-card-management","properties":["storage-status","storage-total-space","storage-used-space"]}]`; compactJSON(t, s.body["capabilities"]) != want {
 		t.Errorf("groups %s", compactJSON(t, s.body["capabilities"]))
 	}
 	if (CameraInfo{Model: "WVOD1"}).HasHardwareState() {
 		t.Error("an Outdoor Cam has a hardware state")
+	}
+}
+
+func TestGetHardwareStateCard(t *testing.T) {
+	for _, tt := range []struct {
+		model, reply, card string
+		percent            int // -1 is none
+		asked              int
+	}{
+		{"GW_GC1", `{"name":"memory-card-management","properties":{"storage-status":"available","storage-total-space":30000,"storage-used-space":"10000"}}`, "ready", 33, 3},
+		{"GW_GC1", `{"name":"memory-card-management","properties":{"storage-status":"noexisten","storage-total-space":0,"storage-used-space":0}}`, "none", -1, 3},
+		{"GW_GC1", `{"name":"memory-card-management","properties":{"storage-status":"new word"}}`, "", -1, 3},
+		{"HL_PAN4", `{"name":"sd-card","properties":{"sd-card-status":3}}`, "error", -1, 1},
+		{"ME_WCO3", `{"name":"sd-card","properties":{"sd-card-status":4}}`, "formatting", -1, 6},
+	} {
+		s, c := newDeviceMgmtServer(t, `{"code":1,"data":{"capabilities":[`+tt.reply+`]}}`)
+		hw, err := c.GetHardwareState(CameraInfo{Model: tt.model})
+		if err != nil {
+			t.Fatal(err)
+		}
+		percent := -1
+		if p := hw.CardUsedPercent(); p != nil {
+			percent = *p
+		}
+		if hw.Card != tt.card || percent != tt.percent {
+			t.Errorf("%s %s: card %q, %d%%; want %q, %d%%", tt.model, tt.reply, hw.Card, percent, tt.card, tt.percent)
+		}
+		asked := 0
+		for _, g := range s.body["capabilities"].([]any) {
+			asked += len(g.(map[string]any)["properties"].([]any))
+		}
+		if asked != tt.asked {
+			t.Errorf("%s: asked for %d properties, want %d", tt.model, asked, tt.asked)
+		}
 	}
 }

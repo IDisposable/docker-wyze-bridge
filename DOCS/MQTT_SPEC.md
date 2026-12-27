@@ -27,7 +27,8 @@ current Go rewrite implementation plan.
 	the same poll uses `get_iot_prop` and also publishes power and, for a battery
 	camera, the battery level. The commands go to that service too.
 - For a devicemgmt model with no `GW_` code a second request reads the
-	settings every 5 min, and one more reads the hardware state (charging).
+	settings every 5 min, and one more reads the hardware state (charging
+	and microSD card) of each devicemgmt model.
 - If Wyze refuses one of these two requests, the bridge reads the properties
 	in smaller parts to find the one that the camera does not have, and does
 	not ask for it again until the next restart.
@@ -128,6 +129,9 @@ property is set from the WebUI's camera controls
 | `{topic}/{cam}/battery` | integer (percent) | sensor | Battery cameras only (`WVOD1`, `HL_WCO2`, `AN_RSCW`, `ME_WCO3`, `ME_DB1`, `ME_BTC`, `GW_BE1`, `GW_DBD`, or `MODEL_OVERRIDES` `is_battery=true`). Device list `electricity`, and `battery-level` every 5 min on `AN_RSCW`, `ME_WCO3`, `ME_DB1` and `ME_BTC` |
 | `{topic}/{cam}/charging` | `on` / `off` | binary_sensor | `AN_RSCW`, `ME_WCO3`, `ME_DB1`, `ME_BTC`, `GW_DBD`: `battery` `charging-status`, every 5 min |
 | `{topic}/{cam}/power_source` | integer, meaning not known | none | The same cameras: `battery` `power-source`, every 5 min |
+| `{topic}/{cam}/sd_card` | `ready` / `none` / `error` / `formatting` | sensor | Devicemgmt models: `storage-status` or `sd-card-status`, every 5 min |
+| `{topic}/{cam}/sd_card_used` | integer (percent) | sensor | The devicemgmt models with `memory-card-management`: all but `ME_BTC`, `HL_PAN4`, `HL_BCP`, `HL_BC2` and `HL_CAM4B`. Only while the card is `ready` |
+| `{topic}/{cam}/sd_card_total` | integer, unit not known | none | The same cameras as `sd_card_used` |
 | `{topic}/{cam}/hor_flip` | `1` / `2` | switch | `param_info` 6; `1`=normal, `2`=flipped |
 | `{topic}/{cam}/ver_flip` | `1` / `2` | switch | `param_info` 7; `1`=normal, `2`=flipped. The Wyze app's Rotate 180 sets both to `2` |
 | `{topic}/{cam}/alarm` | `on` / `off` | siren | Cloud `P1049` (`1` on, `2` off), read every 5 min. Devicemgmt models: siren `state` |
@@ -325,6 +329,8 @@ All entities use availability from `{topic}/{cam}/state` (connected/disconnected
 | `signal` | `sensor` | `{base}wifi` | — | diagnostic |
 | `battery` | `sensor` | `{base}battery` | — | diagnostic, device_class=battery; battery cameras only |
 | `charging` | `binary_sensor` | `{base}charging` | — | diagnostic, device_class=battery_charging; the cameras of the `charging` topic |
+| `sd_card` | `sensor` | `{base}sd_card` | — | diagnostic, device_class=enum; devicemgmt models |
+| `sd_card_used` | `sensor` | `{base}sd_card_used` | — | diagnostic; the cameras of the `sd_card_used` topic |
 | `spotlight` | `switch` | `{base}spotlight` | `{base}set/spotlight` | Not on a camera with no light (`ModelSpec.NoLight`, no light accessory) or with the garage door controller |
 | `recording` | `switch` | `{base}recording` | `{base}record/set` | Bridge-managed; `payload_on=start`, `state_on=ON` |
 

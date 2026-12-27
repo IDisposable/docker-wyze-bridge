@@ -199,6 +199,14 @@ func batteryLabel(info wyzeapi.CameraInfo) string {
 	}
 }
 
+// cardLabel is the microSD card for the camera page; "" is not reported.
+func cardLabel(info wyzeapi.CameraInfo) string {
+	if info.SDCardUsed != nil {
+		return fmt.Sprintf("%s, %d%% used", info.SDCard, *info.SDCardUsed)
+	}
+	return info.SDCard
+}
+
 // renderCamera renders the single camera detail page.
 func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camera.Camera) {
 	bridgeIP := s.displayHost(r)
@@ -251,6 +259,7 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 		"HEVC":       snap.Info.SendsHEVC(),
 		"H264URL":    s.h264URL(snap.Info, name, basePath),
 		"Battery":    batteryLabel(snap.Info),
+		"SDCard":     cardLabel(snap.Info),
 		"BridgeIP":   bridgeIP,
 		// Network box: how the LAN resolver found (or didn't find) the
 		// camera. Only TUTK cameras are dialed on the LAN; the others
@@ -713,6 +722,7 @@ const cameraHTML = `<!DOCTYPE html>
                 <tr><td>MAC</td><td>{{.MAC}}</td></tr>
                 <tr><td>Firmware</td><td>{{.FWVersion}}</td></tr>
                 {{if .Battery}}<tr><td>Battery</td><td>{{.Battery}}</td></tr>{{end}}
+                {{if .SDCard}}<tr><td>SD card</td><td>{{.SDCard}}</td></tr>{{end}}
                 <tr><td>Alerts</td><td><a href="{{.BasePath}}/alerts?camera={{.Name}}">View motion/sound alerts</a></td></tr>
             </table>
             <h3 class="controls-title">Network <small>(where the bridge thinks this camera is)</small></h3>

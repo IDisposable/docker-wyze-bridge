@@ -317,8 +317,11 @@ type CameraInfo struct {
 	// Battery is device_params.electricity, the battery level in
 	// percent, for a camera with HasBattery.
 	Battery *int `json:"battery,omitempty"`
-	// Charging is from HardwareState. nil is not reported.
-	Charging *bool `json:"charging,omitempty"`
+	// Charging, SDCard and SDCardUsed (percent) are from HardwareState. nil
+	// and "" are not reported.
+	Charging   *bool  `json:"charging,omitempty"`
+	SDCard     string `json:"sd_card,omitempty"`
+	SDCardUsed *int   `json:"sd_card_used,omitempty"`
 }
 
 // HasGarageDongle says whether the camera has the garage door

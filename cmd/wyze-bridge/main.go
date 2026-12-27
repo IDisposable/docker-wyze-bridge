@@ -452,7 +452,7 @@ func main() {
 			)
 		})
 	} else {
-		go safe.Loop(ctx, "battery poller", func(ctx context.Context) { runBatteryPoller(ctx, apiClient, camMgr, camLog) })
+		go safe.Loop(ctx, "hardware poller", func(ctx context.Context) { runHardwarePoller(ctx, apiClient, camMgr, camLog) })
 	}
 
 	// Wait for shutdown

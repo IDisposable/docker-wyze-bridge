@@ -133,18 +133,28 @@ func (c *Client) pollDue(ctx context.Context, reader cloudReader, cams []*camera
 	}
 }
 
-// pollHardware reads and publishes the power state of cam.
+// pollHardware reads and publishes the hardware state of cam.
 func (c *Client) pollHardware(reader cloudReader, cam *camera.Camera) error {
 	hw, err := reader.GetHardwareState(cam.GetInfo())
 	if err != nil {
 		return err
 	}
 	cam.SetHardware(hw)
-	if hw.Charging != nil {
-		c.publish(fmt.Sprintf("%s/%s/charging", c.topic, cam.Name()), onOffWord(*hw.Charging), true)
+	pub := func(topic, payload string) {
+		c.publish(fmt.Sprintf("%s/%s/%s", c.topic, cam.Name(), topic), payload, true)
 	}
-	if hw.PowerSource != nil {
-		c.publish(fmt.Sprintf("%s/%s/power_source", c.topic, cam.Name()), strconv.Itoa(*hw.PowerSource), true)
+	if hw.Charging != nil {
+		pub("charging", onOffWord(*hw.Charging))
+	}
+	if hw.Card != "" {
+		pub("sd_card", hw.Card)
+	}
+	for topic, n := range map[string]*int{
+		"power_source": hw.PowerSource, "sd_card_total": hw.CardTotal, "sd_card_used": hw.CardUsedPercent(),
+	} {
+		if n != nil {
+			pub(topic, strconv.Itoa(*n))
+		}
 	}
 	return nil
 }

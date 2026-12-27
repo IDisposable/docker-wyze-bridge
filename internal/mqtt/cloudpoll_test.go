@@ -13,6 +13,7 @@ import (
 
 type fakeCloudReader struct {
 	reads  []string
+	hw     []string // hardware reads
 	err    error
 	onRead func()
 }
@@ -40,9 +41,9 @@ func (f *fakeCloudReader) GetDeviceSettings(cam wyzeapi.CameraInfo) (map[string]
 }
 
 func (f *fakeCloudReader) GetHardwareState(cam wyzeapi.CameraInfo) (*wyzeapi.HardwareState, error) {
-	cam.Name += "/hardware"
-	charging, source := true, 2
-	return &wyzeapi.HardwareState{Charging: &charging, PowerSource: &source}, f.read(cam)
+	f.hw = append(f.hw, cam.Name)
+	charging, source, total, used := true, 2, 30000, 15100
+	return &wyzeapi.HardwareState{Charging: &charging, PowerSource: &source, Card: "ready", CardTotal: &total, CardUsed: &used}, f.err
 }
 
 func TestPollHardware(t *testing.T) {
@@ -51,15 +52,19 @@ func TestPollHardware(t *testing.T) {
 	r, due, now := &fakeCloudReader{}, map[string]time.Time{}, time.Now()
 	c.pollDue(context.Background(), r, []*camera.Camera{cam}, due, now)
 	c.pollDue(context.Background(), r, []*camera.Camera{cam}, due, now.Add(lightPollInterval))
-	if want := []string{"pro", "pro/hardware"}; !slices.Equal(r.reads, want) {
-		t.Errorf("reads %v, want %v", r.reads, want)
+	if want := []string{"pro"}; !slices.Equal(r.hw, want) {
+		t.Errorf("reads %v, want %v", r.hw, want)
 	}
-	if got["wyze/pro/charging"] != "on" || got["wyze/pro/power_source"] != "2" {
-		t.Errorf("published %v", got)
+	for topic, want := range map[string]string{
+		"charging": "on", "power_source": "2", "sd_card": "ready", "sd_card_total": "30000", "sd_card_used": "50",
+	} {
+		if got["wyze/pro/"+topic] != want {
+			t.Errorf("%s = %q, want %q", topic, got["wyze/pro/"+topic], want)
+		}
 	}
 	cam.UpdateInfo(wyzeapi.CameraInfo{Name: "pro", Model: "AN_RSCW"})
-	if on := cam.GetInfo().Charging; on == nil || !*on {
-		t.Error("a new device list removed the charging state")
+	if info := cam.GetInfo(); info.Charging == nil || !*info.Charging || info.SDCard != "ready" || info.SDCardUsed == nil {
+		t.Errorf("a new device list removed the hardware state: %+v", info)
 	}
 }
 
@@ -73,7 +78,7 @@ func TestPollSettings(t *testing.T) {
 	r, due, now := &fakeCloudReader{}, map[string]time.Time{}, time.Now()
 	c.pollDue(context.Background(), r, cams, due, now)
 	c.pollDue(context.Background(), r, cams, due, now.Add(lightPollInterval))
-	if want := []string{"pan", "pan/settings", "og", "pro", "pro/hardware", "pan", "og"}; !slices.Equal(r.reads, want) {
+	if want := []string{"pan", "pan/settings", "og", "pro", "pan", "og"}; !slices.Equal(r.reads, want) {
 		t.Errorf("reads %v, want %v", r.reads, want)
 	}
 	for topic, want := range map[string]string{"night_vision": "auto", "irled": "1", "status_light": "2"} {
@@ -138,7 +143,7 @@ func TestPollSkipsAfterASet(t *testing.T) {
 
 	r.onRead = func() { c.noteCloudSet("og") }
 	c.pollDue(context.Background(), r, cams, due, time.Now().Add(cloudSettle+time.Second))
-	if len(r.reads) != 1 || len(got) != 0 {
+	if len(r.reads) != 1 || got["wyze/og/spotlight"] != "" {
 		t.Errorf("reads %v, published %v; a set during the read must drop the state", r.reads, got)
 	}
 }

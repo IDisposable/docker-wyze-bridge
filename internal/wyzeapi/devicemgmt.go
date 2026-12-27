@@ -44,6 +44,7 @@ type deviceMgmtSpec struct {
 	lightBool bool
 	siren     int // iid, 0 is none
 	battery   int // iid, 0 is none
+	card      cardProps
 	settings  settingSet
 }
 
@@ -53,33 +54,33 @@ func floodlight(iid int) capability { return capability{"floodlight", iid} }
 // deviceMgmtModels are the cameras on the devicemgmt service. An iid is
 // the model's own.
 var deviceMgmtModels = map[string]deviceMgmtSpec{
-	"LD_CFP":  {device: 1, camera: 2, light: floodlight(4), siren: 7, settings: newSettings(ledOn, rotation, settingSet{"siren_light": {group: "floodlight", prop: "flash-with-siren"}})},
-	"AN_RSCW": {device: 1, camera: 2, light: spotlight(5), siren: 4, battery: 7, settings: baseSettings(ledMode, irLights)},
-	"ME_WCO3": {device: 13, camera: 3, light: spotlight(21), lightBool: true, siren: 18, battery: 2,
+	"LD_CFP":  {device: 1, camera: 2, light: floodlight(4), siren: 7, card: cardSpace, settings: newSettings(ledOn, rotation, settingSet{"siren_light": {group: "floodlight", prop: "flash-with-siren"}})},
+	"AN_RSCW": {device: 1, camera: 2, light: spotlight(5), siren: 4, battery: 7, card: cardSpace, settings: baseSettings(ledMode, irLights)},
+	"ME_WCO3": {device: 13, camera: 3, light: spotlight(21), lightBool: true, siren: 18, battery: 2, card: cardSpace | cardStatus,
 		settings: newSettings(ledMode, irLights, rotation, powerSaving, aiTrack, lightSettings("spotlight", "flash-at-siren"))},
-	"ME_DB1": {device: 3, noPower: true, camera: 1, siren: 9, battery: 4, settings: newSettings(ledMode, irLights, powerSaving, volume)},
-	"ME_BTC": {device: 8, camera: 3, light: spotlight(12), lightBool: true, battery: 2,
+	"ME_DB1": {device: 3, noPower: true, camera: 1, siren: 9, battery: 4, card: cardSpace | cardStatus, settings: newSettings(ledMode, irLights, powerSaving, volume)},
+	"ME_BTC": {device: 8, camera: 3, light: spotlight(12), lightBool: true, battery: 2, card: cardStatus,
 		settings: newSettings(ledMode, irLights, rotation, lightSettings("spotlight", "flash-at-siren"))},
-	"HL_PAN4": {device: 10, camera: 3, light: spotlight(15), lightBool: true, siren: 13,
+	"HL_PAN4": {device: 10, camera: 3, light: spotlight(15), lightBool: true, siren: 13, card: cardStatus,
 		settings: newSettings(ledOn, irLights, nightTrigger, rotation, tracking, lightSettings("spotlight", "flash-at-siren"), soundSensitivity("sound-detection", "sensitivity"))},
 	// Only the live session switches the siren of these three.
-	"HL_BCP": {device: 6, camera: 2, light: floodlight(5), lightBool: true,
+	"HL_BCP": {device: 6, camera: 2, light: floodlight(5), lightBool: true, card: cardStatus,
 		settings: newSettings(ledOn, irLights, nightTrigger, rotation, tracking, bulb, lightSettings("floodlight", "flash-with-siren"), soundSensitivity("motion-detection", "sensitivity-sound"))},
-	"HL_CAM4B": {device: 8, camera: 2, light: spotlight(12), lightBool: true,
+	"HL_CAM4B": {device: 8, camera: 2, light: spotlight(12), lightBool: true, card: cardStatus,
 		settings: newSettings(ledOn, irLights, nightTrigger, rotation, lightSettings("spotlight", "flash-at-siren"))},
-	"HL_BC2": {device: 6, camera: 3, light: floodlight(12), lightBool: true,
+	"HL_BC2": {device: 6, camera: 3, light: floodlight(12), lightBool: true, card: cardStatus,
 		settings: newSettings(ledOn, irLights, rotation, bulb, lightSettings("floodlight", "flash-with-siren"))},
 	// OG (tested): a "floodlight" write gets a success reply and does
 	// nothing.
-	"GW_GC1":   {device: 3, camera: 1, light: spotlight(7), siren: 6},
-	"GW_GC2":   {device: 3, camera: 1, siren: 6},
-	"GW_GC1B":  {device: 3, camera: 1, siren: 8},
-	"GW_OG2":   {device: 6, camera: 2, siren: 9},
-	"GW_WBDC":  {device: 6, camera: 2, siren: 9},
-	"GW_WC":    {device: 5, camera: 1, siren: 8},
-	"GW_PANOG": {device: 7, camera: 2, siren: 10},
-	"GW_DUO":   {device: 3, camera: 1, light: spotlight(8), lightBool: true, siren: 7},
-	"GW_DBD":   {device: 3, battery: 6},
+	"GW_GC1":   {device: 3, camera: 1, light: spotlight(7), siren: 6, card: cardSpace},
+	"GW_GC2":   {device: 3, camera: 1, siren: 6, card: cardSpace},
+	"GW_GC1B":  {device: 3, camera: 1, siren: 8, card: cardSpace},
+	"GW_OG2":   {device: 6, camera: 2, siren: 9, card: cardSpace},
+	"GW_WBDC":  {device: 6, camera: 2, siren: 9, card: cardSpace},
+	"GW_WC":    {device: 5, camera: 1, siren: 8, card: cardSpace},
+	"GW_PANOG": {device: 7, camera: 2, siren: 10, card: cardSpace},
+	"GW_DUO":   {device: 3, camera: 1, light: spotlight(8), lightBool: true, siren: 7, card: cardSpace},
+	"GW_DBD":   {device: 3, battery: 6, card: cardSpace},
 }
 
 // UsesDeviceMgmt says whether the camera's cloud settings are on the

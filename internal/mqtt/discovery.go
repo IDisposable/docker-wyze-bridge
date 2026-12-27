@@ -293,7 +293,8 @@ func (c *Client) publishCloudControls(name, mac string, paths camcmd.Paths, devi
 
 // publishCloudDiscovery registers the entities that come from the Wyze
 // cloud: the notifications switch, the Wi-Fi sensors when the device list
-// has them, and the battery level and charging state of a battery camera.
+// has them, the battery level and charging state of a battery camera, and
+// the microSD card.
 func (c *Client) publishCloudDiscovery(name, mac string, info wyzeapi.CameraInfo, device map[string]any) {
 	topic := func(component, suffix string) string {
 		return fmt.Sprintf("%s/%s/%s_%s/config", c.dtopic, component, mac, suffix)
@@ -330,6 +331,31 @@ func (c *Client) publishCloudDiscovery(name, mac string, info wyzeapi.CameraInfo
 			"device_class":    "battery_charging",
 			"entity_category": "diagnostic",
 			"device":          device,
+		})
+	}
+	card, space := info.ReportsCard()
+	if card {
+		c.publishDiscoveryConfig(topic("sensor", "sd_card"), map[string]any{
+			"name":            info.Nickname + " SD Card",
+			"unique_id":       "wyze_" + mac + "_sd_card",
+			"state_topic":     fmt.Sprintf("%s/%s/sd_card", c.topic, name),
+			"device_class":    "enum",
+			"options":         wyzeapi.CardStates,
+			"icon":            "mdi:micro-sd",
+			"entity_category": "diagnostic",
+			"device":          device,
+		})
+	}
+	if space {
+		c.publishDiscoveryConfig(topic("sensor", "sd_card_used"), map[string]any{
+			"name":                info.Nickname + " SD Card Used",
+			"unique_id":           "wyze_" + mac + "_sd_card_used",
+			"state_topic":         fmt.Sprintf("%s/%s/sd_card_used", c.topic, name),
+			"unit_of_measurement": "%",
+			"state_class":         "measurement",
+			"icon":                "mdi:micro-sd",
+			"entity_category":     "diagnostic",
+			"device":              device,
 		})
 	}
 	if info.SignalStrength != nil {
@@ -584,6 +610,8 @@ func (c *Client) RemoveDiscovery(mac string) {
 		{"sensor", "_rssi"},
 		{"sensor", "_battery"},
 		{"binary_sensor", "_charging"},
+		{"sensor", "_sd_card"},
+		{"sensor", "_sd_card_used"},
 		{"button", "_snapshot"},
 		{"select", "_quality"},
 		{"select", "_night_vision"},

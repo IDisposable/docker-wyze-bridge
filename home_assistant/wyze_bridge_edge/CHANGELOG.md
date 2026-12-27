@@ -13,6 +13,12 @@ Edge builds are numbered `5.11.0-edgeYYYYMMDDHHMM`.
 	(`power_source`). We do not know the meaning of the numbers; tell us what
 	yours shows on the battery, on wires and on a solar panel. Not tested on a
 	real camera yet.
+- **microSD card state**: the Lake cameras (Pan v4, Bulb Cam Pan, Solar Cam Pan,
+	Battery Video Doorbell and others), the Battery Cam Pro, the Floodlight Pro
+	and the `GW_` cameras but the Doorbell Pro now show if the card is ready, has
+	a fault or is not there, and most of them the used space in percent. It is on
+	the camera's page, in MQTT (`sd_card`, `sd_card_used`) and in Home Assistant
+	(**SD Card**, **SD Card Used**). Not tested on a real camera yet.
 - **Faster start of a Gwell camera**
 	([#218](https://github.com/IDisposable/docker-wyze-bridge/issues/218)):
 	an OG, Pan Duo or other Gwell camera on your network can start about
