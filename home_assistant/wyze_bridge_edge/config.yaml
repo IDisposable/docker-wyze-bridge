@@ -178,7 +178,6 @@ schema:
         is_gwell_p2p: bool?
         is_webrtc: bool?
         is_pan: bool?
-        is_doorbell: bool?
         port_sweep: bool?
         no_webrtc: bool?
         gwell_lenses: int(0,2)?

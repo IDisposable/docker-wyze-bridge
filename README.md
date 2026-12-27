@@ -1085,11 +1085,10 @@ restart.
 | `lake_resolution`, `lake_codec`, `lake_sealed`, `lake_wakeup` | Settings of the Lake connection. Try `lake_codec=h264` when a Lake camera connects but gives no picture |
 | `is_battery` | Adds the battery level, and leaves the camera asleep until you play it |
 | `is_pan` | Shows the pan and tilt controls on a TUTK or Lake camera. The bridge has no pan and tilt over Gwell |
-| `is_doorbell` | Marks the model as a doorbell. It changes nothing in the bridge, and it does not rotate the picture |
 
 In the add-on, use **Camera Model Registry**, **Model Overrides**. An entry
-there works differently: it sets `is_gwell`, `is_gwell_p2p`, `is_webrtc`,
-`is_pan` and `is_doorbell` to off when you do not turn them on. Turn on each
+there works differently: it sets `is_gwell`, `is_gwell_p2p`, `is_webrtc` and
+`is_pan` to off when you do not turn them on. Turn on each
 one that the model needs. For example, a new Gwell pan camera needs
 `is_gwell`, `is_gwell_p2p` and `is_pan`.
 

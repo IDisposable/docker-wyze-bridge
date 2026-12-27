@@ -49,6 +49,8 @@ Edge builds are numbered `5.10.1-edgeYYYYMMDDHHMM`.
 	such as the Pan v3, can have only one speed.
 - **`ROTATE_DOOR`** from version 3 has no effect. The bridge now says so in
 	the log, and `MIGRATION.md` has the alternatives.
+- **`is_doorbell`** (**Doorbell** in **Model Overrides**) is removed. It had
+	no effect. The bridge ignores it in the settings that you have.
 
 ## 5.10.0-edge
 

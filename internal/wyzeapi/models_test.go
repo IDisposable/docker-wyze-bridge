@@ -254,7 +254,7 @@ func TestModelSpecFor_UnknownGwellCode(t *testing.T) {
 func TestModelBatteryDoorbell(t *testing.T) {
 	c := CameraInfo{Model: "ME_DB1"}
 	spec := ModelSpecFor("ME_DB1")
-	if !c.IsLakeStreamer() || !c.IsDoorbell() || !c.HasBattery() || !spec.LakeWakeup || spec.LakeSealed || spec.LakeResolution != "hd" || c.SendsHEVC() {
+	if !c.IsLakeStreamer() || !c.HasBattery() || !spec.LakeWakeup || spec.LakeSealed || spec.LakeResolution != "hd" || c.SendsHEVC() {
 		t.Errorf("ME_DB1 = %+v", spec)
 	}
 }
@@ -269,7 +269,7 @@ func TestApplyModelOverrides(t *testing.T) {
 
 	raw := strings.Join([]string{
 		"GW_NEW:name=Made-up Cam,is_gwell=true,is_gwell_p2p=true",
-		"GW_DUO:is_webrtc=false,is_gwell=true,is_gwell_p2p=true", // flip back to Gwell P2P
+		"GW_DUO:is_webrtc=false,is_gwell=true,is_gwell_p2p=true,is_doorbell=true", // is_doorbell has no effect
 		"  ", // empty line tolerated
 		"BAD_FLAG:fancy=true",
 		"BAD_KV:name",
@@ -319,18 +319,6 @@ func TestCameraInfo_IsPanCam(t *testing.T) {
 	bulb := CameraInfo{Model: "HL_BC"}
 	if bulb.IsPanCam() || !bulb.IsWebRTCStreamer() {
 		t.Errorf("HL_BC pan=%v webrtc=%v", bulb.IsPanCam(), bulb.IsWebRTCStreamer())
-	}
-}
-
-func TestCameraInfo_IsDoorbell(t *testing.T) {
-	db := CameraInfo{Model: "WYZEDB3"}
-	if !db.IsDoorbell() {
-		t.Error("WYZEDB3 should be a doorbell")
-	}
-
-	notDB := CameraInfo{Model: "HL_CAM4"}
-	if notDB.IsDoorbell() {
-		t.Error("HL_CAM4 should not be a doorbell")
 	}
 }
 

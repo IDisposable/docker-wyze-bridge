@@ -24,7 +24,6 @@ type ModelSpec struct {
 	// (go2rtc's native #format=wyze source).
 	IsWebRTCStreamer bool
 	IsPan            bool
-	IsDoorbell       bool
 	// FixedResolution: go2rtc sends no SetResolution (K10052), so the
 	// SD channel is the same stream as HD.
 	FixedResolution bool
@@ -103,7 +102,7 @@ var modelRegistry = map[string]ModelSpec{
 	"HL_PAN4": {Name: "Pan v4", IsLake: true, IsPan: true, LakeLight: "spotlight::on", LakeLightFrom: "4.70.0.920"},
 	"HL_BCP":  {Name: "Bulb Cam Pan", IsLake: true, IsPan: true, LakeResolution: "2.5k", LakeSealed: true, LakeAudioUID: 3, LakeSiren: "0", LakeLight: "floodlight::on"},
 	"ME_WCO3": {Name: "Solar Cam Pan", IsLake: true, IsPan: true, LakeWakeup: true, Battery: true, LakeSiren: "2.0.0.1708", LakeLight: "spotlight::on", LakeLightFrom: "2.0.0.1160"},
-	"ME_DB1":  {Name: "Battery Video Doorbell", IsLake: true, IsDoorbell: true, LakeResolution: "hd", LakeCodec: "h264", LakeWakeup: true, Battery: true, LakeSiren: "1.0.0.1708"},
+	"ME_DB1":  {Name: "Battery Video Doorbell", IsLake: true, LakeResolution: "hd", LakeCodec: "h264", LakeWakeup: true, Battery: true, LakeSiren: "1.0.0.1708"},
 	// Not tested on a camera.
 	"ME_BTC":   {Name: "Battery Cam Solar", IsLake: true, LakeSealed: true, LakeWakeup: true, Battery: true, LakeSiren: "0", LakeLight: "spotlight::on"},
 	"HL_CAM4B": {Name: "V4 Lite", IsLake: true, LakeSealed: true, LakeSiren: "0", LakeLight: "spotlight::on"},
@@ -113,16 +112,16 @@ var modelRegistry = map[string]ModelSpec{
 	// get_streams returns a mars-webcsrv URL. It sends 640x360 until a
 	// viewer asks for a higher profile; 2k gives 2304x1296.
 	"HL_BC":   {Name: "Bulb Cam", IsWebRTCStreamer: true, LocalLight: true, HDProfile: "2k"},
-	"WYZEDB3": {Name: "Doorbell", IsDoorbell: true},
-	"HL_DB2":  {Name: "Doorbell V2", IsDoorbell: true},
+	"WYZEDB3": {Name: "Doorbell"},
+	"HL_DB2":  {Name: "Doorbell V2"},
 	// Gwell cameras. ModelSpecFor gives a GW_ code with no row here the
 	// Gwell P2P route. The Doorbell Pro is the exception: it streams over
 	// WebRTC. Its Gwell session gives video too (FW 1.0.77), but only
 	// through Wyze's relay when the bridge does not find its LAN IP.
-	"GW_BE1":  {Name: "Doorbell Pro", IsGwell: true, IsWebRTCStreamer: true, IsDoorbell: true, Battery: true, GwellLenses: 1},
-	"AN_RDB1": {Name: "Doorbell Pro 2", IsGwell: true, IsWebRTCStreamer: true, IsDoorbell: true},
+	"GW_BE1":  {Name: "Doorbell Pro", IsGwell: true, IsWebRTCStreamer: true, Battery: true, GwellLenses: 1},
+	"AN_RDB1": {Name: "Doorbell Pro 2", IsGwell: true, IsWebRTCStreamer: true},
 	// The Doorbell Duo connects over WebRTC but sends no media.
-	"GW_DBD": {Name: "Doorbell Duo", IsGwell: true, IsGwellP2P: true, IsDoorbell: true, Battery: true},
+	"GW_DBD": {Name: "Doorbell Duo", IsGwell: true, IsGwellP2P: true, Battery: true},
 	// OG (FW 1.1.0.123) does not answer a WebRTC offer, and the cloud
 	// relay drops the session: LAN-direct only.
 	"GW_GC1":   {Name: "OG", IsGwell: true, IsGwellP2P: true, NoWebRTC: true, GwellLenses: 1},
@@ -173,7 +172,7 @@ func RegisterModel(model string, spec ModelSpec) {
 //	GW_NEW:name=Made-up Cam,is_gwell=true,is_gwell_p2p=true
 //
 // Flag names (case-insensitive): name, is_gwell, is_gwell_p2p,
-// is_webrtc, is_pan, is_doorbell, port_sweep, no_webrtc, gwell_lenses,
+// is_webrtc, is_pan, port_sweep, no_webrtc, gwell_lenses,
 // stacked_lenses, is_lake, lake_resolution, lake_codec, lake_sealed,
 // lake_wakeup, is_battery. Returns a slice of (model, err) for entries
 // that failed to parse so the caller can log them; the successful
@@ -218,7 +217,8 @@ func ApplyModelOverrides(raw string) []ModelOverrideError {
 			case "is_pan":
 				spec.IsPan = parseBoolFlag(v)
 			case "is_doorbell":
-				spec.IsDoorbell = parseBoolFlag(v)
+				// No effect. Old settings have it, and an unknown flag
+				// refuses the entry.
 			case "port_sweep":
 				spec.PortSweep = parseBoolFlag(v)
 			case "no_webrtc":
@@ -543,11 +543,6 @@ func (c CameraInfo) HasPortSweep() bool {
 // so a failure streak on its own route can promote it.
 func (c CameraInfo) HasWebRTCRoute() bool {
 	return !ModelSpecFor(c.Model).NoWebRTC
-}
-
-// IsDoorbell returns true if this is a doorbell camera.
-func (c CameraInfo) IsDoorbell() bool {
-	return ModelSpecFor(c.Model).IsDoorbell
 }
 
 var nameCleanRE = regexp.MustCompile(`[^\w\-]+`)

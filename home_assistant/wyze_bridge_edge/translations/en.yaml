@@ -470,8 +470,7 @@ configuration:
           flags the model needs. An empty name keeps the built-in name.
           `is_gwell` marks a Gwell camera. `is_gwell_p2p` streams it through
           gwell-proxy on the LAN. `is_webrtc` streams over Wyze WebRTC.
-          `is_pan` shows the pan and tilt controls, and `is_doorbell` is only
-          a mark that changes nothing. `port_sweep` finds
+          `is_pan` shows the pan and tilt controls. `port_sweep` finds
           the port of a camera that does not answer TUTK discovery on UDP
           32761. `no_webrtc` keeps the camera on TUTK when TUTK fails.
           `gwell_lenses` sets night vision over a Gwell control session.
@@ -502,11 +501,6 @@ configuration:
           is_pan:
             name: Pan Camera
             description: Show the pan and tilt controls
-          is_doorbell:
-            name: Doorbell
-            description: >-
-              Marks the model as a doorbell. It changes nothing in the bridge
-              and does not rotate the picture
           port_sweep:
             name: TUTK Port Sweep
             description: >-
