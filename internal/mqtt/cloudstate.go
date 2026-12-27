@@ -22,7 +22,8 @@ type cloudReader interface {
 
 // cloudPollInterval is how often the cloud properties of each camera
 // are read. lightPollInterval is for a camera with a cloud light, to see
-// a light that motion turns on: the OG keeps it on for 30 s.
+// a light that motion turns on: the OG keeps it on for 30 s. It is also for
+// a garage door.
 // cloudPollDelay is the wait before the first read, so discovery and the
 // first connects go first. The cloud shows a command after about 3 s; for
 // cloudSettle after one, a read can give the old value.
@@ -36,7 +37,7 @@ const (
 // pollInterval is the time between the cloud reads of a camera. A battery
 // camera has the normal interval: it is not known if a read wakes it.
 func pollInterval(info wyzeapi.CameraInfo) time.Duration {
-	if info.ReportsMotionLight() && !info.HasBattery() {
+	if (info.ReportsMotionLight() || info.HasGarageDoor()) && !info.HasBattery() {
 		return lightPollInterval
 	}
 	return cloudPollInterval
@@ -246,7 +247,8 @@ func (c *Client) publishDeviceState(cam *camera.Camera, state *wyzeapi.DeviceSta
 //	P1    notifications, 1 on, 0 off
 //	P1047 motion detection, 1 on, 0 off; P1029 on the Outdoor Cam
 //	P1049 siren, 1 on, 2 off
-//	P1056 light accessory, 1 on, 2 off; the garage door with HL_CGDC
+//	P1056 light accessory, 1 on, 2 off; the garage door with HL_CGDC, 1
+//	      open, 2 and 0 closed
 //	P1063 the V4's own light, 1 on, 2 off (tested)
 //
 // Motion detection comes from the cloud only for a camera with no TUTK
@@ -274,6 +276,14 @@ func (c *Client) publishCloudProps(cam *camera.Camera, props map[string]string) 
 	}
 	if v, ok := onOffWordProp(props[info.LightPID()]); ok {
 		pub("spotlight", v)
+	}
+	// While the door moves, the cloud can have the old state.
+	if info.HasGarageDoor() && !c.cloudSetSince(name, time.Now().Add(-wyzeapi.GarageMoveTime)) {
+		if open, ok := wyzeapi.GarageDoorOpen(props["P1056"]); ok && open {
+			pub("garage_door", "open")
+		} else if ok {
+			pub("garage_door", "closed")
+		}
 	}
 }
 

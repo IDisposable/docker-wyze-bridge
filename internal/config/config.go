@@ -79,6 +79,9 @@ type Config struct {
 	// SirenEnabled gates MQTT set/alarm. The siren is loud and also
 	// flashes the status LED. Default off.
 	SirenEnabled bool
+	// GarageEnabled lets the WebUI, REST and MQTT move the garage door of a
+	// camera with the garage door controller. Default off.
+	GarageEnabled bool
 
 	// TUTKFallbackThreshold is the consecutive-TUTK-failure count at
 	// which a camera is auto-promoted to the WebRTC path. Motivated
@@ -285,6 +288,7 @@ func Load() (*Config, error) {
 		Quality:               env("QUALITY", "hd"),
 		Audio:                 envBool("AUDIO", true),
 		SirenEnabled:          envBool("SIREN_ENABLED", false),
+		GarageEnabled:         envBool("GARAGE_ENABLED", false),
 		TUTKFallbackThreshold: envInt("TUTK_FALLBACK_THRESHOLD", 5),
 
 		// LAN IP verification for TUTK cameras. Needs network_mode:

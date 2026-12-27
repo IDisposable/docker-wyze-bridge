@@ -137,6 +137,7 @@ property is set from the WebUI's camera controls
 | `{topic}/{cam}/ver_flip` | `1` / `2` | switch | `param_info` 7; `1`=normal, `2`=flipped. The Wyze app's Rotate 180 sets both to `2` |
 | `{topic}/{cam}/alarm` | `on` / `off` | siren | Cloud `P1049` (`1` on, `2` off), read every 5 min. Devicemgmt models: siren `state` |
 | `{topic}/{cam}/spotlight` | `on` / `off` | switch | Cloud `P1056` (`1` on, `2` off), read every 5 min. Not on a camera with the garage door controller (`HL_CGDC`). `HL_CAM4`: `P1063` (`1` on, `2` off), every 25s; a write to it does not switch the light. Devicemgmt models: `on` of the spotlight or the floodlight, every 25s without a battery |
+| `{topic}/{cam}/garage_door` | `open` / `closed` / `opening` / `closing` | cover, or binary_sensor without `GARAGE_ENABLED=true` | A camera with the garage door controller (`HL_CGDC`): cloud `P1056` (`1` open, `2` and `0` closed, as in wyzeapy), read every 25s. `opening` and `closing` come from a command, and for 30s after one the bridge does not publish the cloud value |
 | `{topic}/{cam}/time_watermark` | `on` / `off` | switch | `param_info` 8. Devicemgmt models: `time-watermark` |
 | `{topic}/{cam}/logo_watermark` | `on` / `off` | switch | `param_info` 47. Devicemgmt models: `logo-watermark` |
 | `{topic}/{cam}/record_sound` | `on` / `off` | switch | `param_info` 26. Devicemgmt models: `sound-collection-on` |
@@ -192,6 +193,7 @@ A Lake pan camera and `GW_PANOG` have all but `cruise_points`, and `GW_DUO` only
 | `ver_flip` | `on` / `off` / `1` / `2` | Local K10052. `on` and `2` flip the image; `off` and `1` make it normal |
 | `spotlight` | `on` / `off` | Local K10646, then cloud `P1056` (`HL_BC`: `floodlight_on` / `floodlight_off`). No cloud write with the garage door controller (`HL_CGDC`), where `P1056` is the door. `HL_CFL2` and `HL_BC`: local K10790 with `wake=control`, so go2rtc opens a commands-only session when no viewer holds one; for an `HL_BC` (WebRTC) it goes to the `<cam>_tutk` stream. The cloud command is still sent, but it does not move these lights. `HL_CAM4`: the same path with local K10822, and no cloud command; with a light accessory, cloud `P1056` only, for the accessory |
 | `alarm` | `on` / `off` | Local K10630, then cloud `siren_on` / `siren_off`. Needs `SIREN_ENABLED=true` |
+| `garage_door` | `open` / `close` | Cloud `garage_door_trigger`, a trigger that moves the door either way. The bridge reads the state first, and sends nothing when the door is there already or its state is not known. It refuses a second command for 30s, and a retained message. Needs `GARAGE_ENABLED=true`. Not tested |
 | `motion_detection` | `on` / `off` / `1` / `2` | Local K10202 or K10206 (by model), then cloud `P1047` and `P1001` (`1` / `0`); `WVOD1` and `HL_WCO2`: cloud `P1029` alone |
 | `notifications` | `on` / `off` / `1` / `2` | Cloud `P1` (`1` / `0`) |
 | `status_light` | `on` / `off` / `1` / `2` | Local K10032 |
@@ -344,6 +346,7 @@ All entities use availability from `{topic}/{cam}/state` (connected/disconnected
 | `sd_card` | `sensor` | `{base}sd_card` | — | diagnostic, device_class=enum; devicemgmt models |
 | `sd_card_used` | `sensor` | `{base}sd_card_used` | — | diagnostic; the cameras of the `sd_card_used` topic |
 | `spotlight` | `switch` | `{base}spotlight` | `{base}set/spotlight` | Not on a camera with no light (`ModelSpec.NoLight`, no light accessory) or with the garage door controller |
+| `garage_door` | `cover` | `{base}garage_door` | `{base}set/garage_door` | device_class=garage, no stop; only with the garage door controller. Without `GARAGE_ENABLED=true` it is a `binary_sensor`, device_class=garage_door |
 | `recording` | `switch` | `{base}recording` | `{base}record/set` | Bridge-managed; `payload_on=start`, `state_on=ON` |
 
 Each other setting of `camcmd.Controls` that the camera takes is a

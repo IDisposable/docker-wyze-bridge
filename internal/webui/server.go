@@ -201,6 +201,7 @@ type CloudCommander interface {
 	SetProperty(cam wyzeapi.CameraInfo, pid, pvalue string) error
 	RunAction(cam wyzeapi.CameraInfo, action string) error
 	SetDeviceSetting(cam wyzeapi.CameraInfo, name, value string) error
+	MoveGarageDoor(cam wyzeapi.CameraInfo, open bool) error
 }
 
 // NewServer constructs a Server from Options. go2rtc, metrics

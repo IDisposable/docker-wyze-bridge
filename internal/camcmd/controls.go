@@ -32,6 +32,8 @@ func (p Paths) Has(property string) bool {
 		return info.HasLight()
 	case "siren":
 		return p.TUTK || info.HasLakeSiren() || p.Cloud && info.HasCloudSiren()
+	case "garage_door":
+		return p.Cloud && info.HasGarageDoor()
 	case "spotlight_brightness":
 		if p.Cloud && info.Model == "HL_CAM4" {
 			return true
@@ -157,6 +159,9 @@ var Controls = []Control{
 	{Property: "power_saving", Label: "Power saving", Group: Device, Options: onOffOptions, Icon: "mdi:leaf"},
 	{Property: "siren", Label: "Siren", Group: Device, Options: []Option{
 		{Value: "on", Label: "On", Confirm: "Sound the siren?"}, {Value: "off", Label: "Off"}}},
+	{Property: "garage_door", Label: "Garage door", Group: Device, Options: []Option{
+		{Value: "open", Label: "Open", Confirm: "Open the garage door?"},
+		{Value: "close", Label: "Close", Confirm: "Close the garage door? Make sure that nothing is in its way."}}},
 }
 
 // lightSetting says whether the property is of the camera's own light.
@@ -218,9 +223,11 @@ func init() {
 		"motion_light":      {parse: parseWord},
 		"motion_light_time": {parse: parseOption(lightTimes)},
 		"light_for":         {parse: parseNumber(1, 900)},
-		"warning_sound":     {parse: parseWord},
-		"warning_tone":      {parse: parseOption(warningTones)},
-		"warning_interval":  {parse: parseOption(warningIntervals)},
+		"garage_door": {parse: parseDoor,
+			cloud: func(c Cloud, info wyzeapi.CameraInfo, v value) error { return c.MoveGarageDoor(info, v.n == 1) }},
+		"warning_sound":    {parse: parseWord},
+		"warning_tone":     {parse: parseOption(warningTones)},
+		"warning_interval": {parse: parseOption(warningIntervals)},
 	} {
 		settings[name] = spec
 	}

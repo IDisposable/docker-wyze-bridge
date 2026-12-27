@@ -2,13 +2,49 @@ package mqtt
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
+	paho "github.com/eclipse/paho.mqtt.golang"
+	"github.com/rs/zerolog"
+
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
-	"github.com/rs/zerolog"
 )
+
+type fakeMessage struct {
+	paho.Message
+	topic, payload string
+	retained       bool
+}
+
+func (m fakeMessage) Topic() string   { return m.topic }
+func (m fakeMessage) Payload() []byte { return []byte(m.payload) }
+func (m fakeMessage) Retained() bool  { return m.retained }
+
+func TestGarageDoorCommand(t *testing.T) {
+	cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "garage", Model: "WYZE_CAKP2JFUS", Dongle: "HL_CGDC"}, "hd", true, false)
+	c := testClient(cam, nil, false)
+	api := &fakePowerCloud{}
+	c.cmd.Cloud = api
+	for _, tt := range []struct {
+		name              string
+		enabled, retained bool
+		want              string
+	}{
+		{"not allowed", false, false, ""},
+		{"retained", true, true, ""},
+		{"allowed", true, false, "door open=true"},
+	} {
+		c.AllowGarageDoor(tt.enabled)
+		c.handleSetCommand(nil, fakeMessage{topic: "wyze/garage/set/garage_door", payload: "open", retained: tt.retained})
+		settle(t, c, "garage")
+		if api.action != tt.want {
+			t.Errorf("%s: cloud got %q, want %q", tt.name, api.action, tt.want)
+		}
+	}
+}
 
 type fakePowerCloud struct {
 	err    error
@@ -18,6 +54,10 @@ type fakePowerCloud struct {
 func (f *fakePowerCloud) SetProperty(wyzeapi.CameraInfo, string, string) error { return nil }
 func (f *fakePowerCloud) SetDeviceSetting(wyzeapi.CameraInfo, string, string) error {
 	return nil
+}
+func (f *fakePowerCloud) MoveGarageDoor(_ wyzeapi.CameraInfo, open bool) error {
+	f.action = fmt.Sprintf("door open=%v", open)
+	return f.err
 }
 func (f *fakePowerCloud) RunAction(_ wyzeapi.CameraInfo, action string) error {
 	f.action = action

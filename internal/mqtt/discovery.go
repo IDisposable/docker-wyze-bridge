@@ -214,6 +214,9 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 	c.publishCloudDiscovery(name, mac, info, device)
 	paths := c.paths(cam, info)
 	c.publishSettings(name, mac, paths, device)
+	if info.HasGarageDoor() {
+		c.publishGarageDoor(name, mac, info.Nickname, device)
+	}
 
 	for topic, cfg := range c.healthDiscovery(name, mac, info.Nickname, device) {
 		c.publishDiscoveryConfig(topic, cfg)
@@ -520,6 +523,34 @@ func (c *Client) publishSiren(name, mac, nickname string, device map[string]any)
 	})
 }
 
+// publishGarageDoor registers the door as a cover, or as a sensor when
+// set/garage_door is not allowed. The door works with no stream, so it has no
+// availability topic.
+func (c *Client) publishGarageDoor(name, mac, nickname string, device map[string]any) {
+	topic := func(component string) string {
+		return fmt.Sprintf("%s/%s/%s_garage_door/config", c.dtopic, component, mac)
+	}
+	cfg := map[string]any{
+		"name":        nickname + " Garage Door",
+		"unique_id":   "wyze_" + mac + "_garage_door",
+		"state_topic": fmt.Sprintf("%s/%s/garage_door", c.topic, name),
+		"device":      device,
+	}
+	kind, other := "cover", "binary_sensor"
+	if c.garageDoor {
+		cfg["command_topic"] = fmt.Sprintf("%s/%s/set/garage_door", c.topic, name)
+		cfg["device_class"] = "garage"
+		cfg["payload_open"], cfg["payload_close"] = "open", "close"
+		cfg["payload_stop"] = nil // no stop button
+	} else {
+		kind, other = other, kind
+		cfg["device_class"] = "garage_door"
+		cfg["payload_on"], cfg["payload_off"] = "open", "closed"
+	}
+	c.publish(topic(other), "", true)
+	c.publishDiscoveryConfig(topic(kind), cfg)
+}
+
 // publishHome registers the button that sends a pan camera home.
 func (c *Client) publishHome(name, mac, label string, device map[string]any) {
 	c.publishDiscoveryConfig(fmt.Sprintf("%s/button/%s_reset_rotation/config", c.dtopic, mac), map[string]any{
@@ -603,6 +634,8 @@ func (c *Client) RemoveDiscovery(mac string) {
 		{"switch", "_recording"},
 		{"switch", "_spotlight"},
 		{"siren", "_alarm"},
+		{"cover", "_garage_door"},
+		{"binary_sensor", "_garage_door"},
 		{"button", "_take_photo"},
 		{"light", "_bulb"},
 		{"select", "_cruise_point"},

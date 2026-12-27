@@ -454,6 +454,7 @@ entities:
 | Speaker volume | Battery Video Doorbell, Bulb Cam 2, Window Bird Cam | Wyze cloud |
 | Power saving | Battery Video Doorbell, Solar Cam Pan | Wyze cloud |
 | Siren | TUTK cameras, and the devicemgmt models with a siren, with `SIREN_ENABLED=true`. The Bulb Cam Pan, V4 Lite, Bulb Cam 2 and Battery Cam Solar only while the stream runs | TUTK or the Lake session first, then the Wyze cloud |
+| Garage door (open / close) | A V3, V3 Pro or V4 with the garage door controller, with `GARAGE_ENABLED=true` | Wyze cloud |
 | Power on / off | All cameras | Wyze cloud |
 | **⟲ Reboot camera** | All cameras | Wyze cloud |
 | Pan cruise | Pan cameras over TUTK, Pan v4, Bulb Cam Pan, Solar Cam Pan, Cam Pan Lite | the camera's TUTK session, or the Wyze cloud |
@@ -466,6 +467,13 @@ commands from another Wyze service: the Lake cameras, Battery Cam Pro,
 Floodlight Pro, and each `GW_` camera but the Doorbell Pro. A camera that
 does not have a setting gives an error for it. Most of the commands for these
 models are not tested on a camera yet; reports are welcome.
+
+Wyze has one garage door command, which moves the door either way.
+The bridge reads the state of the door first, and does not move it when the
+state is not known or in the 30 seconds after the last command. It cannot see
+if something is in the way of the door. Without `GARAGE_ENABLED=true`
+(**camera**, **Allow Garage Door** in the add-on), MQTT and Home Assistant
+have only the state. This is not tested on a door yet.
 
 The V3, the V4 and the OG are tested. A setting on the OG takes about 10
 seconds, and longer when the bridge has just connected to a Gwell camera.

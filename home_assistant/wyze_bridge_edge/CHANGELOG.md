@@ -52,6 +52,11 @@ Edge builds are numbered `5.11.0-edgeYYYYMMDDHHMM`.
 	Floodlight Pro, OG, OG 3X, OG v2, Window Bird Cam and Cam Pan Lite. The Cam
 	Pan Duo and the Doorbell Duo have only the switch. Not tested on a real
 	camera yet.
+- **Garage door**: a V3, V3 Pro or V4 with the Wyze garage door controller now
+	shows in Home Assistant if the door is open. Turn on **camera**, **Allow
+	Garage Door** (`GARAGE_ENABLED=true`) to open and close it from Home
+	Assistant, MQTT (`set/garage_door`), the REST API and the camera's page, which
+	asks first. Not tested on a real door yet: be at the door for the first tries.
 - **Faster start of a Gwell camera**
 	([#218](https://github.com/IDisposable/docker-wyze-bridge/issues/218)):
 	an OG, Pan Duo or other Gwell camera on your network can start about

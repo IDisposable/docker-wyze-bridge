@@ -51,6 +51,7 @@ options:
     quality: hd
     audio: true
     siren_enabled: false
+    garage_enabled: false
     options: []
   snapshot: {}
   record: {}
@@ -87,6 +88,7 @@ schema:
     quality: list(hd|sd)?
     audio: bool?
     siren_enabled: bool?
+    garage_enabled: bool?
     webrtc_profile: str?
     stream_linger: 'match(^\d+[smh]?$)?'
     lake_linger: 'match(^\d+[smh]?$)?'

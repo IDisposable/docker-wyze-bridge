@@ -312,8 +312,8 @@ func (s *Server) handleAPICameraAction(w http.ResponseWriter, r *http.Request) {
 		case "siren":
 			topic = "alarm"
 		}
-		if body.Property == "siren" && (s.cfg == nil || !s.cfg.SirenEnabled) {
-			writeJSONError(w, http.StatusForbidden, "siren is off; set SIREN_ENABLED=true to allow it")
+		if reason := s.blockedSetting(body.Property); reason != "" {
+			writeJSONError(w, http.StatusForbidden, reason)
 			return
 		}
 		if !camcmd.Known(body.Property) {
@@ -328,7 +328,7 @@ func (s *Server) handleAPICameraAction(w http.ResponseWriter, r *http.Request) {
 		published, err := s.setCameraProperty(cam, body.Property, body.Value)
 		if err != nil {
 			status := http.StatusBadGateway
-			if errors.Is(err, camcmd.ErrNoRoute) || errors.Is(err, camcmd.ErrGarageDongle) {
+			if errors.Is(err, camcmd.ErrNoRoute) || errors.Is(err, camcmd.ErrGarageDongle) || errors.Is(err, wyzeapi.ErrGarageMoving) {
 				status = http.StatusServiceUnavailable
 			}
 			writeJSONError(w, status, err.Error())

@@ -99,7 +99,11 @@ type Client struct {
 	pause     loginPause // guarded by reloginMu
 	limits    rateLimits
 	refused   refusedProps
-	bridgeVer string
+	// garageMoved is the time of the last door trigger by MAC. garageMu is
+	// held across the state read and the trigger.
+	garageMoved map[string]time.Time
+	garageMu    sync.Mutex
+	bridgeVer   string
 	// warnedMissingP2P holds the devices already logged at warn as
 	// missing P2P params, so the periodic discovery logs them at debug.
 	warnedMissingP2P map[string]bool

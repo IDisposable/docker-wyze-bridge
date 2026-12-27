@@ -58,6 +58,10 @@ func (c *Client) SetCameraControl(ctl cameraControl, sirenEnabled bool) {
 	}
 }
 
+// AllowGarageDoor permits set/garage_door. Default is off: the state of the
+// door is then a sensor only.
+func (c *Client) AllowGarageDoor(on bool) { c.garageDoor = on }
+
 // lakeControl controls a Lake camera through its live session. *lake.Remote
 // has it.
 type lakeControl interface {

@@ -72,6 +72,7 @@ type Cloud interface {
 	SetProperty(cam wyzeapi.CameraInfo, pid, pvalue string) error
 	RunAction(cam wyzeapi.CameraInfo, action string) error
 	SetDeviceSetting(cam wyzeapi.CameraInfo, name, value string) error
+	MoveGarageDoor(cam wyzeapi.CameraInfo, open bool) error
 }
 
 // Target is the camera a setting goes to.
@@ -445,6 +446,18 @@ func parseWord(raw string) (value, bool) {
 	}
 	v.publish = onOff(v, "on", "off")
 	return v, true
+}
+
+// parseDoor publishes that the door moves; the cloud state says when it is
+// there.
+func parseDoor(raw string) (value, bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "open":
+		return value{1, "opening"}, true
+	case "close":
+		return value{2, "closing"}, true
+	}
+	return value{}, false
 }
 
 func parseNightVision(raw string) (value, bool) {

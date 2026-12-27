@@ -1101,7 +1101,7 @@ POST /api/cameras/{name}/audio   body: {"enabled":true|false}; the same as the s
 POST /api/cameras/{name}/option  body: {"option":"auto_wake","value":"on"}; saved bridge option (5.8.3 precedence); "" = back to the configuration; 400 for an unknown option or value
 POST /api/cameras/{name}/record  body: {"action":"start"|"stop"} — toggles ffmpeg recorder
 POST /api/cameras/{name}/snapshot Force capture to SNAPSHOT_PATH
-POST /api/cameras/{name}/property body: {"property":"hor_flip","value":"on"}; camera-side setting through internal/camcmd (local first, then cloud; same as MQTT set topics; "alarm" = "siren", 403 without SIREN_ENABLED); mirrored to the MQTT state topic
+POST /api/cameras/{name}/property body: {"property":"hor_flip","value":"on"}; camera-side setting through internal/camcmd (local first, then cloud; same as MQTT set topics; "alarm" = "siren", 403 without SIREN_ENABLED; "garage_door" open or close, 403 without GARAGE_ENABLED); mirrored to the MQTT state topic
 GET  /api/cameras/{name}/settings {"settings":{"hor_flip":"off","night_vision":"auto","status_light":"on","bitrate":"120",...}}; K10020 read over the live TUTK session, no wake; 409 with no session, 501 for non-TUTK
 POST /api/cameras/{name}/stream   body: {"action":"start"|"stop"}; the same as MQTT state/set
 POST /api/cameras/{name}/power    body: {"state":"on"|"off"}; Wyze cloud power_on/power_off, then start/stop the stream; mirrored to MQTT power
@@ -1496,6 +1496,8 @@ FILTER_BLOCKS       bool     invert: listed cameras are excluded
 # ── Camera Defaults ───────────────────────────────────────────────────────────
 QUALITY             string   "hd" | "sd", default "hd"
 AUDIO               bool     default true; false adds audio=false to a TUTK camera's wyze:// URL, and a Lake session does not subscribe to audio
+SIREN_ENABLED       bool     allow the siren over REST, MQTT and the WebUI, default false
+GARAGE_ENABLED      bool     allow the garage door controller (HL_CGDC) over REST, MQTT and the WebUI, default false
 HA_STREAM_CAMERAS   bool     add-on only: a Generic Camera in HA per camera, with its RTSP stream, default false
 
 # ── LAN IP resolution (TUTK cameras; see 5.3.1) ───────────────────────────────

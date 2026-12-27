@@ -98,13 +98,13 @@ bridge (2026-12-19).
 
 No code and no test on a camera yet.
 A model can accept a setting that its hardware does not have, so each row needs a test on a camera.
-They are devicemgmt properties, except in row 9.
+They are devicemgmt properties.
+Rows 10 and 11 are skipped for 5.11.0, and row 12 is on hold.
 
 | Order | Setting | Models | Work |
 |---|---|---|---|
 | 7 | Light on at motion, and light on for a number of seconds | `HL_CAM4` | Medium. The other models have it. First find if the devicemgmt service takes commands for a V4 |
 | 8 | Warning sound at motion: on or off, tone and interval | `HL_CAM4`, `HL_BC`, `HL_CFL2` | Medium. The devicemgmt models have it. First find if that service takes commands for these |
-| 9 | Garage door cover in Home Assistant | V3, V3 Pro and V4 with the `HL_CGDC` | Medium. `garage_door_trigger`, state on `P1056` or `P1301`. It moves a door, so it needs a confirmation in the WebUI |
 | 10 | Doorbell quick reply and chime ring | `ME_DB1`, `GW_DBD`, `HL_DB2`, `WYZEDB3`; the chime also on other models | Medium. The numbers of the voices and tones are not known |
 | 11 | Ambient light | `LD_CFP`, `ME_WCO3` | Medium |
 | 12 | Motion zone | Lake models, `LD_CFP`, `AN_RSCW`, `GW_OG2`, `WYZEC1-JZ`, `WYZECP1_JEF` | Large. Needs a grid editor in the WebUI |

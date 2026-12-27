@@ -71,6 +71,11 @@ func (c *Client) handleSetCommand(_ paho.Client, msg paho.Message) {
 		Str("property", property).
 		Str("value", value).
 		Msg("MQTT command received")
+	if property == "garage_door" && msg.Retained() {
+		// The broker sends it again at each connect.
+		c.log.Warn().Str("cam", camName).Msg("a retained set/garage_door does not move the door; send it with no retain flag")
+		return
+	}
 	c.dispatchSet(camName, property, value)
 }
 
@@ -108,6 +113,12 @@ func (c *Client) dispatchSet(camName, property, value string) {
 			return
 		}
 		c.applySetting(camName, cam, "siren", "alarm", value)
+	case "garage_door":
+		if !c.garageDoor {
+			c.log.Warn().Str("cam", camName).Msg("set/garage_door ignored; set GARAGE_ENABLED=true to allow it")
+			return
+		}
+		c.applySetting(camName, cam, property, property, value)
 	case "take_photo",
 		"cruise_point", "cruise_points",
 		"rotary_action", "rotary_degree", "ptz_position", "reset_rotation":

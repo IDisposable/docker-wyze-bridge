@@ -33,6 +33,18 @@ func (s *Server) settingPaths(cam *camera.Camera, snap camera.Snapshot) camcmd.P
 	}
 }
 
+// blockedSetting gives the reason when the configuration does not allow
+// property, else "".
+func (s *Server) blockedSetting(property string) string {
+	switch {
+	case property == "siren" && (s.cfg == nil || !s.cfg.SirenEnabled):
+		return "siren is off; set SIREN_ENABLED=true to allow it"
+	case property == "garage_door" && (s.cfg == nil || !s.cfg.GarageEnabled):
+		return "the garage door is off; set GARAGE_ENABLED=true to allow it"
+	}
+	return ""
+}
+
 // settingsTabs lists the settings that the camera takes. A tab with none is
 // absent.
 func (s *Server) settingsTabs(snap camera.Snapshot, paths camcmd.Paths) []settingsTab {
@@ -42,7 +54,7 @@ func (s *Server) settingsTabs(snap camera.Snapshot, paths camcmd.Paths) []settin
 	for _, group := range camcmd.Groups {
 		tab := settingsTab{Name: group, Device: group == camcmd.Device, PTZ: ptz && group == camcmd.Pan}
 		for _, ctl := range camcmd.Controls {
-			if ctl.Group != group || !paths.Has(ctl.Property) || ctl.Property == "siren" && !s.cfg.SirenEnabled {
+			if ctl.Group != group || !paths.Has(ctl.Property) || s.blockedSetting(ctl.Property) != "" {
 				continue
 			}
 			tab.Controls = append(tab.Controls, settingsControl{ctl, ctl.Reported && paths.TUTK})

@@ -602,6 +602,7 @@ func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, 
 	ctl.SetStreams(camMgr.ControlStream)
 	ctl.SetInvert(camMgr.PTZInverter())
 	mqttClient.SetCameraControl(ctl, cfg.SirenEnabled)
+	mqttClient.AllowGarageDoor(cfg.GarageEnabled)
 	mqttClient.SetLakeControl(lakeRemote)
 	if cfg.GwellEnabled {
 		gwellCtl := gwellctl.New(cfg.GwellProxyPort(), apiClient.GetWaypoints)

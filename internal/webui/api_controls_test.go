@@ -52,6 +52,10 @@ func (f *fakeCloud) SetDeviceSetting(cam wyzeapi.CameraInfo, name, value string)
 	return f.SetProperty(cam, name, value)
 }
 
+func (f *fakeCloud) MoveGarageDoor(cam wyzeapi.CameraInfo, open bool) error {
+	return f.RunAction(cam, fmt.Sprintf("door open=%v", open))
+}
+
 func (f *fakeCloud) propCalls() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()

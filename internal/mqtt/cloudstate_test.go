@@ -3,6 +3,7 @@ package mqtt
 import (
 	"context"
 	"maps"
+	"strings"
 	"testing"
 
 	"github.com/rs/zerolog"
@@ -47,7 +48,7 @@ func TestPublishCloudProps(t *testing.T) {
 			"wyze/v4/notifications": "2", "wyze/v4/alarm": "off", "wyze/v4/spotlight": "on",
 		}},
 		{"garage dongle has no spotlight", wyzeapi.CameraInfo{Name: "garage", Model: "WYZE_CAKP2JFUS", Dongle: "HL_CGDC"}, map[string]string{
-			"wyze/garage/notifications": "2", "wyze/garage/alarm": "off",
+			"wyze/garage/notifications": "2", "wyze/garage/alarm": "off", "wyze/garage/garage_door": "open",
 		}},
 	}
 	for _, tt := range tests {
@@ -61,6 +62,36 @@ func TestPublishCloudProps(t *testing.T) {
 		if !maps.Equal(got, tt.want) {
 			t.Errorf("%s: published %v\nwant %v", tt.name, got, tt.want)
 		}
+	}
+}
+
+func TestGarageDoorState(t *testing.T) {
+	c, got := recordingClient()
+	cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "garage", MAC: "CCDD", Model: "WYZE_CAKP2JFUS", Dongle: "HL_CGDC"}, "hd", true, false)
+	for value, want := range map[string]string{"0": "closed", "2": "closed", "1": "open", "": ""} {
+		clear(got)
+		c.publishCloudProps(cam, map[string]string{"P1056": value})
+		if got["wyze/garage/garage_door"] != want {
+			t.Errorf("P1056 %q: %q, want %q", value, got["wyze/garage/garage_door"], want)
+		}
+	}
+	clear(got)
+	c.noteCloudSet("garage")
+	c.publishCloudProps(cam, map[string]string{"P1056": "1"})
+	if v, ok := got["wyze/garage/garage_door"]; ok {
+		t.Errorf("published %q while the door moves", v)
+	}
+
+	cover, sensor := "homeassistant/cover/CCDD_garage_door/config", "homeassistant/binary_sensor/CCDD_garage_door/config"
+	for _, on := range []bool{false, true} {
+		c.AllowGarageDoor(on)
+		c.PublishDiscovery(cam)
+		if (got[cover] != "") != on || (got[sensor] != "") == on {
+			t.Errorf("allowed %v: cover %q, sensor %q", on, got[cover], got[sensor])
+		}
+	}
+	if !strings.Contains(got[cover], `"payload_stop":null`) {
+		t.Errorf("the cover has a stop: %s", got[cover])
 	}
 }
 

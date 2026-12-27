@@ -121,6 +121,9 @@ services:
             # Siren MQTT (set/alarm) stays off until you opt in.
             # The command also flashes the status LED.
             # - SIREN_ENABLED=false
+            # Open and close the door of the Wyze garage door controller
+            # from the WebUI, REST and MQTT. Off until you opt in.
+            # - GARAGE_ENABLED=false
 
             # ── Camera filtering ─────────────────────────────────
             # Comma-separated. Default = allow-list mode (only
