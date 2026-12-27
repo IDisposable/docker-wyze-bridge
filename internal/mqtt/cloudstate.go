@@ -17,11 +17,13 @@ type cloudReader interface {
 	GetPropertyList(cam wyzeapi.CameraInfo) (map[string]string, error)
 	GetDeviceState(cam wyzeapi.CameraInfo) (*wyzeapi.DeviceState, error)
 	GetDeviceSettings(cam wyzeapi.CameraInfo) (map[string]string, error)
+	GetHardwareState(cam wyzeapi.CameraInfo) (*wyzeapi.HardwareState, error)
 }
 
 // cloudPollInterval is how often the cloud properties of each camera
 // are read. lightPollInterval is for a camera with a cloud light, to see
-// a light that motion turns on: the OG keeps it on for 30 s.
+// a light that motion turns on: the OG keeps it on for 30 s. It is also for
+// a garage door.
 // cloudPollDelay is the wait before the first read, so discovery and the
 // first connects go first. The cloud shows a command after about 3 s; for
 // cloudSettle after one, a read can give the old value.
@@ -35,7 +37,7 @@ const (
 // pollInterval is the time between the cloud reads of a camera. A battery
 // camera has the normal interval: it is not known if a read wakes it.
 func pollInterval(info wyzeapi.CameraInfo) time.Duration {
-	if info.ReportsMotionLight() && !info.HasBattery() {
+	if (info.ReportsMotionLight() || info.HasGarageDoor()) && !info.HasBattery() {
 		return lightPollInterval
 	}
 	return cloudPollInterval
@@ -106,20 +108,56 @@ func (c *Client) pollDue(ctx context.Context, reader cloudReader, cams []*camera
 			return
 		}
 
-		// The settings are a request of their own: Wyze can refuse one that
-		// the camera does not have, and the state must still come.
-		key := name + "/settings"
-		if cam.UsesTUTK() || !cam.GetInfo().HasCloudSetting("night_vision") || now.Before(due[key]) {
-			continue
-		}
-		due[key] = now.Add(cloudPollInterval - time.Second)
-		if err := c.pollSettings(reader, cam); err != nil {
-			c.log.Debug().Err(err).Str("cam", name).Msg("cloud settings read failed")
-			if wyzeapi.IsBackoff(err) {
-				return
+		// The settings and the hardware are requests of their own: Wyze can
+		// refuse one that the camera does not have, and the state must still
+		// come.
+		for _, extra := range []struct {
+			key  string
+			has  bool
+			poll func(cloudReader, *camera.Camera) error
+		}{
+			{"settings", !cam.UsesTUTK() && cam.GetInfo().HasCloudSettings(), c.pollSettings},
+			{"hardware", cam.GetInfo().HasHardwareState(), c.pollHardware},
+		} {
+			key := name + "/" + extra.key
+			if !extra.has || now.Before(due[key]) {
+				continue
+			}
+			due[key] = now.Add(cloudPollInterval - time.Second)
+			if err := extra.poll(reader, cam); err != nil {
+				c.log.Debug().Err(err).Str("cam", name).Msg("cloud " + extra.key + " read failed")
+				if wyzeapi.IsBackoff(err) {
+					return
+				}
 			}
 		}
 	}
+}
+
+// pollHardware reads and publishes the hardware state of cam.
+func (c *Client) pollHardware(reader cloudReader, cam *camera.Camera) error {
+	hw, err := reader.GetHardwareState(cam.GetInfo())
+	if err != nil {
+		return err
+	}
+	cam.SetHardware(hw)
+	pub := func(topic, payload string) {
+		c.publish(fmt.Sprintf("%s/%s/%s", c.topic, cam.Name(), topic), payload, true)
+	}
+	if hw.Charging != nil {
+		pub("charging", onOffWord(*hw.Charging))
+	}
+	if hw.Card != "" {
+		pub("sd_card", hw.Card)
+	}
+	for topic, n := range map[string]*int{
+		"power_source": hw.PowerSource, "sd_card_total": hw.CardTotal, "sd_card_used": hw.CardUsedPercent(),
+	} {
+		if n != nil {
+			pub(topic, strconv.Itoa(*n))
+		}
+	}
+	return nil
 }
 
 // pollSettings publishes the devicemgmt settings of a camera with no TUTK
@@ -188,7 +226,7 @@ func (c *Client) publishDeviceState(cam *camera.Camera, state *wyzeapi.DeviceSta
 	}
 	pub("power", state.Power, "on", "off")
 	if state.Power != nil {
-		cam.SetPower(onOffWord(*state.Power))
+		cam.ReadPower(onOffWord(*state.Power))
 	}
 	pub("notifications", state.Notifications, "1", "2")
 	if !cam.UsesTUTK() {
@@ -209,7 +247,8 @@ func (c *Client) publishDeviceState(cam *camera.Camera, state *wyzeapi.DeviceSta
 //	P1    notifications, 1 on, 0 off
 //	P1047 motion detection, 1 on, 0 off; P1029 on the Outdoor Cam
 //	P1049 siren, 1 on, 2 off
-//	P1056 light accessory, 1 on, 2 off; the garage door with HL_CGDC
+//	P1056 light accessory, 1 on, 2 off; the garage door with HL_CGDC, 1
+//	      open, 2 and 0 closed
 //	P1063 the V4's own light, 1 on, 2 off (tested)
 //
 // Motion detection comes from the cloud only for a camera with no TUTK
@@ -237,6 +276,14 @@ func (c *Client) publishCloudProps(cam *camera.Camera, props map[string]string) 
 	}
 	if v, ok := onOffWordProp(props[info.LightPID()]); ok {
 		pub("spotlight", v)
+	}
+	// While the door moves, the cloud can have the old state.
+	if info.HasGarageDoor() && !c.cloudSetSince(name, time.Now().Add(-wyzeapi.GarageMoveTime)) {
+		if open, ok := wyzeapi.GarageDoorOpen(props["P1056"]); ok && open {
+			pub("garage_door", "open")
+		} else if ok {
+			pub("garage_door", "closed")
+		}
 	}
 }
 

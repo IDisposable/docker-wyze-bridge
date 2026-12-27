@@ -6,7 +6,7 @@ description: >-
 slug: wyze_bridge
 url: https://github.com/IDisposable/docker-wyze-bridge
 image: ghcr.io/idisposable/docker-wyze-bridge-homeassistant
-version: 5.10.0
+version: 5.11.0
 stage: stable
 arch:
   - amd64
@@ -50,6 +50,7 @@ options:
     quality: hd
     audio: true
     siren_enabled: false
+    garage_enabled: false
     options: []
   snapshot: {}
   record: {}
@@ -86,6 +87,7 @@ schema:
     quality: list(hd|sd)?
     audio: bool?
     siren_enabled: bool?
+    garage_enabled: bool?
     webrtc_profile: str?
     stream_linger: 'match(^\d+[smh]?$)?'
     lake_linger: 'match(^\d+[smh]?$)?'
@@ -177,7 +179,6 @@ schema:
         is_gwell_p2p: bool?
         is_webrtc: bool?
         is_pan: bool?
-        is_doorbell: bool?
         port_sweep: bool?
         no_webrtc: bool?
         gwell_lenses: int(0,2)?

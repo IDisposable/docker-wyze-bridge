@@ -52,6 +52,10 @@ func (f *fakeCloud) SetDeviceSetting(cam wyzeapi.CameraInfo, name, value string)
 	return f.SetProperty(cam, name, value)
 }
 
+func (f *fakeCloud) MoveGarageDoor(cam wyzeapi.CameraInfo, open bool) error {
+	return f.RunAction(cam, fmt.Sprintf("door open=%v", open))
+}
+
 func (f *fakeCloud) propCalls() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -245,8 +249,8 @@ func TestRenderHEVC(t *testing.T) {
 	// A Lake camera sends H.265: its player knows it, and has the substream
 	// for a browser that does not play it.
 	srv, _ := testServer(t)
-	level := 87
-	srv.camMgr.InjectCamera("pan", camera.NewCamera(wyzeapi.CameraInfo{Name: "pan", Model: "ME_WCO3", MAC: "AABBCCDDEEFF", Battery: &level}, "hd", true, false))
+	level, charging, used := 87, true, 50
+	srv.camMgr.InjectCamera("pan", camera.NewCamera(wyzeapi.CameraInfo{Name: "pan", Model: "ME_WCO3", MAC: "AABBCCDDEEFF", Battery: &level, Charging: &charging, SDCard: "ready", SDCardUsed: &used}, "hd", true, false))
 	srv.camMgr.InjectCamera("den", camera.NewCamera(wyzeapi.CameraInfo{Name: "den", Model: "WYZE_CAKP2JFUS", MAC: "AABBCCDDEE01"}, "hd", true, false))
 	page := func(path string, h http.HandlerFunc) string {
 		w := httptest.NewRecorder()
@@ -268,11 +272,11 @@ func TestRenderHEVC(t *testing.T) {
 			}
 		}
 	}
-	if body := page("/camera/pan", srv.handleCameraPage); !strings.Contains(body, `id="hevc-hint" hidden`) || !strings.Contains(body, "<td>87%</td>") {
-		t.Error("the page has no H.265 hint or no battery level")
+	if body := page("/camera/pan", srv.handleCameraPage); !strings.Contains(body, `id="hevc-hint" hidden`) || !strings.Contains(body, "<td>87%, charging</td>") || !strings.Contains(body, "<td>ready, 50% used</td>") {
+		t.Error("the page has no H.265 hint, battery level or card")
 	}
-	if body := page("/camera/den", srv.handleCameraPage); strings.Contains(body, "hevc") || strings.Contains(body, "Battery") {
-		t.Error("H.265 or battery on the page of a V3")
+	if body := page("/camera/den", srv.handleCameraPage); strings.Contains(body, "hevc") || strings.Contains(body, "Battery") || strings.Contains(body, "<td>SD card<") {
+		t.Error("H.265, battery or card on the page of a V3")
 	}
 }
 

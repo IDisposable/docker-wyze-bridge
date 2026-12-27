@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/IDisposable/docker-wyze-bridge/internal/camcmd"
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/config"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
@@ -20,8 +21,6 @@ type fakeControl struct {
 	sirenOn     bool
 	sirenHit    bool
 	photo       int
-	cruiseOn    bool
-	cruiseHit   bool
 	action      string
 	degree      string
 	ptz         string
@@ -60,9 +59,8 @@ func (f *fakeControl) ResetRotation(context.Context, string) error {
 	f.reset++
 	return nil
 }
-func (f *fakeControl) SetPanCruise(_ context.Context, _ string, on bool) error {
-	f.cruiseHit = true
-	f.cruiseOn = on
+func (f *fakeControl) SetPanCruise(_ context.Context, cam string, on bool) error {
+	f.settings = append(f.settings, fmt.Sprintf("%s:pan_cruise=%v", cam, on))
 	return nil
 }
 func (f *fakeControl) GetCruisePoints(context.Context, string) ([]wyzectl.CruisePoint, error) {
@@ -167,12 +165,8 @@ func TestApplyTutkSet_PanAndPhoto(t *testing.T) {
 	c.applyTutkSet("pan", cam, "rotary_degree", "10,-5,30")
 	c.applyTutkSet("pan", cam, "ptz_position", "20,175")
 	c.applyTutkSet("pan", cam, "reset_rotation", "")
-	c.applyTutkSet("pan", cam, "pan_cruise", "on")
 	if ctl.photo != 1 || ctl.action != "1:40" || ctl.degree != "10,-5,30" || ctl.ptz != "20,175" || ctl.reset != 1 {
 		t.Fatalf("ctl = %+v", ctl)
-	}
-	if !ctl.cruiseHit || !ctl.cruiseOn {
-		t.Fatal("cruise not set")
 	}
 }
 
@@ -313,7 +307,12 @@ func (f *fakeLakeControl) Step(_ context.Context, cam string, dir wyzectl.Rotati
 	return nil
 }
 
-func (f *fakeLakeControl) GoToPoint(cam string, info wyzeapi.CameraInfo, n int) error {
+func (f *fakeLakeControl) Home(_ context.Context, cam string, info wyzeapi.CameraInfo) error {
+	f.calls = append(f.calls, fmt.Sprintf("%s %s home", cam, info.Model))
+	return nil
+}
+
+func (f *fakeLakeControl) GoToPoint(_ context.Context, cam string, info wyzeapi.CameraInfo, n int) error {
 	if n > 2 {
 		return errors.New("no such waypoint")
 	}
@@ -360,11 +359,11 @@ func TestLakePanCommands(t *testing.T) {
 	for _, cmd := range [][2]string{
 		{"rotary_action", "left,40"}, {"rotary_action", "sideways"},
 		{"cruise_point", "2"}, {"cruise_point", "3"}, {"cruise_point", "x"},
-		{"pan_cruise", "on"}, {"ptz_position", "20,175"},
+		{"ptz_position", "20,175"}, {"reset_rotation", ""},
 	} {
 		c.applyTutkSet("pan", cam, cmd[0], cmd[1])
 	}
-	want := []string{"pan step 1 15", "pan HL_PAN4 point 2"}
+	want := []string{"pan step 1 15", "pan HL_PAN4 point 2", "pan HL_PAN4 home"}
 	if !slices.Equal(l.calls, want) {
 		t.Errorf("calls %v, want %v", l.calls, want)
 	}
@@ -376,7 +375,54 @@ func TestLakePanCommands(t *testing.T) {
 	if published["homeassistant/select/AABB_cruise_point/config"] == "" {
 		t.Error("no cruise point select")
 	}
-	if published["homeassistant/switch/AABB_pan_cruise/config"] != "" {
-		t.Error("pan cruise switch on a Lake camera")
+	if published["homeassistant/button/AABB_reset_rotation/config"] == "" {
+		t.Error("no home button")
+	}
+	if published["homeassistant/switch/AABB_pan_cruise/config"] == "" || published["homeassistant/number/AABB_pan_speed/config"] == "" {
+		t.Error("no pan cruise switch or motor speed")
+	}
+}
+
+type fakeGwellControl struct {
+	camcmd.Gwell
+	fakeLakeControl
+}
+
+func (f *fakeGwellControl) SetNightVision(context.Context, string, int, wyzectl.NightVisionMode) error {
+	return nil
+}
+
+func TestGwellPanCommands(t *testing.T) {
+	c, published := recordingClient()
+	c.camMgr = camera.NewManager(&config.Config{}, nil, nil, zerolog.Nop())
+	g := &fakeGwellControl{}
+	c.SetGwellControl(g)
+	pan := camera.NewCamera(wyzeapi.CameraInfo{Name: "pan", MAC: "GW_PANOG_AABB", Model: "GW_PANOG"}, "hd", true, false)
+	og := camera.NewCamera(wyzeapi.CameraInfo{Name: "og", MAC: "GW_GC1_AABB", Model: "GW_GC1"}, "hd", true, false)
+	webrtc := camera.NewCamera(wyzeapi.CameraInfo{Name: "duo", MAC: "GW_DUO_AABB", Model: "GW_DUO"}, "hd", true, false)
+	webrtc.SetForceWebRTC(true)
+	for _, cmd := range [][2]string{
+		{"rotary_action", "up,40"}, {"rotary_action", "sideways"},
+		{"cruise_point", "2"}, {"ptz_position", "20,175"}, {"reset_rotation", ""},
+	} {
+		c.applyTutkSet("pan", pan, cmd[0], cmd[1])
+	}
+	c.applyTutkSet("og", og, "rotary_action", "left")
+	c.applyTutkSet("duo", webrtc, "rotary_action", "left")
+	if want := []string{"GW_PANOG_AABB step 3 15", "GW_PANOG_AABB GW_PANOG point 2", "GW_PANOG_AABB GW_PANOG home"}; !slices.Equal(g.calls, want) {
+		t.Errorf("calls %v, want %v", g.calls, want)
+	}
+	if len(published) != 1 || published["wyze/pan/cruise_point"] != "2" {
+		t.Errorf("published %v", published)
+	}
+
+	for cam, want := range map[*camera.Camera]bool{pan: true, og: false, webrtc: false} {
+		c.PublishDiscovery(cam)
+		mac := cam.GetInfo().MAC
+		for _, topic := range []string{"select/" + mac + "_cruise_point", "button/" + mac + "_reset_rotation"} {
+			if got := published["homeassistant/"+topic+"/config"] != ""; got != want {
+				t.Errorf("%s: %v, want %v", topic, got, want)
+			}
+		}
 	}
 }

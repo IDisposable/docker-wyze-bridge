@@ -47,6 +47,7 @@ type Client struct {
 	cloudSets    sync.Map // camera name to the time of the last set (cloudstate.go)
 	publishHook  func(topic, payload string, retained bool)
 	sirenEnabled bool
+	garageDoor   bool // set/garage_door is allowed
 	bridgeIP     string
 	rtspPort     int
 	apiPort      int

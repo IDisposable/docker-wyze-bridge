@@ -214,6 +214,9 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 	c.publishCloudDiscovery(name, mac, info, device)
 	paths := c.paths(cam, info)
 	c.publishSettings(name, mac, paths, device)
+	if info.HasGarageDoor() {
+		c.publishGarageDoor(name, mac, info.Nickname, device)
+	}
 
 	for topic, cfg := range c.healthDiscovery(name, mac, info.Nickname, device) {
 		c.publishDiscoveryConfig(topic, cfg)
@@ -222,8 +225,9 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 	// TUTK-only controls require a local IOCtrl session.
 	if !cam.UsesTUTK() {
 		c.publishCloudControls(name, mac, paths, device)
-		if info.IsLakeStreamer() && info.IsPanCam() {
+		if m, _ := c.liveMover(cam, info); m != nil {
 			c.publishCruisePoint(name, mac, info.Nickname, device)
+			c.publishHome(name, mac, info.Nickname+" Go Home", device)
 		}
 		return
 	}
@@ -235,7 +239,8 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 		c.publishNightTrigger(name, mac, info.Nickname, device)
 	}
 	if info.IsPanCam() {
-		c.publishPanControls(name, mac, info.Nickname, device)
+		c.publishCruisePoint(name, mac, info.Nickname, device)
+		c.publishHome(name, mac, info.Nickname+" Reset Rotation", device)
 	}
 }
 
@@ -292,7 +297,8 @@ func (c *Client) publishCloudControls(name, mac string, paths camcmd.Paths, devi
 
 // publishCloudDiscovery registers the entities that come from the Wyze
 // cloud: the notifications switch, the Wi-Fi sensors when the device list
-// has them, and the battery level of a battery camera.
+// has them, the battery level and charging state of a battery camera, and
+// the microSD card.
 func (c *Client) publishCloudDiscovery(name, mac string, info wyzeapi.CameraInfo, device map[string]any) {
 	topic := func(component, suffix string) string {
 		return fmt.Sprintf("%s/%s/%s_%s/config", c.dtopic, component, mac, suffix)
@@ -315,6 +321,43 @@ func (c *Client) publishCloudDiscovery(name, mac string, info wyzeapi.CameraInfo
 			"device_class":        "battery",
 			"unit_of_measurement": "%",
 			"state_class":         "measurement",
+			"entity_category":     "diagnostic",
+			"device":              device,
+		})
+	}
+	if info.ReportsCharging() {
+		c.publishDiscoveryConfig(topic("binary_sensor", "charging"), map[string]any{
+			"name":            info.Nickname + " Charging",
+			"unique_id":       "wyze_" + mac + "_charging",
+			"state_topic":     fmt.Sprintf("%s/%s/charging", c.topic, name),
+			"payload_on":      "on",
+			"payload_off":     "off",
+			"device_class":    "battery_charging",
+			"entity_category": "diagnostic",
+			"device":          device,
+		})
+	}
+	card, space := info.ReportsCard()
+	if card {
+		c.publishDiscoveryConfig(topic("sensor", "sd_card"), map[string]any{
+			"name":            info.Nickname + " SD Card",
+			"unique_id":       "wyze_" + mac + "_sd_card",
+			"state_topic":     fmt.Sprintf("%s/%s/sd_card", c.topic, name),
+			"device_class":    "enum",
+			"options":         wyzeapi.CardStates,
+			"icon":            "mdi:micro-sd",
+			"entity_category": "diagnostic",
+			"device":          device,
+		})
+	}
+	if space {
+		c.publishDiscoveryConfig(topic("sensor", "sd_card_used"), map[string]any{
+			"name":                info.Nickname + " SD Card Used",
+			"unique_id":           "wyze_" + mac + "_sd_card_used",
+			"state_topic":         fmt.Sprintf("%s/%s/sd_card_used", c.topic, name),
+			"unit_of_measurement": "%",
+			"state_class":         "measurement",
+			"icon":                "mdi:micro-sd",
 			"entity_category":     "diagnostic",
 			"device":              device,
 		})
@@ -480,38 +523,46 @@ func (c *Client) publishSiren(name, mac, nickname string, device map[string]any)
 	})
 }
 
-func (c *Client) publishPanControls(name, mac, nickname string, device map[string]any) {
-	avail := map[string]any{
+// publishGarageDoor registers the door as a cover, or as a sensor when
+// set/garage_door is not allowed. The door works with no stream, so it has no
+// availability topic.
+func (c *Client) publishGarageDoor(name, mac, nickname string, device map[string]any) {
+	topic := func(component string) string {
+		return fmt.Sprintf("%s/%s/%s_garage_door/config", c.dtopic, component, mac)
+	}
+	cfg := map[string]any{
+		"name":        nickname + " Garage Door",
+		"unique_id":   "wyze_" + mac + "_garage_door",
+		"state_topic": fmt.Sprintf("%s/%s/garage_door", c.topic, name),
+		"device":      device,
+	}
+	kind, other := "cover", "binary_sensor"
+	if c.garageDoor {
+		cfg["command_topic"] = fmt.Sprintf("%s/%s/set/garage_door", c.topic, name)
+		cfg["device_class"] = "garage"
+		cfg["payload_open"], cfg["payload_close"] = "open", "close"
+		cfg["payload_stop"] = nil // no stop button
+	} else {
+		kind, other = other, kind
+		cfg["device_class"] = "garage_door"
+		cfg["payload_on"], cfg["payload_off"] = "open", "closed"
+	}
+	c.publish(topic(other), "", true)
+	c.publishDiscoveryConfig(topic(kind), cfg)
+}
+
+// publishHome registers the button that sends a pan camera home.
+func (c *Client) publishHome(name, mac, label string, device map[string]any) {
+	c.publishDiscoveryConfig(fmt.Sprintf("%s/button/%s_reset_rotation/config", c.dtopic, mac), map[string]any{
+		"name":                  label,
+		"unique_id":             "wyze_" + mac + "_reset_rotation",
+		"command_topic":         fmt.Sprintf("%s/%s/set/reset_rotation", c.topic, name),
+		"payload_press":         "press",
 		"availability_topic":    fmt.Sprintf("%s/%s/state", c.topic, name),
 		"payload_available":     "connected",
 		"payload_not_available": "disconnected",
 		"device":                device,
-	}
-	for _, sw := range []struct {
-		suffix, label, state string
-	}{
-		{"pan_cruise", "Pan Cruise", "pan_cruise"},
-	} {
-		cfg := map[string]any{
-			"name":          nickname + " " + sw.label,
-			"unique_id":     "wyze_" + mac + "_" + sw.suffix,
-			"state_topic":   fmt.Sprintf("%s/%s/%s", c.topic, name, sw.state),
-			"command_topic": fmt.Sprintf("%s/%s/set/%s", c.topic, name, sw.state),
-			"payload_on":    "on",
-			"payload_off":   "off",
-		}
-		maps.Copy(cfg, avail)
-		c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_%s/config", c.dtopic, mac, sw.suffix), cfg)
-	}
-	c.publishCruisePoint(name, mac, nickname, device)
-	reset := map[string]any{
-		"name":          nickname + " Reset Rotation",
-		"unique_id":     "wyze_" + mac + "_reset_rotation",
-		"command_topic": fmt.Sprintf("%s/%s/set/reset_rotation", c.topic, name),
-		"payload_press": "press",
-	}
-	maps.Copy(reset, avail)
-	c.publishDiscoveryConfig(fmt.Sprintf("%s/button/%s_reset_rotation/config", c.dtopic, mac), reset)
+	})
 }
 
 // publishCruisePoint registers the select for the points that the Wyze app
@@ -563,6 +614,9 @@ func (c *Client) RemoveDiscovery(mac string) {
 		{"sensor", "_wifi"},
 		{"sensor", "_rssi"},
 		{"sensor", "_battery"},
+		{"binary_sensor", "_charging"},
+		{"sensor", "_sd_card"},
+		{"sensor", "_sd_card_used"},
 		{"button", "_snapshot"},
 		{"select", "_quality"},
 		{"select", "_night_vision"},
@@ -580,8 +634,9 @@ func (c *Client) RemoveDiscovery(mac string) {
 		{"switch", "_recording"},
 		{"switch", "_spotlight"},
 		{"siren", "_alarm"},
+		{"cover", "_garage_door"},
+		{"binary_sensor", "_garage_door"},
 		{"button", "_take_photo"},
-		{"switch", "_pan_cruise"},
 		{"light", "_bulb"},
 		{"select", "_cruise_point"},
 		{"button", "_reset_rotation"},

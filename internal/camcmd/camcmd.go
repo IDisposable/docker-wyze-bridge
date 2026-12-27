@@ -43,6 +43,7 @@ type Local interface {
 	SetBitrate(ctx context.Context, cam string, kbps int) error
 	SetFPS(ctx context.Context, cam string, fps int) error
 	SetMotionTracking(ctx context.Context, cam string, on bool) error
+	SetPanCruise(ctx context.Context, cam string, on bool) error
 	SetSwitch(ctx context.Context, cam, name string, on bool) error
 	SetPercent(ctx context.Context, cam, name string, v int) error
 	SetLight(ctx context.Context, cam string, info wyzectl.LightInfo) error
@@ -71,6 +72,7 @@ type Cloud interface {
 	SetProperty(cam wyzeapi.CameraInfo, pid, pvalue string) error
 	RunAction(cam wyzeapi.CameraInfo, action string) error
 	SetDeviceSetting(cam wyzeapi.CameraInfo, name, value string) error
+	MoveGarageDoor(cam wyzeapi.CameraInfo, open bool) error
 }
 
 // Target is the camera a setting goes to.
@@ -444,6 +446,18 @@ func parseWord(raw string) (value, bool) {
 	}
 	v.publish = onOff(v, "on", "off")
 	return v, true
+}
+
+// parseDoor publishes that the door moves; the cloud state says when it is
+// there.
+func parseDoor(raw string) (value, bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "open":
+		return value{1, "opening"}, true
+	case "close":
+		return value{2, "closing"}, true
+	}
+	return value{}, false
 }
 
 func parseNightVision(raw string) (value, bool) {

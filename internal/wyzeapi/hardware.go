@@ -1,0 +1,112 @@
+package wyzeapi
+
+import (
+	"slices"
+	"strconv"
+)
+
+// HardwareState is what the devicemgmt service says about the hardware of a
+// camera. nil is not reported.
+type HardwareState struct {
+	Charging *bool
+	// PowerSource is 0 to 4. The meaning of the numbers is not known.
+	PowerSource *int
+	// Card is the state of the microSD card, one of CardStates; "" is not
+	// reported.
+	Card string
+	// CardTotal and CardUsed are the space of the card. The unit is not
+	// known.
+	CardTotal, CardUsed *int
+}
+
+// CardStates are the values of HardwareState.Card.
+var CardStates = []string{"ready", "none", "error", "formatting"}
+
+// cardWords are the words of the devicemgmt service, and the numbers of
+// sd-card-status, for each of CardStates.
+var cardWords = map[string]string{
+	"available": "ready", "noexisten": "none", "pop": "none", "abnormal": "error", "format": "formatting",
+	"1": "ready", "2": "none", "3": "error", "4": "formatting",
+}
+
+// CardUsedPercent is the used part of the card; nil is not known.
+func (h *HardwareState) CardUsedPercent() *int {
+	if h.Card != "ready" || h.CardTotal == nil || h.CardUsed == nil || *h.CardTotal <= 0 || *h.CardUsed < 0 {
+		return nil
+	}
+	percent := min(100, int(int64(*h.CardUsed)*100/int64(*h.CardTotal)))
+	return &percent
+}
+
+// cardProps are the property groups that show the microSD card of a model.
+type cardProps int
+
+const (
+	cardSpace  cardProps = 1 << iota // memory-card-management: state and space
+	cardStatus                       // sd-card: state
+)
+
+var (
+	propCharging    = deviceProp{"battery", "charging-status"}
+	propPowerSource = deviceProp{"battery", "power-source"}
+	propCardState   = deviceProp{"memory-card-management", "storage-status"}
+	propCardTotal   = deviceProp{"memory-card-management", "storage-total-space"}
+	propCardUsed    = deviceProp{"memory-card-management", "storage-used-space"}
+	propCardStatus  = deviceProp{"sd-card", "sd-card-status"}
+)
+
+func hardwareProps(model string) []deviceProp {
+	spec := deviceMgmtModels[model]
+	var props []deviceProp
+	if spec.battery != 0 {
+		props = append(props, propCharging, propPowerSource)
+	}
+	if spec.card&cardSpace != 0 {
+		props = append(props, propCardState, propCardTotal, propCardUsed)
+	}
+	if spec.card&cardStatus != 0 {
+		props = append(props, propCardStatus)
+	}
+	return props
+}
+
+// HasHardwareState says whether GetHardwareState reads something for the
+// camera.
+func (c CameraInfo) HasHardwareState() bool { return len(hardwareProps(c.Model)) > 0 }
+
+// ReportsCharging says whether the camera's hardware state has Charging.
+func (c CameraInfo) ReportsCharging() bool {
+	return slices.Contains(hardwareProps(c.Model), propCharging)
+}
+
+// ReportsCard says whether the camera's hardware state has Card, and with
+// its space.
+func (c CameraInfo) ReportsCard() (card, space bool) {
+	props := deviceMgmtModels[c.Model].card
+	return props != 0, props&cardSpace != 0
+}
+
+// GetHardwareState reads the HardwareState of a devicemgmt camera.
+func (c *Client) GetHardwareState(cam CameraInfo) (*HardwareState, error) {
+	props := hardwareProps(cam.Model)
+	if len(props) == 0 {
+		return nil, ErrNotSupported
+	}
+	got, err := c.readProps(cam, props, nil)
+	if err != nil {
+		return nil, err
+	}
+	hw := &HardwareState{
+		Charging:    optBool(got[propCharging]),
+		PowerSource: asInt(got[propPowerSource]),
+		CardTotal:   asInt(got[propCardTotal]),
+		CardUsed:    asInt(got[propCardUsed]),
+	}
+	if word, ok := got[propCardState].(string); ok {
+		hw.Card = cardWords[word]
+	}
+	if n := asInt(got[propCardStatus]); hw.Card == "" && n != nil {
+		hw.Card = cardWords[strconv.Itoa(*n)]
+	}
+	return hw, nil
+}

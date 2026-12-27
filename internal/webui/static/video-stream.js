@@ -73,7 +73,9 @@
 //
 // H.265 cameras. A player with data-hevc has an H.265 stream. A browser
 // that cannot play it gives a black picture and no error, so the player
-// takes the data-h264 stream instead, or shows the hint on the page.
+// takes the data-h264 stream instead, or shows the hint on the page. A
+// browser can also say that it plays H.265 and then show no picture: the
+// player does the same HEVC_WAIT_MS after the first video data.
 // NOTE: docker/Dockerfile overwrites video-rtc.js with upstream go2rtc's
 // vanilla copy at build time, so video-stream.js must only import VideoRTC
 // from ./video-rtc.js and keep all bridge-side fixes in this subclass.
@@ -87,6 +89,7 @@ const CHECK_MS = 5000;         // how often the watchdog looks
 const DIAL_MAX_MS = 90000;     // longest wait for a first picture without an error
 const DECODE_MAX = 3;          // this many decode errors stop MSE
 const DECODE_WINDOW_MS = 60000; // ...when they come within this time
+const HEVC_WAIT_MS = 15000;    // H.265 data but no picture for this long → H.264
 const HOLE_MS = 750;           // stuck this long with data buffered → skip the hole
 const HOLE_AHEAD = 1.0;        // ...when at least this many seconds are buffered
 const HOLE_LAND = 0.5;         // land this far short of the newest data
@@ -280,12 +283,36 @@ if (typeof customElements !== 'undefined' && !customElements.get('video-rtc')) {
         // does not play the camera's H.265.
         playableSrc(src) {
             if (!this.hasAttribute('data-hevc')) return src;
-            if (playsHEVC(this.mode, window, document.createElement('video'))) return src;
+            if (!this.hevcFailed && playsHEVC(this.mode, window, document.createElement('video'))) return src;
             const h264 = this.getAttribute('data-h264');
             if (h264) return h264;
             const hint = document.getElementById('hevc-hint');
             if (hint) hint.hidden = false;
             return src;
+        }
+
+        // hevcStuck reports an H.265 player that gets video data but shows
+        // no picture. The clock can still move, with the sound.
+        hevcStuck(now) {
+            if (this.hevcFailed || !this.mediaAt || !this.video || !this.hasAttribute('data-hevc')) return false;
+            if (document.hidden || this.video.paused) {
+                this.mediaAt = now;
+                return false;
+            }
+            const q = this.video.getVideoPlaybackQuality && this.video.getVideoPlaybackQuality();
+            if (q ? q.totalVideoFrames > 0 : this.played) return false;
+            return now - this.mediaAt >= HEVC_WAIT_MS;
+        }
+
+        // dropHEVC changes to the H.264 stream, or shows the hint and goes
+        // on with H.265.
+        dropHEVC() {
+            this.hevcFailed = true;
+            const src = this.getAttribute('src');
+            const next = this.playableSrc(src);
+            if (next === src) return;
+            this.src = next;
+            this.reconnect();
         }
 
         oninit() {
@@ -316,6 +343,11 @@ if (typeof customElements !== 'undefined' && !customElements.get('video-rtc')) {
             this.decodeErrors.push(now);
             const safari = isSafariBrowser(navigator.userAgent);
             if (!safari && this.decodeErrors.length < DECODE_MAX) return;
+            if (this.hasAttribute('data-hevc') && !this.hevcFailed) {
+                this.decodeErrors = [];
+                this.dropHEVC();
+                return;
+            }
             this.mode = fallbackModeOnDecodeError(this.mode, safari);
         }
 
@@ -405,7 +437,10 @@ if (typeof customElements !== 'undefined' && !customElements.get('video-rtc')) {
                 let buf = new Uint8Array(MSE_BUF_INIT);
                 let bufLen = 0;
 
+                let header = true; // the first message has no video
                 this.ondata = data => {
+                    if (!header && !this.mediaAt) this.mediaAt = Date.now();
+                    header = false;
                     if (sb.updating || bufLen > 0) {
                         const b = new Uint8Array(data);
                         const need = bufLen + b.byteLength;
@@ -462,6 +497,7 @@ if (typeof customElements !== 'undefined' && !customElements.get('video-rtc')) {
                 this.connectAt = now;
                 if (!this.firstDialAt) this.firstDialAt = now;
                 this.played = false;
+                this.mediaAt = 0;
                 this.dialErrorAt = 0;
             }
             return started;
@@ -539,7 +575,9 @@ if (typeof customElements !== 'undefined' && !customElements.get('video-rtc')) {
     setInterval(() => {
         const now = Date.now();
         document.querySelectorAll('video-rtc').forEach(el => {
-            if (typeof el.stalled === 'function' && el.stalled(now)) queueRestart(el);
+            if (typeof el.stalled !== 'function') return;
+            if (el.hevcStuck(now)) el.dropHEVC();
+            else if (el.stalled(now)) queueRestart(el);
         });
     }, CHECK_MS);
 

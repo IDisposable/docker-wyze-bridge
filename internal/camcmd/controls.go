@@ -32,6 +32,8 @@ func (p Paths) Has(property string) bool {
 		return info.HasLight()
 	case "siren":
 		return p.TUTK || info.HasLakeSiren() || p.Cloud && info.HasCloudSiren()
+	case "garage_door":
+		return p.Cloud && info.HasGarageDoor()
 	case "spotlight_brightness":
 		if p.Cloud && info.Model == "HL_CAM4" {
 			return true
@@ -51,9 +53,10 @@ func (s setting) hasLocal(info wyzeapi.CameraInfo) bool {
 }
 
 // Groups are the tabs of the settings panel, in order.
-var Groups = []string{Picture, Motion, Light, Device}
+var Groups = []string{Pan, Picture, Motion, Light, Device}
 
 const (
+	Pan     = "Pan / Tilt"
 	Picture = "Picture"
 	Motion  = "Detection"
 	Light   = "Light"
@@ -75,7 +78,8 @@ type Control struct {
 	Unit                   string
 	Color                  bool // #rrggbb
 	// Icon is for the Home Assistant entity of a setting that needs no
-	// special entity; "" is one that the mqtt package builds itself.
+	// special entity; "" is one that the mqtt package builds itself, or that
+	// has none.
 	Icon string
 	// Reported: only a TUTK camera that reports the setting has it.
 	Reported bool
@@ -88,12 +92,25 @@ func (c Control) Switch() bool {
 
 var onOffOptions = []Option{{Value: "on", Label: "On"}, {Value: "off", Label: "Off"}}
 
+// lightTimes are the seconds that each camera with motion_light_time takes.
+var lightTimes = []Option{{Value: "15", Label: "15 s"}, {Value: "30", Label: "30 s"}, {Value: "60", Label: "1 min"},
+	{Value: "180", Label: "3 min"}, {Value: "300", Label: "5 min"}}
+
+var (
+	warningTones     = []Option{{Value: "voice", Label: "Voice"}, {Value: "tone", Label: "Tone"}}
+	warningIntervals = []Option{{Value: "10", Label: "10 s"}, {Value: "30", Label: "30 s"}, {Value: "60", Label: "1 min"},
+		{Value: "once", Label: "Once"}}
+)
+
 // motionLevels is the highest motion_level. The camera counts from 0, the
 // highest, down to the lowest.
 const motionLevels = 5
 
 // Controls are the settings of a camera in the order of the panel.
 var Controls = []Control{
+	{Property: "pan_cruise", Label: "Pan cruise", Group: Pan, Options: onOffOptions, Icon: "mdi:pan-horizontal"},
+	{Property: "pan_speed", Label: "Motor speed", Group: Pan, Min: 1, Max: 3, Icon: "mdi:speedometer"},
+
 	{Property: "night_vision", Label: "Night vision", Group: Picture, Options: []Option{
 		{Value: "auto", Label: "Auto"}, {Value: "on", Label: "On"}, {Value: "off", Label: "Off"}}},
 	{Property: "night_trigger", Label: "Auto turns on at", Group: Picture, Reported: true, Options: []Option{
@@ -120,11 +137,19 @@ var Controls = []Control{
 	{Property: "motion_tracking", Label: "Motion tracking", Group: Motion, Options: onOffOptions, Icon: "mdi:radar"},
 	{Property: "sound_detection", Label: "Sound detection", Group: Motion, Options: onOffOptions, Icon: "mdi:ear-hearing"},
 	{Property: "sound_sensitivity", Label: "Sound sensitivity", Group: Motion, Min: 1, Max: 100, Unit: "%", Icon: "mdi:volume-vibrate"},
+	{Property: "warning_sound", Label: "Warning sound at motion", Group: Motion, Options: onOffOptions, Icon: "mdi:bullhorn"},
+	{Property: "warning_tone", Label: "Warning type", Group: Motion, Options: warningTones, Icon: "mdi:bullhorn"},
+	{Property: "warning_interval", Label: "Warning interval", Group: Motion, Options: warningIntervals, Icon: "mdi:timer-outline"},
 	{Property: "notifications", Label: "Notifications", Group: Motion, Options: onOffOptions},
 
 	{Property: "spotlight", Label: "Spotlight", Group: Light, Options: onOffOptions},
 	{Property: "spotlight_brightness", Label: "Spotlight brightness", Group: Light, Min: 1, Max: 100, Unit: "%", Icon: "mdi:brightness-6"},
 	{Property: "siren_light", Label: "Flash with the siren", Group: Light, Options: onOffOptions, Icon: "mdi:alarm-light"},
+	{Property: "motion_light", Label: "Light on at motion", Group: Light, Options: onOffOptions, Icon: "mdi:motion-sensor"},
+	{Property: "motion_light_time", Label: "Light time at motion", Group: Light, Options: lightTimes, Icon: "mdi:timer-outline"},
+	{Property: "light_for", Label: "Light on for", Group: Light, Min: 1, Max: 900, Unit: "s"},
+	{Property: "ambient_light", Label: "Ambient light", Group: Light, Options: onOffOptions, Icon: "mdi:wall-sconce-flat"},
+	{Property: "ambient_brightness", Label: "Ambient brightness", Group: Light, Min: 1, Max: 100, Unit: "%", Icon: "mdi:brightness-5"},
 	{Property: "bulb", Label: "Bulb", Group: Light, Options: onOffOptions},
 	{Property: "bulb_brightness", Label: "Bulb brightness", Group: Light, Min: 1, Max: 100, Unit: "%"},
 	{Property: "bulb_temperature", Label: "Bulb white", Group: Light, Min: 2700, Max: 6500, Step: 100, Unit: "K"},
@@ -136,6 +161,9 @@ var Controls = []Control{
 	{Property: "power_saving", Label: "Power saving", Group: Device, Options: onOffOptions, Icon: "mdi:leaf"},
 	{Property: "siren", Label: "Siren", Group: Device, Options: []Option{
 		{Value: "on", Label: "On", Confirm: "Sound the siren?"}, {Value: "off", Label: "Off"}}},
+	{Property: "garage_door", Label: "Garage door", Group: Device, Options: []Option{
+		{Value: "open", Label: "Open", Confirm: "Open the garage door?"},
+		{Value: "close", Label: "Close", Confirm: "Close the garage door? Make sure that nothing is in its way."}}},
 }
 
 // lightSetting says whether the property is of the camera's own light.
@@ -161,6 +189,11 @@ func init() {
 			local: func(ctx context.Context, l Local, cam string, v value) error {
 				return l.SetMotionTracking(ctx, cam, v.n == 1)
 			}},
+		"pan_cruise": {parse: parseWord, models: panModels,
+			local: func(ctx context.Context, l Local, cam string, v value) error {
+				return l.SetPanCruise(ctx, cam, v.n == 1)
+			}},
+		"pan_speed": {parse: parseNumber(1, 3)},
 		"spotlight_brightness": {
 			parse:  parseNumber(1, 100),
 			models: integratedLight,
@@ -188,6 +221,17 @@ func init() {
 		"bulb_color":       {parse: parseColor},
 		"speaker_volume":   {parse: parseNumber(0, 100)},
 		"power_saving":     {parse: parseWord},
+
+		"motion_light":       {parse: parseWord},
+		"motion_light_time":  {parse: parseOption(lightTimes)},
+		"light_for":          {parse: parseNumber(1, 900)},
+		"ambient_light":      {parse: parseWord},
+		"ambient_brightness": {parse: parseNumber(1, 100)},
+		"garage_door": {parse: parseDoor,
+			cloud: func(c Cloud, info wyzeapi.CameraInfo, v value) error { return c.MoveGarageDoor(info, v.n == 1) }},
+		"warning_sound":    {parse: parseWord},
+		"warning_tone":     {parse: parseOption(warningTones)},
+		"warning_interval": {parse: parseOption(warningIntervals)},
 	} {
 		settings[name] = spec
 	}
@@ -227,6 +271,14 @@ func newAlarms(model string) bool {
 func integratedLight(model string) bool { return model == "HL_CFL2" || model == "HL_BC" }
 
 func panModels(model string) bool { return wyzeapi.CameraInfo{Model: model}.IsPanCam() }
+
+// parseOption takes the value of one of options.
+func parseOption(options []Option) func(string) (value, bool) {
+	return func(raw string) (value, bool) {
+		word := strings.ToLower(strings.TrimSpace(raw))
+		return value{publish: word}, slices.ContainsFunc(options, func(o Option) bool { return o.Value == word })
+	}
+}
 
 var colorPattern = regexp.MustCompile(`^#[0-9a-f]{6}$`)
 

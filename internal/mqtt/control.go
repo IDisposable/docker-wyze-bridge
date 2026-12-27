@@ -23,7 +23,6 @@ type cameraControl interface {
 	RotateByDegree(ctx context.Context, cam string, hDeg, vDeg int16, speed uint8) error
 	SetPTZPosition(ctx context.Context, cam string, vertical uint8, horizontal uint16) error
 	ResetRotation(ctx context.Context, cam string) error
-	SetPanCruise(ctx context.Context, cam string, on bool) error
 	GetCruisePoints(ctx context.Context, cam string) ([]wyzectl.CruisePoint, error)
 	SetCruisePoints(ctx context.Context, cam string, points []wyzectl.CruisePoint) error
 }
@@ -59,12 +58,23 @@ func (c *Client) SetCameraControl(ctl cameraControl, sirenEnabled bool) {
 	}
 }
 
+// AllowGarageDoor permits set/garage_door. Default is off: the state of the
+// door is then a sensor only.
+func (c *Client) AllowGarageDoor(on bool) { c.garageDoor = on }
+
 // lakeControl controls a Lake camera through its live session. *lake.Remote
 // has it.
 type lakeControl interface {
 	camcmd.Lake
-	Step(ctx context.Context, cam string, dir wyzectl.RotationDirection, deg int) error
-	GoToPoint(cam string, info wyzeapi.CameraInfo, n int) error
+	liveMover
+}
+
+// liveMover turns a camera through its live session. id is the camera name
+// for Lake and the MAC for Gwell. *lake.Remote and *gwellctl.Client have it.
+type liveMover interface {
+	Step(ctx context.Context, id string, dir wyzectl.RotationDirection, deg int) error
+	GoToPoint(ctx context.Context, id string, info wyzeapi.CameraInfo, n int) error
+	Home(ctx context.Context, id string, info wyzeapi.CameraInfo) error
 }
 
 // SetLakeControl attaches the pan/tilt and the siren of the Lake cameras.
@@ -75,12 +85,27 @@ func (c *Client) SetLakeControl(l lakeControl) {
 	}
 }
 
-// lakeStepDegrees is how far rotary_action turns a Lake camera. A move with
-// no end would run to the travel limit.
-const lakeStepDegrees = 15
+// liveStepDegrees is how far rotary_action turns a Lake or Gwell camera. A
+// move with no end would run to the travel limit.
+const liveStepDegrees = 15
 
-// applyLakeSet runs the pan/tilt commands that a Lake camera takes.
-func (c *Client) applyLakeSet(ctx context.Context, camName string, info wyzeapi.CameraInfo, property, raw string) {
+// liveMover gives the mover of a Lake or Gwell pan camera and its id there,
+// or nil.
+func (c *Client) liveMover(cam *camera.Camera, info wyzeapi.CameraInfo) (liveMover, string) {
+	if !info.IsPanCam() {
+		return nil, ""
+	}
+	if info.IsLakeStreamer() && c.lake != nil {
+		return c.lake, cam.Name()
+	}
+	if m, ok := c.gwell.(liveMover); ok && cam.UsesGwell() {
+		return m, info.MAC
+	}
+	return nil, ""
+}
+
+// applyLiveSet runs the pan/tilt commands that a Lake or Gwell camera takes.
+func (c *Client) applyLiveSet(ctx context.Context, camName string, info wyzeapi.CameraInfo, m liveMover, id, property, raw string) {
 	var err error
 	switch property {
 	case "rotary_action":
@@ -89,26 +114,28 @@ func (c *Client) applyLakeSet(ctx context.Context, camName string, info wyzeapi.
 			c.rejectPayload(camName, property, raw)
 			return
 		}
-		err = c.lake.Step(ctx, camName, dir, lakeStepDegrees)
+		err = m.Step(ctx, id, dir, liveStepDegrees)
 	case "cruise_point":
 		n, convErr := strconv.Atoi(strings.TrimSpace(raw))
 		if convErr != nil || n < 1 {
 			c.rejectPayload(camName, property, raw)
 			return
 		}
-		if err = c.lake.GoToPoint(camName, info, n); err == nil {
+		if err = m.GoToPoint(ctx, id, info, n); err == nil {
 			c.publish(fmt.Sprintf("%s/%s/cruise_point", c.topic, camName), strconv.Itoa(n), true)
 		}
+	case "reset_rotation":
+		err = m.Home(ctx, id, info)
 	default:
-		c.log.Warn().Str("cam", camName).Str("property", property).Msg("a Lake camera does not take this command")
+		c.log.Warn().Str("cam", camName).Str("property", property).Msg("this camera does not take this command")
 		return
 	}
 	if err != nil {
-		c.log.Warn().Err(err).Str("cam", camName).Str("property", property).Msg("Lake pan/tilt failed")
+		c.log.Warn().Err(err).Str("cam", camName).Str("property", property).Msg("pan/tilt failed")
 	}
 }
 
-// SetGwellControl attaches gwell-proxy's settings control.
+// SetGwellControl attaches gwell-proxy's settings and pan/tilt control.
 func (c *Client) SetGwellControl(g camcmd.Gwell) {
 	c.gwell = g
 	if c.cmd != nil {
@@ -152,8 +179,8 @@ func (c *Client) applyTutkSet(camName string, cam *camera.Camera, property, raw 
 		ctx = context.Background()
 	}
 	info := cam.GetInfo()
-	if c.lake != nil && info.IsLakeStreamer() && info.IsPanCam() {
-		c.applyLakeSet(ctx, camName, info, property, raw)
+	if m, id := c.liveMover(cam, info); m != nil {
+		c.applyLiveSet(ctx, camName, info, m, id, property, raw)
 		return
 	}
 	if c.ctl == nil {
@@ -169,20 +196,6 @@ func (c *Client) applyTutkSet(camName string, cam *camera.Camera, property, raw 
 	switch property {
 	case "take_photo":
 		err = c.ctl.TakePhoto(ctx, camName)
-	case "pan_cruise":
-		if !info.IsPanCam() {
-			c.log.Warn().Str("cam", camName).Msg("pan_cruise is only for pan cameras")
-			return
-		}
-		on, ok := parseOnOff(raw)
-		if !ok {
-			c.rejectPayload(camName, property, raw)
-			return
-		}
-		err = c.ctl.SetPanCruise(ctx, camName, on)
-		if err == nil {
-			c.publish(fmt.Sprintf("%s/%s/pan_cruise", c.topic, camName), onOffWord(on), true)
-		}
 	case "cruise_point":
 		if !info.IsPanCam() {
 			c.log.Warn().Str("cam", camName).Msg("cruise_point is only for pan cameras")

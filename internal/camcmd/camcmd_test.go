@@ -48,6 +48,9 @@ func (f *fakeLocal) SetSpotlight(_ context.Context, cam string, on bool) error {
 func (f *fakeLocal) SetMotionTracking(_ context.Context, cam string, on bool) error {
 	return f.hit(fmt.Sprintf("%s:motion_tracking=%v", cam, on))
 }
+func (f *fakeLocal) SetPanCruise(_ context.Context, cam string, on bool) error {
+	return f.hit(fmt.Sprintf("%s:pan_cruise=%v", cam, on))
+}
 func (f *fakeLocal) SetSwitch(_ context.Context, cam, name string, on bool) error {
 	return f.hit(fmt.Sprintf("%s:%s=%v", cam, name, on))
 }
@@ -97,6 +100,47 @@ func (f *fakeCloud) RunAction(_ wyzeapi.CameraInfo, action string) error {
 func (f *fakeCloud) SetDeviceSetting(_ wyzeapi.CameraInfo, name, value string) error {
 	f.calls = append(f.calls, name+"="+value)
 	return f.fail
+}
+
+func (f *fakeCloud) MoveGarageDoor(cam wyzeapi.CameraInfo, open bool) error {
+	if !cam.HasGarageDoor() {
+		return wyzeapi.ErrNotSupported
+	}
+	f.calls = append(f.calls, fmt.Sprintf("door open=%v", open))
+	return f.fail
+}
+
+func TestGarageDoor(t *testing.T) {
+	cloud := &fakeCloud{}
+	s := &Sender{Cloud: cloud}
+	door := Target{Name: "garage", Info: wyzeapi.CameraInfo{Model: "WYZE_CAKP2JFUS", Dongle: "HL_CGDC"}, TUTK: true}
+	for raw, want := range map[string]string{"open": "opening", " CLOSE ": "closing"} {
+		if got, err := send(t, s, door, "garage_door", raw); err != nil || !slices.Equal(got, []string{want}) {
+			t.Errorf("%q: published %v, %v", raw, got, err)
+		}
+	}
+	slices.Sort(cloud.calls)
+	if !slices.Equal(cloud.calls, []string{"door open=false", "door open=true"}) {
+		t.Errorf("calls %v", cloud.calls)
+	}
+	for _, raw := range []string{"stop", "on", "1", ""} {
+		if _, err := send(t, s, door, "garage_door", raw); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%q: %v", raw, err)
+		}
+	}
+	if _, err := send(t, s, tutk, "garage_door", "open"); !errors.Is(err, ErrNoRoute) {
+		t.Errorf("no controller: %v", err)
+	}
+	cloud.fail = wyzeapi.ErrGarageMoving
+	if got, err := send(t, s, door, "garage_door", "open"); !errors.Is(err, wyzeapi.ErrGarageMoving) || got != nil {
+		t.Errorf("moving: published %v, %v", got, err)
+	}
+	if p := (Paths{Info: door.Info, TUTK: true}); p.Has("garage_door") {
+		t.Error("the door needs the cloud")
+	}
+	if !(Paths{Info: door.Info, Cloud: true}).Has("garage_door") {
+		t.Error("no garage_door")
+	}
 }
 
 func send(t *testing.T, s *Sender, tgt Target, prop, raw string) ([]string, error) {
@@ -476,7 +520,7 @@ func TestGwellValues(t *testing.T) {
 	for model, want := range map[string]map[string]string{
 		"GW_BE1": {"night_vision": "on", "wdr": "on", "motion_level": "4"},
 		"GW_GC1": {"night_vision": "on", "night_trigger": "dusk", "irled": "off", "motion_sensitivity": "1"},
-		"GW_GC2": {},
+		"GW_NEW": {},
 	} {
 		if got := GwellValues(wyzeapi.CameraInfo{Model: model}, read); !maps.Equal(got, want) {
 			t.Errorf("%s: %v, want %v", model, got, want)

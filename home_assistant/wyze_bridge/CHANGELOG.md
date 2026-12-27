@@ -1,5 +1,125 @@
 # Changelog
 
+## 5.11.0
+
+The go2rtc fork pin stays at `0cc34d1`, the same as 5.10.0.
+
+**Changes**
+
+- **Charging state of a battery camera**: the Solar Cam Pan, the Battery Video
+	Doorbell, the Battery Cam Solar, the Battery Cam Pro and the Doorbell Duo
+	now show it on the camera's page and as a **Charging** sensor in Home
+	Assistant. MQTT also has the number of the power source
+	(`power_source`). We do not know the meaning of the numbers; tell us what
+	yours shows on the battery, on wires and on a solar panel. Not tested on a
+	real camera yet.
+- **microSD card state**: the Lake cameras (Pan v4, Bulb Cam Pan, Solar Cam Pan,
+	Battery Video Doorbell and others), the Battery Cam Pro, the Floodlight Pro
+	and the `GW_` cameras but the Doorbell Pro now show if the card is ready, has
+	a fault or is not there, and most of them the used space in percent. It is on
+	the camera's page, in MQTT (`sd_card`, `sd_card_used`) and in Home Assistant
+	(**SD Card**, **SD Card Used**). Not tested on a real camera yet.
+- **More settings for the newer cameras**: wide dynamic range on the Solar Cam
+	Pan, Battery Video Doorbell, Bulb Cam 2 and Battery Cam Pro; the dusk or dark
+	start of night vision on the Solar Cam Pan and Bulb Cam 2; sound detection on
+	the Solar Cam Pan and Pan v4; sound sensitivity on the Solar Cam Pan; and the
+	speaker volume on the Bulb Cam 2. Not tested on a real camera yet.
+- **Pan cruise and motor speed for the newer pan cameras**: the Pan v4, Bulb Cam
+	Pan, Solar Cam Pan and Cam Pan Lite have a **Pan cruise** switch and a **Motor
+	speed** from 1 to 3, on the camera's page, in MQTT and in Home Assistant. The
+	Cam Pan Lite also has **Motion tracking**. Not tested on a real camera yet.
+- **Spotlight brightness** for the OG, the OG v2 and the Battery Cam Pro. The OG
+	v2 also has the **Spotlight** switch now. Not tested on a real camera yet.
+- **State of the newer cameras**: if Wyze refuses one value that a camera does
+	not have, the bridge now reads the others. Before, it showed no power, siren,
+	light or battery state for that camera.
+- **Settings for all the `GW_` cameras**: the Cam Pan Lite, OG 3X, OG Light, OG
+	v2, Window Cam, Window Bird Cam and Doorbell Duo now have the settings that
+	the OG and the Pan Duo have: night vision, IR lights, status light, motion
+	tagging and sensitivity, rotation, date and time, logo, and record sound. The
+	OG v2 and the Window Bird Cam also have wide dynamic range and sound
+	sensitivity. Not tested on a real camera yet. A setting that the camera does
+	not have gives an error. To turn them off, set `gwell_lenses` to 0 for the
+	model in **Model Overrides**.
+- **Light on at motion**: the Pan v4, Bulb Cam Pan, Solar Cam Pan, Battery Cam
+	Solar, Floodlight Pro, OG v2 and Battery Cam Pro have a **Light on at motion**
+	switch, and all but the Battery Cam Pro a **Light time at motion** from 15
+	seconds to 5 minutes. The V4 Lite has only the time. On the Pan v4, Solar Cam
+	Pan and Battery Cam Pro, **Light on for** turns the spotlight on for a number
+	of seconds (MQTT `set/light_for`). Not tested on a real camera yet.
+- **Ambient light**: a switch and the brightness for the Floodlight Pro and the
+	Solar Cam Pan. We do not know if each Solar Cam Pan has it; one that does not
+	gives an error. Not tested on a real camera yet.
+- **Warning sound at motion**: a switch, the type (voice or tone) and the
+	interval (10 seconds, 30 seconds, 1 minute or once) for the Lake cameras, the
+	Floodlight Pro, OG, OG 3X, OG v2, Window Bird Cam and Cam Pan Lite. The Cam
+	Pan Duo and the Doorbell Duo have only the switch. Not tested on a real
+	camera yet.
+- **Garage door**: a V3, V3 Pro or V4 with the Wyze garage door controller now
+	shows in Home Assistant if the door is open. Turn on **camera**, **Allow
+	Garage Door** (`GARAGE_ENABLED=true`) to open and close it from Home
+	Assistant, MQTT (`set/garage_door`), the REST API and the camera's page, which
+	asks first. Not tested on a real door yet: be at the door for the first tries.
+- **Faster start of a Gwell camera**
+	([#218](https://github.com/IDisposable/docker-wyze-bridge/issues/218)):
+	an OG, Pan Duo or other Gwell camera on your network can start about
+	5 seconds sooner. The bridge waited 5 seconds after a network test, also
+	when the answer came at once. If a camera gives no video after the short
+	wait, the bridge uses the full wait for it until the next restart. Not
+	tested on a real camera yet; tell us how it works.
+- **Pan and tilt for the Cam Pan Lite and the Cam Pan Duo**
+	([#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184)):
+	tap an arrow for a step, or hold it to move. It works from the camera's
+	page, the REST API, MQTT (`rotary_action`) and ONVIF, while the live view
+	is open and the camera streams over Gwell. The buttons 1 to 4 go to the
+	waypoints saved in the Wyze app. Not tested on a real camera yet; tell us
+	how it works.
+- **Home button for all pan cameras**: the Lake cameras (Pan v4, Bulb Cam
+	Pan, Solar Cam Pan), the Cam Pan Lite and the Cam Pan Duo now have it
+	too, on the camera's page, in the REST API, in MQTT (`reset_rotation`,
+	with a **Go Home** button in Home Assistant) and in ONVIF. They go to the
+	home waypoint saved in the Wyze app. If none is saved, the camera resets
+	its position; the Cam Pan Lite cannot, and gives an error. Not tested on
+	a real camera yet.
+- **Power state in Home Assistant**: on the newer cameras, the power switch
+	could change back and forth when Wyze gave two different values. The
+	bridge now uses the value it reads from the camera's own state.
+- **Pan and tilt over ONVIF**: a stop had too little time when the move
+	before it was slow, and a command that failed cancelled the stop at the
+	end of a move. In both cases the camera could turn to its limit.
+- **Directions of the Pan v3**: after a change of the picture rotation in the
+	WebUI, moves over ONVIF and MQTT could go the wrong way for a minute. The
+	first moves of an upside-down camera that was not connected could too.
+- **Power off** from the bridge no longer keeps the stream stopped after a
+	restart of the bridge, so a camera that you turn on again in the Wyze app
+	comes back. **Stop** still holds across a restart.
+- **Stop and start at the same time** could save the wrong one for the next
+	restart.
+- **MQTT `stream_info`** now changes at once when you change the substream or
+	the lens cameras on the **Bridge** tab.
+- **Battery Video Doorbell** (`ME_DB1`,
+	[#80](https://github.com/IDisposable/docker-wyze-bridge/issues/80),
+	[#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162)):
+	it sends H.264, and the bridge now asks for that. You can remove the
+	`lake_codec` entry for `ME_DB1` from **Model Overrides**.
+- **H.265 cameras in the web page**
+	([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)):
+	a browser can say that it plays H.265 and then show nothing. After 15
+	seconds of video data with no picture, the page now plays the H.264
+	substream, or tells you to turn it on.
+- **Battery level without MQTT**: the bridge read the battery level of the
+	Solar Cam Pan and the other newer battery cameras only with MQTT on. The
+	camera's page now has it without MQTT too.
+- **Step size for pan and tilt**
+	([#223](https://github.com/IDisposable/docker-wyze-bridge/issues/223)):
+	choose 5, 15 or 30 degrees for a tap on an arrow. The browser remembers
+	it for each camera. The speed is only for a held arrow, and some cameras,
+	such as the Pan v3, can have only one speed.
+- **`ROTATE_DOOR`** from version 3 has no effect. The bridge now says so in
+	the log, and `MIGRATION.md` has the alternatives.
+- **`is_doorbell`** (**Doorbell** in **Model Overrides**) is removed. It had
+	no effect. The bridge ignores it in the settings that you have.
+
 ## 5.10.0
 
 The go2rtc fork pin moves from `e0d813f` to `0cc34d1`.

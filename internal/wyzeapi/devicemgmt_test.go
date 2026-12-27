@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -106,7 +108,7 @@ func TestDeviceMgmtNotSupported(t *testing.T) {
 
 		"OG setting":    c.SetDeviceSetting(CameraInfo{Model: "GW_GC1"}, "night_vision", "on"),
 		"IR lights":     c.SetDeviceSetting(CameraInfo{Model: "LD_CFP"}, "irled", "on"),
-		"night trigger": c.SetDeviceSetting(CameraInfo{Model: "ME_WCO3"}, "night_trigger", "dusk"),
+		"night trigger": c.SetDeviceSetting(CameraInfo{Model: "ME_DB1"}, "night_trigger", "dusk"),
 		"classic":       c.SetDeviceSetting(CameraInfo{Model: "HL_CAM4"}, "night_vision", "on"),
 		"no siren":      c.RunAction(CameraInfo{Model: "HL_BCP"}, "siren_on"),
 		"no light":      c.SetProperty(CameraInfo{Model: "GW_GC2"}, "P1056", "1"),
@@ -159,22 +161,22 @@ func TestGetDeviceSettings(t *testing.T) {
 	s, c := newDeviceMgmtServer(t, `{"code":1,"data":{"capabilities":[
 		{"name":"camera","properties":{"night-shot":"auto","infrared-mode":true,"rotate-angle":180,"time-watermark":false}},
 		{"name":"indicator-light","properties":{"mode":"off"}},
-		{"name":"motion-detection","properties":{"motion-tag":null,"sensitivity-motion":"40"}}]}}`)
+		{"name":"motion-detection","properties":{"motion-tag":null,"sensitivity-motion":"40","motion-warning-interval":3,"motion-warning-sound":7}}]}}`)
 	got, err := c.GetDeviceSettings(CameraInfo{Model: "ME_WCO3"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := `{"irled":"on","motion_sensitivity":"40","night_vision":"auto","rotate":"on","status_light":"off","time_watermark":"off"}`; compactJSON(t, got) != want {
+	if want := `{"irled":"on","motion_sensitivity":"40","night_vision":"auto","rotate":"on","status_light":"off","time_watermark":"off","warning_interval":"once"}`; compactJSON(t, got) != want {
 		t.Errorf("settings %s, want %s", compactJSON(t, got), want)
 	}
-	want := `[{"name":"battery","properties":["power-saving"]},{"name":"camera","properties":["infrared-mode","logo-watermark","night-shot","rotate-angle","sound-collection-on","time-watermark"]},` +
-		`{"name":"camera-pnt","properties":["tracking-ai"]},{"name":"indicator-light","properties":["mode"]},{"name":"motion-detection","properties":["motion-tag","sensitivity-motion"]},` +
-		`{"name":"spotlight","properties":["brightness","flash-at-siren"]}]`
+	want := `[{"name":"battery","properties":["power-saving"]},{"name":"camera","properties":["infrared-mode","logo-watermark","night-shot","night-shot-condition","rotate-angle","sound-collection-on","time-watermark","wdr"]},` +
+		`{"name":"camera-pnt","properties":["scan","tracking-ai"]},{"name":"camera-position","properties":["moving-speed"]},{"name":"floodlight","properties":["ambient-brightness","ambient-enabled"]},{"name":"indicator-light","properties":["mode"]},{"name":"motion-detection","properties":["motion-tag","motion-warning-interval","motion-warning-sound","motion-warning-switch","sensitivity-motion"]},` +
+		`{"name":"sound-detection","properties":["on","sensitivity"]},{"name":"spotlight","properties":["brightness","flash-at-siren","lighting-time","motion-activate-light-switch"]}]`
 	if got := compactJSON(t, s.body["capabilities"]); got != want {
 		t.Errorf("groups %s\nwant %s", got, want)
 	}
-	if _, err := c.GetDeviceSettings(CameraInfo{Model: "GW_GC1"}); !errors.Is(err, ErrNotSupported) {
-		t.Errorf("OG: %v", err)
+	if _, err := c.GetDeviceSettings(CameraInfo{Model: "GW_WC"}); !errors.Is(err, ErrNotSupported) {
+		t.Errorf("Window Cam: %v", err)
 	}
 }
 
@@ -185,8 +187,16 @@ func TestSetDeviceSettingForms(t *testing.T) {
 		{"time_watermark", "off", `{"name":"camera","properties":[{"prop":"time-watermark","value":false}]}`},
 		{"motion_sensitivity", "40", `{"name":"motion-detection","properties":[{"prop":"sensitivity-motion","value":40}]}`},
 		{"bulb_color", "#ff8000", `{"name":"bulb","properties":[{"prop":"light-mode","value":"color"},{"prop":"color","value":"0xFF8000"}]}`},
+		{"motion_light_time", "180", `{"name":"floodlight","properties":[{"prop":"lighting-time","value":180}]}`},
+		{"warning_tone", "voice", `{"name":"motion-detection","properties":[{"prop":"motion-warning-sound","value":0}]}`},
+		{"warning_interval", "60", `{"name":"motion-detection","properties":[{"prop":"motion-warning-interval","value":2}]}`},
+		{"light_for", "90", `{"functions":[{"in":{"secs":90},"name":"turn-on-for"}],"name":"spotlight"}`},
 	} {
-		if err := c.SetDeviceSetting(CameraInfo{Model: "HL_BCP"}, tt.name, tt.value); err != nil {
+		model := "HL_BCP"
+		if tt.name == "light_for" {
+			model = "HL_PAN4"
+		}
+		if err := c.SetDeviceSetting(CameraInfo{Model: model}, tt.name, tt.value); err != nil {
 			t.Errorf("%s: %v", tt.name, err)
 			continue
 		}
@@ -194,8 +204,20 @@ func TestSetDeviceSettingForms(t *testing.T) {
 			t.Errorf("%s: sent %s, want [%s]", tt.name, got, tt.want)
 		}
 	}
+	// The names are the model's own.
+	for model, want := range map[string]string{
+		"LD_CFP":  `{"name":"floodlight","properties":[{"prop":"ambient-light-switch","value":true}]}`,
+		"ME_WCO3": `{"name":"floodlight","properties":[{"prop":"ambient-enabled","value":true}]}`,
+	} {
+		if err := c.SetDeviceSetting(CameraInfo{Model: model}, "ambient_light", "on"); err != nil {
+			t.Errorf("%s: %v", model, err)
+		}
+		if got := compactJSON(t, s.body["capabilities"]); got != "["+want+"]" {
+			t.Errorf("%s: sent %s, want [%s]", model, got, want)
+		}
+	}
 	calls := s.calls
-	for name, value := range map[string]string{"rotate": "90", "motion_sensitivity": "high", "bulb_color": "red"} {
+	for name, value := range map[string]string{"rotate": "90", "motion_sensitivity": "high", "bulb_color": "red", "warning_interval": "2"} {
 		if err := c.SetDeviceSetting(CameraInfo{Model: "HL_BCP"}, name, value); err == nil {
 			t.Errorf("%s takes %q", name, value)
 		}
@@ -205,6 +227,39 @@ func TestSetDeviceSettingForms(t *testing.T) {
 	}
 	if got := (cloudSetting{form: formColor}).decode("0xFF8000"); got != "#ff8000" {
 		t.Errorf("color %q", got)
+	}
+}
+
+func TestModelSettings(t *testing.T) {
+	warned := []string{"GW_GC1", "GW_GC2", "GW_OG2", "GW_PANOG", "GW_WBDC", "HL_BC2", "HL_BCP", "HL_CAM4B", "HL_PAN4", "LD_CFP", "ME_BTC", "ME_DB1", "ME_WCO3"}
+	for name, models := range map[string][]string{
+		"ambient_light":        {"LD_CFP", "ME_WCO3"},
+		"ambient_brightness":   {"LD_CFP", "ME_WCO3"},
+		"warning_tone":         warned,
+		"warning_interval":     warned,
+		"warning_sound":        slices.Concat([]string{"GW_DBD", "GW_DUO"}, warned),
+		"wdr":                  {"AN_RSCW", "GW_OG2", "GW_WBDC", "HL_BC2", "ME_DB1", "ME_WCO3"},
+		"night_trigger":        {"HL_BC2", "HL_BCP", "HL_CAM4B", "HL_PAN4", "ME_WCO3"},
+		"speaker_volume":       {"GW_WBDC", "HL_BC2", "ME_DB1"},
+		"motion_tracking":      {"GW_PANOG", "HL_BCP", "HL_PAN4", "ME_WCO3"},
+		"spotlight_brightness": {"AN_RSCW", "GW_GC1", "GW_OG2", "HL_BC2", "HL_BCP", "HL_CAM4B", "HL_PAN4", "ME_BTC", "ME_WCO3"},
+		"pan_cruise":           {"GW_PANOG", "HL_BCP", "HL_PAN4", "ME_WCO3"},
+		"pan_speed":            {"GW_PANOG", "HL_BCP", "HL_PAN4", "ME_WCO3"},
+		"motion_light":         {"AN_RSCW", "GW_OG2", "HL_BCP", "HL_PAN4", "LD_CFP", "ME_BTC", "ME_WCO3"},
+		"motion_light_time":    {"GW_OG2", "HL_BCP", "HL_CAM4B", "HL_PAN4", "LD_CFP", "ME_BTC", "ME_WCO3"},
+		"light_for":            {"AN_RSCW", "HL_PAN4", "ME_WCO3"},
+		"sound_detection":      {"HL_PAN4", "ME_WCO3"},
+		"sound_sensitivity":    {"GW_OG2", "GW_WBDC", "HL_BCP", "HL_PAN4", "ME_WCO3"},
+	} {
+		var got []string
+		for _, model := range slices.Sorted(maps.Keys(deviceMgmtModels)) {
+			if (CameraInfo{Model: model}).HasCloudSetting(name) {
+				got = append(got, model)
+			}
+		}
+		if !slices.Equal(got, models) {
+			t.Errorf("%s: models %v, want %v", name, got, models)
+		}
 	}
 }
 
@@ -226,6 +281,10 @@ func TestGetDeviceState(t *testing.T) {
 		t.Errorf("path = %s", s.path)
 	}
 
+	if want := `{"iid":2,"name":"battery","properties":["battery-level"]}`; compactJSON(t, s.body["capabilities"].([]any)[0]) != want {
+		t.Errorf("groups %s", compactJSON(t, s.body["capabilities"]))
+	}
+
 	// A model gets only its own groups.
 	groups := func(model string) string {
 		if _, err := c.GetDeviceState(CameraInfo{Model: model}); err != nil {
@@ -238,11 +297,11 @@ func TestGetDeviceState(t *testing.T) {
 		return strings.Join(names, " ")
 	}
 	for model, want := range map[string]string{
-		"HL_BCP":  "iot-device camera floodlight",
-		"GW_GC1":  "iot-device camera spotlight siren",
-		"GW_GC2":  "iot-device camera siren",
-		"AN_RSCW": "iot-device camera spotlight siren battery",
-		"GW_DBD":  "iot-device battery",
+		"HL_BCP":  "camera floodlight iot-device",
+		"GW_GC1":  "camera iot-device siren spotlight",
+		"GW_GC2":  "camera iot-device siren",
+		"AN_RSCW": "battery camera iot-device siren spotlight",
+		"GW_DBD":  "battery iot-device",
 	} {
 		if got := groups(model); got != want {
 			t.Errorf("%s: groups %q, want %q", model, got, want)

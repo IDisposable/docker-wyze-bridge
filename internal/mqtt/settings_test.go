@@ -58,17 +58,17 @@ func TestDispatchSet_CatalogSettings(t *testing.T) {
 	c := testClient(cam, ctl, false)
 	got := capture(c)
 	for _, cmd := range [][2]string{
-		{"time_watermark", "off"}, {"sound_sensitivity", "30"}, {"motion_tracking", "1"},
+		{"time_watermark", "off"}, {"sound_sensitivity", "30"}, {"motion_tracking", "1"}, {"pan_cruise", "2"},
 		{"sound_sensitivity", "101"}, {"nope", "on"},
 	} {
 		c.dispatchSet("pan", cmd[0], cmd[1])
 	}
 	settle(t, c, "pan")
-	if want := []string{"pan:time_watermark=false", "pan:sound_sensitivity=30", "pan:motion_tracking=true"}; !slices.Equal(ctl.settings, want) {
+	if want := []string{"pan:time_watermark=false", "pan:sound_sensitivity=30", "pan:motion_tracking=true", "pan:pan_cruise=false"}; !slices.Equal(ctl.settings, want) {
 		t.Errorf("sent %v, want %v", ctl.settings, want)
 	}
 	g := got()
-	if g["wyze/pan/time_watermark"] != "off" || g["wyze/pan/sound_sensitivity"] != "30" || g["wyze/pan/motion_tracking"] != "on" || len(g) != 3 {
+	if g["wyze/pan/time_watermark"] != "off" || g["wyze/pan/sound_sensitivity"] != "30" || g["wyze/pan/motion_tracking"] != "on" || g["wyze/pan/pan_cruise"] != "off" || len(g) != 4 {
 		t.Errorf("published %v", g)
 	}
 }

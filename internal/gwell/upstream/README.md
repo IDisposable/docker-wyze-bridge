@@ -9,7 +9,8 @@ It carries Wyze Gwell/IoTVideo P2P protocol code that the sidecar at
 ## Provenance
 
 - **Upstream repo:** https://github.com/wlatic/hacky-wyze-gwell
-- **Upstream module path:** `github.com/wlatic/wyze-gwell-bridge/wyze-p2p` (note: the module path does not match the repo name)
+- **Upstream module path:** `github.com/wlatic/wyze-gwell-bridge/wyze-p2p` (note: the module path does not match the
+  repo name)
 - **Pinned commit:** `9c1b99f8b6e4e4aea17a19a3cd7d2d169dda6e45`
 - **Commit date:** 2026-02-25
 - **License:** MIT, from the upstream README. Upstream has no LICENSE file.
@@ -94,7 +95,7 @@ the package references nothing across module paths.
 7. **Settings control (our files, not in upstream).**
    `gwell/control.go`, `gwell/controlwire.go` and `gwell/quicklz.go`,
    with their tests, are the control session that gwell-proxy uses for
-   camera settings (DOCS/DESIGN.md 4.4). They use the handshake in
+   camera settings and the `GW_DUO` position reset (DOCS/DESIGN.md 4.4). They use the handshake in
    `session.go` and the RC5 helpers, and change no upstream file.
    When rebasing, keep them.
 
@@ -106,6 +107,18 @@ the package references nothing across module paths.
    failed result.
    When rebasing, change each new `go` statement to `safe.Go`.
    `TestNoBareGoStatements` finds the ones you miss.
+
+9. **`gwell/session.go`: the wait after the network detect probe ends on
+   the 0xB9 answer.** Upstream always waits 5 s. An OG answers in about
+   30 ms, and after that only repeats of earlier messages arrive.
+   `SessionConfig.FullDetectWait` keeps the full wait; gwell-proxy sets
+   it for a camera whose session cut the wait and gave no video.
+   When rebasing, re-apply `networkDetect` and `CutDetectWait`.
+10. **`gwell/userdata.go` (our file, not in upstream): pan and tilt.** JSON
+    messages to the camera on the control KCP channel. In `session.go`,
+    `streamLoop` calls `flushUserData` and `drainKCPRecv` calls
+    `logUserData`. When rebasing, keep both calls and the two `Session`
+    fields.
 
 ## Updating
 

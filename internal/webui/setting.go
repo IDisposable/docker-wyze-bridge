@@ -135,7 +135,7 @@ type settingsReader interface {
 // cloud, else nil.
 func (s *Server) cloudSettings(info wyzeapi.CameraInfo) settingsReader {
 	r, ok := s.cloud.(settingsReader)
-	if !ok || !info.HasCloudSetting("night_vision") {
+	if !ok || !info.HasCloudSettings() {
 		return nil
 	}
 	return r
@@ -188,7 +188,15 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, cam *cam
 			writeJSONError(w, http.StatusServiceUnavailable, err.Error())
 			return
 		}
-		writeJSON(w, map[string]any{"status": "ok", "camera": cam.Name(), "settings": camcmd.GwellValues(info, read)})
+		settings := camcmd.GwellValues(info, read)
+		if r := s.cloudSettings(info); r != nil {
+			if more, err := r.GetDeviceSettings(info); err != nil {
+				s.log.Debug().Err(err).Str("cam", cam.Name()).Msg("cloud settings read failed")
+			} else {
+				maps.Copy(settings, more)
+			}
+		}
+		writeJSON(w, map[string]any{"status": "ok", "camera": cam.Name(), "settings": settings})
 		return
 	}
 	if !cam.UsesTUTK() && light == "" {

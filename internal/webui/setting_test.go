@@ -112,7 +112,7 @@ func (c settingsCloud) GetDeviceSettings(wyzeapi.CameraInfo) (map[string]string,
 func TestHandleSettings_Cloud(t *testing.T) {
 	srv, _ := testServer(t)
 	injectCam(srv, "pan4", "HL_PAN4")
-	injectCam(srv, "og", "GW_GC1")
+	injectCam(srv, "og", "GW_WC")
 	get := func(name string) (int, string) {
 		w := httptest.NewRecorder()
 		srv.handleAPICameraAction(w, httptest.NewRequest("GET", "/api/cameras/"+name+"/settings", nil))
@@ -165,6 +165,16 @@ func TestHandleSettings_Gwell(t *testing.T) {
 			t.Errorf("the page has no %s", want)
 		}
 	}
+	// The OG has settings on both.
+	injectCam(srv, "og", "GW_GC1")
+	srv.cloud = settingsCloud{fakeCloud: &fakeCloud{}, settings: map[string]string{"spotlight_brightness": "40"}}
+	srv.gwell = readGwell{read: map[string]int{"rotate": 1}}
+	w = httptest.NewRecorder()
+	srv.handleAPICameraAction(w, httptest.NewRequest("GET", "/api/cameras/og/settings", nil))
+	if body := w.Body.String(); !strings.Contains(body, `"rotate":"on"`) || !strings.Contains(body, `"spotlight_brightness":"40"`) {
+		t.Errorf("og: %d %s", w.Code, body)
+	}
+
 	srv.gwell = readGwell{err: errors.New("no reply")}
 	if code, _ := get(); code != http.StatusServiceUnavailable {
 		t.Errorf("error: %d", code)

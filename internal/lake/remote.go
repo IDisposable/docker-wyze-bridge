@@ -16,18 +16,15 @@ const (
 	actionMove   = "camera-position::move-position"
 	actionStop   = "camera-position::stop-move-position"
 	actionGoTo   = "camera-position::set-position"
+	actionReset  = "camera-position::reset-position"
 	moveStep     = 1000 // the app's value
 	stepPerDeg   = 30 * time.Millisecond
 	maxStepSleep = 90 * stepPerDeg
 )
 
-var (
-	// ErrNoPosition is a command that needs the camera's position in
-	// degrees. A Lake camera does not report one.
-	ErrNoPosition = errors.New("this camera does not report its position")
-	// ErrNoPoint is a waypoint that is not saved in the Wyze app.
-	ErrNoPoint = errors.New("no such waypoint")
-)
+// ErrNoPosition is a command that needs the camera's position in degrees. A
+// Lake camera does not report one.
+var ErrNoPosition = errors.New("this camera does not report its position")
 
 // Actor sends a command to a camera. *Session has it.
 type Actor interface {
@@ -35,13 +32,10 @@ type Actor interface {
 	SetProperty(name string, value any) error
 }
 
-// WaypointSource reads the waypoints saved in the Wyze app for a camera.
-type WaypointSource func(cam wyzeapi.CameraInfo) ([]wyzeapi.Waypoint, error)
-
 // Remote turns Lake cameras through their live sessions. A camera with no
 // viewer has no session, and each command returns wyzectl.ErrCameraOffline.
 type Remote struct {
-	waypoints WaypointSource
+	waypoints wyzeapi.WaypointSource
 
 	mu       sync.Mutex
 	sessions map[string]*attached
@@ -50,7 +44,7 @@ type Remote struct {
 type attached struct{ actor Actor }
 
 // NewRemote makes a Remote with no sessions.
-func NewRemote(waypoints WaypointSource) *Remote {
+func NewRemote(waypoints wyzeapi.WaypointSource) *Remote {
 	return &Remote{waypoints: waypoints, sessions: map[string]*attached{}}
 }
 
@@ -142,20 +136,33 @@ func (r *Remote) SetLight(_ context.Context, cam, property string, on bool) erro
 }
 
 // GoToPoint moves cam to waypoint n of the Wyze app, from 1.
-func (r *Remote) GoToPoint(cam string, info wyzeapi.CameraInfo, n int) error {
+func (r *Remote) GoToPoint(_ context.Context, cam string, info wyzeapi.CameraInfo, n int) error {
 	if _, err := r.live(cam); err != nil {
 		return err
 	}
-	if r.waypoints == nil {
-		return errors.New("lake: no waypoint source")
-	}
-	points, err := r.waypoints(info)
+	p, err := r.waypoints.Point(info, n)
 	if err != nil {
 		return err
 	}
-	if n < 1 || n > len(points) {
-		return fmt.Errorf("%w: %d (%d saved in the Wyze app)", ErrNoPoint, n, len(points))
+	return r.goTo(cam, p)
+}
+
+// Home moves cam to its home waypoint. A camera with none resets its
+// position, which turns it to the end stops first.
+func (r *Remote) Home(_ context.Context, cam string, info wyzeapi.CameraInfo) error {
+	if _, err := r.live(cam); err != nil {
+		return err
 	}
-	p := points[n-1]
+	n, p, err := r.waypoints.Home(info)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return r.do(cam, actionReset, object{})
+	}
+	return r.goTo(cam, p)
+}
+
+func (r *Remote) goTo(cam string, p wyzeapi.Waypoint) error {
 	return r.do(cam, actionGoTo, object{"horizontal": p.Horizontal, "vertical": p.Vertical})
 }

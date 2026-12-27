@@ -16,15 +16,20 @@ const (
 	formNumber                  // JSON number
 	formAngle                   // 180 for "on", 0 for "off"
 	formColor                   // "0xRRGGBB" for "#rrggbb"
+	formIndex                   // place of the word in words, from 0
 )
 
 // cloudSetting is the property of a setting. It needs no iid.
 type cloudSetting struct {
 	group, prop string
 	form        valueForm
+	words       []string // for formIndex
 	// with is written in the same request, to select the mode that uses the
 	// value.
 	with map[string]any
+	// function is run with the value as its argument prop. The service has no
+	// value to read for it.
+	function string
 }
 
 // encode returns the value for the service; ok is false for one that the
@@ -39,6 +44,9 @@ func (s cloudSetting) encode(value string) (v any, ok bool) {
 	case formColor:
 		hex, ok := strings.CutPrefix(value, "#")
 		return "0x" + strings.ToUpper(hex), ok && len(hex) == 6
+	case formIndex:
+		i := slices.Index(s.words, value)
+		return i, i >= 0
 	}
 	on := value == "on"
 	if !on && value != "off" {
@@ -58,12 +66,12 @@ func (s cloudSetting) encode(value string) (v any, ok bool) {
 func (s cloudSetting) decode(v any) string {
 	switch s.form {
 	case formNumber:
-		if n := optInt(map[string]any{s.prop: v}, s.prop); n != nil {
+		if n := asInt(v); n != nil {
 			return strconv.Itoa(*n)
 		}
 		return ""
 	case formAngle:
-		n := optInt(map[string]any{s.prop: v}, s.prop)
+		n := asInt(v)
 		switch {
 		case n == nil:
 			return ""
@@ -78,6 +86,11 @@ func (s cloudSetting) decode(v any) string {
 			return ""
 		}
 		return "#" + hex
+	case formIndex:
+		if n := asInt(v); n != nil && *n >= 0 && *n < len(s.words) {
+			return s.words[*n]
+		}
+		return ""
 	}
 	if on := optBool(v); on != nil {
 		if *on {
@@ -108,6 +121,15 @@ func baseSettings(led cloudSetting, more ...settingSet) settingSet {
 	return m
 }
 
+// mergeSettings is for a model with no settings of baseSettings.
+func mergeSettings(sets ...settingSet) settingSet {
+	m := settingSet{}
+	for _, s := range sets {
+		maps.Copy(m, s)
+	}
+	return m
+}
+
 // newSettings is baseSettings with the picture and sound settings.
 func newSettings(led cloudSetting, more ...settingSet) settingSet {
 	return baseSettings(led, append(more, picture)...)
@@ -130,12 +152,29 @@ var (
 	nightTrigger = settingSet{"night_trigger": {group: "camera", prop: "night-shot-condition", form: formWord}}
 	rotation     = settingSet{"rotate": {group: "camera", prop: "rotate-angle", form: formAngle}}
 	powerSaving  = settingSet{"power_saving": {group: "battery", prop: "power-saving"}}
+	wdr          = settingSet{"wdr": {group: "camera", prop: "wdr"}}
+	soundAlarm   = settingSet{"sound_detection": {group: "sound-detection", prop: "on"}}
 	volume       = settingSet{"speaker_volume": {group: "camera", prop: "volume", form: formNumber}}
 
 	// The camera follows a person with tracking-ai and each movement with
 	// tracking.
 	tracking = settingSet{"motion_tracking": {group: "camera-pnt", prop: "tracking", with: map[string]any{"tracking-ai": false}}}
 	aiTrack  = settingSet{"motion_tracking": {group: "camera-pnt", prop: "tracking-ai"}}
+
+	panScan = settingSet{"pan_cruise": {group: "camera-pnt", prop: "scan"}}
+
+	// warningSwitch is the sound that the camera makes at motion. The
+	// models with warnings also have its kind, and the shortest time between
+	// two sounds.
+	warningSwitch = settingSet{"warning_sound": {group: "motion-detection", prop: "motion-warning-switch"}}
+	warnings      = settingSet{
+		"warning_sound":    warningSwitch["warning_sound"],
+		"warning_tone":     {group: "motion-detection", prop: "motion-warning-sound", form: formIndex, words: []string{"voice", "tone"}},
+		"warning_interval": {group: "motion-detection", prop: "motion-warning-interval", form: formIndex, words: []string{"10", "30", "60", "once"}},
+	}
+
+	// lightFor turns the spotlight on for a number of seconds.
+	lightFor = settingSet{"light_for": {group: "spotlight", prop: "secs", form: formNumber, function: "turn-on-for"}}
 
 	bulb = settingSet{
 		"bulb":             {group: "bulb", prop: "on"},
@@ -147,14 +186,44 @@ var (
 
 // lightSettings are the settings of a spotlight or floodlight.
 func lightSettings(group, flash string) settingSet {
+	return mergeSettings(lightBrightness(group), settingSet{"siren_light": {group: group, prop: flash}})
+}
+
+func lightBrightness(group string) settingSet {
+	return settingSet{"spotlight_brightness": {group: group, prop: "brightness", form: formNumber}}
+}
+
+// motionLight is the light that motion turns on: its switch, and the seconds
+// that it stays on.
+func motionLight(group, on, seconds string) settingSet {
+	return mergeSettings(settingSet{"motion_light": {group: group, prop: on}}, motionLightTime(group, seconds))
+}
+
+func motionLightTime(group, seconds string) settingSet {
+	return settingSet{"motion_light_time": {group: group, prop: seconds, form: formNumber}}
+}
+
+// ambientLight is the floodlight as a night light, with its own brightness.
+func ambientLight(on, brightness string) settingSet {
 	return settingSet{
-		"spotlight_brightness": {group: group, prop: "brightness", form: formNumber},
-		"siren_light":          {group: group, prop: flash},
+		"ambient_light":      {group: "floodlight", prop: on},
+		"ambient_brightness": {group: "floodlight", prop: brightness, form: formNumber},
 	}
+}
+
+// panSpeed is the speed of the motor, 1 to 3.
+func panSpeed(group string) settingSet {
+	return settingSet{"pan_speed": {group: group, prop: "moving-speed", form: formNumber}}
 }
 
 func soundSensitivity(group, prop string) settingSet {
 	return settingSet{"sound_sensitivity": {group: group, prop: prop, form: formNumber}}
+}
+
+// HasCloudSettings says whether GetDeviceSettings reads something for the
+// camera.
+func (c CameraInfo) HasCloudSettings() bool {
+	return len(deviceMgmtModels[c.Model].settings) > 0
 }
 
 // HasCloudSetting says whether SetDeviceSetting takes the setting for the
@@ -165,7 +234,7 @@ func (c CameraInfo) HasCloudSetting(name string) bool {
 }
 
 // SetDeviceSetting writes a setting of a devicemgmt camera: "on" or "off",
-// a number, "#rrggbb", or the setting's own word ("auto" for night_vision,
+// a number, "#rrggbb", or a word of the setting ("auto" for night_vision,
 // "dusk" and "dark" for night_trigger).
 func (c *Client) SetDeviceSetting(cam CameraInfo, name, value string) error {
 	set, ok := deviceMgmtModels[cam.Model].settings[name]
@@ -175,6 +244,12 @@ func (c *Client) SetDeviceSetting(cam CameraInfo, name, value string) error {
 	v, ok := set.encode(value)
 	if !ok {
 		return errBadSetting(name, value)
+	}
+	if set.function != "" {
+		return c.deviceMgmtRun(cam, map[string]any{
+			"name":      set.group,
+			"functions": []any{map[string]any{"name": set.function, "in": map[string]any{set.prop: v}}},
+		})
 	}
 	props := []any{}
 	for _, prop := range slices.Sorted(maps.Keys(set.with)) {
@@ -191,22 +266,19 @@ func (c *Client) GetDeviceSettings(cam CameraInfo) (map[string]string, error) {
 	if len(settings) == 0 {
 		return nil, ErrNotSupported
 	}
-	byGroup := map[string][]string{}
+	var props []deviceProp
 	for _, set := range settings {
-		byGroup[set.group] = append(byGroup[set.group], set.prop)
+		if set.function == "" {
+			props = append(props, deviceProp{set.group, set.prop})
+		}
 	}
-	var groups []any
-	for _, name := range slices.Sorted(maps.Keys(byGroup)) {
-		slices.Sort(byGroup[name])
-		groups = append(groups, map[string]any{"name": name, "properties": byGroup[name]})
-	}
-	props, err := c.deviceMgmtGet(cam, groups)
+	values, err := c.readProps(cam, props, nil)
 	if err != nil {
 		return nil, err
 	}
 	out := map[string]string{}
 	for name, set := range settings {
-		if v := set.decode(props[set.group][set.prop]); v != "" {
+		if v := set.decode(values[deviceProp{set.group, set.prop}]); v != "" {
 			out[name] = v
 		}
 	}

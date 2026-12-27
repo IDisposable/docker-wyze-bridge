@@ -80,6 +80,37 @@ func TestHandleAPICameraAction_SirenNeedsSirenEnabled(t *testing.T) {
 	}
 }
 
+func TestHandleAPICameraAction_GarageDoor(t *testing.T) {
+	srv, _ := testServer(t)
+	cloud := &fakeCloud{}
+	srv.cloud = cloud
+	cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "garage", Nickname: "Garage", Model: "WYZE_CAKP2JFUS", MAC: "AABBCCDDEE21", Dongle: "HL_CGDC"}, "hd", true, false)
+	srv.camMgr.InjectCamera("garage", cam)
+	page := func() bool {
+		w := httptest.NewRecorder()
+		srv.handleCameraPage(w, httptest.NewRequest("GET", "/camera/garage", nil))
+		return strings.Contains(w.Body.String(), `data-property="garage_door"`)
+	}
+	if w := postAction(srv, "garage", "property", `{"property":"garage_door","value":"open"}`); w.Code != http.StatusForbidden || len(cloud.actions) != 0 || page() {
+		t.Errorf("GARAGE_ENABLED off: status = %d, cloud %v", w.Code, cloud.actions)
+	}
+	srv.cfg.GarageEnabled = true
+	mirror := watchMirror(srv)
+	if w := postAction(srv, "garage", "property", `{"property":"garage_door","value":"open"}`); w.Code != http.StatusOK || !page() {
+		t.Errorf("status = %d body=%s", w.Code, w.Body.String())
+	}
+	if got := mirror.wait(t); len(got) != 1 || got[0] != "garage:garage_door=opening" {
+		t.Errorf("MQTT mirror got %v", got)
+	}
+	if len(cloud.actions) != 1 || cloud.actions[0] != "garage:door open=true" {
+		t.Errorf("cloud %v", cloud.actions)
+	}
+	cloud.fail = wyzeapi.ErrGarageMoving
+	if w := postAction(srv, "garage", "property", `{"property":"garage_door","value":"close"}`); w.Code != http.StatusServiceUnavailable {
+		t.Errorf("moving: status = %d", w.Code)
+	}
+}
+
 func TestHandleAPICameraAction_Power(t *testing.T) {
 	// Power goes to the cloud as power_on / power_off, sets the camera's
 	// power and is mirrored to MQTT. Bad input is a 400, a cloud failure

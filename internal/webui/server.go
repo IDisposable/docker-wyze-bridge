@@ -166,18 +166,19 @@ func (s *Server) Events() *EventLog {
 // callbacks) stay as Set* methods because they're constructed after
 // the server is already listening.
 type Options struct {
-	Config      *config.Config    // required
-	CameraMgr   *camera.Manager   // required
-	Version     string            // required
-	Log         zerolog.Logger    // required
-	RootCtx     context.Context   // optional; defaults to context.Background
-	Issues      *issues.Registry  // optional; nil-safe
-	Mars        MarsTokenMinter   // optional; nil → CameraToken endpoint returns 503
-	KVS         KVSStreamProvider // optional; nil → KVS shim returns 503
-	Lake        LakeProvider      // optional; when nil, the Lake shim returns 503
-	LakeRemote  *lake.Remote      // optional; pan/tilt of the Lake cameras, shared with MQTT and ONVIF
-	AuthPhoneID func() string     // optional; nil → empty ClientId in KVS payload
-	Cloud       CloudCommander    // optional; nil → camera property/reboot endpoints return 503
+	Config      *config.Config         // required
+	CameraMgr   *camera.Manager        // required
+	Version     string                 // required
+	Log         zerolog.Logger         // required
+	RootCtx     context.Context        // optional; defaults to context.Background
+	Issues      *issues.Registry       // optional; nil-safe
+	Mars        MarsTokenMinter        // optional; nil → CameraToken endpoint returns 503
+	KVS         KVSStreamProvider      // optional; nil → KVS shim returns 503
+	Lake        LakeProvider           // optional; when nil, the Lake shim returns 503
+	LakeRemote  *lake.Remote           // optional; pan/tilt of the Lake cameras, shared with MQTT and ONVIF
+	Waypoints   wyzeapi.WaypointSource // optional; nil means no waypoints on the Gwell cameras
+	AuthPhoneID func() string          // optional; nil → empty ClientId in KVS payload
+	Cloud       CloudCommander         // optional; nil → camera property/reboot endpoints return 503
 }
 
 // LanResolverInfo is what the detail page's Network box shows about
@@ -200,6 +201,7 @@ type CloudCommander interface {
 	SetProperty(cam wyzeapi.CameraInfo, pid, pvalue string) error
 	RunAction(cam wyzeapi.CameraInfo, action string) error
 	SetDeviceSetting(cam wyzeapi.CameraInfo, name, value string) error
+	MoveGarageDoor(cam wyzeapi.CameraInfo, open bool) error
 }
 
 // NewServer constructs a Server from Options. go2rtc, metrics
@@ -230,7 +232,7 @@ func NewServer(opts Options) *Server {
 		s.rootCtx = context.Background()
 	}
 	if opts.Config.GwellEnabled {
-		s.gwell = gwellctl.New(opts.Config.GwellProxyPort())
+		s.gwell = gwellctl.New(opts.Config.GwellProxyPort(), opts.Waypoints)
 	}
 	s.auth = NewAuthMiddleware(
 		opts.Config.BridgeAuth,
@@ -257,7 +259,7 @@ func (s *Server) SetGo2RTCAPI(api *go2rtcmgr.APIClient) {
 	ctl.SetBasicAuth(api.BasicAuthCreds())
 	if s.camMgr != nil {
 		ctl.SetStreams(s.camMgr.ControlStream)
-		ctl.SetInvert(s.camMgr.PTZInvert)
+		ctl.SetInvert(s.camMgr.PTZInverter())
 	}
 	s.ptz.Store(ctl)
 }

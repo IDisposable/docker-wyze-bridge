@@ -6,6 +6,10 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
 )
 
+// PTZInverter has PTZInvert and the flip settings, for each client that
+// moves a camera.
+func (m *Manager) PTZInverter() *wyzectl.Inverter { return m.ptzInverter }
+
 // PTZInvert is the direction rule of a pan camera: PTZ_INVERT_<CAM>, else
 // "follow" for a model whose motor directions are known to be the ones of
 // an upside-down mount, and "no" for the others.

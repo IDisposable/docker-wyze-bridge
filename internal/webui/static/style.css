@@ -834,7 +834,7 @@ main.settings { max-width: 960px; }
 .ptz-home  { grid-column: 2; grid-row: 2; }
 .ptz-right { grid-column: 3; grid-row: 2; }
 .ptz-down  { grid-column: 2; grid-row: 3; }
-.ptz-speed { display: block; margin-top: .5rem; font-size: .9rem; }
+.ptz-speed, .ptz-degrees { display: block; margin-top: .5rem; font-size: .9rem; }
 .ptz-hint { font-size: .8rem; opacity: .6; margin: .25rem 0 0; }
 
 /* ── Voice message ────────────────────────────────────────────── */

@@ -26,6 +26,8 @@ import (
 //	GET /control/{cam}/settings  {"night_vision":2,"irled":1}
 //	    each setting that the camera has, from its first lens
 //	GET /control/{cam}/prowritable  the camera's ProWritable JSON
+//	POST /control/{cam}/resetposition  200 {}
+//	    a GW_DUO turns to its end stops and back
 //
 // mode is auto, on or off. name is a key of gwell.Settings, with value 0
 // or 1, 1 to 100 for motion_sensitivity, or 0 to 4 for motion_level.
@@ -44,6 +46,10 @@ func (p *proxy) controlRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /control/{cam}/setting/{name}", p.putSetting)
 	mux.HandleFunc("GET /control/{cam}/settings", p.getSettings)
 	mux.HandleFunc("GET /control/{cam}/prowritable", p.getProWritable)
+	mux.HandleFunc("POST /control/{cam}/resetposition", p.postResetPosition)
+	if p.ptz != nil {
+		mux.HandleFunc("POST /control/{cam}/ptz", p.postPTZ)
+	}
 }
 
 func controlCam(w http.ResponseWriter, r *http.Request) (string, bool) {
@@ -270,6 +276,20 @@ func (p *proxy) getProWritable(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write(js)
+}
+
+func (p *proxy) postResetPosition(w http.ResponseWriter, r *http.Request) {
+	id, ok := controlCam(w, r)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), ctlSetCap)
+	defer cancel()
+	if err := p.ctl.ResetPosition(ctx, id); err != nil {
+		writeControlError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct{}{})
 }
 
 func writeControlError(w http.ResponseWriter, err error) {

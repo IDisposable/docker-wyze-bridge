@@ -3,6 +3,7 @@ package camera
 import (
 	"context"
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/config"
@@ -33,6 +34,44 @@ func TestStopHoldsAcrossARestart(t *testing.T) {
 	next.StartStream(context.Background(), "porch")
 	if s := cam.GetState(); s != StateStreaming || len(saved) != 0 {
 		t.Errorf("after a start: state %v, saved %v", s, saved)
+	}
+}
+
+// A power off ends with the bridge, and it does not end a stop that holds.
+func TestPowerOffIsNotSaved(t *testing.T) {
+	mgr, _ := newTestManager(t)
+	var saved []string
+	mgr.OnStoppedChange(func(macs []string) { saved = macs })
+	cam := NewCamera(wyzeapi.CameraInfo{Name: "porch", Model: "HL_CAM4", MAC: "AABBCCDDEEFF", LanIP: "10.0.0.2"}, "hd", true, false)
+	mgr.cameras["porch"] = cam
+	ctx := context.Background()
+	mgr.PowerOffStream(ctx, "porch")
+	if len(saved) != 0 || !cam.streams.stopped.Load() || cam.GetState() != StateOffline {
+		t.Errorf("power off: saved %v, stopped %v, state %v", saved, cam.streams.stopped.Load(), cam.GetState())
+	}
+	mgr.StopStream(ctx, "porch")
+	mgr.PowerOffStream(ctx, "porch")
+	if len(saved) != 1 {
+		t.Errorf("power off after a stop: saved %v", saved)
+	}
+}
+
+func TestSavedStopMatchesTheCamera(t *testing.T) {
+	mgr, _ := newTestManager(t)
+	var saved []string
+	mgr.OnStoppedChange(func(macs []string) { saved = macs })
+	cam := NewCamera(wyzeapi.CameraInfo{Name: "porch", Model: "HL_CAM4", MAC: "AABBCCDDEEFF", LanIP: "10.0.0.2"}, "hd", true, false)
+	mgr.cameras["porch"] = cam
+	ctx := context.Background()
+	for range 50 {
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() { defer wg.Done(); mgr.StopStream(ctx, "porch") }()
+		go func() { defer wg.Done(); mgr.StartStream(ctx, "porch") }()
+		wg.Wait()
+		if stopped := cam.streams.stopped.Load(); stopped != (len(saved) == 1) {
+			t.Fatalf("stopped %v, saved %v", stopped, saved)
+		}
 	}
 }
 

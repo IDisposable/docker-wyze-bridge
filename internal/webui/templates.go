@@ -192,9 +192,19 @@ func batteryLabel(info wyzeapi.CameraInfo) string {
 		return ""
 	case info.Battery == nil:
 		return "not reported"
+	case info.Charging != nil && *info.Charging:
+		return fmt.Sprintf("%d%%, charging", *info.Battery)
 	default:
 		return fmt.Sprintf("%d%%", *info.Battery)
 	}
+}
+
+// cardLabel is the microSD card for the camera page; "" is not reported.
+func cardLabel(info wyzeapi.CameraInfo) string {
+	if info.SDCardUsed != nil {
+		return fmt.Sprintf("%s, %d%% used", info.SDCard, *info.SDCardUsed)
+	}
+	return info.SDCard
 }
 
 // renderCamera renders the single camera detail page.
@@ -249,6 +259,7 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 		"HEVC":       snap.Info.SendsHEVC(),
 		"H264URL":    s.h264URL(snap.Info, name, basePath),
 		"Battery":    batteryLabel(snap.Info),
+		"SDCard":     cardLabel(snap.Info),
 		"BridgeIP":   bridgeIP,
 		// Network box: how the LAN resolver found (or didn't find) the
 		// camera. Only TUTK cameras are dialed on the LAN; the others
@@ -262,7 +273,7 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 		"PinnedIP":    snap.PinnedIP,
 		// Voice messages use the TUTK backchannel of the embedded go2rtc.
 		"Speak": protocolFor(snap.Info, snap.ForceWebRTC) == "tutk" && s.cfg.Go2RTCURL == "",
-		// Home, pan cruise and photo are TUTK commands only.
+		// Photo is a TUTK command only.
 		"TUTKSettings": protocolFor(snap.Info, snap.ForceWebRTC) == "tutk",
 		"Readback":     paths.TUTK || s.gwellSettings(snap.Info) != nil || s.cloudSettings(snap.Info) != nil,
 		"Tabs":         append(s.settingsTabs(snap, paths), settingsTab{Name: "Bridge", Bridge: s.bridgeOptions(cam, snap)}),
@@ -711,6 +722,7 @@ const cameraHTML = `<!DOCTYPE html>
                 <tr><td>MAC</td><td>{{.MAC}}</td></tr>
                 <tr><td>Firmware</td><td>{{.FWVersion}}</td></tr>
                 {{if .Battery}}<tr><td>Battery</td><td>{{.Battery}}</td></tr>{{end}}
+                {{if .SDCard}}<tr><td>SD card</td><td>{{.SDCard}}</td></tr>{{end}}
                 <tr><td>Alerts</td><td><a href="{{.BasePath}}/alerts?camera={{.Name}}">View motion/sound alerts</a></td></tr>
             </table>
             <h3 class="controls-title">Network <small>(where the bridge thinks this camera is)</small></h3>
@@ -759,22 +771,14 @@ const cameraHTML = `<!DOCTYPE html>
                     <div class="ptz-pad">
                         <button type="button" class="ptz-btn ptz-up" data-dir="up" title="Tilt up (hold)" aria-label="Tilt up">&#9650;</button>
                         <button type="button" class="ptz-btn ptz-left" data-dir="left" title="Pan left (hold)" aria-label="Pan left">&#9664;</button>
-                        {{if $.TUTKSettings}}<button type="button" class="ptz-btn ptz-home" data-ptz-home title="Recalibrate and return home (~20s)" aria-label="Home">&#8962;</button>{{end}}
+                        <button type="button" class="ptz-btn ptz-home" data-ptz-home title="{{if $.TUTKSettings}}Recalibrate and return home (~20s){{else}}Go to the home waypoint{{end}}" aria-label="Home">&#8962;</button>
                         <button type="button" class="ptz-btn ptz-right" data-dir="right" title="Pan right (hold)" aria-label="Pan right">&#9654;</button>
                         <button type="button" class="ptz-btn ptz-down" data-dir="down" title="Tilt down (hold)" aria-label="Tilt down">&#9660;</button>
                     </div>
-                    {{if $.TUTKSettings}}<label class="ptz-speed">Speed <input type="range" min="1" max="9" value="5"></label>{{end}}
-                    <p class="ptz-hint">Tap to step {{if not $.TUTKSettings}}about {{end}}15&deg;; hold to move continuously. Arrow keys work too.</p>
+                    <label class="ptz-degrees">Step {{if not $.TUTKSettings}}about {{end}}<select class="ptz-step"><option value="5">5&deg;</option><option value="15" selected>15&deg;</option><option value="30">30&deg;</option></select></label>
+                    {{if $.TUTKSettings}}<label class="ptz-speed" title="Some cameras have only one speed">Speed while held <input type="range" min="1" max="9" value="5"></label>{{end}}
+                    <p class="ptz-hint">Tap to step; hold to move continuously. Arrow keys work too.</p>
                 </div>
-                {{if $.TUTKSettings}}
-                <div class="control">
-                    <span class="control-label">Pan cruise</span>
-                    <span class="button-group" role="group" aria-label="Pan cruise">
-                        <button type="button" class="act-btn" data-cam="{{$.Name}}" data-action="ptz" data-body='{"action":"cruise","on":true}' data-property="pan_cruise" data-value="on">On</button>
-                        <button type="button" class="act-btn" data-cam="{{$.Name}}" data-action="ptz" data-body='{"action":"cruise","on":false}' data-property="pan_cruise" data-value="off">Off</button>
-                    </span>
-                </div>
-                {{end}}
                 <div class="control">
                     <span class="control-label">{{if $.TUTKSettings}}Cruise point{{else}}Waypoint{{end}}</span>
                     <span class="button-group" role="group" aria-label="{{if $.TUTKSettings}}Cruise point{{else}}Waypoint{{end}}">

@@ -1122,7 +1122,7 @@
         init();
     }
 
-    // ── Pan / tilt (camera detail page, TUTK and Lake pan cams) ──────
+    // ── Pan / tilt (camera detail page) ────────────────────────────
     // Press-and-hold: "move" on press, "stop" on release. The motor
     // keeps turning until stopped or it reaches a travel limit.
     function initPTZ() {
@@ -1133,6 +1133,15 @@
         // Only a TUTK camera has a speed, a home position and a position
         // to read.
         var speedEl = box.querySelector('.ptz-speed input');
+        var stepEl = box.querySelector('.ptz-step');
+        var stepKey = 'wb-ptz-step-' + cam;
+        try {
+            var saved = localStorage.getItem(stepKey);
+            if (saved && stepEl.querySelector('option[value="' + saved + '"]')) stepEl.value = saved;
+        } catch (e) { /* not kept */ }
+        stepEl.addEventListener('change', function() {
+            try { localStorage.setItem(stepKey, stepEl.value); } catch (e) { /* not kept */ }
+        });
         var moving = null;
         var pending = [];   // cancel functions for hold timers not yet fired
         var chain = Promise.resolve();
@@ -1188,7 +1197,7 @@
             }).catch(showError);
         }
 
-        // Tap = fixed 15-degree step (one request, latency-proof);
+        // Tap = one step of the chosen degrees (one request, latency-proof);
         // hold past HOLD_MS = continuous move until release.
         var HOLD_MS = 300;
         box.querySelectorAll('.ptz-btn[data-dir]').forEach(function(btn) {
@@ -1212,7 +1221,7 @@
                 if (holdTimer) {
                     clearTimeout(holdTimer);
                     holdTimer = null;
-                    api({ action: 'step', direction: dir }).then(function() {
+                    api({ action: 'step', direction: dir, degrees: parseInt(stepEl.value, 10) }).then(function() {
                         setTimeout(refresh, 1500);
                     }).catch(showError);
                     return;
@@ -1233,9 +1242,10 @@
         var home = box.querySelector('[data-ptz-home]');
         if (home) {
             home.addEventListener('click', function() {
-                posEl.textContent = 'recalibrating\u2026';
+                posEl.textContent = speedEl ? 'recalibrating\u2026' : 'going home\u2026';
                 api({ action: 'home' }).then(function() {
-                    setTimeout(refresh, 20000);
+                    if (speedEl) setTimeout(refresh, 20000);
+                    else posEl.textContent = '';
                 }).catch(showError);
             });
         }

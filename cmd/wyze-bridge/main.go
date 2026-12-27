@@ -246,6 +246,7 @@ func main() {
 	lakeRemote := lake.NewRemote(apiClient.GetWaypoints)
 	webServer := webui.NewServer(webui.Options{
 		LakeRemote: lakeRemote,
+		Waypoints:  apiClient.GetWaypoints,
 		Config:     cfg,
 		CameraMgr:  camMgr,
 		Version:    Version,
@@ -450,6 +451,8 @@ func main() {
 				func(name string) bool { return recMgr.IsRecording(name) },
 			)
 		})
+	} else {
+		go safe.Loop(ctx, "hardware poller", func(ctx context.Context) { runHardwarePoller(ctx, apiClient, camMgr, camLog) })
 	}
 
 	// Wait for shutdown
@@ -597,11 +600,12 @@ func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, 
 	ctl := wyzectl.NewClient(ctlBase, mqttLog)
 	ctl.SetBasicAuth(go2rtcAPI.BasicAuthCreds())
 	ctl.SetStreams(camMgr.ControlStream)
-	ctl.SetInvert(camMgr.PTZInvert)
+	ctl.SetInvert(camMgr.PTZInverter())
 	mqttClient.SetCameraControl(ctl, cfg.SirenEnabled)
+	mqttClient.AllowGarageDoor(cfg.GarageEnabled)
 	mqttClient.SetLakeControl(lakeRemote)
 	if cfg.GwellEnabled {
-		gwellCtl := gwellctl.New(cfg.GwellProxyPort())
+		gwellCtl := gwellctl.New(cfg.GwellProxyPort(), apiClient.GetWaypoints)
 		mqttClient.SetGwellControl(gwellCtl)
 		camMgr.SetGwellReconnect(gwellCtl.Reconnect)
 	}
@@ -692,9 +696,16 @@ func wireCameraStateChanges(ctx context.Context, cfg *config.Config, camMgr *cam
 			} else {
 				recMgr.Stop(cam.Name())
 			}
+		case config.OptSubstream:
+			if mqttClient != nil && mqttClient.IsConnected() {
+				safe.Go("mqtt camera info", func() { mqttClient.PublishCameraInfo(cam) })
+			}
 		case config.OptSplitLenses:
 			if mqttClient != nil && mqttClient.IsConnected() {
-				safe.Go("mqtt discovery", func() { mqttClient.PublishDiscovery(cam) })
+				safe.Go("mqtt discovery", func() {
+					mqttClient.PublishDiscovery(cam)
+					mqttClient.PublishCameraInfo(cam)
+				})
 			}
 			safe.Go(safe.Name{"ha stream camera", cam.Name()}, func() { ensureHAStreamCamera(ctx, streamCams, camMgr, cam, cam.GetState()) })
 		}

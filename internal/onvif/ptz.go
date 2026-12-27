@@ -150,7 +150,7 @@ func (d *device) ptzOp(r *http.Request, op *node) (string, *soapFault) {
 		if pt == nil {
 			return "", faultInvalidArg("AbsoluteMove needs Position/PanTilt")
 		}
-		err := mv.do(func() error {
+		err := mv.do(ctx, func(ctx context.Context) error {
 			v, h := toWyze(swapXY(ctl.PTZSwap(ctx, cam), attrFloat(pt, "x"), attrFloat(pt, "y")))
 			return ctl.SetPTZPosition(ctx, cam, v, h)
 		})
@@ -164,7 +164,7 @@ func (d *device) ptzOp(r *http.Request, op *node) (string, *soapFault) {
 		if pt == nil {
 			return "", faultInvalidArg("RelativeMove needs Translation/PanTilt")
 		}
-		err := mv.do(func() error {
+		err := mv.do(ctx, func(ctx context.Context) error {
 			pos, err := ctl.GetPTZPosition(ctx, cam)
 			if err != nil {
 				return err
@@ -179,7 +179,8 @@ func (d *device) ptzOp(r *http.Request, op *node) (string, *soapFault) {
 		return `<tptz:RelativeMoveResponse/>`, nil
 
 	case "GotoHomePosition":
-		if err := mv.do(func() error { return ctl.ResetRotation(ctx, cam) }); err != nil {
+		err := mv.do(ctx, func(ctx context.Context) error { return ctl.ResetRotation(ctx, cam) })
+		if err != nil {
 			return "", ptzErr(err)
 		}
 		return `<tptz:GotoHomePositionResponse/>`, nil
@@ -210,6 +211,15 @@ type mover struct {
 
 	send sync.Mutex    // held while a command goes to the camera
 	last atomic.Uint64 // number of the newest command
+	// turning is the number of the move that can still turn the motor, 0 for
+	// none. Its timeout sends the stop. Guarded by send.
+	turning uint64
+}
+
+// callContext gives a command its own time limit. Call with send held: the
+// wait for an earlier command must not use the time of a stop.
+func callContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), ptzCallTimeout)
 }
 
 func (s *Server) mover(cam string) *mover {
@@ -226,20 +236,24 @@ func (mv *mover) start(ctx context.Context, ctl PTZ, dir wyzectl.RotationDirecti
 	if mv.last.Load() != n {
 		return nil
 	}
+	ctx, cancel := callContext(ctx)
+	defer cancel()
 	err := ctl.RotateByAction(ctx, mv.cam, dir, speed)
 	if errors.Is(err, wyzectl.ErrCameraOffline) || errors.Is(err, wyzectl.ErrControlNotSupported) {
 		return err
 	}
+	mv.turning = n
 	if err != nil {
 		timeout = min(timeout, failedMoveTime)
 	}
 	time.AfterFunc(timeout, func() {
 		defer safe.Recover(safe.Name{"onvif move stop", mv.cam})
-		ctx, cancel := context.WithTimeout(context.Background(), ptzCallTimeout)
-		defer cancel()
 		mv.send.Lock()
 		defer mv.send.Unlock()
-		if err := mv.sendStop(ctx, ctl, n); err != nil {
+		if mv.turning != n {
+			return
+		}
+		if err := mv.sendStop(context.Background(), ctl, mv.last.Load()); err != nil {
 			mv.log.Warn().Err(err).Str("cam", mv.cam).Msg("ONVIF move timeout: stop failed")
 		}
 	})
@@ -256,6 +270,8 @@ func (mv *mover) stop(ctx context.Context, ctl PTZ) error {
 // sendStop sends the stop until it works, or until a command after n comes.
 // Call with send held.
 func (mv *mover) sendStop(ctx context.Context, ctl PTZ, n uint64) error {
+	ctx, cancel := callContext(ctx)
+	defer cancel()
 	var err error
 	for try := range stopTries {
 		if try > 0 {
@@ -269,19 +285,30 @@ func (mv *mover) sendStop(ctx context.Context, ctl PTZ, n uint64) error {
 			return nil
 		}
 		err = ctl.RotateByAction(ctx, mv.cam, wyzectl.RotationStop, 1)
-		if err == nil || errors.Is(err, wyzectl.ErrCameraOffline) || errors.Is(err, wyzectl.ErrControlNotSupported) {
+		if err == nil {
+			mv.turning = 0
+			return nil
+		}
+		if errors.Is(err, wyzectl.ErrCameraOffline) || errors.Is(err, wyzectl.ErrControlNotSupported) {
 			return err
 		}
 	}
 	return err
 }
 
-// do runs a command that ends by itself.
-func (mv *mover) do(command func() error) error {
+// do runs a command that ends by itself. It takes the place of a move, but
+// after a command that failed the timeout of the move must still stop it.
+func (mv *mover) do(ctx context.Context, command func(ctx context.Context) error) error {
 	mv.last.Add(1)
 	mv.send.Lock()
 	defer mv.send.Unlock()
-	return command()
+	ctx, cancel := callContext(ctx)
+	defer cancel()
+	err := command(ctx)
+	if err == nil {
+		mv.turning = 0
+	}
+	return err
 }
 
 func ptzErr(err error) *soapFault {

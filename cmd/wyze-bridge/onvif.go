@@ -15,6 +15,7 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/config"
 	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
+	"github.com/IDisposable/docker-wyze-bridge/internal/gwellctl"
 	"github.com/IDisposable/docker-wyze-bridge/internal/lake"
 	"github.com/IDisposable/docker-wyze-bridge/internal/onvif"
 	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
@@ -90,11 +91,20 @@ func setupONVIF(ctx context.Context, cfg *config.Config, state *wyzeapi.StateFil
 	ctl := wyzectl.NewClient(ctlBase, onvifLog)
 	ctl.SetBasicAuth(go2rtcAPI.BasicAuthCreds())
 	ctl.SetStreams(camMgr.ControlStream)
-	ctl.SetInvert(camMgr.PTZInvert)
-	srv.SetPTZ(ptzRouter{tutk: ctl, lake: lakeRemote, isLake: func(name string) bool {
-		cam := camMgr.GetCamera(name)
-		return cam != nil && cam.GetInfo().IsLakeStreamer()
-	}})
+	ctl.SetInvert(camMgr.PTZInverter())
+	router := ptzRouter{
+		tutk:  ctl,
+		lake:  lakeRemote,
+		gwell: gwellctl.New(cfg.GwellProxyPort(), apiClient.GetWaypoints),
+		info: func(name string) (wyzeapi.CameraInfo, bool) {
+			cam := camMgr.GetCamera(name)
+			if cam == nil {
+				return wyzeapi.CameraInfo{}, false
+			}
+			return cam.GetInfo(), cfg.GwellEnabled && cam.UsesGwell()
+		},
+	}
+	srv.SetPTZ(router)
 
 	onvifLog.Info().
 		Int("port", cfg.ONVIFPort).
@@ -122,44 +132,71 @@ func bridgePorts(cfg *config.Config) map[int]string {
 }
 
 // ptzRouter sends a pan/tilt command to go2rtc for a TUTK camera, or to the
-// live session of a Lake camera. A Lake camera has no position in degrees.
+// live session of a Lake or Gwell camera. Those two have no position in
+// degrees.
 type ptzRouter struct {
-	tutk   onvif.PTZ
-	lake   *lake.Remote
-	isLake func(cam string) bool
+	tutk        onvif.PTZ
+	lake, gwell liveMover
+	// info also says whether the camera streams over Gwell.
+	info func(cam string) (info wyzeapi.CameraInfo, gwell bool)
+}
+
+// liveMover turns a camera through its live session. id is the camera name
+// for Lake and the MAC for Gwell.
+type liveMover interface {
+	RotateByAction(ctx context.Context, id string, dir wyzectl.RotationDirection, speed uint8) error
+	Home(ctx context.Context, id string, info wyzeapi.CameraInfo) error
+}
+
+// live gives the mover of a Lake or Gwell camera, or nil.
+func (p ptzRouter) live(cam string) (m liveMover, id string, info wyzeapi.CameraInfo) {
+	info, gwell := p.info(cam)
+	switch {
+	case info.IsLakeStreamer():
+		return p.lake, cam, info
+	case gwell:
+		return p.gwell, info.MAC, info
+	}
+	return nil, "", info
+}
+
+// noPosition says whether cam turns through its live session.
+func (p ptzRouter) noPosition(cam string) bool {
+	m, _, _ := p.live(cam)
+	return m != nil
 }
 
 func (p ptzRouter) RotateByAction(ctx context.Context, cam string, dir wyzectl.RotationDirection, speed uint8) error {
-	if p.isLake(cam) {
-		return p.lake.RotateByAction(ctx, cam, dir, speed)
+	if m, id, _ := p.live(cam); m != nil {
+		return m.RotateByAction(ctx, id, dir, speed)
 	}
 	return p.tutk.RotateByAction(ctx, cam, dir, speed)
 }
 
 func (p ptzRouter) PTZSwap(ctx context.Context, cam string) wyzectl.Swap {
-	if p.isLake(cam) {
+	if p.noPosition(cam) {
 		return wyzectl.Swap{}
 	}
 	return p.tutk.PTZSwap(ctx, cam)
 }
 
 func (p ptzRouter) SetPTZPosition(ctx context.Context, cam string, vertical uint8, horizontal uint16) error {
-	if p.isLake(cam) {
+	if p.noPosition(cam) {
 		return lake.ErrNoPosition
 	}
 	return p.tutk.SetPTZPosition(ctx, cam, vertical, horizontal)
 }
 
 func (p ptzRouter) GetPTZPosition(ctx context.Context, cam string) (wyzectl.PTZPosition, error) {
-	if p.isLake(cam) {
+	if p.noPosition(cam) {
 		return wyzectl.PTZPosition{}, lake.ErrNoPosition
 	}
 	return p.tutk.GetPTZPosition(ctx, cam)
 }
 
 func (p ptzRouter) ResetRotation(ctx context.Context, cam string) error {
-	if p.isLake(cam) {
-		return lake.ErrNoPosition
+	if m, id, info := p.live(cam); m != nil {
+		return m.Home(ctx, id, info)
 	}
 	return p.tutk.ResetRotation(ctx, cam)
 }
@@ -217,7 +254,7 @@ func onvifCameras(cfg *config.Config, camMgr *camera.Manager) []onvif.Camera {
 			ModelName: info.ModelName(),
 			MAC:       info.MAC,
 			Firmware:  info.FWVersion,
-			PTZ:       info.IsPanCam() && (tutk || info.IsLakeStreamer()),
+			PTZ:       info.IsPanCam() && (tutk || info.IsLakeStreamer() || cfg.GwellEnabled && c.UsesGwell()),
 			SD:        strings.EqualFold(c.GetQuality(), "sd"),
 		}
 		out = append(out, cam)

@@ -26,11 +26,16 @@ current Go rewrite implementation plan.
 	camera but `GW_BE1`) have their settings on another Wyze service. For them
 	the same poll uses `get_iot_prop` and also publishes power and, for a battery
 	camera, the battery level. The commands go to that service too.
-- For a devicemgmt model with no `GW_` code a second request reads night
-	vision, its trigger, IR lights, status light and motion tagging every 5 min.
+- For a devicemgmt model with cloud settings (each one with no `GW_` code, and
+	`GW_PANOG`, `GW_GC1`, `GW_OG2` and `GW_WBDC`) a second request reads the
+	settings every 5 min, and one more reads the hardware state (charging
+	and microSD card) of each devicemgmt model.
+- If Wyze refuses one of these requests, the bridge reads the properties
+	in smaller parts to find the one that the camera does not have, and does
+	not ask for it again until the next restart.
 - A devicemgmt model with a light and no battery (`LD_CFP`, `GW_GC1`,
-	`GW_DUO`, `HL_PAN4`, `HL_BCP`, `HL_CAM4B`, `HL_BC2`) is read every 25s, to see a light that motion turns
-	on. The cloud shows a change after about 3s, so the bridge does not read a
+	`GW_OG2`, `GW_DUO`, `HL_PAN4`, `HL_BCP`, `HL_CAM4B`, `HL_BC2`) is read every
+	25s, to see a light that motion turns on. The cloud shows a change after about 3s, so the bridge does not read a
 	camera for 10s after a command.
 
 Legend used in this document:
@@ -104,7 +109,7 @@ property is set from the WebUI's camera controls
 | Topic | Payload | HA entity type | Notes |
 |---|---|---|---|
 | `{topic}/{cam}/state` | `connected` / `disconnected` | availability | Core streaming state |
-| `{topic}/{cam}/power` | `on` / `off` | switch | The Wyze cloud `power_switch` from the device list (1 on, 0 off), published at each refresh that changes it (`REFRESH_INTERVAL`, or Rediscover). Without it, `on` while streaming. Devicemgmt models: also `iot-power`, every 5 min |
+| `{topic}/{cam}/power` | `on` / `off` | switch | The Wyze cloud `power_switch` from the device list (1 on, 0 off), published at each refresh that changes it (`REFRESH_INTERVAL`, or Rediscover). Without it, `on` while streaming. Devicemgmt models: `iot-power`, every 5 min (25 s with a cloud light); it wins over `power_switch` for 15 min after a read |
 | `{topic}/{cam}/quality` | `hd` / `sd` | select | Configurable via `set` |
 | `{topic}/{cam}/audio` | `true` / `false` | switch | |
 | `{topic}/{cam}/night_vision` | `auto` / `on` / `off` | select | `param_info` 2: `3`/`1`/`2`. Devicemgmt models: `night-shot` |
@@ -122,20 +127,35 @@ property is set from the WebUI's camera controls
 | `{topic}/{cam}/res` | integer (camera resolution code) | none | `param_info` 4, or K10050 `res` |
 | `{topic}/{cam}/wifi` | integer, unit not known | sensor | Device list `signal_strength`, each 30s from the last refresh. Only when the device list has it |
 | `{topic}/{cam}/rssi` | integer (dBm) | sensor | Device list `rssi`, each 30s from the last refresh. Only when the device list has it |
-| `{topic}/{cam}/battery` | integer (percent) | sensor | Battery cameras only (`WVOD1`, `HL_WCO2`, `AN_RSCW`, `ME_WCO3`, `GW_BE1`, `GW_DBD`, or `MODEL_OVERRIDES` `is_battery=true`). Device list `electricity`, and `battery-level` every 5 min on `AN_RSCW` and `ME_WCO3` |
+| `{topic}/{cam}/battery` | integer (percent) | sensor | Battery cameras only (`WVOD1`, `HL_WCO2`, `AN_RSCW`, `ME_WCO3`, `ME_DB1`, `ME_BTC`, `GW_BE1`, `GW_DBD`, or `MODEL_OVERRIDES` `is_battery=true`). Device list `electricity`, and `battery-level` every 5 min on `AN_RSCW`, `ME_WCO3`, `ME_DB1` and `ME_BTC` |
+| `{topic}/{cam}/charging` | `on` / `off` | binary_sensor | `AN_RSCW`, `ME_WCO3`, `ME_DB1`, `ME_BTC`, `GW_DBD`: `battery` `charging-status`, every 5 min |
+| `{topic}/{cam}/power_source` | integer, meaning not known | none | The same cameras: `battery` `power-source`, every 5 min |
+| `{topic}/{cam}/sd_card` | `ready` / `none` / `error` / `formatting` | sensor | Devicemgmt models: `storage-status` or `sd-card-status`, every 5 min |
+| `{topic}/{cam}/sd_card_used` | integer (percent) | sensor | The devicemgmt models with `memory-card-management`: all but `ME_BTC`, `HL_PAN4`, `HL_BCP`, `HL_BC2` and `HL_CAM4B`. Only while the card is `ready` |
+| `{topic}/{cam}/sd_card_total` | integer, unit not known | none | The same cameras as `sd_card_used` |
 | `{topic}/{cam}/hor_flip` | `1` / `2` | switch | `param_info` 6; `1`=normal, `2`=flipped |
 | `{topic}/{cam}/ver_flip` | `1` / `2` | switch | `param_info` 7; `1`=normal, `2`=flipped. The Wyze app's Rotate 180 sets both to `2` |
 | `{topic}/{cam}/alarm` | `on` / `off` | siren | Cloud `P1049` (`1` on, `2` off), read every 5 min. Devicemgmt models: siren `state` |
 | `{topic}/{cam}/spotlight` | `on` / `off` | switch | Cloud `P1056` (`1` on, `2` off), read every 5 min. Not on a camera with the garage door controller (`HL_CGDC`). `HL_CAM4`: `P1063` (`1` on, `2` off), every 25s; a write to it does not switch the light. Devicemgmt models: `on` of the spotlight or the floodlight, every 25s without a battery |
+| `{topic}/{cam}/garage_door` | `open` / `closed` / `opening` / `closing` | cover, or binary_sensor without `GARAGE_ENABLED=true` | A camera with the garage door controller (`HL_CGDC`): cloud `P1056` (`1` open, `2` and `0` closed, as in wyzeapy), read every 25s. `opening` and `closing` come from a command, and for 30s after one the bridge does not publish the cloud value |
 | `{topic}/{cam}/time_watermark` | `on` / `off` | switch | `param_info` 8. Devicemgmt models: `time-watermark` |
 | `{topic}/{cam}/logo_watermark` | `on` / `off` | switch | `param_info` 47. Devicemgmt models: `logo-watermark` |
 | `{topic}/{cam}/record_sound` | `on` / `off` | switch | `param_info` 26. Devicemgmt models: `sound-collection-on` |
-| `{topic}/{cam}/sound_detection` | `on` / `off` | switch | `param_info` 15 |
+| `{topic}/{cam}/sound_detection` | `on` / `off` | switch | `param_info` 15. `HL_PAN4`, `ME_WCO3`: `sound-detection` `on` |
+| `{topic}/{cam}/wdr` | `on` / `off` | switch | `ME_WCO3`, `ME_DB1`, `HL_BC2`, `AN_RSCW`, `GW_OG2`, `GW_WBDC`: `camera` `wdr`. `GW_BE1`: a Gwell control session |
 | `{topic}/{cam}/motion_sensitivity` | 1 to 100 | number | `param_info` 23, 1 to 255 on the camera. Devicemgmt models: `sensitivity-motion` |
-| `{topic}/{cam}/sound_sensitivity` | 1 to 100 | number | `param_info` 24, 1 to 255 on the camera. `HL_PAN4`, `HL_BCP`: from the devicemgmt service |
+| `{topic}/{cam}/sound_sensitivity` | 1 to 100 | number | `param_info` 24, 1 to 255 on the camera. `HL_PAN4`, `HL_BCP`, `ME_WCO3`, `GW_OG2`, `GW_WBDC`: from the devicemgmt service |
+| `{topic}/{cam}/warning_sound` | `on` / `off` | switch | The camera makes a sound at motion. The devicemgmt models but `AN_RSCW`, `GW_GC1B` and `GW_WC`: `motion-warning-switch` |
+| `{topic}/{cam}/warning_tone` | `voice` / `tone` | select | The same models but `GW_DUO` and `GW_DBD`: `motion-warning-sound`, `0` or `1` |
+| `{topic}/{cam}/warning_interval` | `10` / `30` / `60` seconds, or `once` | select | The shortest time between two sounds, on the models with `warning_tone`: `motion-warning-interval`, `0` to `3` |
 | `{topic}/{cam}/rotate` | `on` / `off` | switch | Devicemgmt models: `rotate-angle` |
 | `{topic}/{cam}/spotlight_brightness` | 1 to 100 | number | K10820 (`HL_CAM4`) or K10788 (`HL_CFL2`, `HL_BC`). Devicemgmt models: `brightness` |
 | `{topic}/{cam}/siren_light` | `on` / `off` | switch | The light flashes with the siren. K10788, or `flash-at-siren` / `flash-with-siren` |
+| `{topic}/{cam}/motion_light` | `on` / `off` | switch | Motion turns the light on. `AN_RSCW`, `GW_OG2`, `HL_PAN4`, `ME_BTC`, `ME_WCO3`, `LD_CFP`: `motion-activate-light-switch`. `HL_BCP`: `motion-trigger` |
+| `{topic}/{cam}/motion_light_time` | `15` / `30` / `60` / `180` / `300` seconds | select | How long the light stays on after motion. `GW_OG2`, `HL_BCP`, `HL_CAM4B`, `HL_PAN4`, `ME_BTC`, `ME_WCO3`: `lighting-time`. `LD_CFP`: `light-on-duration` |
+| `{topic}/{cam}/ambient_light` | `on` / `off` | switch | The floodlight as a night light. `LD_CFP`: `ambient-light-switch`. `ME_WCO3`: `ambient-enabled` |
+| `{topic}/{cam}/ambient_brightness` | 1 to 100 | number | `LD_CFP`: `ambient-light-brightness`. `ME_WCO3`: `ambient-brightness` |
+| `{topic}/{cam}/light_for` | 1 to 900 seconds | none | The last `set/light_for`. The bridge cannot read it from the camera |
 | `{topic}/{cam}/bulb`, `bulb_brightness`, `bulb_temperature`, `bulb_color` | `on` / `off`, 1 to 100, 2700 to 6500 K, `#rrggbb` | one light | The lamp of `HL_BCP` and `HL_BC2` |
 | `{topic}/{cam}/speaker_volume` | 0 to 100 | number | Devicemgmt models: `camera` `volume` |
 | `{topic}/{cam}/power_saving` | `on` / `off` | switch | Devicemgmt models: `battery` `power-saving` |
@@ -146,11 +166,13 @@ property is set from the WebUI's camera controls
 
 ### Pan-cam additional topics (IsPanCam)
 
-A Lake pan camera has only `cruise_point` and `motion_tracking`.
+A Lake pan camera and `GW_PANOG` have all but `cruise_points`, and `GW_DUO` only
+`cruise_point`.
 
 | Topic | Payload | HA entity type | Notes |
 |---|---|---|---|
-| `{topic}/{cam}/pan_cruise` | `1` / `2` | switch | `1`=on, `2`=off |
+| `{topic}/{cam}/pan_cruise` | `on` / `off` | switch | Devicemgmt models: `camera-pnt` `scan` |
+| `{topic}/{cam}/pan_speed` | 1 to 3 | number | Devicemgmt models only: `moving-speed` |
 | `{topic}/{cam}/motion_tracking` | `on` / `off` | switch | Devicemgmt models: `tracking` or `tracking-ai` |
 | `{topic}/{cam}/cruise_point` | `1`–`4` | select | The last cruise point moved to |
 | `{topic}/{cam}/cruise_points` | JSON list | — | `[{"vertical":v,"horizontal":h,"time":s}]`, the stored cruise points |
@@ -173,6 +195,7 @@ A Lake pan camera has only `cruise_point` and `motion_tracking`.
 | `ver_flip` | `on` / `off` / `1` / `2` | Local K10052. `on` and `2` flip the image; `off` and `1` make it normal |
 | `spotlight` | `on` / `off` | Local K10646, then cloud `P1056` (`HL_BC`: `floodlight_on` / `floodlight_off`). No cloud write with the garage door controller (`HL_CGDC`), where `P1056` is the door. `HL_CFL2` and `HL_BC`: local K10790 with `wake=control`, so go2rtc opens a commands-only session when no viewer holds one; for an `HL_BC` (WebRTC) it goes to the `<cam>_tutk` stream. The cloud command is still sent, but it does not move these lights. `HL_CAM4`: the same path with local K10822, and no cloud command; with a light accessory, cloud `P1056` only, for the accessory |
 | `alarm` | `on` / `off` | Local K10630, then cloud `siren_on` / `siren_off`. Needs `SIREN_ENABLED=true` |
+| `garage_door` | `open` / `close` | Cloud `garage_door_trigger`, a trigger that moves the door either way. The bridge reads the state first, and sends nothing when the door is there already or its state is not known. It refuses a second command for 30s, and a retained message. Needs `GARAGE_ENABLED=true`. Not tested |
 | `motion_detection` | `on` / `off` / `1` / `2` | Local K10202 or K10206 (by model), then cloud `P1047` and `P1001` (`1` / `0`); `WVOD1` and `HL_WCO2`: cloud `P1029` alone |
 | `notifications` | `on` / `off` / `1` / `2` | Cloud `P1` (`1` / `0`) |
 | `status_light` | `on` / `off` / `1` / `2` | Local K10032 |
@@ -187,7 +210,8 @@ A Lake pan camera has only `cruise_point` and `motion_tracking`.
 | `rotate` | `on` / `off` | Cloud or Gwell only. A TUTK camera has `hor_flip` and `ver_flip` |
 | `spotlight_brightness` | integer 1 to 100 | `HL_CFL2` and `HL_BC`: local K10790. `HL_CAM4`: cloud `P1067` |
 | `siren_light` | `on` / `off` | `HL_CFL2` and `HL_BC`: local K10790 |
-| `bulb`, `bulb_brightness`, `bulb_temperature`, `bulb_color`, `speaker_volume`, `power_saving` | as on the state topic | Cloud, devicemgmt models only |
+| `light_for` | integer 1 to 900 | Cloud, `AN_RSCW`, `HL_PAN4` and `ME_WCO3`: turn the spotlight on for this number of seconds |
+| `warning_sound`, `warning_tone`, `warning_interval`, `motion_light`, `motion_light_time`, `ambient_light`, `ambient_brightness`, `bulb`, `bulb_brightness`, `bulb_temperature`, `bulb_color`, `speaker_volume`, `power_saving` | as on the state topic | Cloud, devicemgmt models only |
 
 `internal/camcmd` sends each setting. Local goes through the go2rtc
 fork's `/api/wyze/*` control endpoints and needs a TUTK camera with a
@@ -212,6 +236,7 @@ and motion detection as in wyzeapy and jfarmer08/wyze-api):
 | `notifications` | `toggle-management` `ge.push_switch` |
 | `motion_detection` | `toggle-management` `ge.motion_detect_recording` |
 | `power` `restart` | `iot-device` function `restart`. Not tested |
+| `light_for` | `spotlight` function `turn-on-for` with `secs`. Not tested |
 | `night_vision` | `camera` property `night-shot`: `"auto"`, `"on"` or `"off"`. Not on a `GW_` model. Not tested |
 | `night_trigger` | `camera` property `night-shot-condition`: `"dusk"` or `"dark"`, on `HL_PAN4`, `HL_BCP` and `HL_CAM4B`. Not tested |
 | `irled` | `camera` property `infrared-mode`, a JSON boolean. Not on `LD_CFP` or a `GW_` model. Not tested |
@@ -219,7 +244,7 @@ and motion detection as in wyzeapy and jfarmer08/wyze-api):
 | `motion_tagging` | `motion-detection` property `motion-tag`, a JSON boolean. Not on a `GW_` model. Not tested |
 | The other settings | The properties on the state topics above, as JSON booleans and numbers. `rotate-angle` is 180 or 0. `bulb` `color` is `"0xRRGGBB"`, sent with `light-mode` `"color"`; `color-temperature` with `"temperature"`. Not tested |
 
-A camera with `gwell_lenses` (`GW_GC1`, `GW_DUO`) takes `night_vision`,
+A camera with `gwell_lenses` (each known `GW_` model) takes `night_vision`,
 `night_trigger`, `irled`, `status_light`, `motion_tagging`,
 `motion_sensitivity`, `rotate`, `time_watermark`, `logo_watermark` and
 `record_sound` over a Gwell control session (DESIGN.md 4.4). `GW_BE1` takes
@@ -262,8 +287,9 @@ Other properties have no readback and are ignored.
 
 | Topic | Payload | Action |
 |---|---|---|
-| `{topic}/{cam}/set/pan_cruise` | `on`/`off`/`1`/`2` | K11016SetCruise |
-| `{topic}/{cam}/set/motion_tracking` | `on`/`off`/`1`/`2` | K11022SetMotionTracking |
+| `{topic}/{cam}/set/pan_cruise` | `on`/`off`/`1`/`2` | K11016SetCruise. Devicemgmt models: the Wyze cloud |
+| `{topic}/{cam}/set/pan_speed` | 1 to 3 | Devicemgmt models: the Wyze cloud |
+| `{topic}/{cam}/set/motion_tracking` | `on`/`off`/`1`/`2` | K11022SetMotionTracking. Devicemgmt models: the Wyze cloud |
 | `{topic}/{cam}/set/rotary_degree` | `up`/`down`/`left`/`right` or `(x,y)` | K11000SetRotaryByDegree |
 | `{topic}/{cam}/set/rotary_action` | action string | K11002SetRotaryByAction |
 | `{topic}/{cam}/set/reset_rotation` | any | K11004ResetRotatePosition |
@@ -277,9 +303,11 @@ bridge reads the flip settings and changes the direction when they are off
 (`PTZ_INVERT_<CAM>`). Positions and numeric degrees go to the camera
 unchanged.
 
-A Lake pan camera takes two of these, and only while its stream runs:
-`rotary_action` (one step of about 15 degrees) and `cruise_point` (a
-waypoint of the Wyze app).
+A Lake or Gwell pan camera takes three of the commands that move the camera,
+and only while its stream runs: `rotary_action` (one step of about 15 degrees), `cruise_point` (a
+waypoint of the Wyze app) and `reset_rotation` (go to the home waypoint). With
+no home waypoint, a Lake camera and a `GW_DUO` reset their position, and a
+`GW_PANOG` does not move.
 
 ---
 
@@ -316,18 +344,24 @@ All entities use availability from `{topic}/{cam}/state` (connected/disconnected
 | `res` | `sensor` | `{base}res` | — | diagnostic |
 | `signal` | `sensor` | `{base}wifi` | — | diagnostic |
 | `battery` | `sensor` | `{base}battery` | — | diagnostic, device_class=battery; battery cameras only |
+| `charging` | `binary_sensor` | `{base}charging` | — | diagnostic, device_class=battery_charging; the cameras of the `charging` topic |
+| `sd_card` | `sensor` | `{base}sd_card` | — | diagnostic, device_class=enum; devicemgmt models |
+| `sd_card_used` | `sensor` | `{base}sd_card_used` | — | diagnostic; the cameras of the `sd_card_used` topic |
 | `spotlight` | `switch` | `{base}spotlight` | `{base}set/spotlight` | Not on a camera with no light (`ModelSpec.NoLight`, no light accessory) or with the garage door controller |
+| `garage_door` | `cover` | `{base}garage_door` | `{base}set/garage_door` | device_class=garage, no stop; only with the garage door controller. Without `GARAGE_ENABLED=true` it is a `binary_sensor`, device_class=garage_door |
 | `recording` | `switch` | `{base}recording` | `{base}record/set` | Bridge-managed; `payload_on=start`, `state_on=ON` |
 
 Each other setting of `camcmd.Controls` that the camera takes is a
-`switch` (`on` / `off`) or a `number`, with the property as the entity key
-and `entity_category: config`. The four `bulb` topics are one `light`.
+`switch` (`on` / `off`), a `select` or a `number`, with the property as the
+entity key and `entity_category: config`. The four `bulb` topics are one
+`light`. `light_for` has no entity.
 
 ### Pan-cam only (`IsPanCam`)
 
 | Entity key | Component | State topic | Command topic |
 |---|---|---|---|
 | `pan_cruise` | `switch` | `{base}pan_cruise` | `{base}set/pan_cruise` |
+| `pan_speed` | `number` | `{base}pan_speed` | `{base}set/pan_speed` |
 | `motion_tracking` | `switch` | `{base}motion_tracking` | `{base}set/motion_tracking` |
 | `reset_rotation` | `button` | — | `{base}set/reset_rotation` |
 | `cruise_point` | `select` | `{base}cruise_point` | `{base}set/cruise_point` |

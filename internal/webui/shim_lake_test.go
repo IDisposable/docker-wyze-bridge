@@ -169,7 +169,8 @@ func TestLakePTZ(t *testing.T) {
 		{"POST", `{"action":"step","direction":"stop"}`, 400, nil},
 		{"POST", `{"action":"step","direction":"up","degrees":91}`, 400, nil},
 		{"POST", `{"action":"move","direction":"in"}`, 400, nil},
-		{"POST", `{"action":"home"}`, 501, nil},
+		{"POST", `{"action":"home"}`, 200, []string{`camera-position::reset-position {}`}},
+		{"POST", `{"action":"goto","vertical":1,"horizontal":1}`, 501, nil},
 		{"POST", `{"action":"dance"}`, 400, nil},
 		{"GET", ``, 405, nil},
 	} {
@@ -195,7 +196,7 @@ func TestRenderCamera_LakePTZ(t *testing.T) {
 	body := w.Body.String()
 	for want, on := range map[string]bool{
 		`data-dir="left"`: true, `"action":"point","point":4`: true, `>Waypoint<`: true,
-		`data-ptz-home`: false, `class="ptz-speed"`: false, `"action":"cruise"`: false,
+		`data-ptz-home`: true, `class="ptz-speed"`: false, `data-property="pan_cruise"`: false,
 	} {
 		if strings.Contains(body, want) != on {
 			t.Errorf("page has %s = %v, want %v", want, !on, on)

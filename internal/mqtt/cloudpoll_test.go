@@ -13,6 +13,7 @@ import (
 
 type fakeCloudReader struct {
 	reads  []string
+	hw     []string // hardware reads
 	err    error
 	onRead func()
 }
@@ -39,17 +40,45 @@ func (f *fakeCloudReader) GetDeviceSettings(cam wyzeapi.CameraInfo) (map[string]
 	return map[string]string{"night_vision": "auto", "irled": "on", "status_light": "off"}, f.read(cam)
 }
 
+func (f *fakeCloudReader) GetHardwareState(cam wyzeapi.CameraInfo) (*wyzeapi.HardwareState, error) {
+	f.hw = append(f.hw, cam.Name)
+	charging, source, total, used := true, 2, 30000, 15100
+	return &wyzeapi.HardwareState{Charging: &charging, PowerSource: &source, Card: "ready", CardTotal: &total, CardUsed: &used}, f.err
+}
+
+func TestPollHardware(t *testing.T) {
+	c, got := recordingClient()
+	cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "pro", Model: "AN_RSCW"}, "hd", true, false) // TUTK
+	r, due, now := &fakeCloudReader{}, map[string]time.Time{}, time.Now()
+	c.pollDue(context.Background(), r, []*camera.Camera{cam}, due, now)
+	c.pollDue(context.Background(), r, []*camera.Camera{cam}, due, now.Add(lightPollInterval))
+	if want := []string{"pro"}; !slices.Equal(r.hw, want) {
+		t.Errorf("reads %v, want %v", r.hw, want)
+	}
+	for topic, want := range map[string]string{
+		"charging": "on", "power_source": "2", "sd_card": "ready", "sd_card_total": "30000", "sd_card_used": "50",
+	} {
+		if got["wyze/pro/"+topic] != want {
+			t.Errorf("%s = %q, want %q", topic, got["wyze/pro/"+topic], want)
+		}
+	}
+	cam.UpdateInfo(wyzeapi.CameraInfo{Name: "pro", Model: "AN_RSCW"})
+	if info := cam.GetInfo(); info.Charging == nil || !*info.Charging || info.SDCard != "ready" || info.SDCardUsed == nil {
+		t.Errorf("a new device list removed the hardware state: %+v", info)
+	}
+}
+
 func TestPollSettings(t *testing.T) {
 	c, got := recordingClient()
 	cams := []*camera.Camera{
 		camera.NewCamera(wyzeapi.CameraInfo{Name: "pan", Model: "HL_PAN4"}, "hd", true, false),
-		camera.NewCamera(wyzeapi.CameraInfo{Name: "og", Model: "GW_GC1"}, "hd", true, false),   // no settings
+		camera.NewCamera(wyzeapi.CameraInfo{Name: "og", Model: "GW_WC"}, "hd", true, false),    // no settings
 		camera.NewCamera(wyzeapi.CameraInfo{Name: "pro", Model: "AN_RSCW"}, "hd", true, false), // TUTK
 	}
 	r, due, now := &fakeCloudReader{}, map[string]time.Time{}, time.Now()
 	c.pollDue(context.Background(), r, cams, due, now)
 	c.pollDue(context.Background(), r, cams, due, now.Add(lightPollInterval))
-	if want := []string{"pan", "pan/settings", "og", "pro", "pan", "og"}; !slices.Equal(r.reads, want) {
+	if want := []string{"pan", "pan/settings", "og", "pro", "pan"}; !slices.Equal(r.reads, want) {
 		t.Errorf("reads %v, want %v", r.reads, want)
 	}
 	for topic, want := range map[string]string{"night_vision": "auto", "irled": "1", "status_light": "2"} {
@@ -88,12 +117,12 @@ func TestPollDue(t *testing.T) {
 			t.Errorf("after %v: read %v, want %v", after, r.reads, want)
 		}
 	}
-	poll(0, "og", "v3")
+	poll(0, "og", "og/settings", "v3")
 	if got["wyze/og/spotlight"] != "on" {
 		t.Errorf("published %v", got)
 	}
 	poll(lightPollInterval, "og")
-	poll(cloudPollInterval, "og", "v3")
+	poll(cloudPollInterval, "og", "og/settings", "v3")
 
 	r.err = errors.New("down")
 	poll(cloudPollInterval+lightPollInterval, "og")
@@ -114,7 +143,7 @@ func TestPollSkipsAfterASet(t *testing.T) {
 
 	r.onRead = func() { c.noteCloudSet("og") }
 	c.pollDue(context.Background(), r, cams, due, time.Now().Add(cloudSettle+time.Second))
-	if len(r.reads) != 1 || len(got) != 0 {
+	if len(r.reads) != 2 || got["wyze/og/spotlight"] != "" {
 		t.Errorf("reads %v, published %v; a set during the read must drop the state", r.reads, got)
 	}
 }

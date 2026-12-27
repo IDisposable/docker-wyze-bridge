@@ -79,6 +79,9 @@ type Camera struct {
 	// can't put the stale address back; the resolver clears it when
 	// the cloud catches up. See internal/lanresolve.
 	lanIP string
+	// powerReadAt is when a cloud state read last gave the power state
+	// (ReadPower), the zero time for never.
+	powerReadAt time.Time
 	// pinnedIP is an operator-set address (detail page / state file)
 	// that beats both the cloud's and the resolver's. For cameras the
 	// resolver can't reach, e.g. on a VLAN ARP doesn't cross.
@@ -244,6 +247,13 @@ func (c *Camera) streamRoute() (name, url, protocol string) {
 	}
 }
 
+// UsesGwell reports whether the video comes over Gwell P2P, so that the
+// camera takes the commands of a Gwell video session.
+func (c *Camera) UsesGwell() bool {
+	_, _, protocol := c.streamRoute()
+	return protocol == "gwell"
+}
+
 // SetForceWebRTC pins (or unpins) this camera to the WebRTC path.
 // Idempotent; returns true when the flag actually changed.
 func (c *Camera) SetForceWebRTC(on bool) bool {
@@ -326,11 +336,37 @@ func (c *Camera) SetPower(power string) {
 	c.Info.Power = power
 }
 
+// powerReadTTL is how long a power state from ReadPower wins over the one
+// of the device list. The reads come every 5 minutes or more often.
+const powerReadTTL = 15 * time.Minute
+
+// ReadPower records the power state from a cloud state read. The device
+// list has a different field for it, and the two can disagree.
+func (c *Camera) ReadPower(power string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.Info.Power = power
+	c.powerReadAt = time.Now()
+}
+
 // SetBattery records the battery level in percent from a cloud state read.
 func (c *Camera) SetBattery(percent int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.Info.Battery = &percent
+}
+
+// SetHardware records what a cloud read said about the camera's hardware. A
+// value that it does not have keeps the last one.
+func (c *Camera) SetHardware(hw *wyzeapi.HardwareState) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if hw.Charging != nil {
+		c.Info.Charging = hw.Charging
+	}
+	if hw.Card != "" {
+		c.Info.SDCard, c.Info.SDCardUsed = hw.Card, hw.CardUsedPercent()
+	}
 }
 
 // UpdateInfo updates the camera info (e.g., after re-discovery with new IP).
@@ -340,6 +376,11 @@ func (c *Camera) UpdateInfo(info wyzeapi.CameraInfo) {
 	if info.Battery == nil {
 		// The device list does not have the level of each camera.
 		info.Battery = c.Info.Battery
+	}
+	// Only a hardware read has these.
+	info.Charging, info.SDCard, info.SDCardUsed = c.Info.Charging, c.Info.SDCard, c.Info.SDCardUsed
+	if time.Since(c.powerReadAt) < powerReadTTL {
+		info.Power = c.Info.Power
 	}
 	c.Info = info
 }
