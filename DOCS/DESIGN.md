@@ -1106,7 +1106,7 @@ POST /api/cameras/{name}/stream   body: {"action":"start"|"stop"}; the same as M
 POST /api/cameras/{name}/power    body: {"state":"on"|"off"}; Wyze cloud power_on/power_off, then start/stop the stream; mirrored to MQTT power
 POST /api/cameras/{name}/photo    Photo to the microSD card over the TUTK session (MQTT set/take_photo); 501 for non-TUTK
 GET  /api/cameras/{name}/ptz      Current pan/tilt position
-POST /api/cameras/{name}/ptz      body: {"action":"move"|"step"|"goto"|"home"|"cruise"|"tracking"|"point",...}; cruise/tracking take "on", point takes "point" (stored cruise point, 1-based). Lake and Gwell cameras: move, step, point, home; no GET
+POST /api/cameras/{name}/ptz      body: {"action":"move"|"step"|"goto"|"home"|"cruise"|"tracking"|"point",...}; cruise/tracking take "on", point takes "point" (stored cruise point, 1-based). Lake and Gwell cameras: move, step, point, home, and cruise and tracking when the camera has the setting; no GET
 POST /api/cameras/{name}/reboot   Reboot the camera itself (Wyze run_action "restart"), then re-register the stream
 POST /api/cameras/{name}/pin      body: {"ip":"192.168.4.151"} — pin the LAN address (TUTK only; "" unpins); persisted by MAC
 POST /api/cameras/{name}/ignore   Drop the camera + remember its MAC (persisted; see 5.3.2)

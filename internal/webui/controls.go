@@ -38,18 +38,16 @@ func (s *Server) settingPaths(cam *camera.Camera, snap camera.Snapshot) camcmd.P
 func (s *Server) settingsTabs(snap camera.Snapshot, paths camcmd.Paths) []settingsTab {
 	var tabs []settingsTab
 	// PTZ uses the TUTK control channel, or the Lake or Gwell video session.
-	if snap.Info.IsPanCam() && (snap.Info.IsLakeStreamer() || protocolFor(snap.Info, snap.ForceWebRTC) == "tutk" || paths.Gwell && protocolOf(snap) == "gwell") {
-		tabs = append(tabs, settingsTab{Name: "Pan / Tilt", PTZ: true})
-	}
+	ptz := snap.Info.IsPanCam() && (snap.Info.IsLakeStreamer() || protocolFor(snap.Info, snap.ForceWebRTC) == "tutk" || paths.Gwell && protocolOf(snap) == "gwell")
 	for _, group := range camcmd.Groups {
-		tab := settingsTab{Name: group, Device: group == camcmd.Device}
+		tab := settingsTab{Name: group, Device: group == camcmd.Device, PTZ: ptz && group == camcmd.Pan}
 		for _, ctl := range camcmd.Controls {
 			if ctl.Group != group || !paths.Has(ctl.Property) || ctl.Property == "siren" && !s.cfg.SirenEnabled {
 				continue
 			}
 			tab.Controls = append(tab.Controls, settingsControl{ctl, ctl.Reported && paths.TUTK})
 		}
-		if len(tab.Controls) > 0 || tab.Device {
+		if len(tab.Controls) > 0 || tab.Device || tab.PTZ {
 			tabs = append(tabs, tab)
 		}
 	}

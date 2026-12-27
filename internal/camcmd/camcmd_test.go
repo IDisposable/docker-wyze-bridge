@@ -48,6 +48,9 @@ func (f *fakeLocal) SetSpotlight(_ context.Context, cam string, on bool) error {
 func (f *fakeLocal) SetMotionTracking(_ context.Context, cam string, on bool) error {
 	return f.hit(fmt.Sprintf("%s:motion_tracking=%v", cam, on))
 }
+func (f *fakeLocal) SetPanCruise(_ context.Context, cam string, on bool) error {
+	return f.hit(fmt.Sprintf("%s:pan_cruise=%v", cam, on))
+}
 func (f *fakeLocal) SetSwitch(_ context.Context, cam, name string, on bool) error {
 	return f.hit(fmt.Sprintf("%s:%s=%v", cam, name, on))
 }

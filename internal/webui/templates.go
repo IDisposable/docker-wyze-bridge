@@ -273,7 +273,7 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 		"PinnedIP":    snap.PinnedIP,
 		// Voice messages use the TUTK backchannel of the embedded go2rtc.
 		"Speak": protocolFor(snap.Info, snap.ForceWebRTC) == "tutk" && s.cfg.Go2RTCURL == "",
-		// Pan cruise and photo are TUTK commands only.
+		// Photo is a TUTK command only.
 		"TUTKSettings": protocolFor(snap.Info, snap.ForceWebRTC) == "tutk",
 		"Readback":     paths.TUTK || s.gwellSettings(snap.Info) != nil || s.cloudSettings(snap.Info) != nil,
 		"Tabs":         append(s.settingsTabs(snap, paths), settingsTab{Name: "Bridge", Bridge: s.bridgeOptions(cam, snap)}),
@@ -779,15 +779,6 @@ const cameraHTML = `<!DOCTYPE html>
                     {{if $.TUTKSettings}}<label class="ptz-speed" title="Some cameras have only one speed">Speed while held <input type="range" min="1" max="9" value="5"></label>{{end}}
                     <p class="ptz-hint">Tap to step; hold to move continuously. Arrow keys work too.</p>
                 </div>
-                {{if $.TUTKSettings}}
-                <div class="control">
-                    <span class="control-label">Pan cruise</span>
-                    <span class="button-group" role="group" aria-label="Pan cruise">
-                        <button type="button" class="act-btn" data-cam="{{$.Name}}" data-action="ptz" data-body='{"action":"cruise","on":true}' data-property="pan_cruise" data-value="on">On</button>
-                        <button type="button" class="act-btn" data-cam="{{$.Name}}" data-action="ptz" data-body='{"action":"cruise","on":false}' data-property="pan_cruise" data-value="off">Off</button>
-                    </span>
-                </div>
-                {{end}}
                 <div class="control">
                     <span class="control-label">{{if $.TUTKSettings}}Cruise point{{else}}Waypoint{{end}}</span>
                     <span class="button-group" role="group" aria-label="{{if $.TUTKSettings}}Cruise point{{else}}Waypoint{{end}}">

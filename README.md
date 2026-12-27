@@ -453,8 +453,9 @@ entities:
 | Siren | TUTK cameras, and the devicemgmt models with a siren, with `SIREN_ENABLED=true`. The Bulb Cam Pan, V4 Lite, Bulb Cam 2 and Battery Cam Solar only while the stream runs | TUTK or the Lake session first, then the Wyze cloud |
 | Power on / off | All cameras | Wyze cloud |
 | **⟲ Reboot camera** | All cameras | Wyze cloud |
-| Pan cruise | Pan cameras over TUTK | the camera's TUTK session |
-| Motion tracking | Pan cameras over TUTK, Pan v4, Bulb Cam Pan, Solar Cam Pan | the camera's TUTK session, or the Wyze cloud |
+| Pan cruise | Pan cameras over TUTK, Pan v4, Bulb Cam Pan, Solar Cam Pan, Cam Pan Lite | the camera's TUTK session, or the Wyze cloud |
+| Motor speed (1 to 3) | Pan v4, Bulb Cam Pan, Solar Cam Pan, Cam Pan Lite | Wyze cloud |
+| Motion tracking | Pan cameras over TUTK, Pan v4, Bulb Cam Pan, Solar Cam Pan, Cam Pan Lite | the camera's TUTK session, or the Wyze cloud |
 | Cruise point 1 to 4 | Pan cameras over TUTK, Lake cameras | the camera's TUTK or Lake session |
 
 The devicemgmt models are the newer cameras that take their cloud
@@ -492,7 +493,7 @@ REST, all `POST /api/cameras/{name}/...`:
 | `power` | `{"state":"on"}` or `{"state":"off"}` |
 | `audio` | `{"enabled":true}` |
 | `photo` | none |
-| `ptz` | `{"action":"cruise","on":true}`, `{"action":"tracking","on":false}`, `{"action":"point","point":2}`, and the pan/tilt actions. A Lake or Gwell camera takes `move`, `step`, `point` and `home` |
+| `ptz` | `{"action":"cruise","on":true}`, `{"action":"tracking","on":false}`, `{"action":"point","point":2}`, and the pan/tilt actions. A Lake or Gwell camera takes `move`, `step`, `point` and `home`, and `cruise` and `tracking` when it has them |
 | `reboot` | none |
 | `option` | `{"option":"auto_wake","value":"on"}`: `auto_wake`, `snapshot`, `audio`, `record` and `split_lenses` take `on` or `off`, `substream` takes `h264`, `sd` or `off`, `ptz_invert` takes `yes`, `no` or `follow`. An empty value is the default |
 

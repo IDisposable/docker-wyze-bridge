@@ -51,9 +51,10 @@ func (s setting) hasLocal(info wyzeapi.CameraInfo) bool {
 }
 
 // Groups are the tabs of the settings panel, in order.
-var Groups = []string{Picture, Motion, Light, Device}
+var Groups = []string{Pan, Picture, Motion, Light, Device}
 
 const (
+	Pan     = "Pan / Tilt"
 	Picture = "Picture"
 	Motion  = "Detection"
 	Light   = "Light"
@@ -94,6 +95,9 @@ const motionLevels = 5
 
 // Controls are the settings of a camera in the order of the panel.
 var Controls = []Control{
+	{Property: "pan_cruise", Label: "Pan cruise", Group: Pan, Options: onOffOptions, Icon: "mdi:pan-horizontal"},
+	{Property: "pan_speed", Label: "Motor speed", Group: Pan, Min: 1, Max: 3, Icon: "mdi:speedometer"},
+
 	{Property: "night_vision", Label: "Night vision", Group: Picture, Options: []Option{
 		{Value: "auto", Label: "Auto"}, {Value: "on", Label: "On"}, {Value: "off", Label: "Off"}}},
 	{Property: "night_trigger", Label: "Auto turns on at", Group: Picture, Reported: true, Options: []Option{
@@ -161,6 +165,11 @@ func init() {
 			local: func(ctx context.Context, l Local, cam string, v value) error {
 				return l.SetMotionTracking(ctx, cam, v.n == 1)
 			}},
+		"pan_cruise": {parse: parseWord, models: panModels,
+			local: func(ctx context.Context, l Local, cam string, v value) error {
+				return l.SetPanCruise(ctx, cam, v.n == 1)
+			}},
+		"pan_speed": {parse: parseNumber(1, 3)},
 		"spotlight_brightness": {
 			parse:  parseNumber(1, 100),
 			models: integratedLight,

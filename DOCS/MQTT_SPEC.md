@@ -26,7 +26,8 @@ current Go rewrite implementation plan.
 	camera but `GW_BE1`) have their settings on another Wyze service. For them
 	the same poll uses `get_iot_prop` and also publishes power and, for a battery
 	camera, the battery level. The commands go to that service too.
-- For a devicemgmt model with no `GW_` code a second request reads the
+- For a devicemgmt model with cloud settings (each one with no `GW_` code, and
+	`GW_PANOG`) a second request reads the
 	settings every 5 min, and one more reads the hardware state (charging
 	and microSD card) of each devicemgmt model.
 - If Wyze refuses one of these two requests, the bridge reads the properties
@@ -156,12 +157,13 @@ property is set from the WebUI's camera controls
 
 ### Pan-cam additional topics (IsPanCam)
 
-A Lake pan camera has only `cruise_point` and `motion_tracking`, and a Gwell
-pan camera only `cruise_point`.
+A Lake pan camera and `GW_PANOG` have all but `cruise_points`, and `GW_DUO` only
+`cruise_point`.
 
 | Topic | Payload | HA entity type | Notes |
 |---|---|---|---|
-| `{topic}/{cam}/pan_cruise` | `1` / `2` | switch | `1`=on, `2`=off |
+| `{topic}/{cam}/pan_cruise` | `on` / `off` | switch | Devicemgmt models: `camera-pnt` `scan` |
+| `{topic}/{cam}/pan_speed` | 1 to 3 | number | Devicemgmt models only: `moving-speed` |
 | `{topic}/{cam}/motion_tracking` | `on` / `off` | switch | Devicemgmt models: `tracking` or `tracking-ai` |
 | `{topic}/{cam}/cruise_point` | `1`–`4` | select | The last cruise point moved to |
 | `{topic}/{cam}/cruise_points` | JSON list | — | `[{"vertical":v,"horizontal":h,"time":s}]`, the stored cruise points |
@@ -273,8 +275,9 @@ Other properties have no readback and are ignored.
 
 | Topic | Payload | Action |
 |---|---|---|
-| `{topic}/{cam}/set/pan_cruise` | `on`/`off`/`1`/`2` | K11016SetCruise |
-| `{topic}/{cam}/set/motion_tracking` | `on`/`off`/`1`/`2` | K11022SetMotionTracking |
+| `{topic}/{cam}/set/pan_cruise` | `on`/`off`/`1`/`2` | K11016SetCruise. Devicemgmt models: the Wyze cloud |
+| `{topic}/{cam}/set/pan_speed` | 1 to 3 | Devicemgmt models: the Wyze cloud |
+| `{topic}/{cam}/set/motion_tracking` | `on`/`off`/`1`/`2` | K11022SetMotionTracking. Devicemgmt models: the Wyze cloud |
 | `{topic}/{cam}/set/rotary_degree` | `up`/`down`/`left`/`right` or `(x,y)` | K11000SetRotaryByDegree |
 | `{topic}/{cam}/set/rotary_action` | action string | K11002SetRotaryByAction |
 | `{topic}/{cam}/set/reset_rotation` | any | K11004ResetRotatePosition |
@@ -288,8 +291,8 @@ bridge reads the flip settings and changes the direction when they are off
 (`PTZ_INVERT_<CAM>`). Positions and numeric degrees go to the camera
 unchanged.
 
-A Lake or Gwell pan camera takes three of these, and only while its stream
-runs: `rotary_action` (one step of about 15 degrees), `cruise_point` (a
+A Lake or Gwell pan camera takes three of the commands that move the camera,
+and only while its stream runs: `rotary_action` (one step of about 15 degrees), `cruise_point` (a
 waypoint of the Wyze app) and `reset_rotation` (go to the home waypoint). With
 no home waypoint, a Lake camera and a `GW_DUO` reset their position, and a
 `GW_PANOG` does not move.
@@ -344,6 +347,7 @@ and `entity_category: config`. The four `bulb` topics are one `light`.
 | Entity key | Component | State topic | Command topic |
 |---|---|---|---|
 | `pan_cruise` | `switch` | `{base}pan_cruise` | `{base}set/pan_cruise` |
+| `pan_speed` | `number` | `{base}pan_speed` | `{base}set/pan_speed` |
 | `motion_tracking` | `switch` | `{base}motion_tracking` | `{base}set/motion_tracking` |
 | `reset_rotation` | `button` | — | `{base}set/reset_rotation` |
 | `cruise_point` | `select` | `{base}cruise_point` | `{base}set/cruise_point` |

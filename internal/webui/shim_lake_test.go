@@ -196,7 +196,7 @@ func TestRenderCamera_LakePTZ(t *testing.T) {
 	body := w.Body.String()
 	for want, on := range map[string]bool{
 		`data-dir="left"`: true, `"action":"point","point":4`: true, `>Waypoint<`: true,
-		`data-ptz-home`: true, `class="ptz-speed"`: false, `"action":"cruise"`: false,
+		`data-ptz-home`: true, `class="ptz-speed"`: false, `data-property="pan_cruise"`: false,
 	} {
 		if strings.Contains(body, want) != on {
 			t.Errorf("page has %s = %v, want %v", want, !on, on)

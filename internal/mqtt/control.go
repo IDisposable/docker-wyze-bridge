@@ -23,7 +23,6 @@ type cameraControl interface {
 	RotateByDegree(ctx context.Context, cam string, hDeg, vDeg int16, speed uint8) error
 	SetPTZPosition(ctx context.Context, cam string, vertical uint8, horizontal uint16) error
 	ResetRotation(ctx context.Context, cam string) error
-	SetPanCruise(ctx context.Context, cam string, on bool) error
 	GetCruisePoints(ctx context.Context, cam string) ([]wyzectl.CruisePoint, error)
 	SetCruisePoints(ctx context.Context, cam string, points []wyzectl.CruisePoint) error
 }
@@ -193,20 +192,6 @@ func (c *Client) applyTutkSet(camName string, cam *camera.Camera, property, raw 
 	switch property {
 	case "take_photo":
 		err = c.ctl.TakePhoto(ctx, camName)
-	case "pan_cruise":
-		if !info.IsPanCam() {
-			c.log.Warn().Str("cam", camName).Msg("pan_cruise is only for pan cameras")
-			return
-		}
-		on, ok := parseOnOff(raw)
-		if !ok {
-			c.rejectPayload(camName, property, raw)
-			return
-		}
-		err = c.ctl.SetPanCruise(ctx, camName, on)
-		if err == nil {
-			c.publish(fmt.Sprintf("%s/%s/pan_cruise", c.topic, camName), onOffWord(on), true)
-		}
 	case "cruise_point":
 		if !info.IsPanCam() {
 			c.log.Warn().Str("cam", camName).Msg("cruise_point is only for pan cameras")

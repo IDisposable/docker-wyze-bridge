@@ -236,7 +236,8 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 		c.publishNightTrigger(name, mac, info.Nickname, device)
 	}
 	if info.IsPanCam() {
-		c.publishPanControls(name, mac, info.Nickname, device)
+		c.publishCruisePoint(name, mac, info.Nickname, device)
+		c.publishHome(name, mac, info.Nickname+" Reset Rotation", device)
 	}
 }
 
@@ -519,33 +520,6 @@ func (c *Client) publishSiren(name, mac, nickname string, device map[string]any)
 	})
 }
 
-func (c *Client) publishPanControls(name, mac, nickname string, device map[string]any) {
-	avail := map[string]any{
-		"availability_topic":    fmt.Sprintf("%s/%s/state", c.topic, name),
-		"payload_available":     "connected",
-		"payload_not_available": "disconnected",
-		"device":                device,
-	}
-	for _, sw := range []struct {
-		suffix, label, state string
-	}{
-		{"pan_cruise", "Pan Cruise", "pan_cruise"},
-	} {
-		cfg := map[string]any{
-			"name":          nickname + " " + sw.label,
-			"unique_id":     "wyze_" + mac + "_" + sw.suffix,
-			"state_topic":   fmt.Sprintf("%s/%s/%s", c.topic, name, sw.state),
-			"command_topic": fmt.Sprintf("%s/%s/set/%s", c.topic, name, sw.state),
-			"payload_on":    "on",
-			"payload_off":   "off",
-		}
-		maps.Copy(cfg, avail)
-		c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_%s/config", c.dtopic, mac, sw.suffix), cfg)
-	}
-	c.publishCruisePoint(name, mac, nickname, device)
-	c.publishHome(name, mac, nickname+" Reset Rotation", device)
-}
-
 // publishHome registers the button that sends a pan camera home.
 func (c *Client) publishHome(name, mac, label string, device map[string]any) {
 	c.publishDiscoveryConfig(fmt.Sprintf("%s/button/%s_reset_rotation/config", c.dtopic, mac), map[string]any{
@@ -630,7 +604,6 @@ func (c *Client) RemoveDiscovery(mac string) {
 		{"switch", "_spotlight"},
 		{"siren", "_alarm"},
 		{"button", "_take_photo"},
-		{"switch", "_pan_cruise"},
 		{"light", "_bulb"},
 		{"select", "_cruise_point"},
 		{"button", "_reset_rotation"},

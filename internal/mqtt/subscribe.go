@@ -109,12 +109,12 @@ func (c *Client) dispatchSet(camName, property, value string) {
 		}
 		c.applySetting(camName, cam, "siren", "alarm", value)
 	case "take_photo",
-		"pan_cruise", "cruise_point", "cruise_points",
+		"cruise_point", "cruise_points",
 		"rotary_action", "rotary_degree", "ptz_position", "reset_rotation":
 		c.runOrdered(camName, func() { c.applyTutkSet(camName, cam, property, value) })
-	case "motion_tracking":
+	case "motion_tracking", "pan_cruise", "pan_speed":
 		if !cam.GetInfo().IsPanCam() {
-			c.log.Warn().Str("cam", camName).Msg("motion_tracking is only for pan cameras")
+			c.log.Warn().Str("cam", camName).Msg(property + " is only for pan cameras")
 			return
 		}
 		c.applySetting(camName, cam, property, property, value)

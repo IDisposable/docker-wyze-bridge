@@ -115,7 +115,7 @@ func (c *Client) pollDue(ctx context.Context, reader cloudReader, cams []*camera
 			has  bool
 			poll func(cloudReader, *camera.Camera) error
 		}{
-			{"settings", !cam.UsesTUTK() && cam.GetInfo().HasCloudSetting("night_vision"), c.pollSettings},
+			{"settings", !cam.UsesTUTK() && cam.GetInfo().HasCloudSettings(), c.pollSettings},
 			{"hardware", cam.GetInfo().HasHardwareState(), c.pollHardware},
 		} {
 			key := name + "/" + extra.key

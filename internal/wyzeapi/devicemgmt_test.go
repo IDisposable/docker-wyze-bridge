@@ -170,7 +170,7 @@ func TestGetDeviceSettings(t *testing.T) {
 		t.Errorf("settings %s, want %s", compactJSON(t, got), want)
 	}
 	want := `[{"name":"battery","properties":["power-saving"]},{"name":"camera","properties":["infrared-mode","logo-watermark","night-shot","night-shot-condition","rotate-angle","sound-collection-on","time-watermark","wdr"]},` +
-		`{"name":"camera-pnt","properties":["tracking-ai"]},{"name":"indicator-light","properties":["mode"]},{"name":"motion-detection","properties":["motion-tag","sensitivity-motion"]},` +
+		`{"name":"camera-pnt","properties":["scan","tracking-ai"]},{"name":"camera-position","properties":["moving-speed"]},{"name":"indicator-light","properties":["mode"]},{"name":"motion-detection","properties":["motion-tag","sensitivity-motion"]},` +
 		`{"name":"sound-detection","properties":["on","sensitivity"]},{"name":"spotlight","properties":["brightness","flash-at-siren"]}]`
 	if got := compactJSON(t, s.body["capabilities"]); got != want {
 		t.Errorf("groups %s\nwant %s", got, want)
@@ -215,6 +215,9 @@ func TestModelSettings(t *testing.T) {
 		"wdr":               {"AN_RSCW", "HL_BC2", "ME_DB1", "ME_WCO3"},
 		"night_trigger":     {"HL_BC2", "HL_BCP", "HL_CAM4B", "HL_PAN4", "ME_WCO3"},
 		"speaker_volume":    {"HL_BC2", "ME_DB1"},
+		"motion_tracking":   {"GW_PANOG", "HL_BCP", "HL_PAN4", "ME_WCO3"},
+		"pan_cruise":        {"GW_PANOG", "HL_BCP", "HL_PAN4", "ME_WCO3"},
+		"pan_speed":         {"GW_PANOG", "HL_BCP", "HL_PAN4", "ME_WCO3"},
 		"sound_detection":   {"HL_PAN4", "ME_WCO3"},
 		"sound_sensitivity": {"HL_BCP", "HL_PAN4", "ME_WCO3"},
 	} {

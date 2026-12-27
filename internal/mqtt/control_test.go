@@ -21,8 +21,6 @@ type fakeControl struct {
 	sirenOn     bool
 	sirenHit    bool
 	photo       int
-	cruiseOn    bool
-	cruiseHit   bool
 	action      string
 	degree      string
 	ptz         string
@@ -61,9 +59,8 @@ func (f *fakeControl) ResetRotation(context.Context, string) error {
 	f.reset++
 	return nil
 }
-func (f *fakeControl) SetPanCruise(_ context.Context, _ string, on bool) error {
-	f.cruiseHit = true
-	f.cruiseOn = on
+func (f *fakeControl) SetPanCruise(_ context.Context, cam string, on bool) error {
+	f.settings = append(f.settings, fmt.Sprintf("%s:pan_cruise=%v", cam, on))
 	return nil
 }
 func (f *fakeControl) GetCruisePoints(context.Context, string) ([]wyzectl.CruisePoint, error) {
@@ -168,12 +165,8 @@ func TestApplyTutkSet_PanAndPhoto(t *testing.T) {
 	c.applyTutkSet("pan", cam, "rotary_degree", "10,-5,30")
 	c.applyTutkSet("pan", cam, "ptz_position", "20,175")
 	c.applyTutkSet("pan", cam, "reset_rotation", "")
-	c.applyTutkSet("pan", cam, "pan_cruise", "on")
 	if ctl.photo != 1 || ctl.action != "1:40" || ctl.degree != "10,-5,30" || ctl.ptz != "20,175" || ctl.reset != 1 {
 		t.Fatalf("ctl = %+v", ctl)
-	}
-	if !ctl.cruiseHit || !ctl.cruiseOn {
-		t.Fatal("cruise not set")
 	}
 }
 
@@ -366,7 +359,7 @@ func TestLakePanCommands(t *testing.T) {
 	for _, cmd := range [][2]string{
 		{"rotary_action", "left,40"}, {"rotary_action", "sideways"},
 		{"cruise_point", "2"}, {"cruise_point", "3"}, {"cruise_point", "x"},
-		{"pan_cruise", "on"}, {"ptz_position", "20,175"}, {"reset_rotation", ""},
+		{"ptz_position", "20,175"}, {"reset_rotation", ""},
 	} {
 		c.applyTutkSet("pan", cam, cmd[0], cmd[1])
 	}
@@ -385,8 +378,8 @@ func TestLakePanCommands(t *testing.T) {
 	if published["homeassistant/button/AABB_reset_rotation/config"] == "" {
 		t.Error("no home button")
 	}
-	if published["homeassistant/switch/AABB_pan_cruise/config"] != "" {
-		t.Error("pan cruise switch on a Lake camera")
+	if published["homeassistant/switch/AABB_pan_cruise/config"] == "" || published["homeassistant/number/AABB_pan_speed/config"] == "" {
+		t.Error("no pan cruise switch or motor speed")
 	}
 }
 

@@ -108,6 +108,15 @@ func baseSettings(led cloudSetting, more ...settingSet) settingSet {
 	return m
 }
 
+// mergeSettings is for a model with no settings of baseSettings.
+func mergeSettings(sets ...settingSet) settingSet {
+	m := settingSet{}
+	for _, s := range sets {
+		maps.Copy(m, s)
+	}
+	return m
+}
+
 // newSettings is baseSettings with the picture and sound settings.
 func newSettings(led cloudSetting, more ...settingSet) settingSet {
 	return baseSettings(led, append(more, picture)...)
@@ -139,6 +148,8 @@ var (
 	tracking = settingSet{"motion_tracking": {group: "camera-pnt", prop: "tracking", with: map[string]any{"tracking-ai": false}}}
 	aiTrack  = settingSet{"motion_tracking": {group: "camera-pnt", prop: "tracking-ai"}}
 
+	panScan = settingSet{"pan_cruise": {group: "camera-pnt", prop: "scan"}}
+
 	bulb = settingSet{
 		"bulb":             {group: "bulb", prop: "on"},
 		"bulb_brightness":  {group: "bulb", prop: "brightness", form: formNumber},
@@ -155,8 +166,19 @@ func lightSettings(group, flash string) settingSet {
 	}
 }
 
+// panSpeed is the speed of the motor, 1 to 3.
+func panSpeed(group string) settingSet {
+	return settingSet{"pan_speed": {group: group, prop: "moving-speed", form: formNumber}}
+}
+
 func soundSensitivity(group, prop string) settingSet {
 	return settingSet{"sound_sensitivity": {group: group, prop: prop, form: formNumber}}
+}
+
+// HasCloudSettings says whether GetDeviceSettings reads something for the
+// camera.
+func (c CameraInfo) HasCloudSettings() bool {
+	return len(deviceMgmtModels[c.Model].settings) > 0
 }
 
 // HasCloudSetting says whether SetDeviceSetting takes the setting for the

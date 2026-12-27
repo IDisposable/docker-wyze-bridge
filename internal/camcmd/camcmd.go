@@ -43,6 +43,7 @@ type Local interface {
 	SetBitrate(ctx context.Context, cam string, kbps int) error
 	SetFPS(ctx context.Context, cam string, fps int) error
 	SetMotionTracking(ctx context.Context, cam string, on bool) error
+	SetPanCruise(ctx context.Context, cam string, on bool) error
 	SetSwitch(ctx context.Context, cam, name string, on bool) error
 	SetPercent(ctx context.Context, cam, name string, v int) error
 	SetLight(ctx context.Context, cam string, info wyzectl.LightInfo) error

@@ -538,20 +538,7 @@ func (s *Server) handlePTZ(w http.ResponseWriter, r *http.Request, cam *camera.C
 			writeJSONError(w, http.StatusBadRequest, body.Action+" requires on")
 			return
 		}
-		topic := "pan_cruise"
-		if body.Action == "tracking" {
-			topic = "motion_tracking"
-			err = ctl.SetMotionTracking(ctx, name, *body.On)
-		} else {
-			err = ctl.SetPanCruise(ctx, name, *body.On)
-		}
-		if err == nil {
-			state := "off"
-			if *body.On {
-				state = "on"
-			}
-			s.mirrorProperty(name, topic, state)
-		}
+		err = s.setPanSwitch(cam, body.Action, *body.On)
 	case "point":
 		// Go to a cruise point stored in the Wyze app (1-4).
 		if body.Point == nil || *body.Point < 1 {
@@ -587,6 +574,22 @@ func (s *Server) handlePTZ(w http.ResponseWriter, r *http.Request, cam *camera.C
 	writeJSON(w, map[string]string{"status": "ok", "camera": name})
 }
 
+// setPanSwitch does the cruise and tracking actions.
+func (s *Server) setPanSwitch(cam *camera.Camera, action string, on bool) error {
+	property, state := "pan_cruise", "off"
+	if action == "tracking" {
+		property = "motion_tracking"
+	}
+	if on {
+		state = "on"
+	}
+	published, err := s.setCameraProperty(cam, property, state)
+	if err == nil {
+		s.mirrorProperty(cam.Name(), property, published)
+	}
+	return err
+}
+
 // liveMover turns a camera through its live session. id is the camera name
 // for Lake and the MAC for Gwell.
 type liveMover interface {
@@ -598,7 +601,7 @@ type liveMover interface {
 
 // handleLivePTZ is handlePTZ for a Lake or a Gwell camera, which turns
 // through its live session: move, step, point (a waypoint of the Wyze app) and
-// home. The camera does not report its position, so a step is a short turn of
+// home. Cruise and tracking go through camcmd. The camera does not report its position, so a step is a short turn of
 // about the degrees asked for.
 func (s *Server) handleLivePTZ(w http.ResponseWriter, r *http.Request, cam *camera.Camera, m liveMover, id string) {
 	if r.Method != http.MethodPost {
@@ -611,6 +614,7 @@ func (s *Server) handleLivePTZ(w http.ResponseWriter, r *http.Request, cam *came
 		Direction string `json:"direction"`
 		Degrees   *int   `json:"degrees"`
 		Point     int    `json:"point"`
+		On        *bool  `json:"on"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "invalid body")
@@ -650,11 +654,19 @@ func (s *Server) handleLivePTZ(w http.ResponseWriter, r *http.Request, cam *came
 		if err = m.Home(ctx, id, cam.GetInfo()); err == nil {
 			s.recordCommand(name, "ptz home")
 		}
-	case "goto", "cruise", "tracking":
+	case "cruise", "tracking":
+		if body.On == nil {
+			writeJSONError(w, http.StatusBadRequest, body.Action+" requires on")
+			return
+		}
+		if err = s.setPanSwitch(cam, body.Action, *body.On); err == nil {
+			s.recordCommand(name, "ptz "+body.Action)
+		}
+	case "goto":
 		writeJSONError(w, http.StatusNotImplemented, body.Action+" is only available for TUTK cameras")
 		return
 	default:
-		writeJSONError(w, http.StatusBadRequest, "action must be move, step, home or point")
+		writeJSONError(w, http.StatusBadRequest, "action must be move, step, home, cruise, tracking or point")
 		return
 	}
 	if err != nil {
@@ -694,6 +706,8 @@ func writePTZError(w http.ResponseWriter, err error) {
 		writeJSONError(w, http.StatusConflict, "camera has no active stream; open the live view and try again")
 	case errors.Is(err, wyzeapi.ErrNoWaypoint):
 		writeJSONError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, camcmd.ErrNoRoute):
+		writeJSONError(w, http.StatusNotImplemented, err.Error())
 	case errors.Is(err, wyzectl.ErrControlNotSupported):
 		writeJSONError(w, http.StatusNotImplemented, "this go2rtc build has no Wyze control endpoints")
 	default:

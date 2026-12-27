@@ -313,6 +313,7 @@ func TestPTZ_Gwell(t *testing.T) {
 	srv, tutk := ptzServer(t, false)
 	g := &moveGwell{}
 	srv.gwell = g
+	srv.cloud = &fakeCloud{}
 	injectCam(srv, "lite", "GW_PANOG")
 	injectCam(srv, "duo", "GW_DUO")
 	injectCam(srv, "og", "GW_GC1")
@@ -330,7 +331,9 @@ func TestPTZ_Gwell(t *testing.T) {
 		{"duo", `{"action":"point","point":1}`, 200},
 		{"duo", `{"action":"point","point":5}`, 404},
 		{"lite", `{"action":"home"}`, 200},
-		{"lite", `{"action":"cruise","on":true}`, 501},
+		{"lite", `{"action":"cruise","on":true}`, 200},
+		{"lite", `{"action":"cruise"}`, 400},
+		{"duo", `{"action":"cruise","on":true}`, 501},
 		{"og", `{"action":"move","direction":"left"}`, 400},
 		{"promoted", `{"action":"move","direction":"left"}`, 501},
 	} {

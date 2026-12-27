@@ -24,6 +24,10 @@ Edge builds are numbered `5.11.0-edgeYYYYMMDDHHMM`.
 	start of night vision on the Solar Cam Pan and Bulb Cam 2; sound detection on
 	the Solar Cam Pan and Pan v4; sound sensitivity on the Solar Cam Pan; and the
 	speaker volume on the Bulb Cam 2. Not tested on a real camera yet.
+- **Pan cruise and motor speed for the newer pan cameras**: the Pan v4, Bulb Cam
+	Pan, Solar Cam Pan and Cam Pan Lite have a **Pan cruise** switch and a **Motor
+	speed** from 1 to 3, on the camera's page, in MQTT and in Home Assistant. The
+	Cam Pan Lite also has **Motion tracking**. Not tested on a real camera yet.
 - **Faster start of a Gwell camera**
 	([#218](https://github.com/IDisposable/docker-wyze-bridge/issues/218)):
 	an OG, Pan Duo or other Gwell camera on your network can start about

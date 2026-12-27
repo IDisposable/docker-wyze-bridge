@@ -135,7 +135,7 @@ type settingsReader interface {
 // cloud, else nil.
 func (s *Server) cloudSettings(info wyzeapi.CameraInfo) settingsReader {
 	r, ok := s.cloud.(settingsReader)
-	if !ok || !info.HasCloudSetting("night_vision") {
+	if !ok || !info.HasCloudSettings() {
 		return nil
 	}
 	return r
