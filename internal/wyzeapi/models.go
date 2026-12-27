@@ -123,16 +123,16 @@ var modelRegistry = map[string]ModelSpec{
 	"GW_BE1":  {Name: "Doorbell Pro", IsGwell: true, IsWebRTCStreamer: true, Battery: true, GwellLenses: 1},
 	"AN_RDB1": {Name: "Doorbell Pro 2", IsGwell: true, IsWebRTCStreamer: true},
 	// The Doorbell Duo connects over WebRTC but sends no media.
-	"GW_DBD": {Name: "Doorbell Duo", IsGwell: true, IsGwellP2P: true, Battery: true},
+	"GW_DBD": {Name: "Doorbell Duo", IsGwell: true, IsGwellP2P: true, Battery: true, GwellLenses: 2},
 	// OG (FW 1.1.0.123) does not answer a WebRTC offer, and the cloud
 	// relay drops the session: LAN-direct only.
 	"GW_GC1":   {Name: "OG", IsGwell: true, IsGwellP2P: true, NoWebRTC: true, GwellLenses: 1},
-	"GW_GC2":   {Name: "OG 3X", IsGwell: true, IsGwellP2P: true},
-	"GW_GC1B":  {Name: "OG Light", IsGwell: true, IsGwellP2P: true},
-	"GW_OG2":   {Name: "OG v2", IsGwell: true, IsGwellP2P: true},
-	"GW_WBDC":  {Name: "Window Bird Cam", IsGwell: true, IsGwellP2P: true},
-	"GW_WC":    {Name: "Window Cam", IsGwell: true, IsGwellP2P: true},
-	"GW_PANOG": {Name: "Cam Pan Lite", IsGwell: true, IsGwellP2P: true, IsPan: true},
+	"GW_GC2":   {Name: "OG 3X", IsGwell: true, IsGwellP2P: true, GwellLenses: 1},
+	"GW_GC1B":  {Name: "OG Light", IsGwell: true, IsGwellP2P: true, GwellLenses: 1},
+	"GW_OG2":   {Name: "OG v2", IsGwell: true, IsGwellP2P: true, GwellLenses: 1},
+	"GW_WBDC":  {Name: "Window Bird Cam", IsGwell: true, IsGwellP2P: true, GwellLenses: 1},
+	"GW_WC":    {Name: "Window Cam", IsGwell: true, IsGwellP2P: true, GwellLenses: 1},
+	"GW_PANOG": {Name: "Cam Pan Lite", IsGwell: true, IsGwellP2P: true, IsPan: true, GwellLenses: 1},
 	// Both routes work on GW_DUO. Gwell gives the two lenses in one
 	// 2304x2592 picture. WebRTC gives a small picture of one lens in the
 	// picture of the other.

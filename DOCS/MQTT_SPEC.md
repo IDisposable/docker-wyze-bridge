@@ -27,7 +27,7 @@ current Go rewrite implementation plan.
 	the same poll uses `get_iot_prop` and also publishes power and, for a battery
 	camera, the battery level. The commands go to that service too.
 - For a devicemgmt model with cloud settings (each one with no `GW_` code, and
-	`GW_PANOG`, `GW_GC1` and `GW_OG2`) a second request reads the
+	`GW_PANOG`, `GW_GC1`, `GW_OG2` and `GW_WBDC`) a second request reads the
 	settings every 5 min, and one more reads the hardware state (charging
 	and microSD card) of each devicemgmt model.
 - If Wyze refuses one of these requests, the bridge reads the properties
@@ -141,9 +141,9 @@ property is set from the WebUI's camera controls
 | `{topic}/{cam}/logo_watermark` | `on` / `off` | switch | `param_info` 47. Devicemgmt models: `logo-watermark` |
 | `{topic}/{cam}/record_sound` | `on` / `off` | switch | `param_info` 26. Devicemgmt models: `sound-collection-on` |
 | `{topic}/{cam}/sound_detection` | `on` / `off` | switch | `param_info` 15. `HL_PAN4`, `ME_WCO3`: `sound-detection` `on` |
-| `{topic}/{cam}/wdr` | `on` / `off` | switch | `ME_WCO3`, `ME_DB1`, `HL_BC2`, `AN_RSCW`: `camera` `wdr`. `GW_BE1`: a Gwell control session |
+| `{topic}/{cam}/wdr` | `on` / `off` | switch | `ME_WCO3`, `ME_DB1`, `HL_BC2`, `AN_RSCW`, `GW_OG2`, `GW_WBDC`: `camera` `wdr`. `GW_BE1`: a Gwell control session |
 | `{topic}/{cam}/motion_sensitivity` | 1 to 100 | number | `param_info` 23, 1 to 255 on the camera. Devicemgmt models: `sensitivity-motion` |
-| `{topic}/{cam}/sound_sensitivity` | 1 to 100 | number | `param_info` 24, 1 to 255 on the camera. `HL_PAN4`, `HL_BCP`, `ME_WCO3`: from the devicemgmt service |
+| `{topic}/{cam}/sound_sensitivity` | 1 to 100 | number | `param_info` 24, 1 to 255 on the camera. `HL_PAN4`, `HL_BCP`, `ME_WCO3`, `GW_OG2`, `GW_WBDC`: from the devicemgmt service |
 | `{topic}/{cam}/rotate` | `on` / `off` | switch | Devicemgmt models: `rotate-angle` |
 | `{topic}/{cam}/spotlight_brightness` | 1 to 100 | number | K10820 (`HL_CAM4`) or K10788 (`HL_CFL2`, `HL_BC`). Devicemgmt models: `brightness` |
 | `{topic}/{cam}/siren_light` | `on` / `off` | switch | The light flashes with the siren. K10788, or `flash-at-siren` / `flash-with-siren` |
@@ -232,7 +232,7 @@ and motion detection as in wyzeapy and jfarmer08/wyze-api):
 | `motion_tagging` | `motion-detection` property `motion-tag`, a JSON boolean. Not on a `GW_` model. Not tested |
 | The other settings | The properties on the state topics above, as JSON booleans and numbers. `rotate-angle` is 180 or 0. `bulb` `color` is `"0xRRGGBB"`, sent with `light-mode` `"color"`; `color-temperature` with `"temperature"`. Not tested |
 
-A camera with `gwell_lenses` (`GW_GC1`, `GW_DUO`) takes `night_vision`,
+A camera with `gwell_lenses` (each known `GW_` model) takes `night_vision`,
 `night_trigger`, `irled`, `status_light`, `motion_tagging`,
 `motion_sensitivity`, `rotate`, `time_watermark`, `logo_watermark` and
 `record_sound` over a Gwell control session (DESIGN.md 4.4). `GW_BE1` takes

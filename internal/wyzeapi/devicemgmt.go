@@ -72,11 +72,12 @@ var deviceMgmtModels = map[string]deviceMgmtSpec{
 		settings: newSettings(ledOn, irLights, nightTrigger, wdr, rotation, volume, bulb, lightSettings("floodlight", "flash-with-siren"))},
 	// OG (tested): a "floodlight" write gets a success reply and does
 	// nothing.
-	"GW_GC1":   {device: 3, camera: 1, light: spotlight(7), siren: 6, card: cardSpace, settings: lightBrightness("spotlight")},
-	"GW_GC2":   {device: 3, camera: 1, siren: 6, card: cardSpace},
-	"GW_GC1B":  {device: 3, camera: 1, siren: 8, card: cardSpace},
-	"GW_OG2":   {device: 6, camera: 2, light: spotlight(10), lightBool: true, siren: 9, card: cardSpace, settings: lightBrightness("spotlight")},
-	"GW_WBDC":  {device: 6, camera: 2, siren: 9, card: cardSpace},
+	"GW_GC1":  {device: 3, camera: 1, light: spotlight(7), siren: 6, card: cardSpace, settings: lightBrightness("spotlight")},
+	"GW_GC2":  {device: 3, camera: 1, siren: 6, card: cardSpace},
+	"GW_GC1B": {device: 3, camera: 1, siren: 8, card: cardSpace},
+	"GW_OG2": {device: 6, camera: 2, light: spotlight(10), lightBool: true, siren: 9, card: cardSpace,
+		settings: mergeSettings(wdr, soundSensitivity("motion-detection", "sensitivity-sound"), lightSettings("spotlight", "flash-at-siren"))},
+	"GW_WBDC":  {device: 6, camera: 2, siren: 9, card: cardSpace, settings: mergeSettings(wdr, volume, soundSensitivity("motion-detection", "sensitivity-sound"))},
 	"GW_WC":    {device: 5, camera: 1, siren: 8, card: cardSpace},
 	"GW_PANOG": {device: 7, camera: 2, siren: 10, card: cardSpace, settings: mergeSettings(tracking, panScan, panSpeed("camera-position"))},
 	"GW_DUO":   {device: 3, camera: 1, light: spotlight(8), lightBool: true, siren: 7, card: cardSpace},

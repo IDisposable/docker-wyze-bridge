@@ -212,15 +212,15 @@ func TestSetDeviceSettingForms(t *testing.T) {
 
 func TestModelSettings(t *testing.T) {
 	for name, models := range map[string][]string{
-		"wdr":                  {"AN_RSCW", "HL_BC2", "ME_DB1", "ME_WCO3"},
+		"wdr":                  {"AN_RSCW", "GW_OG2", "GW_WBDC", "HL_BC2", "ME_DB1", "ME_WCO3"},
 		"night_trigger":        {"HL_BC2", "HL_BCP", "HL_CAM4B", "HL_PAN4", "ME_WCO3"},
-		"speaker_volume":       {"HL_BC2", "ME_DB1"},
+		"speaker_volume":       {"GW_WBDC", "HL_BC2", "ME_DB1"},
 		"motion_tracking":      {"GW_PANOG", "HL_BCP", "HL_PAN4", "ME_WCO3"},
 		"spotlight_brightness": {"AN_RSCW", "GW_GC1", "GW_OG2", "HL_BC2", "HL_BCP", "HL_CAM4B", "HL_PAN4", "ME_BTC", "ME_WCO3"},
 		"pan_cruise":           {"GW_PANOG", "HL_BCP", "HL_PAN4", "ME_WCO3"},
 		"pan_speed":            {"GW_PANOG", "HL_BCP", "HL_PAN4", "ME_WCO3"},
 		"sound_detection":      {"HL_PAN4", "ME_WCO3"},
-		"sound_sensitivity":    {"HL_BCP", "HL_PAN4", "ME_WCO3"},
+		"sound_sensitivity":    {"GW_OG2", "GW_WBDC", "HL_BCP", "HL_PAN4", "ME_WCO3"},
 	} {
 		var got []string
 		for _, model := range slices.Sorted(maps.Keys(deviceMgmtModels)) {

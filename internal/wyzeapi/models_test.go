@@ -388,7 +388,7 @@ func TestGwellLenses(t *testing.T) {
 	maps.Copy(saved, modelRegistry)
 	t.Cleanup(func() { modelRegistry = saved })
 
-	for model, want := range map[string]int{"GW_DUO": 2, "GW_GC1": 1, "GW_BE1": 1, "GW_GC2": 0, "HL_CAM4": 0} {
+	for model, want := range map[string]int{"GW_DUO": 2, "GW_GC1": 1, "GW_BE1": 1, "GW_GC2": 1, "GW_DBD": 2, "GW_NEW": 0, "HL_CAM4": 0} {
 		if got := (CameraInfo{Model: model}).GwellLenses(); got != want {
 			t.Errorf("%s: %d, want %d", model, got, want)
 		}

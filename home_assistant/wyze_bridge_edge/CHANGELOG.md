@@ -33,6 +33,14 @@ Edge builds are numbered `5.11.0-edgeYYYYMMDDHHMM`.
 - **State of the newer cameras**: if Wyze refuses one value that a camera does
 	not have, the bridge now reads the others. Before, it showed no power, siren,
 	light or battery state for that camera.
+- **Settings for all the `GW_` cameras**: the Cam Pan Lite, OG 3X, OG Light, OG
+	v2, Window Cam, Window Bird Cam and Doorbell Duo now have the settings that
+	the OG and the Pan Duo have: night vision, IR lights, status light, motion
+	tagging and sensitivity, rotation, date and time, logo, and record sound. The
+	OG v2 and the Window Bird Cam also have wide dynamic range and sound
+	sensitivity. Not tested on a real camera yet. A setting that the camera does
+	not have gives an error. To turn them off, set `gwell_lenses` to 0 for the
+	model in **Model Overrides**.
 - **Faster start of a Gwell camera**
 	([#218](https://github.com/IDisposable/docker-wyze-bridge/issues/218)):
 	an OG, Pan Duo or other Gwell camera on your network can start about

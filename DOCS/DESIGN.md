@@ -209,7 +209,8 @@ expect it, and it costs 6 bytes per frame.
 ### 4.4 Gwell settings control
 
 gwell-proxy writes the settings of a camera with
-`ModelSpec.GwellLenses` (`GW_DUO` 2 lenses, `GW_GC1` and `GW_BE1` 1 lens).
+`ModelSpec.GwellLenses`: 2 on `GW_DUO` and `GW_DBD`, 1 on the other known `GW_`
+models. Only `GW_DUO` and `GW_GC1` are tested.
 `GW_BE1` streams over WebRTC, so its settings session is its only Gwell
 session. The bridge
 sends `night_vision` for such a camera (MQTT `set`, the detail page) to
@@ -313,7 +314,7 @@ session as a write with target type 3.
 Pan, tilt, waypoints and home over Gwell are not tested on a camera yet.
 
 `MODEL_OVERRIDES=<MODEL>:gwell_lenses=N` turns the control on for
-another Gwell model.
+another Gwell model, and `gwell_lenses=0` turns it off.
 
 ### 4.5 Lake (Agora) streaming
 

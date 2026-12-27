@@ -98,11 +98,10 @@ bridge (2026-12-19).
 
 No code and no test on a camera yet.
 A model can accept a setting that its hardware does not have, so each row needs a test on a camera.
-They are devicemgmt properties, except in rows 6 and 9.
+They are devicemgmt properties, except in row 9.
 
 | Order | Setting | Models | Work |
 |---|---|---|---|
-| 6 | Picture, motion and sound settings | `GW_PANOG`, `GW_OG2`, `GW_WC`, `GW_WBDC`, `GW_GC1B`, `GW_GC2`, `GW_DBD` | Maybe no code. Ask an owner to test `MODEL_OVERRIDES=<MODEL>:gwell_lenses=1` first |
 | 7 | Light on at motion, and light on for a number of seconds | `HL_PAN4`, `ME_WCO3`, `AN_RSCW`, `HL_CAM4`, `LD_CFP` | Medium. The names are different on each family |
 | 8 | Warning sound at motion: on or off, tone and interval | Lake and `GW_` models, `HL_CAM4`, `HL_BC`, `HL_CFL2` | Medium |
 | 9 | Garage door cover in Home Assistant | V3, V3 Pro and V4 with the `HL_CGDC` | Medium. `garage_door_trigger`, state on `P1056` or `P1301`. It moves a door, so it needs a confirmation in the WebUI |

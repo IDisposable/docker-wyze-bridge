@@ -479,7 +479,7 @@ func TestGwellValues(t *testing.T) {
 	for model, want := range map[string]map[string]string{
 		"GW_BE1": {"night_vision": "on", "wdr": "on", "motion_level": "4"},
 		"GW_GC1": {"night_vision": "on", "night_trigger": "dusk", "irled": "off", "motion_sensitivity": "1"},
-		"GW_GC2": {},
+		"GW_NEW": {},
 	} {
 		if got := GwellValues(wyzeapi.CameraInfo{Model: model}, read); !maps.Equal(got, want) {
 			t.Errorf("%s: %v, want %v", model, got, want)
