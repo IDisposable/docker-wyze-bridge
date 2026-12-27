@@ -356,6 +356,16 @@ func (c *Camera) SetBattery(percent int) {
 	c.Info.Battery = &percent
 }
 
+// SetHardware records what a cloud read said about the camera's power. A
+// value that it does not have keeps the last one.
+func (c *Camera) SetHardware(hw *wyzeapi.HardwareState) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if hw.Charging != nil {
+		c.Info.Charging = hw.Charging
+	}
+}
+
 // UpdateInfo updates the camera info (e.g., after re-discovery with new IP).
 func (c *Camera) UpdateInfo(info wyzeapi.CameraInfo) {
 	c.mu.Lock()
@@ -364,6 +374,8 @@ func (c *Camera) UpdateInfo(info wyzeapi.CameraInfo) {
 		// The device list does not have the level of each camera.
 		info.Battery = c.Info.Battery
 	}
+	// Only a hardware read has this.
+	info.Charging = c.Info.Charging
 	if time.Since(c.powerReadAt) < powerReadTTL {
 		info.Power = c.Info.Power
 	}

@@ -39,6 +39,30 @@ func (f *fakeCloudReader) GetDeviceSettings(cam wyzeapi.CameraInfo) (map[string]
 	return map[string]string{"night_vision": "auto", "irled": "on", "status_light": "off"}, f.read(cam)
 }
 
+func (f *fakeCloudReader) GetHardwareState(cam wyzeapi.CameraInfo) (*wyzeapi.HardwareState, error) {
+	cam.Name += "/hardware"
+	charging, source := true, 2
+	return &wyzeapi.HardwareState{Charging: &charging, PowerSource: &source}, f.read(cam)
+}
+
+func TestPollHardware(t *testing.T) {
+	c, got := recordingClient()
+	cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "pro", Model: "AN_RSCW"}, "hd", true, false) // TUTK
+	r, due, now := &fakeCloudReader{}, map[string]time.Time{}, time.Now()
+	c.pollDue(context.Background(), r, []*camera.Camera{cam}, due, now)
+	c.pollDue(context.Background(), r, []*camera.Camera{cam}, due, now.Add(lightPollInterval))
+	if want := []string{"pro", "pro/hardware"}; !slices.Equal(r.reads, want) {
+		t.Errorf("reads %v, want %v", r.reads, want)
+	}
+	if got["wyze/pro/charging"] != "on" || got["wyze/pro/power_source"] != "2" {
+		t.Errorf("published %v", got)
+	}
+	cam.UpdateInfo(wyzeapi.CameraInfo{Name: "pro", Model: "AN_RSCW"})
+	if on := cam.GetInfo().Charging; on == nil || !*on {
+		t.Error("a new device list removed the charging state")
+	}
+}
+
 func TestPollSettings(t *testing.T) {
 	c, got := recordingClient()
 	cams := []*camera.Camera{
@@ -49,7 +73,7 @@ func TestPollSettings(t *testing.T) {
 	r, due, now := &fakeCloudReader{}, map[string]time.Time{}, time.Now()
 	c.pollDue(context.Background(), r, cams, due, now)
 	c.pollDue(context.Background(), r, cams, due, now.Add(lightPollInterval))
-	if want := []string{"pan", "pan/settings", "og", "pro", "pan", "og"}; !slices.Equal(r.reads, want) {
+	if want := []string{"pan", "pan/settings", "og", "pro", "pro/hardware", "pan", "og"}; !slices.Equal(r.reads, want) {
 		t.Errorf("reads %v, want %v", r.reads, want)
 	}
 	for topic, want := range map[string]string{"night_vision": "auto", "irled": "1", "status_light": "2"} {

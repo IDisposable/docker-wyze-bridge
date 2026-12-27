@@ -98,6 +98,7 @@ type Client struct {
 	reloginMu sync.Mutex // serializes login, refresh, and forced re-login
 	pause     loginPause // guarded by reloginMu
 	limits    rateLimits
+	refused   refusedProps
 	bridgeVer string
 	// warnedMissingP2P holds the devices already logged at warn as
 	// missing P2P params, so the periodic discovery logs them at debug.

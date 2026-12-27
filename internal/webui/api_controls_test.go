@@ -245,8 +245,8 @@ func TestRenderHEVC(t *testing.T) {
 	// A Lake camera sends H.265: its player knows it, and has the substream
 	// for a browser that does not play it.
 	srv, _ := testServer(t)
-	level := 87
-	srv.camMgr.InjectCamera("pan", camera.NewCamera(wyzeapi.CameraInfo{Name: "pan", Model: "ME_WCO3", MAC: "AABBCCDDEEFF", Battery: &level}, "hd", true, false))
+	level, charging := 87, true
+	srv.camMgr.InjectCamera("pan", camera.NewCamera(wyzeapi.CameraInfo{Name: "pan", Model: "ME_WCO3", MAC: "AABBCCDDEEFF", Battery: &level, Charging: &charging}, "hd", true, false))
 	srv.camMgr.InjectCamera("den", camera.NewCamera(wyzeapi.CameraInfo{Name: "den", Model: "WYZE_CAKP2JFUS", MAC: "AABBCCDDEE01"}, "hd", true, false))
 	page := func(path string, h http.HandlerFunc) string {
 		w := httptest.NewRecorder()
@@ -268,7 +268,7 @@ func TestRenderHEVC(t *testing.T) {
 			}
 		}
 	}
-	if body := page("/camera/pan", srv.handleCameraPage); !strings.Contains(body, `id="hevc-hint" hidden`) || !strings.Contains(body, "<td>87%</td>") {
+	if body := page("/camera/pan", srv.handleCameraPage); !strings.Contains(body, `id="hevc-hint" hidden`) || !strings.Contains(body, "<td>87%, charging</td>") {
 		t.Error("the page has no H.265 hint or no battery level")
 	}
 	if body := page("/camera/den", srv.handleCameraPage); strings.Contains(body, "hevc") || strings.Contains(body, "Battery") {

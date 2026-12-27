@@ -387,9 +387,12 @@ func getString(m map[string]any, key string) string {
 }
 
 // optInt reads a number, or a numeric string, at key; nil when absent.
-func optInt(m map[string]any, key string) *int {
+func optInt(m map[string]any, key string) *int { return asInt(m[key]) }
+
+// asInt reads a JSON number or numeric string; nil when v is neither.
+func asInt(v any) *int {
 	var n int
-	switch v := m[key].(type) {
+	switch v := v.(type) {
 	case float64:
 		n = int(v)
 	case string:

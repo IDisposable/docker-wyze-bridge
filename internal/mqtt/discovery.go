@@ -293,7 +293,7 @@ func (c *Client) publishCloudControls(name, mac string, paths camcmd.Paths, devi
 
 // publishCloudDiscovery registers the entities that come from the Wyze
 // cloud: the notifications switch, the Wi-Fi sensors when the device list
-// has them, and the battery level of a battery camera.
+// has them, and the battery level and charging state of a battery camera.
 func (c *Client) publishCloudDiscovery(name, mac string, info wyzeapi.CameraInfo, device map[string]any) {
 	topic := func(component, suffix string) string {
 		return fmt.Sprintf("%s/%s/%s_%s/config", c.dtopic, component, mac, suffix)
@@ -318,6 +318,18 @@ func (c *Client) publishCloudDiscovery(name, mac string, info wyzeapi.CameraInfo
 			"state_class":         "measurement",
 			"entity_category":     "diagnostic",
 			"device":              device,
+		})
+	}
+	if info.ReportsCharging() {
+		c.publishDiscoveryConfig(topic("binary_sensor", "charging"), map[string]any{
+			"name":            info.Nickname + " Charging",
+			"unique_id":       "wyze_" + mac + "_charging",
+			"state_topic":     fmt.Sprintf("%s/%s/charging", c.topic, name),
+			"payload_on":      "on",
+			"payload_off":     "off",
+			"device_class":    "battery_charging",
+			"entity_category": "diagnostic",
+			"device":          device,
 		})
 	}
 	if info.SignalStrength != nil {
@@ -571,6 +583,7 @@ func (c *Client) RemoveDiscovery(mac string) {
 		{"sensor", "_wifi"},
 		{"sensor", "_rssi"},
 		{"sensor", "_battery"},
+		{"binary_sensor", "_charging"},
 		{"button", "_snapshot"},
 		{"select", "_quality"},
 		{"select", "_night_vision"},

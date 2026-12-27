@@ -58,12 +58,12 @@ func (s cloudSetting) encode(value string) (v any, ok bool) {
 func (s cloudSetting) decode(v any) string {
 	switch s.form {
 	case formNumber:
-		if n := optInt(map[string]any{s.prop: v}, s.prop); n != nil {
+		if n := asInt(v); n != nil {
 			return strconv.Itoa(*n)
 		}
 		return ""
 	case formAngle:
-		n := optInt(map[string]any{s.prop: v}, s.prop)
+		n := asInt(v)
 		switch {
 		case n == nil:
 			return ""
@@ -191,22 +191,17 @@ func (c *Client) GetDeviceSettings(cam CameraInfo) (map[string]string, error) {
 	if len(settings) == 0 {
 		return nil, ErrNotSupported
 	}
-	byGroup := map[string][]string{}
+	var props []deviceProp
 	for _, set := range settings {
-		byGroup[set.group] = append(byGroup[set.group], set.prop)
+		props = append(props, deviceProp{set.group, set.prop})
 	}
-	var groups []any
-	for _, name := range slices.Sorted(maps.Keys(byGroup)) {
-		slices.Sort(byGroup[name])
-		groups = append(groups, map[string]any{"name": name, "properties": byGroup[name]})
-	}
-	props, err := c.deviceMgmtGet(cam, groups)
+	values, err := c.readProps(cam, props)
 	if err != nil {
 		return nil, err
 	}
 	out := map[string]string{}
 	for name, set := range settings {
-		if v := set.decode(props[set.group][set.prop]); v != "" {
+		if v := set.decode(values[deviceProp{set.group, set.prop}]); v != "" {
 			out[name] = v
 		}
 	}

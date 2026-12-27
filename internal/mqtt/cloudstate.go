@@ -17,6 +17,7 @@ type cloudReader interface {
 	GetPropertyList(cam wyzeapi.CameraInfo) (map[string]string, error)
 	GetDeviceState(cam wyzeapi.CameraInfo) (*wyzeapi.DeviceState, error)
 	GetDeviceSettings(cam wyzeapi.CameraInfo) (map[string]string, error)
+	GetHardwareState(cam wyzeapi.CameraInfo) (*wyzeapi.HardwareState, error)
 }
 
 // cloudPollInterval is how often the cloud properties of each camera
@@ -106,20 +107,46 @@ func (c *Client) pollDue(ctx context.Context, reader cloudReader, cams []*camera
 			return
 		}
 
-		// The settings are a request of their own: Wyze can refuse one that
-		// the camera does not have, and the state must still come.
-		key := name + "/settings"
-		if cam.UsesTUTK() || !cam.GetInfo().HasCloudSetting("night_vision") || now.Before(due[key]) {
-			continue
-		}
-		due[key] = now.Add(cloudPollInterval - time.Second)
-		if err := c.pollSettings(reader, cam); err != nil {
-			c.log.Debug().Err(err).Str("cam", name).Msg("cloud settings read failed")
-			if wyzeapi.IsBackoff(err) {
-				return
+		// The settings and the hardware are requests of their own: Wyze can
+		// refuse one that the camera does not have, and the state must still
+		// come.
+		for _, extra := range []struct {
+			key  string
+			has  bool
+			poll func(cloudReader, *camera.Camera) error
+		}{
+			{"settings", !cam.UsesTUTK() && cam.GetInfo().HasCloudSetting("night_vision"), c.pollSettings},
+			{"hardware", cam.GetInfo().HasHardwareState(), c.pollHardware},
+		} {
+			key := name + "/" + extra.key
+			if !extra.has || now.Before(due[key]) {
+				continue
+			}
+			due[key] = now.Add(cloudPollInterval - time.Second)
+			if err := extra.poll(reader, cam); err != nil {
+				c.log.Debug().Err(err).Str("cam", name).Msg("cloud " + extra.key + " read failed")
+				if wyzeapi.IsBackoff(err) {
+					return
+				}
 			}
 		}
 	}
+}
+
+// pollHardware reads and publishes the power state of cam.
+func (c *Client) pollHardware(reader cloudReader, cam *camera.Camera) error {
+	hw, err := reader.GetHardwareState(cam.GetInfo())
+	if err != nil {
+		return err
+	}
+	cam.SetHardware(hw)
+	if hw.Charging != nil {
+		c.publish(fmt.Sprintf("%s/%s/charging", c.topic, cam.Name()), onOffWord(*hw.Charging), true)
+	}
+	if hw.PowerSource != nil {
+		c.publish(fmt.Sprintf("%s/%s/power_source", c.topic, cam.Name()), strconv.Itoa(*hw.PowerSource), true)
+	}
+	return nil
 }
 
 // pollSettings publishes the devicemgmt settings of a camera with no TUTK

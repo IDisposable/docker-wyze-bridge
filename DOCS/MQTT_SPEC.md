@@ -26,8 +26,11 @@ current Go rewrite implementation plan.
 	camera but `GW_BE1`) have their settings on another Wyze service. For them
 	the same poll uses `get_iot_prop` and also publishes power and, for a battery
 	camera, the battery level. The commands go to that service too.
-- For a devicemgmt model with no `GW_` code a second request reads night
-	vision, its trigger, IR lights, status light and motion tagging every 5 min.
+- For a devicemgmt model with no `GW_` code a second request reads the
+	settings every 5 min, and one more reads the hardware state (charging).
+- If Wyze refuses one of these two requests, the bridge reads the properties
+	in smaller parts to find the one that the camera does not have, and does
+	not ask for it again until the next restart.
 - A devicemgmt model with a light and no battery (`LD_CFP`, `GW_GC1`,
 	`GW_DUO`, `HL_PAN4`, `HL_BCP`, `HL_CAM4B`, `HL_BC2`) is read every 25s, to see a light that motion turns
 	on. The cloud shows a change after about 3s, so the bridge does not read a
@@ -123,6 +126,8 @@ property is set from the WebUI's camera controls
 | `{topic}/{cam}/wifi` | integer, unit not known | sensor | Device list `signal_strength`, each 30s from the last refresh. Only when the device list has it |
 | `{topic}/{cam}/rssi` | integer (dBm) | sensor | Device list `rssi`, each 30s from the last refresh. Only when the device list has it |
 | `{topic}/{cam}/battery` | integer (percent) | sensor | Battery cameras only (`WVOD1`, `HL_WCO2`, `AN_RSCW`, `ME_WCO3`, `ME_DB1`, `ME_BTC`, `GW_BE1`, `GW_DBD`, or `MODEL_OVERRIDES` `is_battery=true`). Device list `electricity`, and `battery-level` every 5 min on `AN_RSCW`, `ME_WCO3`, `ME_DB1` and `ME_BTC` |
+| `{topic}/{cam}/charging` | `on` / `off` | binary_sensor | `AN_RSCW`, `ME_WCO3`, `ME_DB1`, `ME_BTC`, `GW_DBD`: `battery` `charging-status`, every 5 min |
+| `{topic}/{cam}/power_source` | integer, meaning not known | none | The same cameras: `battery` `power-source`, every 5 min |
 | `{topic}/{cam}/hor_flip` | `1` / `2` | switch | `param_info` 6; `1`=normal, `2`=flipped |
 | `{topic}/{cam}/ver_flip` | `1` / `2` | switch | `param_info` 7; `1`=normal, `2`=flipped. The Wyze app's Rotate 180 sets both to `2` |
 | `{topic}/{cam}/alarm` | `on` / `off` | siren | Cloud `P1049` (`1` on, `2` off), read every 5 min. Devicemgmt models: siren `state` |
@@ -319,6 +324,7 @@ All entities use availability from `{topic}/{cam}/state` (connected/disconnected
 | `res` | `sensor` | `{base}res` | — | diagnostic |
 | `signal` | `sensor` | `{base}wifi` | — | diagnostic |
 | `battery` | `sensor` | `{base}battery` | — | diagnostic, device_class=battery; battery cameras only |
+| `charging` | `binary_sensor` | `{base}charging` | — | diagnostic, device_class=battery_charging; the cameras of the `charging` topic |
 | `spotlight` | `switch` | `{base}spotlight` | `{base}set/spotlight` | Not on a camera with no light (`ModelSpec.NoLight`, no light accessory) or with the garage door controller |
 | `recording` | `switch` | `{base}recording` | `{base}record/set` | Bridge-managed; `payload_on=start`, `state_on=ON` |
 

@@ -6,6 +6,13 @@ Edge builds are numbered `5.11.0-edgeYYYYMMDDHHMM`.
 
 **Changes**
 
+- **Charging state of a battery camera**: the Solar Cam Pan, the Battery Video
+	Doorbell, the Battery Cam Solar, the Battery Cam Pro and the Doorbell Duo
+	now show it on the camera's page and as a **Charging** sensor in Home
+	Assistant. MQTT also has the number of the power source
+	(`power_source`). We do not know the meaning of the numbers; tell us what
+	yours shows on the battery, on wires and on a solar panel. Not tested on a
+	real camera yet.
 - **Faster start of a Gwell camera**
 	([#218](https://github.com/IDisposable/docker-wyze-bridge/issues/218)):
 	an OG, Pan Duo or other Gwell camera on your network can start about

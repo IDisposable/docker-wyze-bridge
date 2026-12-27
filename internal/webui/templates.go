@@ -192,6 +192,8 @@ func batteryLabel(info wyzeapi.CameraInfo) string {
 		return ""
 	case info.Battery == nil:
 		return "not reported"
+	case info.Charging != nil && *info.Charging:
+		return fmt.Sprintf("%d%%, charging", *info.Battery)
 	default:
 		return fmt.Sprintf("%d%%", *info.Battery)
 	}

@@ -124,7 +124,7 @@ func TestDeviceMgmtDiscovery(t *testing.T) {
 		c, got := recordingClient()
 		c.sirenEnabled = tt.sirenEnabled
 		c.PublishDiscovery(camera.NewCamera(wyzeapi.CameraInfo{Name: "cam", MAC: "CCDD", Model: tt.model}, "hd", true, false))
-		if (got[spot] != "") != tt.spot || (got[siren] != "") != tt.siren || (got["homeassistant/sensor/CCDD_battery/config"] != "") != tt.bt {
+		if (got[spot] != "") != tt.spot || (got[siren] != "") != tt.siren || (got["homeassistant/sensor/CCDD_battery/config"] != "") != tt.bt || (got["homeassistant/binary_sensor/CCDD_charging/config"] != "") != tt.bt {
 			t.Errorf("%s siren=%v: spotlight %q, siren %q", tt.model, tt.sirenEnabled, got[spot], got[siren])
 		}
 		for _, topic := range []string{"button/CCDD_reboot", "switch/CCDD_status_light", "switch/CCDD_motion_tagging"} {

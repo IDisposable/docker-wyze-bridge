@@ -25,6 +25,12 @@ func (f *fakeStates) GetDeviceState(cam wyzeapi.CameraInfo) (*wyzeapi.DeviceStat
 	return &wyzeapi.DeviceState{Battery: &level}, nil
 }
 
+func (f *fakeStates) GetHardwareState(cam wyzeapi.CameraInfo) (*wyzeapi.HardwareState, error) {
+	f.reads = append(f.reads, cam.Name+"/hardware")
+	charging := true
+	return &wyzeapi.HardwareState{Charging: &charging}, nil
+}
+
 func TestReadBatteries(t *testing.T) {
 	var cams []*camera.Camera
 	for _, c := range [][2]string{
@@ -39,11 +45,14 @@ func TestReadBatteries(t *testing.T) {
 	api := &fakeStates{levels: map[string]int{"alley": 87}}
 	readBatteries(context.Background(), api, cams, zerolog.Nop())
 
-	if want := []string{"bell", "alley"}; !slices.Equal(api.reads, want) {
+	if want := []string{"bell", "alley", "alley/hardware"}; !slices.Equal(api.reads, want) {
 		t.Errorf("reads %v, want %v", api.reads, want)
 	}
 	if got := cams[1].GetInfo().Battery; got == nil || *got != 87 {
 		t.Errorf("alley battery = %v, want 87", got)
+	}
+	if got := cams[1].GetInfo().Charging; got == nil || !*got {
+		t.Errorf("alley charging = %v, want true", got)
 	}
 	if got := cams[0].GetInfo().Battery; got != nil {
 		t.Errorf("bell battery = %d, want none", *got)
