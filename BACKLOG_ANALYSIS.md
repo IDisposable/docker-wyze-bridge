@@ -50,7 +50,6 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 | PR | Base | Author | Recommendation |
 |---|---|---|---|
 | [#167](https://github.com/IDisposable/docker-wyze-bridge/pull/167) | `dev` | KTheMan | **Wait for AlexxIT/go2rtc#2637.** microSD download through an external helper. #2637 is on the `sd-download` branch of the go2rtc fork, not on `edge`. |
-| [#221](https://github.com/IDisposable/docker-wyze-bridge/pull/221) | `dev` | jaxzin | **Do not merge as it is.** Sends camera names and MAC addresses to one receiver over mutual TLS. It refuses each `GW_` device ID, its failures have no reason in the log, and `TestEdgeAddonMapsEveryEnvVar` fails. MQTT `<topic>/<cam>/camera_info` already has the MAC, IP address and model. The review of 2026-12-26 asks what is missing there. |
 
 ## Actionable issues
 
@@ -74,7 +73,7 @@ Do not add a model without hardware evidence: discovery metadata, firmware and l
 | [#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184) | `GW_PANOG` Cam Pan Lite | Streams on 5.10.0, firmware 2.1.0.99, first picture after 30 s. The reporter asks for pan and tilt. | 5.11.0 has pan and tilt for the `GW_PANOG` and the `GW_DUO` over Gwell (move, step, waypoints and home). Ask for a test on both. |
 | [#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162) | `ME_DB1` doorbell | Firmware 1.0.1.2388. The Lake session starts and two uids have sound, but there is no video. | 5.11.0, which asks for H.264 (#80 needed it), with a charged battery. |
 | [#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141) | `ME_WCO3` Solar Cam Pan | Video (H.265), pan and tilt, night vision and the status light work on 5.8.0. On 5.10.0 the live view does not start in Edge, and the battery level is not reported. | 5.11.0: it changes to the H.264 substream when H.265 gives no picture, and reads the battery without MQTT. Ask if a substream is on, if the page shows the H.265 hint, and if MQTT is on. |
-| [#80](https://github.com/IDisposable/docker-wyze-bridge/issues/80) | `ME_DB1` doorbell, `GW_OG2` beta, `WYZEDB3` | The `ME_DB1` streams on 5.10.0 with `lake_codec=h264`, firmware 1.0.0.1689. It plays on the camera page but not in the dashboard tile. The `GW_OG2` streams. | Does the tile play after **Play**? Then the requests: larger tiles, and the narrow view of the `ME_DB1` (the command is not known). |
+| [#80](https://github.com/IDisposable/docker-wyze-bridge/issues/80) | `ME_DB1` doorbell, `GW_OG2` beta, `WYZEDB3` | The `ME_DB1` streams on 5.10.0 with `lake_codec=h264`, firmware 1.0.0.1689. It plays on the camera page but not in the dashboard tile. The `GW_OG2` streams. The `ME_DB1` lost 50% of its battery in some hours, with Scrypted connected. | Does the tile play after **Play**? Does the drain stop without the Scrypted prebuffer? Then the requests: larger tiles, and the narrow view of the `ME_DB1` (the command is not known). |
 
 ## Wyze cloud commands
 
