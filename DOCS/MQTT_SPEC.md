@@ -281,6 +281,9 @@ A Lake pan camera takes two of these, and only while its stream runs:
 `rotary_action` (one step of about 15 degrees) and `cruise_point` (a
 waypoint of the Wyze app).
 
+A Gwell pan camera (`GW_PANOG`, `GW_DUO`) takes only `rotary_action`, with the
+same step, and only while its stream runs.
+
 ---
 
 ## Home Assistant MQTT Discovery entities

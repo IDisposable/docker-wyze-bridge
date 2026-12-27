@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/IDisposable/docker-wyze-bridge/internal/camcmd"
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/config"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
@@ -378,5 +379,39 @@ func TestLakePanCommands(t *testing.T) {
 	}
 	if published["homeassistant/switch/AABB_pan_cruise/config"] != "" {
 		t.Error("pan cruise switch on a Lake camera")
+	}
+}
+
+type fakeGwellControl struct {
+	camcmd.Gwell
+	calls []string
+}
+
+func (f *fakeGwellControl) Step(_ context.Context, mac string, dir wyzectl.RotationDirection, deg int) error {
+	f.calls = append(f.calls, fmt.Sprintf("%s step %d %d", mac, dir, deg))
+	return nil
+}
+
+func TestGwellPanCommands(t *testing.T) {
+	c, published := recordingClient()
+	g := &fakeGwellControl{}
+	c.SetGwellControl(g)
+	pan := camera.NewCamera(wyzeapi.CameraInfo{Name: "pan", MAC: "GW_PANOG_AABB", Model: "GW_PANOG"}, "hd", true, false)
+	og := camera.NewCamera(wyzeapi.CameraInfo{Name: "og", MAC: "GW_GC1_AABB", Model: "GW_GC1"}, "hd", true, false)
+	webrtc := camera.NewCamera(wyzeapi.CameraInfo{Name: "duo", MAC: "GW_DUO_AABB", Model: "GW_DUO"}, "hd", true, false)
+	webrtc.SetForceWebRTC(true)
+	for _, cmd := range [][2]string{
+		{"rotary_action", "up,40"}, {"rotary_action", "sideways"},
+		{"cruise_point", "2"}, {"ptz_position", "20,175"},
+	} {
+		c.applyTutkSet("pan", pan, cmd[0], cmd[1])
+	}
+	c.applyTutkSet("og", og, "rotary_action", "left")
+	c.applyTutkSet("duo", webrtc, "rotary_action", "left")
+	if want := []string{"GW_PANOG_AABB step 3 15"}; !slices.Equal(g.calls, want) {
+		t.Errorf("calls %v, want %v", g.calls, want)
+	}
+	if len(published) != 0 {
+		t.Errorf("published %v", published)
 	}
 }

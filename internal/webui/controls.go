@@ -37,8 +37,8 @@ func (s *Server) settingPaths(cam *camera.Camera, snap camera.Snapshot) camcmd.P
 // absent.
 func (s *Server) settingsTabs(snap camera.Snapshot, paths camcmd.Paths) []settingsTab {
 	var tabs []settingsTab
-	// PTZ uses the TUTK control channel or the Lake session.
-	if snap.Info.IsPanCam() && (snap.Info.IsLakeStreamer() || protocolFor(snap.Info, snap.ForceWebRTC) == "tutk") {
+	// PTZ uses the TUTK control channel, or the Lake or Gwell video session.
+	if snap.Info.IsPanCam() && (snap.Info.IsLakeStreamer() || protocolFor(snap.Info, snap.ForceWebRTC) == "tutk" || paths.Gwell && protocolOf(snap) == "gwell") {
 		tabs = append(tabs, settingsTab{Name: "Pan / Tilt", PTZ: true})
 	}
 	for _, group := range camcmd.Groups {

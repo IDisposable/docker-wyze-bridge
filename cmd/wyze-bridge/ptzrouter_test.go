@@ -36,9 +36,14 @@ func TestPTZRouter(t *testing.T) {
 	ctx := context.Background()
 	tutk, actor, remote := &fakePTZ{}, &fakeActor{}, lake.NewRemote(nil)
 	defer remote.Attach("lake", actor)()
-	r := ptzRouter{tutk: tutk, lake: remote, isLake: func(cam string) bool { return cam == "lake" }}
+	gwell := &fakePTZ{}
+	r := ptzRouter{
+		tutk: tutk, lake: remote, gwell: gwell,
+		isLake:   func(cam string) bool { return cam == "lake" },
+		gwellMAC: func(cam string) string { return map[string]string{"duo": "GW_DUO_AABB"}[cam] },
+	}
 
-	for _, cam := range []string{"lake", "pan"} {
+	for _, cam := range []string{"lake", "pan", "duo"} {
 		if err := r.RotateByAction(ctx, cam, wyzectl.RotationLeft, 5); err != nil {
 			t.Errorf("%s: %v", cam, err)
 		}
@@ -48,6 +53,12 @@ func TestPTZRouter(t *testing.T) {
 	}
 	if err := r.SetPTZPosition(ctx, "lake", 1, 1); !errors.Is(err, lake.ErrNoPosition) {
 		t.Errorf("SetPTZPosition = %v, want ErrNoPosition", err)
+	}
+	if len(gwell.moved) != 1 || gwell.moved[0] != "GW_DUO_AABB" {
+		t.Errorf("gwell moved %v", gwell.moved)
+	}
+	if _, err := r.GetPTZPosition(ctx, "duo"); !errors.Is(err, lake.ErrNoPosition) {
+		t.Errorf("GetPTZPosition = %v, want ErrNoPosition", err)
 	}
 	if err := r.ResetRotation(ctx, "pan"); err != nil {
 		t.Errorf("ResetRotation on TUTK = %v", err)

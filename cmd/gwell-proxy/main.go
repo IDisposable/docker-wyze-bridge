@@ -196,6 +196,7 @@ func main() {
 	controlBrk = newControlBroker(openControl(client))
 	p := &proxy{
 		ctl:    controlBrk,
+		ptz:    livePTZ,
 		client: client,
 		loop: func(id string, newSink func() io.Writer, stop, wake <-chan struct{}) {
 			runCamera(client, id, newSink, stop, wake)
@@ -466,7 +467,8 @@ func streamCamera(client *wyzeShimClient, cameraID string, sink io.Writer, stop 
 
 	token, serverAddr, devices := getSharedState()
 	var streamedFlag atomic.Bool
-	sess := gwell.NewSession(gwell.SessionConfig{
+	var sess *gwell.Session
+	sess = gwell.NewSession(gwell.SessionConfig{
 		Token:        token,
 		ServerAddr:   serverAddr,
 		CameraLanIP:  info.LanIP,
@@ -478,11 +480,13 @@ func streamCamera(client *wyzeShimClient, cameraID string, sink io.Writer, stop 
 		FullDetectWait: tracker.stats.fullDetectWait.Load(),
 		OnStreaming: func() {
 			streamedFlag.Store(true)
+			livePTZ.attach(cameraID, sess)
 			// Give the P2P server a moment before the next handshake.
 			time.AfterFunc(2*time.Second, unlock)
 		},
 	})
 	defer func() {
+		livePTZ.detach(cameraID, sess)
 		streamed = streamedFlag.Load()
 		tracker.stats.noteSession(err, sess.CutDetectWait(), tracker.bytesIn.Load())
 	}()

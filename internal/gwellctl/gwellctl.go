@@ -114,6 +114,9 @@ func (c *Client) do(ctx context.Context, method, mac, path string, data []byte, 
 	}
 	defer resp.Body.Close()
 	data, _ = io.ReadAll(io.LimitReader(resp.Body, 4096))
+	if resp.StatusCode == http.StatusConflict {
+		return wyzectl.ErrCameraOffline
+	}
 	if resp.StatusCode != http.StatusOK {
 		var e struct {
 			Error string `json:"error"`
@@ -129,4 +132,43 @@ func (c *Client) do(ctx context.Context, method, mac, path string, data []byte, 
 		}
 	}
 	return nil
+}
+
+// RotateByAction turns camera mac until RotationStop. The camera has one
+// speed, so speed has no effect. Only a camera that streams takes a move;
+// for another one the error is wyzectl.ErrCameraOffline.
+func (c *Client) RotateByAction(ctx context.Context, mac string, dir wyzectl.RotationDirection, _ uint8) error {
+	return c.move(ctx, mac, dir, 0)
+}
+
+// Step turns camera mac one step of about deg degrees. The camera has 5
+// step sizes to the left and right, and 3 up and down.
+func (c *Client) Step(ctx context.Context, mac string, dir wyzectl.RotationDirection, deg int) error {
+	sizes := 5
+	if dir == wyzectl.RotationUp || dir == wyzectl.RotationDown {
+		sizes = 3
+	}
+	return c.move(ctx, mac, dir, stepSize(deg, sizes))
+}
+
+// stepSize spreads 5 to 30 degrees over the step sizes 1 to sizes.
+func stepSize(deg, sizes int) int {
+	const lo, hi = 5, 30
+	deg = min(max(deg, lo), hi)
+	return 1 + ((deg-lo)*(sizes-1)+(hi-lo)/2)/(hi-lo)
+}
+
+func (c *Client) move(ctx context.Context, mac string, dir wyzectl.RotationDirection, step int) error {
+	names := []string{
+		wyzectl.RotationStop: "stop", wyzectl.RotationLeft: "left", wyzectl.RotationRight: "right",
+		wyzectl.RotationUp: "up", wyzectl.RotationDown: "down",
+	}
+	if int(dir) >= len(names) {
+		return fmt.Errorf("gwellctl: unknown direction %d", dir)
+	}
+	data, err := json.Marshal(map[string]any{"direction": names[dir], "step": step})
+	if err != nil {
+		return err
+	}
+	return c.do(ctx, http.MethodPost, mac, "ptz", data, nil)
 }

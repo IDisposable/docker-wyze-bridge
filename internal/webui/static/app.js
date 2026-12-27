@@ -1122,7 +1122,7 @@
         init();
     }
 
-    // ── Pan / tilt (camera detail page, TUTK and Lake pan cams) ──────
+    // ── Pan / tilt (camera detail page) ────────────────────────────
     // Press-and-hold: "move" on press, "stop" on release. The motor
     // keeps turning until stopped or it reaches a travel limit.
     function initPTZ() {

@@ -44,6 +44,9 @@ func (p *proxy) controlRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /control/{cam}/setting/{name}", p.putSetting)
 	mux.HandleFunc("GET /control/{cam}/settings", p.getSettings)
 	mux.HandleFunc("GET /control/{cam}/prowritable", p.getProWritable)
+	if p.ptz != nil {
+		mux.HandleFunc("POST /control/{cam}/ptz", p.postPTZ)
+	}
 }
 
 func controlCam(w http.ResponseWriter, r *http.Request) (string, bool) {

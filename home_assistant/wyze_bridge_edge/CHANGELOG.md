@@ -13,6 +13,13 @@ Edge builds are numbered `5.10.1-edgeYYYYMMDDHHMM`.
 	when the answer came at once. If a camera gives no video after the short
 	wait, the bridge uses the full wait for it until the next restart. Not
 	tested on a real camera yet; tell us how it works.
+- **Pan and tilt for the Cam Pan Lite and the Cam Pan Duo**
+	([#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184)):
+	tap an arrow for a step, or hold it to move. It works from the camera's
+	page, the REST API, MQTT (`rotary_action`) and ONVIF, while the live view
+	is open and the camera streams over Gwell. There is no home position and
+	there are no waypoints. Not tested on a real camera yet; tell us how it
+	works.
 - **Power state in Home Assistant**: on the newer cameras, the power switch
 	could change back and forth when Wyze gave two different values. The
 	bridge now uses the value it reads from the camera's own state.

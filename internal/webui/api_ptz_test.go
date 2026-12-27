@@ -2,7 +2,9 @@ package webui
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -274,6 +276,74 @@ func TestStepPosition_Clamps(t *testing.T) {
 		v, h := stepPosition(tc.pos, tc.dir, tc.deg)
 		if v != tc.wv || h != tc.wh {
 			t.Errorf("stepPosition(%+v, %d, %d) = %d,%d want %d,%d", tc.pos, tc.dir, tc.deg, v, h, tc.wv, tc.wh)
+		}
+	}
+}
+
+type moveGwell struct {
+	nopGwell
+	calls []string
+	err   error
+}
+
+func (g *moveGwell) RotateByAction(_ context.Context, mac string, dir wyzectl.RotationDirection, _ uint8) error {
+	g.calls = append(g.calls, fmt.Sprintf("%s move %d", mac, dir))
+	return g.err
+}
+
+func (g *moveGwell) Step(_ context.Context, mac string, dir wyzectl.RotationDirection, deg int) error {
+	g.calls = append(g.calls, fmt.Sprintf("%s step %d %d", mac, dir, deg))
+	return g.err
+}
+
+func TestPTZ_Gwell(t *testing.T) {
+	srv, tutk := ptzServer(t, false)
+	g := &moveGwell{}
+	srv.gwell = g
+	injectCam(srv, "lite", "GW_PANOG")
+	injectCam(srv, "duo", "GW_DUO")
+	injectCam(srv, "og", "GW_GC1")
+	injectCam(srv, "promoted", "GW_DUO")
+	srv.camMgr.GetCamera("promoted").SetForceWebRTC(true)
+
+	for _, tc := range []struct {
+		cam, body string
+		code      int
+	}{
+		{"lite", `{"action":"move","direction":"left","speed":9}`, 200},
+		{"lite", `{"action":"move","direction":"stop"}`, 200},
+		{"duo", `{"action":"step","direction":"up"}`, 200},
+		{"duo", `{"action":"step","direction":"up","degrees":91}`, 400},
+		{"duo", `{"action":"point","point":1}`, 501},
+		{"duo", `{"action":"home"}`, 501},
+		{"og", `{"action":"move","direction":"left"}`, 400},
+		{"promoted", `{"action":"move","direction":"left"}`, 501},
+	} {
+		if w := doPTZ(srv, "POST", tc.cam, tc.body); w.Code != tc.code {
+			t.Errorf("%s %s: %d %s, want %d", tc.cam, tc.body, w.Code, w.Body, tc.code)
+		}
+	}
+	want := []string{"AABBCCDDEEFF move 1", "AABBCCDDEEFF move 0", "AABBCCDDEEFF step 3 15"}
+	if !slices.Equal(g.calls, want) || len(*tutk) != 0 {
+		t.Errorf("gwell %v, want %v; go2rtc %v", g.calls, want, *tutk)
+	}
+	if w := doPTZ(srv, "GET", "duo", ""); w.Code != http.StatusMethodNotAllowed {
+		t.Errorf("position: %d, want 405", w.Code)
+	}
+	g.err = wyzectl.ErrCameraOffline
+	if w := doPTZ(srv, "POST", "duo", `{"action":"move","direction":"left"}`); w.Code != http.StatusConflict {
+		t.Errorf("no stream: %d, want 409", w.Code)
+	}
+
+	for cam, pad := range map[string]bool{"lite": true, "duo": true, "og": false, "promoted": false} {
+		w := httptest.NewRecorder()
+		srv.handleCameraPage(w, httptest.NewRequest("GET", "/camera/"+cam, nil))
+		body := w.Body.String()
+		if got := strings.Contains(body, `class="ptz"`); got != pad {
+			t.Errorf("%s: pad %v, want %v", cam, got, pad)
+		}
+		if strings.Contains(body, `"action":"point"`) {
+			t.Errorf("%s: waypoint buttons on a Gwell camera", cam)
 		}
 	}
 }

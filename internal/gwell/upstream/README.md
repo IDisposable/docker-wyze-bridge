@@ -113,6 +113,11 @@ the package references nothing across module paths.
    `SessionConfig.FullDetectWait` keeps the full wait; gwell-proxy sets
    it for a camera whose session cut the wait and gave no video.
    When rebasing, re-apply `networkDetect` and `CutDetectWait`.
+10. **`gwell/userdata.go` (our file, not in upstream): pan and tilt.** JSON
+    messages to the camera on the control KCP channel. In `session.go`,
+    `streamLoop` calls `flushUserData` and `drainKCPRecv` calls
+    `logUserData`. When rebasing, keep both calls and the two `Session`
+    fields.
 
 ## Updating
 

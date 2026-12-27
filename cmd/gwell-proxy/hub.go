@@ -196,8 +196,9 @@ type proxy struct {
 	linger        time.Duration
 	readerTimeout time.Duration
 	fps           int
-	// ctl serves /control when set.
+	// ctl serves /control when set, and ptz the moves.
 	ctl *controlBroker
+	ptz *ptzControl
 
 	mu   sync.Mutex
 	hubs map[string]*hub

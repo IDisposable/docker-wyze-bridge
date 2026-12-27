@@ -264,10 +264,12 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 		"Speak": protocolFor(snap.Info, snap.ForceWebRTC) == "tutk" && s.cfg.Go2RTCURL == "",
 		// Home, pan cruise and photo are TUTK commands only.
 		"TUTKSettings": protocolFor(snap.Info, snap.ForceWebRTC) == "tutk",
-		"Readback":     paths.TUTK || s.gwellSettings(snap.Info) != nil || s.cloudSettings(snap.Info) != nil,
-		"Tabs":         append(s.settingsTabs(snap, paths), settingsTab{Name: "Bridge", Bridge: s.bridgeOptions(cam, snap)}),
-		"Power":        s.cloud != nil,
-		"PowerState":   snap.Info.Power,
+		// TUTK has cruise points and Lake has waypoints.
+		"Points":     protocolFor(snap.Info, snap.ForceWebRTC) != "gwell",
+		"Readback":   paths.TUTK || s.gwellSettings(snap.Info) != nil || s.cloudSettings(snap.Info) != nil,
+		"Tabs":       append(s.settingsTabs(snap, paths), settingsTab{Name: "Bridge", Bridge: s.bridgeOptions(cam, snap)}),
+		"Power":      s.cloud != nil,
+		"PowerState": snap.Info.Power,
 	}
 
 	tmpl, err := template.New("camera").Funcs(templateFuncs).Parse(cameraHTML)
@@ -776,6 +778,7 @@ const cameraHTML = `<!DOCTYPE html>
                     </span>
                 </div>
                 {{end}}
+                {{if $.Points}}
                 <div class="control">
                     <span class="control-label">{{if $.TUTKSettings}}Cruise point{{else}}Waypoint{{end}}</span>
                     <span class="button-group" role="group" aria-label="{{if $.TUTKSettings}}Cruise point{{else}}Waypoint{{end}}">
@@ -785,6 +788,7 @@ const cameraHTML = `<!DOCTYPE html>
                         <button type="button" class="act-btn" data-cam="{{$.Name}}" data-action="ptz" data-body='{"action":"point","point":4}'>4</button>
                     </span>
                 </div>
+                {{end}}
                 {{end}}
                 {{range .Controls}}
                 <div class="control" data-control="{{.Property}}"{{if .Hidden}} hidden{{end}}>

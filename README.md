@@ -120,8 +120,8 @@ configure the path, the bridge routes based on the model.
 | Wyze Cam Pan v4 | `HL_PAN4` | Lake (Agora) | Confirmed, 4K HEVC ([#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161), see [Lake cameras](#lake-cameras-hl_pan4-hl_bcp-me_wco3)) |
 | Wyze Bulb Cam Pan | `HL_BCP` | Lake (Agora) | Confirmed, 2K HEVC ([#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161)) |
 | Wyze Solar Cam Pan | `ME_WCO3` | Lake (Agora) | Confirmed ([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)) |
-| Wyze Cam Pan Duo | `GW_DUO` | Gwell P2P / WebRTC | Confirmed ([#177](https://github.com/IDisposable/docker-wyze-bridge/issues/177)): both lenses in one 2304x2592 picture, and a [stream for each lens](#cameras-with-two-lenses). `MODEL_OVERRIDES=GW_DUO:is_webrtc=true` selects WebRTC |
-| Wyze Cam Pan Lite | `GW_PANOG` | Gwell P2P | Confirmed on firmware 2.1.0.99 ([#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184)), without pan and tilt |
+| Wyze Cam Pan Duo | `GW_DUO` | Gwell P2P / WebRTC | Confirmed ([#177](https://github.com/IDisposable/docker-wyze-bridge/issues/177)): both lenses in one 2304x2592 picture, and a [stream for each lens](#cameras-with-two-lenses). `MODEL_OVERRIDES=GW_DUO:is_webrtc=true` selects WebRTC. Pan and tilt over Gwell not tested yet |
+| Wyze Cam Pan Lite | `GW_PANOG` | Gwell P2P | Confirmed on firmware 2.1.0.99 ([#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184)); pan and tilt not tested yet |
 | Wyze Cam Outdoor | `WVOD1` | TUTK via base station | Should work |
 | Wyze Cam Outdoor V2 | `HL_WCO2` | TUTK | Should work |
 | Wyze Cam Doorbell V1 | `WYZEDB3` | TUTK | Confirmed, 1728x1296 at quality `hd` ([#101](https://github.com/IDisposable/docker-wyze-bridge/issues/101)) |
@@ -491,7 +491,7 @@ REST, all `POST /api/cameras/{name}/...`:
 | `power` | `{"state":"on"}` or `{"state":"off"}` |
 | `audio` | `{"enabled":true}` |
 | `photo` | none |
-| `ptz` | `{"action":"cruise","on":true}`, `{"action":"tracking","on":false}`, `{"action":"point","point":2}`, and the pan/tilt actions. A Lake camera takes `move`, `step` and `point` |
+| `ptz` | `{"action":"cruise","on":true}`, `{"action":"tracking","on":false}`, `{"action":"point","point":2}`, and the pan/tilt actions. A Lake camera takes `move`, `step` and `point`; a Gwell camera takes `move` and `step` |
 | `reboot` | none |
 | `option` | `{"option":"auto_wake","value":"on"}`: `auto_wake`, `snapshot`, `audio`, `record` and `split_lenses` take `on` or `off`, `substream` takes `h264`, `sd` or `off`, `ptz_invert` takes `yes`, `no` or `follow`. An empty value is the default |
 
@@ -761,8 +761,8 @@ Each device has:
 - one profile with the stream URI `rtsp://HOST:8554/<camera_name>` and
   the snapshot URI `http://HOST:1984/api/frame.jpeg?src=<camera_name>`,
 - PTZ for pan cameras on TUTK: continuous, absolute and relative moves,
-  stop, home and status. Pan/tilt needs an open stream. Lake cameras
-  have continuous moves and stop only.
+  stop, home and status. Pan/tilt needs an open stream. Lake and Gwell
+  cameras have continuous moves and stop only.
 
 Auth is WS-Security UsernameToken (digest or text) or HTTP Basic.
 PasswordDigest tokens must have a `Created` timestamp within five
@@ -1084,7 +1084,7 @@ restart.
 | `is_lake` | Streams over Lake (Agora), and wins over the other connections. See [Lake cameras](#lake-cameras-hl_pan4-hl_bcp-me_wco3) |
 | `lake_resolution`, `lake_codec`, `lake_sealed`, `lake_wakeup` | Settings of the Lake connection. Try `lake_codec=h264` when a Lake camera connects but gives no picture |
 | `is_battery` | Adds the battery level, and leaves the camera asleep until you play it |
-| `is_pan` | Shows the pan and tilt controls on a TUTK or Lake camera. The bridge has no pan and tilt over Gwell |
+| `is_pan` | Shows the pan and tilt controls on a TUTK, Lake or Gwell camera |
 
 In the add-on, use **Camera Model Registry**, **Model Overrides**. An entry
 there works differently: it sets `is_gwell`, `is_gwell_p2p`, `is_webrtc` and

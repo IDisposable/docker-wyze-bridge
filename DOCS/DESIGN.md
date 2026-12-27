@@ -292,6 +292,17 @@ API (loopback only):
 | `PUT /control/<MAC>/setting/<name>` `{"value":1,"lenses":2}` | As `nightvision`; 501 when the camera does not have the setting |
 | `GET /control/<MAC>/settings` | `{"night_vision":2,"irled":1}`: each setting that the camera has, from its first lens |
 | `GET /control/<MAC>/prowritable` | The camera's ProWritable JSON, to find more settings |
+| `POST /control/<MAC>/ptz` `{"direction":"left"}` | `{}`; 409 when the camera does not stream. `left`, `right`, `up` and `down` move until `stop` |
+| `POST /control/<MAC>/ptz` `{"direction":"left","step":3}` | The same reply. One step: 1 to 5 left and right, 1 to 3 up and down |
+
+**Pan and tilt.** A move is not a setting: it goes over the camera's video
+session, as JSON on the control KCP channel (`gwell/userdata.go`), so it
+needs a stream. `ptzControl` in gwell-proxy has the session of each camera
+that streams. It sends a held move again every 200 ms until `stop`, and
+stops it after 30 s if no `stop` comes. The bridge changes degrees to a step
+size: 5, 15 and 30 degrees are 1, 3 and 5, or 1, 2 and 3 up and down. The
+bridge has no position, home or waypoints for these cameras. Not tested on a
+camera yet.
 
 `MODEL_OVERRIDES=<MODEL>:gwell_lenses=N` turns the control on for
 another Gwell model.
@@ -784,7 +795,7 @@ POST /api/cameras/{name}/stream   body: {"action":"start"|"stop"}; the same as M
 POST /api/cameras/{name}/power    body: {"state":"on"|"off"}; Wyze cloud power_on/power_off, then start/stop the stream; mirrored to MQTT power
 POST /api/cameras/{name}/photo    Photo to the microSD card over the TUTK session (MQTT set/take_photo); 501 for non-TUTK
 GET  /api/cameras/{name}/ptz      Current pan/tilt position
-POST /api/cameras/{name}/ptz      body: {"action":"move"|"step"|"goto"|"home"|"cruise"|"tracking"|"point",...}; cruise/tracking take "on", point takes "point" (stored cruise point, 1-based). Lake cameras: move, step, point; no GET
+POST /api/cameras/{name}/ptz      body: {"action":"move"|"step"|"goto"|"home"|"cruise"|"tracking"|"point",...}; cruise/tracking take "on", point takes "point" (stored cruise point, 1-based). Lake cameras: move, step, point; Gwell cameras: move, step; no GET for both
 POST /api/cameras/{name}/reboot   Reboot the camera itself (Wyze run_action "restart"), then re-register the stream
 POST /api/cameras/{name}/pin      body: {"ip":"192.168.4.151"} — pin the LAN address (TUTK only; "" unpins); persisted by MAC
 POST /api/cameras/{name}/ignore   Drop the camera + remember its MAC (persisted; see 5.3.2)
@@ -1264,13 +1275,13 @@ client that takes one camera per device sees every camera. `cmd/wyze-bridge/onvi
 | Substream | A camera with a substream has a second device, `<cam>_sub`, with the same rules (`ONVIF_PORT_<CAM>_SUB`). A profile on the main device is not enough: UniFi Protect takes any profile of a device. It has its own UUID, serial number and MAC: `SubMAC` flips the locally administered bit. Pan/tilt goes to the camera, and is off when the substream is the SD channel of a TUTK camera, which does not open the main session. |
 | Lens | Each lens stream is a device, `<cam>_lens1` and `<cam>_lens2`, with its own UUID, serial number and MAC (`LensMAC`). Pan/tilt goes to the camera. |
 | UniFi Protect | It knows a camera by the network (ARP) MAC of its IP address and ignores the MAC of `GetNetworkInterfaces`. One bridge address is one camera there: a second device, also on another port, replaces the first. A camera adopted from its list of found cameras changes between our devices, so the docs tell users to add the camera by its port. More cameras need an IP address and a MAC each (macvlan). |
-| Services | Device (ver10), Media (ver10), Media2 (ver20), PTZ (ver20, pan cameras on TUTK or Lake). Dispatch is by the namespace of the body element, so any service path works. |
+| Services | Device (ver10), Media (ver10), Media2 (ver20), PTZ (ver20, pan cameras on TUTK, Lake or Gwell). Dispatch is by the namespace of the body element, so any service path works. |
 | Identity | UUID v5 of the MAC; serial number and `GetNetworkInterfaces` HwAddress are the MAC. |
 | Profile | One profile, `main`. Stream URI is go2rtc RTSP; snapshot URI is go2rtc `/api/frame.jpeg`. Resolution is nominal: 1920x1080 HD, 640x360 SD. |
 | Host in URIs | The host the client dialed; in a ProbeMatch, the local address on the route to the client. Not `BRIDGE_IP`: it can be a public name for remote WebRTC viewers, and ONVIF is for the LAN |
 | Stream URI user | `go2rtcmgr.RTSPCreds` gives the RTSP user (one `STREAM_AUTH` entry, no camera list). When it is also the ONVIF user, the URI carries it (`rtsp://user:pass@host`), for clients such as UniFi Protect that do not send it to RTSP. The caller already authenticated with it. Never with an external go2rtc. |
 | Auth | WS-Security UsernameToken (digest or text) or HTTP Basic. The ONVIF core pre-auth operations (`GetSystemDateAndTime`, `GetCapabilities`, `GetServices`, `GetServiceCapabilities`, `GetHostname`, `GetWsdlUrl`) need none. |
-| PTZ | Through `wyzectl` to go2rtc's `/api/wyze/*`. ContinuousMove takes the larger velocity axis and speed 1-9, and stops after its Timeout (default 5 s). A `mover` for each camera sends the commands one at a time and drops a move that a newer command replaces. It does not depend on the client's connection. It tries a stop up to 3 times, and sends one after a move that failed, because the camera can have started. Directions follow the picture (`wyzectl.Swap`, `PTZ_INVERT_<CAM>`). Generic space x = -1 is full left (Wyze horizontal 359), y = 1 is full up (Wyze vertical 0). No presets. A Lake camera goes to `lake.Remote`, which has ContinuousMove and Stop only. |
+| PTZ | Through `wyzectl` to go2rtc's `/api/wyze/*`. ContinuousMove takes the larger velocity axis and speed 1-9, and stops after its Timeout (default 5 s). A `mover` for each camera sends the commands one at a time and drops a move that a newer command replaces. It does not depend on the client's connection. It tries a stop up to 3 times, and sends one after a move that failed, because the camera can have started. Directions follow the picture (`wyzectl.Swap`, `PTZ_INVERT_<CAM>`). Generic space x = -1 is full left (Wyze horizontal 359), y = 1 is full up (Wyze vertical 0). No presets. A Lake camera goes to `lake.Remote` and a Gwell camera to gwell-proxy; both have ContinuousMove and Stop only. |
 | WS-Discovery | UDP 3702 on 239.255.255.250. One ProbeMatch per device for an ONVIF probe, Hello when a device comes up, Bye when it goes. Needs host networking. |
 | Sync | The device list follows the camera manager every 15 s. |
 

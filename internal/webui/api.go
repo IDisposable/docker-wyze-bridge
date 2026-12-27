@@ -410,8 +410,9 @@ func (s *Server) handleAPICameraAction(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// handlePTZ drives a pan/tilt camera through go2rtc's Wyze control
-// endpoints. GET returns the current position; POST accepts one of:
+// handlePTZ drives a pan/tilt camera. A TUTK camera goes through go2rtc's
+// Wyze control endpoints; the others through handleLivePTZ. GET returns the
+// current position; POST accepts one of:
 //
 //	{"action":"move","direction":"left|right|up|down|stop","speed":1-9}
 //	{"action":"step","direction":"left|right|up|down","degrees":1-90}
@@ -433,11 +434,15 @@ func (s *Server) handlePTZ(w http.ResponseWriter, r *http.Request, cam *camera.C
 		return
 	}
 	if info.IsLakeStreamer() {
-		s.handleLakePTZ(w, r, cam)
+		s.handleLivePTZ(w, r, cam, s.lakeRemote, cam.Name())
+		return
+	}
+	if m, ok := s.gwell.(liveMover); ok && cam.UsesGwell() {
+		s.handleLivePTZ(w, r, cam, m, info.MAC)
 		return
 	}
 	if !cam.UsesTUTK() {
-		writeJSONError(w, http.StatusNotImplemented, "pan/tilt is only available for TUTK and Lake cameras")
+		writeJSONError(w, http.StatusNotImplemented, "pan/tilt is not available over the camera's stream protocol")
 		return
 	}
 	ctl := s.ptz.Load()
@@ -583,11 +588,18 @@ func (s *Server) handlePTZ(w http.ResponseWriter, r *http.Request, cam *camera.C
 	writeJSON(w, map[string]string{"status": "ok", "camera": name})
 }
 
-// handleLakePTZ is handlePTZ for a Lake camera, which turns through its
-// live session: move, step and point (a waypoint of the Wyze app). The
-// camera does not report its position, so a step is a short turn of about
-// the degrees asked for.
-func (s *Server) handleLakePTZ(w http.ResponseWriter, r *http.Request, cam *camera.Camera) {
+// liveMover turns a camera through its live session. id is the camera name
+// for Lake and the MAC for Gwell.
+type liveMover interface {
+	RotateByAction(ctx context.Context, id string, dir wyzectl.RotationDirection, speed uint8) error
+	Step(ctx context.Context, id string, dir wyzectl.RotationDirection, deg int) error
+}
+
+// handleLivePTZ is handlePTZ for a Lake or a Gwell camera, which turns
+// through its live session: move and step, and for a Lake camera point (a
+// waypoint of the Wyze app). The camera does not report its position, so a
+// step is a short turn of about the degrees asked for.
+func (s *Server) handleLivePTZ(w http.ResponseWriter, r *http.Request, cam *camera.Camera, m liveMover, id string) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", "POST")
 		writeJSONError(w, http.StatusMethodNotAllowed, "POST required; this camera does not report its position")
@@ -613,7 +625,7 @@ func (s *Server) handleLakePTZ(w http.ResponseWriter, r *http.Request, cam *came
 			writeJSONError(w, http.StatusBadRequest, "direction must be left, right, up, down or stop")
 			return
 		}
-		err = s.lakeRemote.RotateByAction(ctx, name, dir, 0)
+		err = m.RotateByAction(ctx, id, dir, 0)
 	case "step":
 		if !dirOK || dir == wyzectl.RotationStop {
 			writeJSONError(w, http.StatusBadRequest, "direction must be left, right, up or down")
@@ -627,8 +639,12 @@ func (s *Server) handleLakePTZ(w http.ResponseWriter, r *http.Request, cam *came
 			writeJSONError(w, http.StatusBadRequest, "degrees must be 1-90")
 			return
 		}
-		err = s.lakeRemote.Step(ctx, name, dir, deg)
+		err = m.Step(ctx, id, dir, deg)
 	case "point":
+		if !cam.GetInfo().IsLakeStreamer() {
+			writeJSONError(w, http.StatusNotImplemented, "point is not available for this camera")
+			return
+		}
 		if err = s.lakeRemote.GoToPoint(name, cam.GetInfo(), body.Point); err == nil {
 			s.mirrorProperty(name, "cruise_point", strconv.Itoa(body.Point))
 			s.recordCommand(name, "ptz point")

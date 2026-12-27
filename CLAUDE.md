@@ -67,7 +67,7 @@ go2rtc handles all TUTK cameras and all WebRTC (doorbell-lineage) cameras. For O
 | `internal/wyzeapi/` | Wyze API client: auth (HMAC-MD5, triple-MD5), camera discovery, commands, TOTP |
 | `internal/go2rtcmgr/` | go2rtc subprocess management, YAML config generation, HTTP API client |
 | `internal/gwell/` | gwell-proxy subprocess management + vendored Gwell P2P protocol for OG-family cameras (GW_GC1/GC2), plus our settings control session (`upstream/gwell/control*.go`) |
-| `internal/gwellctl/` | Bridge client for gwell-proxy's `/control/<MAC>/` API: night vision on `GW_DUO` and `GW_GC1` (`ModelSpec.GwellLenses`), the camcmd Gwell route |
+| `internal/gwellctl/` | Bridge client for gwell-proxy's `/control/<MAC>/` API: night vision on `GW_DUO` and `GW_GC1` (`ModelSpec.GwellLenses`), the camcmd Gwell route, and pan and tilt on Gwell pan cameras |
 | `internal/webui/shim_kvs.go` | `/internal/wyze/webrtc/<cam>` shim — feeds go2rtc's native `#format=wyze` source with signaling URL + ICE servers minted from `/v4/camera/get_streams`. Used for `GW_BE1` / `GW_DBD` doorbells. |
 | `internal/lake/` + `internal/webui/shim_lake.go` | Agora gateway session of a Lake camera, and the websocket that go2rtc's `#format=lake` source signals through |
 | `internal/camera/` | Per-camera state machine (offline→discovering→connecting→streaming), filter, manager, lens streams of a stacked picture (`lens.go`), Stop across a restart and battery cameras that stay asleep (`stopped.go`) |

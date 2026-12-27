@@ -247,6 +247,13 @@ func (c *Camera) streamRoute() (name, url, protocol string) {
 	}
 }
 
+// UsesGwell reports whether the video comes over Gwell P2P, so that the
+// camera takes the commands of a Gwell video session.
+func (c *Camera) UsesGwell() bool {
+	_, _, protocol := c.streamRoute()
+	return protocol == "gwell"
+}
+
 // SetForceWebRTC pins (or unpins) this camera to the WebRTC path.
 // Idempotent; returns true when the flag actually changed.
 func (c *Camera) SetForceWebRTC(on bool) bool {

@@ -75,9 +75,9 @@ func (c *Client) SetLakeControl(l lakeControl) {
 	}
 }
 
-// lakeStepDegrees is how far rotary_action turns a Lake camera. A move with
-// no end would run to the travel limit.
-const lakeStepDegrees = 15
+// liveStepDegrees is how far rotary_action turns a Lake or Gwell camera. A
+// move with no end would run to the travel limit.
+const liveStepDegrees = 15
 
 // applyLakeSet runs the pan/tilt commands that a Lake camera takes.
 func (c *Client) applyLakeSet(ctx context.Context, camName string, info wyzeapi.CameraInfo, property, raw string) {
@@ -89,7 +89,7 @@ func (c *Client) applyLakeSet(ctx context.Context, camName string, info wyzeapi.
 			c.rejectPayload(camName, property, raw)
 			return
 		}
-		err = c.lake.Step(ctx, camName, dir, lakeStepDegrees)
+		err = c.lake.Step(ctx, camName, dir, liveStepDegrees)
 	case "cruise_point":
 		n, convErr := strconv.Atoi(strings.TrimSpace(raw))
 		if convErr != nil || n < 1 {
@@ -108,7 +108,29 @@ func (c *Client) applyLakeSet(ctx context.Context, camName string, info wyzeapi.
 	}
 }
 
-// SetGwellControl attaches gwell-proxy's settings control.
+// gwellMover turns a Gwell camera through its live session. *gwellctl.Client
+// has it.
+type gwellMover interface {
+	Step(ctx context.Context, mac string, dir wyzectl.RotationDirection, deg int) error
+}
+
+// applyGwellSet runs the pan/tilt command that a Gwell camera takes.
+func (c *Client) applyGwellSet(ctx context.Context, camName, mac string, m gwellMover, property, raw string) {
+	if property != "rotary_action" {
+		c.log.Warn().Str("cam", camName).Str("property", property).Msg("a Gwell camera does not take this command")
+		return
+	}
+	dir, _, ok := parseRotaryAction(raw)
+	if !ok {
+		c.rejectPayload(camName, property, raw)
+		return
+	}
+	if err := m.Step(ctx, mac, dir, liveStepDegrees); err != nil {
+		c.log.Warn().Err(err).Str("cam", camName).Str("property", property).Msg("Gwell pan/tilt failed")
+	}
+}
+
+// SetGwellControl attaches gwell-proxy's settings and pan/tilt control.
 func (c *Client) SetGwellControl(g camcmd.Gwell) {
 	c.gwell = g
 	if c.cmd != nil {
@@ -154,6 +176,10 @@ func (c *Client) applyTutkSet(camName string, cam *camera.Camera, property, raw 
 	info := cam.GetInfo()
 	if c.lake != nil && info.IsLakeStreamer() && info.IsPanCam() {
 		c.applyLakeSet(ctx, camName, info, property, raw)
+		return
+	}
+	if m, ok := c.gwell.(gwellMover); ok && cam.UsesGwell() && info.IsPanCam() {
+		c.applyGwellSet(ctx, camName, info.MAC, m, property, raw)
 		return
 	}
 	if c.ctl == nil {

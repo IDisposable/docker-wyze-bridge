@@ -199,6 +199,10 @@ type Session struct {
 	state      SessionState
 	closed     int32
 	detectOver atomic.Bool // the probe's answer ended the wait
+
+	// User data (userdata.go)
+	userData     chan []byte
+	lastUserData []byte
 }
 
 // CutDetectWait says whether the session continued on the answer to the
@@ -216,6 +220,8 @@ func NewSession(cfg SessionConfig) *Session {
 		pwdKey: NewPasswordKey(),
 		prefix: fmt.Sprintf("[%s]", name),
 		sqnum:  1,
+
+		userData: make(chan []byte, userDataBacklog),
 	}
 }
 
@@ -1603,6 +1609,8 @@ func (s *Session) streamLoop() error {
 			}
 		}
 
+		s.flushUserData()
+
 		// AVSTREAM session renewal every 15 seconds.
 		// The Wyze doorbell firmware (battery-design lineage) has a ~20-25s
 		// live-view session window. Without periodic INITREQ renewals on the
@@ -1942,6 +1950,7 @@ func (s *Session) drainKCPRecv() {
 					s.prefix, avActionName, avAction, reason, len(data), data[:minInt(len(data), 40)])
 			}
 			DecryptMTPPayload(data, s.mtpRC5Ctx, "CTRL")
+			s.logUserData(data)
 		}
 	}
 }
