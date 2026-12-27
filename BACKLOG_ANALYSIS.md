@@ -94,6 +94,32 @@ bridge (2026-12-19).
 | Resolution names | Not done. `res` is the raw camera code; no code table found. |
 | `sc` / `sv` keys | **Document note, no change.** `set_device_Info` sends a key pair that matches no source: the old bridge sends the default pair, wyzeapy sends `9f27...` / `9d74...`. The calls work today. If set_property starts to fail, try those pairs first. |
 
+## Camera settings to add
+
+No code and no test on a camera yet.
+A model can accept a setting that its hardware does not have, so each row needs a test on a camera.
+They are devicemgmt properties, except in rows 6 and 9.
+
+| Order | Setting | Models | Work |
+|---|---|---|---|
+| 1 | Charging state and power source | `ME_WCO3`, `ME_DB1`, `ME_BTC`, `AN_RSCW`, `GW_DBD` | Small. Read only, in the same request as the battery level |
+| 2 | microSD state, size and used space | Most models with a card slot | Small. Read only |
+| 3 | Settings that the bridge has on other models: `wdr`, `night_trigger`, `speaker_volume`, `sound_detection`, `sound_sensitivity` | `ME_WCO3`: all but the volume. `ME_DB1`: `wdr`. `HL_BC2`: `wdr`, `night_trigger`, `speaker_volume`. `HL_PAN4`: `sound_detection` | Small. Table entries |
+| 4 | Pan scan, tracking and motor speed | `GW_PANOG`: all. `ME_WCO3`, `HL_PAN4`, `HL_BCP`: scan and speed | Small. `pan_cruise` and `motion_tracking` exist for TUTK |
+| 5 | Spotlight brightness | `GW_GC1`, `GW_OG2`, `AN_RSCW` | Small |
+| 6 | Picture, motion and sound settings | `GW_PANOG`, `GW_OG2`, `GW_WC`, `GW_WBDC`, `GW_GC1B`, `GW_GC2`, `GW_DBD` | Maybe no code. Ask an owner to test `MODEL_OVERRIDES=<MODEL>:gwell_lenses=1` first |
+| 7 | Light on at motion, and light on for a number of seconds | `HL_PAN4`, `ME_WCO3`, `AN_RSCW`, `HL_CAM4`, `LD_CFP` | Medium. The names are different on each family |
+| 8 | Warning sound at motion: on or off, tone and interval | Lake and `GW_` models, `HL_CAM4`, `HL_BC`, `HL_CFL2` | Medium |
+| 9 | Garage door cover in Home Assistant | V3, V3 Pro and V4 with the `HL_CGDC` | Medium. `garage_door_trigger`, state on `P1056` or `P1301`. It moves a door, so it needs a confirmation in the WebUI |
+| 10 | Doorbell quick reply and chime ring | `ME_DB1`, `GW_DBD`, `HL_DB2`, `WYZEDB3`; the chime also on other models | Medium. The numbers of the voices and tones are not known |
+| 11 | Ambient light | `LD_CFP`, `ME_WCO3` | Medium |
+| 12 | Motion zone | Lake models, `LD_CFP`, `AN_RSCW`, `GW_OG2`, `WYZEC1-JZ`, `WYZECP1_JEF` | Large. Needs a grid editor in the WebUI |
+
+Left out on purpose:
+
+- Commands that can do harm: card format and eject, factory reset, firmware update, bind and share, Wi-Fi off.
+- Settings of the Wyze service: push types, AI detection, event recording mode and schedules.
+
 ## Architecture
 
 | Item | Plan |
