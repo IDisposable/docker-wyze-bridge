@@ -102,7 +102,6 @@ They are devicemgmt properties, except in rows 6 and 9.
 
 | Order | Setting | Models | Work |
 |---|---|---|---|
-| 5 | Spotlight brightness | `GW_GC1`, `GW_OG2`, `AN_RSCW` | Small |
 | 6 | Picture, motion and sound settings | `GW_PANOG`, `GW_OG2`, `GW_WC`, `GW_WBDC`, `GW_GC1B`, `GW_GC2`, `GW_DBD` | Maybe no code. Ask an owner to test `MODEL_OVERRIDES=<MODEL>:gwell_lenses=1` first |
 | 7 | Light on at motion, and light on for a number of seconds | `HL_PAN4`, `ME_WCO3`, `AN_RSCW`, `HL_CAM4`, `LD_CFP` | Medium. The names are different on each family |
 | 8 | Warning sound at motion: on or off, tone and interval | Lake and `GW_` models, `HL_CAM4`, `HL_BC`, `HL_CFL2` | Medium |

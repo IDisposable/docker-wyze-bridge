@@ -63,8 +63,9 @@ func (r *refusedProps) pause(mac string) {
 // readProps reads props in one request. Wyze can refuse the whole request
 // for one property that the camera does not have. readProps then reads the
 // halves, and does not ask this camera again for a property that Wyze
-// refused by itself. A property with no value is absent.
-func (c *Client) readProps(cam CameraInfo, props []deviceProp) (map[deviceProp]any, error) {
+// refused by itself. A property with no value is absent. iids are the ids of
+// the groups that the request sends with one.
+func (c *Client) readProps(cam CameraInfo, props []deviceProp, iids map[string]int) (map[deviceProp]any, error) {
 	props, split := c.refused.keep(cam.MAC, props)
 	slices.SortFunc(props, func(a, b deviceProp) int {
 		return cmp.Or(cmp.Compare(a.group, b.group), cmp.Compare(a.prop, b.prop))
@@ -82,7 +83,7 @@ func (c *Client) readProps(cam CameraInfo, props []deviceProp) (map[deviceProp]a
 			return nil
 		}
 		requests++
-		got, err := c.deviceMgmtGet(cam, propGroups(part))
+		got, err := c.deviceMgmtGet(cam, propGroups(part, iids))
 		if err == nil {
 			answered = true
 			for _, p := range part {
@@ -125,7 +126,7 @@ func (c *Client) readProps(cam CameraInfo, props []deviceProp) (map[deviceProp]a
 }
 
 // propGroups turns sorted props into the groups of a request.
-func propGroups(props []deviceProp) []any {
+func propGroups(props []deviceProp, iids map[string]int) []any {
 	var groups []any
 	for i := 0; i < len(props); {
 		name := props[i].group
@@ -133,7 +134,11 @@ func propGroups(props []deviceProp) []any {
 		for ; i < len(props) && props[i].group == name; i++ {
 			names = append(names, props[i].prop)
 		}
-		groups = append(groups, map[string]any{"name": name, "properties": names})
+		group := map[string]any{"name": name, "properties": names}
+		if iid, ok := iids[name]; ok {
+			group["iid"] = iid
+		}
+		groups = append(groups, group)
 	}
 	return groups
 }

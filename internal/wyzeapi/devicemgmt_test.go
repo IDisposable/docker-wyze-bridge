@@ -175,8 +175,8 @@ func TestGetDeviceSettings(t *testing.T) {
 	if got := compactJSON(t, s.body["capabilities"]); got != want {
 		t.Errorf("groups %s\nwant %s", got, want)
 	}
-	if _, err := c.GetDeviceSettings(CameraInfo{Model: "GW_GC1"}); !errors.Is(err, ErrNotSupported) {
-		t.Errorf("OG: %v", err)
+	if _, err := c.GetDeviceSettings(CameraInfo{Model: "GW_GC2"}); !errors.Is(err, ErrNotSupported) {
+		t.Errorf("OG 3X: %v", err)
 	}
 }
 
@@ -212,14 +212,15 @@ func TestSetDeviceSettingForms(t *testing.T) {
 
 func TestModelSettings(t *testing.T) {
 	for name, models := range map[string][]string{
-		"wdr":               {"AN_RSCW", "HL_BC2", "ME_DB1", "ME_WCO3"},
-		"night_trigger":     {"HL_BC2", "HL_BCP", "HL_CAM4B", "HL_PAN4", "ME_WCO3"},
-		"speaker_volume":    {"HL_BC2", "ME_DB1"},
-		"motion_tracking":   {"GW_PANOG", "HL_BCP", "HL_PAN4", "ME_WCO3"},
-		"pan_cruise":        {"GW_PANOG", "HL_BCP", "HL_PAN4", "ME_WCO3"},
-		"pan_speed":         {"GW_PANOG", "HL_BCP", "HL_PAN4", "ME_WCO3"},
-		"sound_detection":   {"HL_PAN4", "ME_WCO3"},
-		"sound_sensitivity": {"HL_BCP", "HL_PAN4", "ME_WCO3"},
+		"wdr":                  {"AN_RSCW", "HL_BC2", "ME_DB1", "ME_WCO3"},
+		"night_trigger":        {"HL_BC2", "HL_BCP", "HL_CAM4B", "HL_PAN4", "ME_WCO3"},
+		"speaker_volume":       {"HL_BC2", "ME_DB1"},
+		"motion_tracking":      {"GW_PANOG", "HL_BCP", "HL_PAN4", "ME_WCO3"},
+		"spotlight_brightness": {"AN_RSCW", "GW_GC1", "GW_OG2", "HL_BC2", "HL_BCP", "HL_CAM4B", "HL_PAN4", "ME_BTC", "ME_WCO3"},
+		"pan_cruise":           {"GW_PANOG", "HL_BCP", "HL_PAN4", "ME_WCO3"},
+		"pan_speed":            {"GW_PANOG", "HL_BCP", "HL_PAN4", "ME_WCO3"},
+		"sound_detection":      {"HL_PAN4", "ME_WCO3"},
+		"sound_sensitivity":    {"HL_BCP", "HL_PAN4", "ME_WCO3"},
 	} {
 		var got []string
 		for _, model := range slices.Sorted(maps.Keys(deviceMgmtModels)) {
@@ -251,6 +252,10 @@ func TestGetDeviceState(t *testing.T) {
 		t.Errorf("path = %s", s.path)
 	}
 
+	if want := `{"iid":2,"name":"battery","properties":["battery-level"]}`; compactJSON(t, s.body["capabilities"].([]any)[0]) != want {
+		t.Errorf("groups %s", compactJSON(t, s.body["capabilities"]))
+	}
+
 	// A model gets only its own groups.
 	groups := func(model string) string {
 		if _, err := c.GetDeviceState(CameraInfo{Model: model}); err != nil {
@@ -263,11 +268,11 @@ func TestGetDeviceState(t *testing.T) {
 		return strings.Join(names, " ")
 	}
 	for model, want := range map[string]string{
-		"HL_BCP":  "iot-device camera floodlight",
-		"GW_GC1":  "iot-device camera spotlight siren",
-		"GW_GC2":  "iot-device camera siren",
-		"AN_RSCW": "iot-device camera spotlight siren battery",
-		"GW_DBD":  "iot-device battery",
+		"HL_BCP":  "camera floodlight iot-device",
+		"GW_GC1":  "camera iot-device siren spotlight",
+		"GW_GC2":  "camera iot-device siren",
+		"AN_RSCW": "battery camera iot-device siren spotlight",
+		"GW_DBD":  "battery iot-device",
 	} {
 		if got := groups(model); got != want {
 			t.Errorf("%s: groups %q, want %q", model, got, want)

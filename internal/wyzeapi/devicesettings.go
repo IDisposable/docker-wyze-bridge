@@ -160,10 +160,11 @@ var (
 
 // lightSettings are the settings of a spotlight or floodlight.
 func lightSettings(group, flash string) settingSet {
-	return settingSet{
-		"spotlight_brightness": {group: group, prop: "brightness", form: formNumber},
-		"siren_light":          {group: group, prop: flash},
-	}
+	return mergeSettings(lightBrightness(group), settingSet{"siren_light": {group: group, prop: flash}})
+}
+
+func lightBrightness(group string) settingSet {
+	return settingSet{"spotlight_brightness": {group: group, prop: "brightness", form: formNumber}}
 }
 
 // panSpeed is the speed of the motor, 1 to 3.
@@ -219,7 +220,7 @@ func (c *Client) GetDeviceSettings(cam CameraInfo) (map[string]string, error) {
 	for _, set := range settings {
 		props = append(props, deviceProp{set.group, set.prop})
 	}
-	values, err := c.readProps(cam, props)
+	values, err := c.readProps(cam, props, nil)
 	if err != nil {
 		return nil, err
 	}

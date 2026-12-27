@@ -445,7 +445,7 @@ entities:
 | Motion detection | TUTK cameras, and all cameras through the cloud | TUTK first, then the Wyze cloud |
 | Notifications | All cameras | Wyze cloud |
 | Spotlight | A camera with its own light or a light accessory, not the garage door controller | TUTK or the Lake session first, then the Wyze cloud |
-| Spotlight brightness | The V4, Floodlight v2, Bulb Cam, and the Lake cameras with a light | TUTK, or the Wyze cloud |
+| Spotlight brightness | The V4, Floodlight v2, Bulb Cam, Battery Cam Pro, OG, OG v2, and the Lake cameras with a light | TUTK, or the Wyze cloud |
 | Flash with the siren | Floodlight v2, Bulb Cam, Floodlight Pro, and the Lake cameras with a light | TUTK, or the Wyze cloud |
 | Bulb, with brightness, white and color | Bulb Cam Pan and Bulb Cam 2 | Wyze cloud |
 | Speaker volume | Battery Video Doorbell, Bulb Cam 2 | Wyze cloud |

@@ -67,7 +67,7 @@ func TestReadPropsLeavesOutARefusedProperty(t *testing.T) {
 	}
 	for try, calls := range []int{0, 1} { // the second read asks once
 		s.calls = 0
-		got, err := c.readProps(cam, props)
+		got, err := c.readProps(cam, props, nil)
 		if err != nil || !maps.Equal(got, want) {
 			t.Fatalf("try %d: %v, %v; want %v", try, got, err, want)
 		}
@@ -79,7 +79,7 @@ func TestReadPropsLeavesOutARefusedProperty(t *testing.T) {
 		t.Errorf("asked %v, want %v", s.asked, want)
 	}
 	// Another camera has its own list.
-	if _, err := c.readProps(CameraInfo{MAC: "CCDD"}, props); err != nil || s.calls < 3 {
+	if _, err := c.readProps(CameraInfo{MAC: "CCDD"}, props, nil); err != nil || s.calls < 3 {
 		t.Errorf("other camera: %v after %d requests", err, s.calls)
 	}
 }
@@ -92,15 +92,15 @@ func TestReadPropsWhenAllIsRefused(t *testing.T) {
 	s, c := newRefusingServer(t)
 	s.all = true
 	cam := CameraInfo{MAC: "AABB"}
-	if _, err := c.readProps(cam, props); err == nil || s.calls != readSplitMax {
+	if _, err := c.readProps(cam, props, nil); err == nil || s.calls != readSplitMax {
 		t.Errorf("err %v after %d requests, want an error after %d", err, s.calls, readSplitMax)
 	}
 	s.calls = 0
-	if _, err := c.readProps(cam, props); err == nil || s.calls != 1 {
+	if _, err := c.readProps(cam, props, nil); err == nil || s.calls != 1 {
 		t.Errorf("err %v after %d requests, want an error after 1", err, s.calls)
 	}
 	s.all = false
-	if got, err := c.readProps(cam, props); err != nil || len(got) != len(props) {
+	if got, err := c.readProps(cam, props, nil); err != nil || len(got) != len(props) {
 		t.Errorf("%d of %d properties, %v: a refusal of all must not mark one", len(got), len(props), err)
 	}
 }

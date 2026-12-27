@@ -92,7 +92,7 @@ func (c *Client) GetHardwareState(cam CameraInfo) (*HardwareState, error) {
 	if len(props) == 0 {
 		return nil, ErrNotSupported
 	}
-	got, err := c.readProps(cam, props)
+	got, err := c.readProps(cam, props, nil)
 	if err != nil {
 		return nil, err
 	}

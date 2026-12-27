@@ -487,7 +487,7 @@ command that the service does not have returns `ErrNotSupported`.
 (`CameraInfo.HasCloudSetting`), which have no P-id.
 `Client.GetDeviceState`, `Client.GetDeviceSettings` and `Client.GetHardwareState` read the state for the MQTT cloud poll,
 each with its own request: Wyze can refuse a whole request for one property that the camera does not have.
-The last two use `readProps`: after a refusal it reads the halves, at most 12 requests, and remembers a property that Wyze
+They use `readProps`: after a refusal it reads the halves, at most 12 requests, and remembers a property that Wyze
 refused by itself.
 If Wyze refuses each part, the property is not the cause, and there is no split for an hour.
 `deviceMgmtModels` has the capability names and ids of each model; the ids are different on each.

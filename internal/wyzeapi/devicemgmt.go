@@ -55,7 +55,7 @@ func floodlight(iid int) capability { return capability{"floodlight", iid} }
 // the model's own.
 var deviceMgmtModels = map[string]deviceMgmtSpec{
 	"LD_CFP":  {device: 1, camera: 2, light: floodlight(4), siren: 7, card: cardSpace, settings: newSettings(ledOn, rotation, settingSet{"siren_light": {group: "floodlight", prop: "flash-with-siren"}})},
-	"AN_RSCW": {device: 1, camera: 2, light: spotlight(5), siren: 4, battery: 7, card: cardSpace, settings: baseSettings(ledMode, irLights, wdr)},
+	"AN_RSCW": {device: 1, camera: 2, light: spotlight(5), siren: 4, battery: 7, card: cardSpace, settings: baseSettings(ledMode, irLights, wdr, lightBrightness("spotlight"))},
 	"ME_WCO3": {device: 13, camera: 3, light: spotlight(21), lightBool: true, siren: 18, battery: 2, card: cardSpace | cardStatus,
 		settings: newSettings(ledMode, irLights, nightTrigger, wdr, rotation, powerSaving, aiTrack, panScan, panSpeed("camera-position"), lightSettings("spotlight", "flash-at-siren"), soundAlarm, soundSensitivity("sound-detection", "sensitivity"))},
 	"ME_DB1": {device: 3, noPower: true, camera: 1, siren: 9, battery: 4, card: cardSpace | cardStatus, settings: newSettings(ledMode, irLights, wdr, powerSaving, volume)},
@@ -72,10 +72,10 @@ var deviceMgmtModels = map[string]deviceMgmtSpec{
 		settings: newSettings(ledOn, irLights, nightTrigger, wdr, rotation, volume, bulb, lightSettings("floodlight", "flash-with-siren"))},
 	// OG (tested): a "floodlight" write gets a success reply and does
 	// nothing.
-	"GW_GC1":   {device: 3, camera: 1, light: spotlight(7), siren: 6, card: cardSpace},
+	"GW_GC1":   {device: 3, camera: 1, light: spotlight(7), siren: 6, card: cardSpace, settings: lightBrightness("spotlight")},
 	"GW_GC2":   {device: 3, camera: 1, siren: 6, card: cardSpace},
 	"GW_GC1B":  {device: 3, camera: 1, siren: 8, card: cardSpace},
-	"GW_OG2":   {device: 6, camera: 2, siren: 9, card: cardSpace},
+	"GW_OG2":   {device: 6, camera: 2, light: spotlight(10), lightBool: true, siren: 9, card: cardSpace, settings: lightBrightness("spotlight")},
 	"GW_WBDC":  {device: 6, camera: 2, siren: 9, card: cardSpace},
 	"GW_WC":    {device: 5, camera: 1, siren: 8, card: cardSpace},
 	"GW_PANOG": {device: 7, camera: 2, siren: 10, card: cardSpace, settings: mergeSettings(tracking, panScan, panSpeed("camera-position"))},
@@ -113,47 +113,43 @@ type DeviceState struct {
 	Battery       *int // percent
 }
 
-// GetDeviceState reads the state of a devicemgmt camera. It asks only for
-// the groups the model has: Wyze can refuse a whole request for one that
-// the camera does not have.
+// GetDeviceState reads the state of a devicemgmt camera.
 func (c *Client) GetDeviceState(cam CameraInfo) (*DeviceState, error) {
 	spec, ok := deviceMgmtModels[cam.Model]
 	if !ok {
 		return nil, ErrNotSupported
 	}
-	group := func(at capability, props ...string) map[string]any {
-		return map[string]any{"iid": at.iid, "name": at.name, "properties": props}
+	var props []deviceProp
+	iids := map[string]int{}
+	ask := func(at capability, names ...string) {
+		if at.iid == 0 {
+			return
+		}
+		iids[at.name] = at.iid
+		for _, name := range names {
+			props = append(props, deviceProp{at.name, name})
+		}
 	}
-	device := []string{"iot-state", "iot-power", "push-switch"}
-	if spec.noPower {
-		device = []string{"iot-state", "push-switch"}
+	ask(capability{"iot-device", spec.device}, "iot-state", "push-switch")
+	if !spec.noPower {
+		ask(capability{"iot-device", spec.device}, "iot-power")
 	}
-	groups := []any{group(capability{"iot-device", spec.device}, device...)}
-	if spec.camera != 0 {
-		groups = append(groups, group(capability{"camera", spec.camera}, "motion-detect-recording"))
-	}
-	light := spec.light
-	if light.name != "" {
-		groups = append(groups, group(light, "on"))
-	}
-	if spec.siren != 0 {
-		groups = append(groups, group(capability{"siren", spec.siren}, "state"))
-	}
-	if spec.battery != 0 {
-		groups = append(groups, group(capability{"battery", spec.battery}, "battery-level"))
-	}
+	ask(capability{"camera", spec.camera}, "motion-detect-recording")
+	ask(spec.light, "on")
+	ask(capability{"siren", spec.siren}, "state")
+	ask(capability{"battery", spec.battery}, "battery-level")
 
-	props, err := c.deviceMgmtGet(cam, groups)
+	got, err := c.readProps(cam, props, iids)
 	if err != nil {
 		return nil, err
 	}
 	return &DeviceState{
-		Power:         optBool(props["iot-device"]["iot-power"]),
-		Notifications: optBool(props["iot-device"]["push-switch"]),
-		Motion:        optBool(props["camera"]["motion-detect-recording"]),
-		Siren:         optBool(props["siren"]["state"]),
-		Light:         optBool(props[light.name]["on"]),
-		Battery:       optInt(props["battery"], "battery-level"),
+		Power:         optBool(got[deviceProp{"iot-device", "iot-power"}]),
+		Notifications: optBool(got[deviceProp{"iot-device", "push-switch"}]),
+		Motion:        optBool(got[deviceProp{"camera", "motion-detect-recording"}]),
+		Siren:         optBool(got[deviceProp{"siren", "state"}]),
+		Light:         optBool(got[deviceProp{spec.light.name, "on"}]),
+		Battery:       asInt(got[deviceProp{"battery", "battery-level"}]),
 	}, nil
 }
 

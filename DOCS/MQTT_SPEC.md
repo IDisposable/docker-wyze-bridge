@@ -27,15 +27,15 @@ current Go rewrite implementation plan.
 	the same poll uses `get_iot_prop` and also publishes power and, for a battery
 	camera, the battery level. The commands go to that service too.
 - For a devicemgmt model with cloud settings (each one with no `GW_` code, and
-	`GW_PANOG`) a second request reads the
+	`GW_PANOG`, `GW_GC1` and `GW_OG2`) a second request reads the
 	settings every 5 min, and one more reads the hardware state (charging
 	and microSD card) of each devicemgmt model.
-- If Wyze refuses one of these two requests, the bridge reads the properties
+- If Wyze refuses one of these requests, the bridge reads the properties
 	in smaller parts to find the one that the camera does not have, and does
 	not ask for it again until the next restart.
 - A devicemgmt model with a light and no battery (`LD_CFP`, `GW_GC1`,
-	`GW_DUO`, `HL_PAN4`, `HL_BCP`, `HL_CAM4B`, `HL_BC2`) is read every 25s, to see a light that motion turns
-	on. The cloud shows a change after about 3s, so the bridge does not read a
+	`GW_OG2`, `GW_DUO`, `HL_PAN4`, `HL_BCP`, `HL_CAM4B`, `HL_BC2`) is read every
+	25s, to see a light that motion turns on. The cloud shows a change after about 3s, so the bridge does not read a
 	camera for 10s after a command.
 
 Legend used in this document:

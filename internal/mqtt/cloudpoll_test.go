@@ -72,13 +72,13 @@ func TestPollSettings(t *testing.T) {
 	c, got := recordingClient()
 	cams := []*camera.Camera{
 		camera.NewCamera(wyzeapi.CameraInfo{Name: "pan", Model: "HL_PAN4"}, "hd", true, false),
-		camera.NewCamera(wyzeapi.CameraInfo{Name: "og", Model: "GW_GC1"}, "hd", true, false),   // no settings
+		camera.NewCamera(wyzeapi.CameraInfo{Name: "og", Model: "GW_GC2"}, "hd", true, false),   // no settings
 		camera.NewCamera(wyzeapi.CameraInfo{Name: "pro", Model: "AN_RSCW"}, "hd", true, false), // TUTK
 	}
 	r, due, now := &fakeCloudReader{}, map[string]time.Time{}, time.Now()
 	c.pollDue(context.Background(), r, cams, due, now)
 	c.pollDue(context.Background(), r, cams, due, now.Add(lightPollInterval))
-	if want := []string{"pan", "pan/settings", "og", "pro", "pan", "og"}; !slices.Equal(r.reads, want) {
+	if want := []string{"pan", "pan/settings", "og", "pro", "pan"}; !slices.Equal(r.reads, want) {
 		t.Errorf("reads %v, want %v", r.reads, want)
 	}
 	for topic, want := range map[string]string{"night_vision": "auto", "irled": "1", "status_light": "2"} {
@@ -117,12 +117,12 @@ func TestPollDue(t *testing.T) {
 			t.Errorf("after %v: read %v, want %v", after, r.reads, want)
 		}
 	}
-	poll(0, "og", "v3")
+	poll(0, "og", "og/settings", "v3")
 	if got["wyze/og/spotlight"] != "on" {
 		t.Errorf("published %v", got)
 	}
 	poll(lightPollInterval, "og")
-	poll(cloudPollInterval, "og", "v3")
+	poll(cloudPollInterval, "og", "og/settings", "v3")
 
 	r.err = errors.New("down")
 	poll(cloudPollInterval+lightPollInterval, "og")
@@ -143,7 +143,7 @@ func TestPollSkipsAfterASet(t *testing.T) {
 
 	r.onRead = func() { c.noteCloudSet("og") }
 	c.pollDue(context.Background(), r, cams, due, time.Now().Add(cloudSettle+time.Second))
-	if len(r.reads) != 1 || got["wyze/og/spotlight"] != "" {
+	if len(r.reads) != 2 || got["wyze/og/spotlight"] != "" {
 		t.Errorf("reads %v, published %v; a set during the read must drop the state", r.reads, got)
 	}
 }

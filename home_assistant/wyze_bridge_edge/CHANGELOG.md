@@ -28,6 +28,11 @@ Edge builds are numbered `5.11.0-edgeYYYYMMDDHHMM`.
 	Pan, Solar Cam Pan and Cam Pan Lite have a **Pan cruise** switch and a **Motor
 	speed** from 1 to 3, on the camera's page, in MQTT and in Home Assistant. The
 	Cam Pan Lite also has **Motion tracking**. Not tested on a real camera yet.
+- **Spotlight brightness** for the OG, the OG v2 and the Battery Cam Pro. The OG
+	v2 also has the **Spotlight** switch now. Not tested on a real camera yet.
+- **State of the newer cameras**: if Wyze refuses one value that a camera does
+	not have, the bridge now reads the others. Before, it showed no power, siren,
+	light or battery state for that camera.
 - **Faster start of a Gwell camera**
 	([#218](https://github.com/IDisposable/docker-wyze-bridge/issues/218)):
 	an OG, Pan Duo or other Gwell camera on your network can start about
