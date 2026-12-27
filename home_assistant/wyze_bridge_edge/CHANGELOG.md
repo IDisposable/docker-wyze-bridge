@@ -1,11 +1,65 @@
 # Changelog
 
-## 5.10.1-edge
+## 5.11.0-edge
 
-Edge builds are numbered `5.10.1-edgeYYYYMMDDHHMM`.
+Edge builds are numbered `5.11.0-edgeYYYYMMDDHHMM`.
 
 **Changes**
 
+- **Charging state of a battery camera**: the Solar Cam Pan, the Battery Video
+	Doorbell, the Battery Cam Solar, the Battery Cam Pro and the Doorbell Duo
+	now show it on the camera's page and as a **Charging** sensor in Home
+	Assistant. MQTT also has the number of the power source
+	(`power_source`). We do not know the meaning of the numbers; tell us what
+	yours shows on the battery, on wires and on a solar panel. Not tested on a
+	real camera yet.
+- **microSD card state**: the Lake cameras (Pan v4, Bulb Cam Pan, Solar Cam Pan,
+	Battery Video Doorbell and others), the Battery Cam Pro, the Floodlight Pro
+	and the `GW_` cameras but the Doorbell Pro now show if the card is ready, has
+	a fault or is not there, and most of them the used space in percent. It is on
+	the camera's page, in MQTT (`sd_card`, `sd_card_used`) and in Home Assistant
+	(**SD Card**, **SD Card Used**). Not tested on a real camera yet.
+- **More settings for the newer cameras**: wide dynamic range on the Solar Cam
+	Pan, Battery Video Doorbell, Bulb Cam 2 and Battery Cam Pro; the dusk or dark
+	start of night vision on the Solar Cam Pan and Bulb Cam 2; sound detection on
+	the Solar Cam Pan and Pan v4; sound sensitivity on the Solar Cam Pan; and the
+	speaker volume on the Bulb Cam 2. Not tested on a real camera yet.
+- **Pan cruise and motor speed for the newer pan cameras**: the Pan v4, Bulb Cam
+	Pan, Solar Cam Pan and Cam Pan Lite have a **Pan cruise** switch and a **Motor
+	speed** from 1 to 3, on the camera's page, in MQTT and in Home Assistant. The
+	Cam Pan Lite also has **Motion tracking**. Not tested on a real camera yet.
+- **Spotlight brightness** for the OG, the OG v2 and the Battery Cam Pro. The OG
+	v2 also has the **Spotlight** switch now. Not tested on a real camera yet.
+- **State of the newer cameras**: if Wyze refuses one value that a camera does
+	not have, the bridge now reads the others. Before, it showed no power, siren,
+	light or battery state for that camera.
+- **Settings for all the `GW_` cameras**: the Cam Pan Lite, OG 3X, OG Light, OG
+	v2, Window Cam, Window Bird Cam and Doorbell Duo now have the settings that
+	the OG and the Pan Duo have: night vision, IR lights, status light, motion
+	tagging and sensitivity, rotation, date and time, logo, and record sound. The
+	OG v2 and the Window Bird Cam also have wide dynamic range and sound
+	sensitivity. Not tested on a real camera yet. A setting that the camera does
+	not have gives an error. To turn them off, set `gwell_lenses` to 0 for the
+	model in **Model Overrides**.
+- **Light on at motion**: the Pan v4, Bulb Cam Pan, Solar Cam Pan, Battery Cam
+	Solar, Floodlight Pro, OG v2 and Battery Cam Pro have a **Light on at motion**
+	switch, and all but the Battery Cam Pro a **Light time at motion** from 15
+	seconds to 5 minutes. The V4 Lite has only the time. On the Pan v4, Solar Cam
+	Pan and Battery Cam Pro, **Light on for** turns the spotlight on for a number
+	of seconds (MQTT `set/light_for`). Not tested on a real camera yet.
+- **Ambient light**: a switch and the brightness for the Floodlight Pro and the
+	Solar Cam Pan. We do not know if each Solar Cam Pan has it; one that does not
+	gives an error. Not tested on a real camera yet.
+- **Warning sound at motion**: a switch, the type (voice or tone) and the
+	interval (10 seconds, 30 seconds, 1 minute or once) for the Lake cameras, the
+	Floodlight Pro, OG, OG 3X, OG v2, Window Bird Cam and Cam Pan Lite. The Cam
+	Pan Duo and the Doorbell Duo have only the switch. Not tested on a real
+	camera yet.
+- **Garage door**: a V3, V3 Pro or V4 with the Wyze garage door controller now
+	shows in Home Assistant if the door is open. Turn on **camera**, **Allow
+	Garage Door** (`GARAGE_ENABLED=true`) to open and close it from Home
+	Assistant, MQTT (`set/garage_door`), the REST API and the camera's page, which
+	asks first. Not tested on a real door yet: be at the door for the first tries.
 - **Faster start of a Gwell camera**
 	([#218](https://github.com/IDisposable/docker-wyze-bridge/issues/218)):
 	an OG, Pan Duo or other Gwell camera on your network can start about

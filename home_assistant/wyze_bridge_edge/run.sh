@@ -50,6 +50,7 @@ export_opt 'bridge.stun_server' STUN_SERVER
 export_opt 'camera.quality'                 QUALITY
 export_opt 'camera.audio'                   AUDIO
 export_opt 'camera.siren_enabled'           SIREN_ENABLED
+export_opt 'camera.garage_enabled'          GARAGE_ENABLED
 export_opt 'camera.webrtc_profile'          WEBRTC_PROFILE
 export_opt 'camera.stream_linger'           STREAM_LINGER
 export_opt 'camera.lake_linger'             LAKE_LINGER

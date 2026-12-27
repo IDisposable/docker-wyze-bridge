@@ -79,6 +79,12 @@ configuration:
         description: >-
           Off by default. When on, MQTT set/alarm can fire the camera siren.
           That command also flashes the status LED.
+      garage_enabled:
+        name: Allow Garage Door
+        description: >-
+          Off by default. When on, the camera's page, the REST API and Home
+          Assistant can open and close the garage door of a camera with the
+          Wyze garage door controller. When off, they show only its state.
       lan_ip_resolve:
         name: Verify LAN IPs
         description: >-

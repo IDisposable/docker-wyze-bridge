@@ -7,7 +7,7 @@ description: >-
 slug: wyze_bridge_edge
 url: https://github.com/IDisposable/docker-wyze-bridge/tree/dev
 image: ghcr.io/idisposable/docker-wyze-bridge-homeassistant-edge
-version: 5.10.1-edge202612270102
+version: 5.11.0-edge202612270150
 stage: experimental
 arch:
   - amd64
@@ -51,6 +51,7 @@ options:
     quality: hd
     audio: true
     siren_enabled: false
+    garage_enabled: false
     options: []
   snapshot: {}
   record: {}
@@ -87,6 +88,7 @@ schema:
     quality: list(hd|sd)?
     audio: bool?
     siren_enabled: bool?
+    garage_enabled: bool?
     webrtc_profile: str?
     stream_linger: 'match(^\d+[smh]?$)?'
     lake_linger: 'match(^\d+[smh]?$)?'
