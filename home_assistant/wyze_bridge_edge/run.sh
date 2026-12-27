@@ -191,7 +191,7 @@ export_jq MODEL_OVERRIDES ';' '
     | select((.model // "") != "")
     | .model + ":" + ([
         (if .name then "name=\(.name)" else empty end),
-        (("is_gwell", "is_gwell_p2p", "is_webrtc", "is_pan", "is_doorbell") as $f
+        (("is_gwell", "is_gwell_p2p", "is_webrtc", "is_pan") as $f
          | "\($f)=\(.[$f] // false)"),
         (if .port_sweep != null then "port_sweep=\(.port_sweep)" else empty end),
         (if .no_webrtc != null then "no_webrtc=\(.no_webrtc)" else empty end),

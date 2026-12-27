@@ -1,5 +1,71 @@
 # Changelog
 
+## 5.10.1-edge
+
+Edge builds are numbered `5.10.1-edgeYYYYMMDDHHMM`.
+
+**Changes**
+
+- **Faster start of a Gwell camera**
+	([#218](https://github.com/IDisposable/docker-wyze-bridge/issues/218)):
+	an OG, Pan Duo or other Gwell camera on your network can start about
+	5 seconds sooner. The bridge waited 5 seconds after a network test, also
+	when the answer came at once. If a camera gives no video after the short
+	wait, the bridge uses the full wait for it until the next restart. Not
+	tested on a real camera yet; tell us how it works.
+- **Pan and tilt for the Cam Pan Lite and the Cam Pan Duo**
+	([#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184)):
+	tap an arrow for a step, or hold it to move. It works from the camera's
+	page, the REST API, MQTT (`rotary_action`) and ONVIF, while the live view
+	is open and the camera streams over Gwell. The buttons 1 to 4 go to the
+	waypoints saved in the Wyze app. Not tested on a real camera yet; tell us
+	how it works.
+- **Home button for all pan cameras**: the Lake cameras (Pan v4, Bulb Cam
+	Pan, Solar Cam Pan), the Cam Pan Lite and the Cam Pan Duo now have it
+	too, on the camera's page, in the REST API, in MQTT (`reset_rotation`,
+	with a **Go Home** button in Home Assistant) and in ONVIF. They go to the
+	home waypoint saved in the Wyze app. If none is saved, the camera resets
+	its position; the Cam Pan Lite cannot, and gives an error. Not tested on
+	a real camera yet.
+- **Power state in Home Assistant**: on the newer cameras, the power switch
+	could change back and forth when Wyze gave two different values. The
+	bridge now uses the value it reads from the camera's own state.
+- **Pan and tilt over ONVIF**: a stop had too little time when the move
+	before it was slow, and a command that failed cancelled the stop at the
+	end of a move. In both cases the camera could turn to its limit.
+- **Directions of the Pan v3**: after a change of the picture rotation in the
+	WebUI, moves over ONVIF and MQTT could go the wrong way for a minute. The
+	first moves of an upside-down camera that was not connected could too.
+- **Power off** from the bridge no longer keeps the stream stopped after a
+	restart of the bridge, so a camera that you turn on again in the Wyze app
+	comes back. **Stop** still holds across a restart.
+- **Stop and start at the same time** could save the wrong one for the next
+	restart.
+- **MQTT `stream_info`** now changes at once when you change the substream or
+	the lens cameras on the **Bridge** tab.
+- **Battery Video Doorbell** (`ME_DB1`,
+	[#80](https://github.com/IDisposable/docker-wyze-bridge/issues/80),
+	[#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162)):
+	it sends H.264, and the bridge now asks for that. You can remove the
+	`lake_codec` entry for `ME_DB1` from **Model Overrides**.
+- **H.265 cameras in the web page**
+	([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)):
+	a browser can say that it plays H.265 and then show nothing. After 15
+	seconds of video data with no picture, the page now plays the H.264
+	substream, or tells you to turn it on.
+- **Battery level without MQTT**: the bridge read the battery level of the
+	Solar Cam Pan and the other newer battery cameras only with MQTT on. The
+	camera's page now has it without MQTT too.
+- **Step size for pan and tilt**
+	([#223](https://github.com/IDisposable/docker-wyze-bridge/issues/223)):
+	choose 5, 15 or 30 degrees for a tap on an arrow. The browser remembers
+	it for each camera. The speed is only for a held arrow, and some cameras,
+	such as the Pan v3, can have only one speed.
+- **`ROTATE_DOOR`** from version 3 has no effect. The bridge now says so in
+	the log, and `MIGRATION.md` has the alternatives.
+- **`is_doorbell`** (**Doorbell** in **Model Overrides**) is removed. It had
+	no effect. The bridge ignores it in the settings that you have.
+
 ## 5.10.0-edge
 
 Edge builds are numbered `5.10.0-edgeYYYYMMDDHHMM`.
@@ -817,8 +883,8 @@ section, and the save fails with `Missing option`.
 - **Gwell docs give the correct default** ([#186](https://github.com/IDisposable/docker-wyze-bridge/issues/186)):
 	`gwell.enabled` is `true`. The docs list the stream path for each
 	Gwell model.
-- **Cam Pan Duo (`GW_DUO`) is in the camera table** ([#187](https://github.com/IDisposable/docker-wyze-bridge/issues/187)):
-	WebRTC, confirmed on FW 1.0.0.154.
+- **Cam Pan Duo (`GW_DUO`) is in the camera table**
+	([#187](https://github.com/IDisposable/docker-wyze-bridge/issues/187)): WebRTC, confirmed on FW 1.0.0.154.
 - **New option `gwell.deadman_timeout`** ([#154](https://github.com/IDisposable/docker-wyze-bridge/issues/154)):
 	sets `GWELL_DEADMAN_TIMEOUT`, the time with no video before
 	gwell-proxy reconnects a camera. Default `30s`, also when no
@@ -880,17 +946,15 @@ section, and the save fails with `Missing option`.
 - **gwell-proxy no longer drops cameras that wait their turn**: the
 	stall timeout starts when the camera's session starts, not when
 	it starts to wait for the cameras before it.
-- **OG streams through a UDP relay do not stop after 20 s** ([#173](https://github.com/IDisposable/docker-wyze-bridge/pull/173)):
-	gwell-proxy sends its ACKs to the relay with the header the relay
-	needs to forward them. A failed handshake waits longer before the
-	next try, up to 1m. A reconnect after a stall uses the current
-	token. When the camera streams, the next camera starts its
-	handshake 2 s later, not after 15 s. New opt-in options:
-	`gwell.stall_timeout` (`GWELL_STALL_TIMEOUT`) ends a session that
-	stops sending video, `gwell.reconnect_delay`
-	(`GWELL_RECONNECT_DELAY`) sets the wait before a reconnect, and
-	`gwell.keep_publisher` (`GWELL_KEEP_PUBLISHER`) keeps the go2rtc
-	stream open during a reconnect.
+- **OG streams through a UDP relay do not stop after 20 s**
+	([#173](https://github.com/IDisposable/docker-wyze-bridge/pull/173)): gwell-proxy sends its ACKs to the relay with the
+	header the relay needs to forward them.
+	A failed handshake waits longer before the next try, up to 1m.
+	A reconnect after a stall uses the current token.
+	When the camera streams, the next camera starts its handshake 2 s later, not after 15 s.
+	New opt-in options: `gwell.stall_timeout` (`GWELL_STALL_TIMEOUT`) ends a session that stops sending video,
+	`gwell.reconnect_delay` (`GWELL_RECONNECT_DELAY`) sets the wait before a reconnect, and `gwell.keep_publisher`
+	(`GWELL_KEEP_PUBLISHER`) keeps the go2rtc stream open during a reconnect.
 - **OG video plays in Safari and Chrome on macOS** ([#174](https://github.com/IDisposable/docker-wyze-bridge/pull/174)):
 	gwell-proxy adds the H.264 emulation prevention bytes that OG
 	slices lack and drops units it cannot repair. Hardware decoders
@@ -907,11 +971,11 @@ section, and the save fails with `Missing option`.
 	loop. The MSE buffer stays in limits, and the stall watchdog runs
 	during a long decode. HLS playlists through port 5080 point to
 	`/hls/hls/`.
-- **Bulb Cam (`HL_BC`) streams over WebRTC** ([#172](https://github.com/IDisposable/docker-wyze-bridge/pull/172), [#148](https://github.com/IDisposable/docker-wyze-bridge/issues/148)):
-	confirmed on FW 21.1.7.1256. The camera sends 640x360 until a
-	viewer asks for more. New option `camera.webrtc_profile`
-	(`WEBRTC_PROFILE`, per camera `WEBRTC_PROFILE_<CAM>`): set `2k`
-	and go2rtc asks the camera for 2304x1296.
+- **Bulb Cam (`HL_BC`) streams over WebRTC** ([#172](https://github.com/IDisposable/docker-wyze-bridge/pull/172),
+	[#148](https://github.com/IDisposable/docker-wyze-bridge/issues/148)): confirmed on FW 21.1.7.1256.
+	The camera sends 640x360 until a viewer asks for more.
+	New option `camera.webrtc_profile` (`WEBRTC_PROFILE`, per camera `WEBRTC_PROFILE_<CAM>`): set `2k` and go2rtc asks the
+	camera for 2304x1296.
 - **Outdoor v1 behind a base station**: the LAN resolver looks for
 	the base station, which owns the address.
 - The add-on log lists extra go2rtc streams by name only. Their
@@ -1116,13 +1180,13 @@ uses the configured ports instead of hard-coded 8554 / 1984.
 	the KVS shim sent each ICE server as `url`. go2rtc reads `urls`,
 	so the list was empty and WebRTC cameras gathered host candidates
 	only. Remote cameras then failed with no media.
-- **Bulb Cam and Pan v4 default to WebRTC** ([#148](https://github.com/IDisposable/docker-wyze-bridge/issues/148), [#147](https://github.com/IDisposable/docker-wyze-bridge/issues/147)):
-	`HL_BC` and `HL_PAN4` are WebRTC streamers in the model registry.
-	Pan v4 is also a pan camera. No `MODEL_OVERRIDES` line is required.
-- **Expired Wyze access token forces a new login** ([#143](https://github.com/IDisposable/docker-wyze-bridge/issues/143)):
-	cloud code `2001` while the saved token still looks fresh now
-	drops that token, logs in again, retries the call once, and
-	writes the new token to the state file.
+- **Bulb Cam and Pan v4 default to WebRTC** ([#148](https://github.com/IDisposable/docker-wyze-bridge/issues/148),
+	[#147](https://github.com/IDisposable/docker-wyze-bridge/issues/147)): `HL_BC` and `HL_PAN4` are WebRTC streamers in
+	the model registry. Pan v4 is also a pan camera.
+	No `MODEL_OVERRIDES` line is required.
+- **Expired Wyze access token forces a new login**
+	([#143](https://github.com/IDisposable/docker-wyze-bridge/issues/143)): cloud code `2001` while the saved token still
+	looks fresh now drops that token, logs in again, retries the call once, and writes the new token to the state file.
 - **`SNAPSHOT_INTERVAL` accepts durations** ([#128](https://github.com/IDisposable/docker-wyze-bridge/issues/128)):
 	`60`, `60s`, `5m`, and `1d` all work. `60s` used to be ignored,
 	which left snapshots off.
@@ -1360,7 +1424,8 @@ while documenting go2rtc-era control boundaries.
 
 ## 4.2.2
 
-Complete rewrite in Go. See [MIGRATION.md](https://github.com/IDisposable/docker-wyze-bridge/blob/main/MIGRATION.md) for upgrade instructions.
+Complete rewrite in Go. See [MIGRATION.md](https://github.com/IDisposable/docker-wyze-bridge/blob/main/MIGRATION.md) for
+upgrade instructions.
 
 ### Added
 

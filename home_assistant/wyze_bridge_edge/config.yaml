@@ -7,7 +7,7 @@ description: >-
 slug: wyze_bridge_edge
 url: https://github.com/IDisposable/docker-wyze-bridge/tree/dev
 image: ghcr.io/idisposable/docker-wyze-bridge-homeassistant-edge
-version: 5.10.0-edge202612261148
+version: 5.10.1-edge202612270102
 stage: experimental
 arch:
   - amd64
@@ -178,7 +178,6 @@ schema:
         is_gwell_p2p: bool?
         is_webrtc: bool?
         is_pan: bool?
-        is_doorbell: bool?
         port_sweep: bool?
         no_webrtc: bool?
         gwell_lenses: int(0,2)?
