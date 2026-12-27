@@ -70,7 +70,7 @@ func TestPathsHas(t *testing.T) {
 		{"GW_PANOG", false, true, true, []string{"motion_tracking", "pan_cruise", "pan_speed", "night_vision", "rotate"}, nil},
 		{"GW_OG2", false, true, true, []string{"night_vision", "wdr", "siren_light"}, []string{"motion_level"}},
 		{"GW_NEW", false, true, true, nil, []string{"night_vision", "wdr"}},
-		{"GW_DUO", false, true, true, nil, []string{"motion_tracking", "pan_cruise"}},
+		{"GW_DUO", false, true, true, []string{"warning_sound"}, []string{"motion_tracking", "pan_cruise", "warning_tone", "warning_interval"}},
 		{"HL_CAM4B", false, true, false, []string{"motion_light_time"}, []string{"motion_tracking", "pan_cruise", "pan_speed", "motion_light"}},
 		{"AN_RSCW", false, true, false, []string{"motion_light", "light_for"}, []string{"motion_light_time"}},
 		{"HL_CFL2", true, true, false, []string{"siren_light", "spotlight_brightness"}, nil},

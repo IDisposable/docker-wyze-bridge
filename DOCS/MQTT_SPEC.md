@@ -144,6 +144,9 @@ property is set from the WebUI's camera controls
 | `{topic}/{cam}/wdr` | `on` / `off` | switch | `ME_WCO3`, `ME_DB1`, `HL_BC2`, `AN_RSCW`, `GW_OG2`, `GW_WBDC`: `camera` `wdr`. `GW_BE1`: a Gwell control session |
 | `{topic}/{cam}/motion_sensitivity` | 1 to 100 | number | `param_info` 23, 1 to 255 on the camera. Devicemgmt models: `sensitivity-motion` |
 | `{topic}/{cam}/sound_sensitivity` | 1 to 100 | number | `param_info` 24, 1 to 255 on the camera. `HL_PAN4`, `HL_BCP`, `ME_WCO3`, `GW_OG2`, `GW_WBDC`: from the devicemgmt service |
+| `{topic}/{cam}/warning_sound` | `on` / `off` | switch | The camera makes a sound at motion. The devicemgmt models but `AN_RSCW`, `GW_GC1B` and `GW_WC`: `motion-warning-switch` |
+| `{topic}/{cam}/warning_tone` | `voice` / `tone` | select | The same models but `GW_DUO` and `GW_DBD`: `motion-warning-sound`, `0` or `1` |
+| `{topic}/{cam}/warning_interval` | `10` / `30` / `60` seconds, or `once` | select | The shortest time between two sounds, on the models with `warning_tone`: `motion-warning-interval`, `0` to `3` |
 | `{topic}/{cam}/rotate` | `on` / `off` | switch | Devicemgmt models: `rotate-angle` |
 | `{topic}/{cam}/spotlight_brightness` | 1 to 100 | number | K10820 (`HL_CAM4`) or K10788 (`HL_CFL2`, `HL_BC`). Devicemgmt models: `brightness` |
 | `{topic}/{cam}/siren_light` | `on` / `off` | switch | The light flashes with the siren. K10788, or `flash-at-siren` / `flash-with-siren` |
@@ -204,7 +207,7 @@ A Lake pan camera and `GW_PANOG` have all but `cruise_points`, and `GW_DUO` only
 | `spotlight_brightness` | integer 1 to 100 | `HL_CFL2` and `HL_BC`: local K10790. `HL_CAM4`: cloud `P1067` |
 | `siren_light` | `on` / `off` | `HL_CFL2` and `HL_BC`: local K10790 |
 | `light_for` | integer 1 to 900 | Cloud, `AN_RSCW`, `HL_PAN4` and `ME_WCO3`: turn the spotlight on for this number of seconds |
-| `motion_light`, `motion_light_time`, `bulb`, `bulb_brightness`, `bulb_temperature`, `bulb_color`, `speaker_volume`, `power_saving` | as on the state topic | Cloud, devicemgmt models only |
+| `warning_sound`, `warning_tone`, `warning_interval`, `motion_light`, `motion_light_time`, `bulb`, `bulb_brightness`, `bulb_temperature`, `bulb_color`, `speaker_volume`, `power_saving` | as on the state topic | Cloud, devicemgmt models only |
 
 `internal/camcmd` sends each setting. Local goes through the go2rtc
 fork's `/api/wyze/*` control endpoints and needs a TUTK camera with a

@@ -16,12 +16,14 @@ const (
 	formNumber                  // JSON number
 	formAngle                   // 180 for "on", 0 for "off"
 	formColor                   // "0xRRGGBB" for "#rrggbb"
+	formIndex                   // place of the word in words, from 0
 )
 
 // cloudSetting is the property of a setting. It needs no iid.
 type cloudSetting struct {
 	group, prop string
 	form        valueForm
+	words       []string // for formIndex
 	// with is written in the same request, to select the mode that uses the
 	// value.
 	with map[string]any
@@ -42,6 +44,9 @@ func (s cloudSetting) encode(value string) (v any, ok bool) {
 	case formColor:
 		hex, ok := strings.CutPrefix(value, "#")
 		return "0x" + strings.ToUpper(hex), ok && len(hex) == 6
+	case formIndex:
+		i := slices.Index(s.words, value)
+		return i, i >= 0
 	}
 	on := value == "on"
 	if !on && value != "off" {
@@ -81,6 +86,11 @@ func (s cloudSetting) decode(v any) string {
 			return ""
 		}
 		return "#" + hex
+	case formIndex:
+		if n := asInt(v); n != nil && *n >= 0 && *n < len(s.words) {
+			return s.words[*n]
+		}
+		return ""
 	}
 	if on := optBool(v); on != nil {
 		if *on {
@@ -153,6 +163,16 @@ var (
 
 	panScan = settingSet{"pan_cruise": {group: "camera-pnt", prop: "scan"}}
 
+	// warningSwitch is the sound that the camera makes at motion. The
+	// models with warnings also have its kind, and the shortest time between
+	// two sounds.
+	warningSwitch = settingSet{"warning_sound": {group: "motion-detection", prop: "motion-warning-switch"}}
+	warnings      = settingSet{
+		"warning_sound":    warningSwitch["warning_sound"],
+		"warning_tone":     {group: "motion-detection", prop: "motion-warning-sound", form: formIndex, words: []string{"voice", "tone"}},
+		"warning_interval": {group: "motion-detection", prop: "motion-warning-interval", form: formIndex, words: []string{"10", "30", "60", "once"}},
+	}
+
 	// lightFor turns the spotlight on for a number of seconds.
 	lightFor = settingSet{"light_for": {group: "spotlight", prop: "secs", form: formNumber, function: "turn-on-for"}}
 
@@ -206,7 +226,7 @@ func (c CameraInfo) HasCloudSetting(name string) bool {
 }
 
 // SetDeviceSetting writes a setting of a devicemgmt camera: "on" or "off",
-// a number, "#rrggbb", or the setting's own word ("auto" for night_vision,
+// a number, "#rrggbb", or a word of the setting ("auto" for night_vision,
 // "dusk" and "dark" for night_trigger).
 func (c *Client) SetDeviceSetting(cam CameraInfo, name, value string) error {
 	set, ok := deviceMgmtModels[cam.Model].settings[name]

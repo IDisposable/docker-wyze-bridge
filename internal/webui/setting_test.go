@@ -112,7 +112,7 @@ func (c settingsCloud) GetDeviceSettings(wyzeapi.CameraInfo) (map[string]string,
 func TestHandleSettings_Cloud(t *testing.T) {
 	srv, _ := testServer(t)
 	injectCam(srv, "pan4", "HL_PAN4")
-	injectCam(srv, "og", "GW_GC2")
+	injectCam(srv, "og", "GW_WC")
 	get := func(name string) (int, string) {
 		w := httptest.NewRecorder()
 		srv.handleAPICameraAction(w, httptest.NewRequest("GET", "/api/cameras/"+name+"/settings", nil))

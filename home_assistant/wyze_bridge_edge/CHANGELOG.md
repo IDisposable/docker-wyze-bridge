@@ -47,6 +47,11 @@ Edge builds are numbered `5.11.0-edgeYYYYMMDDHHMM`.
 	seconds to 5 minutes. The V4 Lite has only the time. On the Pan v4, Solar Cam
 	Pan and Battery Cam Pro, **Light on for** turns the spotlight on for a number
 	of seconds (MQTT `set/light_for`). Not tested on a real camera yet.
+- **Warning sound at motion**: a switch, the type (voice or tone) and the
+	interval (10 seconds, 30 seconds, 1 minute or once) for the Lake cameras, the
+	Floodlight Pro, OG, OG 3X, OG v2, Window Bird Cam and Cam Pan Lite. The Cam
+	Pan Duo and the Doorbell Duo have only the switch. Not tested on a real
+	camera yet.
 - **Faster start of a Gwell camera**
 	([#218](https://github.com/IDisposable/docker-wyze-bridge/issues/218)):
 	an OG, Pan Duo or other Gwell camera on your network can start about

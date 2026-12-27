@@ -94,6 +94,12 @@ var onOffOptions = []Option{{Value: "on", Label: "On"}, {Value: "off", Label: "O
 var lightTimes = []Option{{Value: "15", Label: "15 s"}, {Value: "30", Label: "30 s"}, {Value: "60", Label: "1 min"},
 	{Value: "180", Label: "3 min"}, {Value: "300", Label: "5 min"}}
 
+var (
+	warningTones     = []Option{{Value: "voice", Label: "Voice"}, {Value: "tone", Label: "Tone"}}
+	warningIntervals = []Option{{Value: "10", Label: "10 s"}, {Value: "30", Label: "30 s"}, {Value: "60", Label: "1 min"},
+		{Value: "once", Label: "Once"}}
+)
+
 // motionLevels is the highest motion_level. The camera counts from 0, the
 // highest, down to the lowest.
 const motionLevels = 5
@@ -129,6 +135,9 @@ var Controls = []Control{
 	{Property: "motion_tracking", Label: "Motion tracking", Group: Motion, Options: onOffOptions, Icon: "mdi:radar"},
 	{Property: "sound_detection", Label: "Sound detection", Group: Motion, Options: onOffOptions, Icon: "mdi:ear-hearing"},
 	{Property: "sound_sensitivity", Label: "Sound sensitivity", Group: Motion, Min: 1, Max: 100, Unit: "%", Icon: "mdi:volume-vibrate"},
+	{Property: "warning_sound", Label: "Warning sound at motion", Group: Motion, Options: onOffOptions, Icon: "mdi:bullhorn"},
+	{Property: "warning_tone", Label: "Warning type", Group: Motion, Options: warningTones, Icon: "mdi:bullhorn"},
+	{Property: "warning_interval", Label: "Warning interval", Group: Motion, Options: warningIntervals, Icon: "mdi:timer-outline"},
 	{Property: "notifications", Label: "Notifications", Group: Motion, Options: onOffOptions},
 
 	{Property: "spotlight", Label: "Spotlight", Group: Light, Options: onOffOptions},
@@ -209,6 +218,9 @@ func init() {
 		"motion_light":      {parse: parseWord},
 		"motion_light_time": {parse: parseOption(lightTimes)},
 		"light_for":         {parse: parseNumber(1, 900)},
+		"warning_sound":     {parse: parseWord},
+		"warning_tone":      {parse: parseOption(warningTones)},
+		"warning_interval":  {parse: parseOption(warningIntervals)},
 	} {
 		settings[name] = spec
 	}

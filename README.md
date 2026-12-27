@@ -441,6 +441,7 @@ entities:
 | Date and time, logo, record sound, motion sensitivity | The same cameras as the status light, and the Doorbell Pro (sensitivity 1 to 5). No motion sensitivity on the V1, Outdoor Cam, Outdoor Cam v2 and Doorbell V1 | the camera's TUTK session, the Wyze cloud, or a Gwell control session |
 | Wide dynamic range | The Doorbell Pro, Solar Cam Pan, Battery Video Doorbell, Bulb Cam 2, OG v2, Window Bird Cam and Battery Cam Pro | the Wyze cloud, or a Gwell control session |
 | Sound detection, sound sensitivity | TUTK cameras but the V1, Outdoor Cam, Outdoor Cam v2 and Doorbell V1. Also the Pan v4 and Solar Cam Pan, and the Bulb Cam Pan, OG v2 and Window Bird Cam with only the sensitivity | the camera's TUTK session, or the Wyze cloud |
+| Warning sound at motion, its type (voice or tone) and interval | Lake cameras, Floodlight Pro, OG, OG 3X, OG v2, Window Bird Cam and Cam Pan Lite. The Cam Pan Duo and Doorbell Duo with only the switch | Wyze cloud |
 | Rotate 180 degrees | Lake cameras but the Battery Video Doorbell, the Floodlight Pro, and the `GW_` cameras but the Doorbell Pro | the Wyze cloud or a Gwell control session |
 | Motion detection | TUTK cameras, and all cameras through the cloud | TUTK first, then the Wyze cloud |
 | Notifications | All cameras | Wyze cloud |

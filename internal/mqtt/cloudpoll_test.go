@@ -72,7 +72,7 @@ func TestPollSettings(t *testing.T) {
 	c, got := recordingClient()
 	cams := []*camera.Camera{
 		camera.NewCamera(wyzeapi.CameraInfo{Name: "pan", Model: "HL_PAN4"}, "hd", true, false),
-		camera.NewCamera(wyzeapi.CameraInfo{Name: "og", Model: "GW_GC2"}, "hd", true, false),   // no settings
+		camera.NewCamera(wyzeapi.CameraInfo{Name: "og", Model: "GW_WC"}, "hd", true, false),    // no settings
 		camera.NewCamera(wyzeapi.CameraInfo{Name: "pro", Model: "AN_RSCW"}, "hd", true, false), // TUTK
 	}
 	r, due, now := &fakeCloudReader{}, map[string]time.Time{}, time.Now()

@@ -54,34 +54,34 @@ func floodlight(iid int) capability { return capability{"floodlight", iid} }
 // deviceMgmtModels are the cameras on the devicemgmt service. An iid is
 // the model's own.
 var deviceMgmtModels = map[string]deviceMgmtSpec{
-	"LD_CFP":  {device: 1, camera: 2, light: floodlight(4), siren: 7, card: cardSpace, settings: newSettings(ledOn, rotation, settingSet{"siren_light": {group: "floodlight", prop: "flash-with-siren"}}, motionLight("floodlight", "motion-activate-light-switch", "light-on-duration"))},
+	"LD_CFP":  {device: 1, camera: 2, light: floodlight(4), siren: 7, card: cardSpace, settings: newSettings(ledOn, rotation, warnings, settingSet{"siren_light": {group: "floodlight", prop: "flash-with-siren"}}, motionLight("floodlight", "motion-activate-light-switch", "light-on-duration"))},
 	"AN_RSCW": {device: 1, camera: 2, light: spotlight(5), siren: 4, battery: 7, card: cardSpace, settings: baseSettings(ledMode, irLights, wdr, lightBrightness("spotlight"), lightFor, settingSet{"motion_light": {group: "spotlight", prop: "motion-activate-light-switch"}})},
 	"ME_WCO3": {device: 13, camera: 3, light: spotlight(21), lightBool: true, siren: 18, battery: 2, card: cardSpace | cardStatus,
-		settings: newSettings(ledMode, irLights, nightTrigger, wdr, rotation, powerSaving, aiTrack, panScan, panSpeed("camera-position"), lightSettings("spotlight", "flash-at-siren"), lightFor, motionLight("spotlight", "motion-activate-light-switch", "lighting-time"), soundAlarm, soundSensitivity("sound-detection", "sensitivity"))},
-	"ME_DB1": {device: 3, noPower: true, camera: 1, siren: 9, battery: 4, card: cardSpace | cardStatus, settings: newSettings(ledMode, irLights, wdr, powerSaving, volume)},
+		settings: newSettings(ledMode, irLights, nightTrigger, wdr, rotation, warnings, powerSaving, aiTrack, panScan, panSpeed("camera-position"), lightSettings("spotlight", "flash-at-siren"), lightFor, motionLight("spotlight", "motion-activate-light-switch", "lighting-time"), soundAlarm, soundSensitivity("sound-detection", "sensitivity"))},
+	"ME_DB1": {device: 3, noPower: true, camera: 1, siren: 9, battery: 4, card: cardSpace | cardStatus, settings: newSettings(ledMode, irLights, wdr, warnings, powerSaving, volume)},
 	"ME_BTC": {device: 8, camera: 3, light: spotlight(12), lightBool: true, battery: 2, card: cardStatus,
-		settings: newSettings(ledMode, irLights, rotation, lightSettings("spotlight", "flash-at-siren"), motionLight("spotlight", "motion-activate-light-switch", "lighting-time"))},
+		settings: newSettings(ledMode, irLights, rotation, warnings, lightSettings("spotlight", "flash-at-siren"), motionLight("spotlight", "motion-activate-light-switch", "lighting-time"))},
 	"HL_PAN4": {device: 10, camera: 3, light: spotlight(15), lightBool: true, siren: 13, card: cardStatus,
-		settings: newSettings(ledOn, irLights, nightTrigger, rotation, tracking, panScan, panSpeed("camera-position"), lightSettings("spotlight", "flash-at-siren"), lightFor, motionLight("spotlight", "motion-activate-light-switch", "lighting-time"), soundAlarm, soundSensitivity("sound-detection", "sensitivity"))},
+		settings: newSettings(ledOn, irLights, nightTrigger, rotation, warnings, tracking, panScan, panSpeed("camera-position"), lightSettings("spotlight", "flash-at-siren"), lightFor, motionLight("spotlight", "motion-activate-light-switch", "lighting-time"), soundAlarm, soundSensitivity("sound-detection", "sensitivity"))},
 	// Only the live session switches the siren of these three.
 	"HL_BCP": {device: 6, camera: 2, light: floodlight(5), lightBool: true, card: cardStatus,
-		settings: newSettings(ledOn, irLights, nightTrigger, rotation, tracking, panScan, panSpeed("camera-pnt"), bulb, lightSettings("floodlight", "flash-with-siren"), motionLight("floodlight", "motion-trigger", "lighting-time"), soundSensitivity("motion-detection", "sensitivity-sound"))},
+		settings: newSettings(ledOn, irLights, nightTrigger, rotation, warnings, tracking, panScan, panSpeed("camera-pnt"), bulb, lightSettings("floodlight", "flash-with-siren"), motionLight("floodlight", "motion-trigger", "lighting-time"), soundSensitivity("motion-detection", "sensitivity-sound"))},
 	"HL_CAM4B": {device: 8, camera: 2, light: spotlight(12), lightBool: true, card: cardStatus,
-		settings: newSettings(ledOn, irLights, nightTrigger, rotation, lightSettings("spotlight", "flash-at-siren"), motionLightTime("spotlight", "lighting-time"))},
+		settings: newSettings(ledOn, irLights, nightTrigger, rotation, warnings, lightSettings("spotlight", "flash-at-siren"), motionLightTime("spotlight", "lighting-time"))},
 	"HL_BC2": {device: 6, camera: 3, light: floodlight(12), lightBool: true, card: cardStatus,
-		settings: newSettings(ledOn, irLights, nightTrigger, wdr, rotation, volume, bulb, lightSettings("floodlight", "flash-with-siren"))},
+		settings: newSettings(ledOn, irLights, nightTrigger, wdr, rotation, warnings, volume, bulb, lightSettings("floodlight", "flash-with-siren"))},
 	// OG (tested): a "floodlight" write gets a success reply and does
 	// nothing.
-	"GW_GC1":  {device: 3, camera: 1, light: spotlight(7), siren: 6, card: cardSpace, settings: lightBrightness("spotlight")},
-	"GW_GC2":  {device: 3, camera: 1, siren: 6, card: cardSpace},
+	"GW_GC1":  {device: 3, camera: 1, light: spotlight(7), siren: 6, card: cardSpace, settings: mergeSettings(warnings, lightBrightness("spotlight"))},
+	"GW_GC2":  {device: 3, camera: 1, siren: 6, card: cardSpace, settings: warnings},
 	"GW_GC1B": {device: 3, camera: 1, siren: 8, card: cardSpace},
 	"GW_OG2": {device: 6, camera: 2, light: spotlight(10), lightBool: true, siren: 9, card: cardSpace,
-		settings: mergeSettings(wdr, soundSensitivity("motion-detection", "sensitivity-sound"), lightSettings("spotlight", "flash-at-siren"), motionLight("spotlight", "motion-activate-light-switch", "lighting-time"))},
-	"GW_WBDC":  {device: 6, camera: 2, siren: 9, card: cardSpace, settings: mergeSettings(wdr, volume, soundSensitivity("motion-detection", "sensitivity-sound"))},
+		settings: mergeSettings(wdr, warnings, soundSensitivity("motion-detection", "sensitivity-sound"), lightSettings("spotlight", "flash-at-siren"), motionLight("spotlight", "motion-activate-light-switch", "lighting-time"))},
+	"GW_WBDC":  {device: 6, camera: 2, siren: 9, card: cardSpace, settings: mergeSettings(wdr, warnings, volume, soundSensitivity("motion-detection", "sensitivity-sound"))},
 	"GW_WC":    {device: 5, camera: 1, siren: 8, card: cardSpace},
-	"GW_PANOG": {device: 7, camera: 2, siren: 10, card: cardSpace, settings: mergeSettings(tracking, panScan, panSpeed("camera-position"))},
-	"GW_DUO":   {device: 3, camera: 1, light: spotlight(8), lightBool: true, siren: 7, card: cardSpace},
-	"GW_DBD":   {device: 3, battery: 6, card: cardSpace},
+	"GW_PANOG": {device: 7, camera: 2, siren: 10, card: cardSpace, settings: mergeSettings(warnings, tracking, panScan, panSpeed("camera-position"))},
+	"GW_DUO":   {device: 3, camera: 1, light: spotlight(8), lightBool: true, siren: 7, card: cardSpace, settings: warningSwitch},
+	"GW_DBD":   {device: 3, battery: 6, card: cardSpace, settings: warningSwitch},
 }
 
 // UsesDeviceMgmt says whether the camera's cloud settings are on the

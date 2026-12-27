@@ -161,22 +161,22 @@ func TestGetDeviceSettings(t *testing.T) {
 	s, c := newDeviceMgmtServer(t, `{"code":1,"data":{"capabilities":[
 		{"name":"camera","properties":{"night-shot":"auto","infrared-mode":true,"rotate-angle":180,"time-watermark":false}},
 		{"name":"indicator-light","properties":{"mode":"off"}},
-		{"name":"motion-detection","properties":{"motion-tag":null,"sensitivity-motion":"40"}}]}}`)
+		{"name":"motion-detection","properties":{"motion-tag":null,"sensitivity-motion":"40","motion-warning-interval":3,"motion-warning-sound":7}}]}}`)
 	got, err := c.GetDeviceSettings(CameraInfo{Model: "ME_WCO3"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := `{"irled":"on","motion_sensitivity":"40","night_vision":"auto","rotate":"on","status_light":"off","time_watermark":"off"}`; compactJSON(t, got) != want {
+	if want := `{"irled":"on","motion_sensitivity":"40","night_vision":"auto","rotate":"on","status_light":"off","time_watermark":"off","warning_interval":"once"}`; compactJSON(t, got) != want {
 		t.Errorf("settings %s, want %s", compactJSON(t, got), want)
 	}
 	want := `[{"name":"battery","properties":["power-saving"]},{"name":"camera","properties":["infrared-mode","logo-watermark","night-shot","night-shot-condition","rotate-angle","sound-collection-on","time-watermark","wdr"]},` +
-		`{"name":"camera-pnt","properties":["scan","tracking-ai"]},{"name":"camera-position","properties":["moving-speed"]},{"name":"indicator-light","properties":["mode"]},{"name":"motion-detection","properties":["motion-tag","sensitivity-motion"]},` +
+		`{"name":"camera-pnt","properties":["scan","tracking-ai"]},{"name":"camera-position","properties":["moving-speed"]},{"name":"indicator-light","properties":["mode"]},{"name":"motion-detection","properties":["motion-tag","motion-warning-interval","motion-warning-sound","motion-warning-switch","sensitivity-motion"]},` +
 		`{"name":"sound-detection","properties":["on","sensitivity"]},{"name":"spotlight","properties":["brightness","flash-at-siren","lighting-time","motion-activate-light-switch"]}]`
 	if got := compactJSON(t, s.body["capabilities"]); got != want {
 		t.Errorf("groups %s\nwant %s", got, want)
 	}
-	if _, err := c.GetDeviceSettings(CameraInfo{Model: "GW_GC2"}); !errors.Is(err, ErrNotSupported) {
-		t.Errorf("OG 3X: %v", err)
+	if _, err := c.GetDeviceSettings(CameraInfo{Model: "GW_WC"}); !errors.Is(err, ErrNotSupported) {
+		t.Errorf("Window Cam: %v", err)
 	}
 }
 
@@ -188,6 +188,8 @@ func TestSetDeviceSettingForms(t *testing.T) {
 		{"motion_sensitivity", "40", `{"name":"motion-detection","properties":[{"prop":"sensitivity-motion","value":40}]}`},
 		{"bulb_color", "#ff8000", `{"name":"bulb","properties":[{"prop":"light-mode","value":"color"},{"prop":"color","value":"0xFF8000"}]}`},
 		{"motion_light_time", "180", `{"name":"floodlight","properties":[{"prop":"lighting-time","value":180}]}`},
+		{"warning_tone", "voice", `{"name":"motion-detection","properties":[{"prop":"motion-warning-sound","value":0}]}`},
+		{"warning_interval", "60", `{"name":"motion-detection","properties":[{"prop":"motion-warning-interval","value":2}]}`},
 		{"light_for", "90", `{"functions":[{"in":{"secs":90},"name":"turn-on-for"}],"name":"spotlight"}`},
 	} {
 		model := "HL_BCP"
@@ -203,7 +205,7 @@ func TestSetDeviceSettingForms(t *testing.T) {
 		}
 	}
 	calls := s.calls
-	for name, value := range map[string]string{"rotate": "90", "motion_sensitivity": "high", "bulb_color": "red"} {
+	for name, value := range map[string]string{"rotate": "90", "motion_sensitivity": "high", "bulb_color": "red", "warning_interval": "2"} {
 		if err := c.SetDeviceSetting(CameraInfo{Model: "HL_BCP"}, name, value); err == nil {
 			t.Errorf("%s takes %q", name, value)
 		}
@@ -217,7 +219,11 @@ func TestSetDeviceSettingForms(t *testing.T) {
 }
 
 func TestModelSettings(t *testing.T) {
+	warned := []string{"GW_GC1", "GW_GC2", "GW_OG2", "GW_PANOG", "GW_WBDC", "HL_BC2", "HL_BCP", "HL_CAM4B", "HL_PAN4", "LD_CFP", "ME_BTC", "ME_DB1", "ME_WCO3"}
 	for name, models := range map[string][]string{
+		"warning_tone":         warned,
+		"warning_interval":     warned,
+		"warning_sound":        slices.Concat([]string{"GW_DBD", "GW_DUO"}, warned),
 		"wdr":                  {"AN_RSCW", "GW_OG2", "GW_WBDC", "HL_BC2", "ME_DB1", "ME_WCO3"},
 		"night_trigger":        {"HL_BC2", "HL_BCP", "HL_CAM4B", "HL_PAN4", "ME_WCO3"},
 		"speaker_volume":       {"GW_WBDC", "HL_BC2", "ME_DB1"},
