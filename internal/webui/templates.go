@@ -262,14 +262,12 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 		"PinnedIP":    snap.PinnedIP,
 		// Voice messages use the TUTK backchannel of the embedded go2rtc.
 		"Speak": protocolFor(snap.Info, snap.ForceWebRTC) == "tutk" && s.cfg.Go2RTCURL == "",
-		// Home, pan cruise and photo are TUTK commands only.
+		// Pan cruise and photo are TUTK commands only.
 		"TUTKSettings": protocolFor(snap.Info, snap.ForceWebRTC) == "tutk",
-		// TUTK has cruise points and Lake has waypoints.
-		"Points":     protocolFor(snap.Info, snap.ForceWebRTC) != "gwell",
-		"Readback":   paths.TUTK || s.gwellSettings(snap.Info) != nil || s.cloudSettings(snap.Info) != nil,
-		"Tabs":       append(s.settingsTabs(snap, paths), settingsTab{Name: "Bridge", Bridge: s.bridgeOptions(cam, snap)}),
-		"Power":      s.cloud != nil,
-		"PowerState": snap.Info.Power,
+		"Readback":     paths.TUTK || s.gwellSettings(snap.Info) != nil || s.cloudSettings(snap.Info) != nil,
+		"Tabs":         append(s.settingsTabs(snap, paths), settingsTab{Name: "Bridge", Bridge: s.bridgeOptions(cam, snap)}),
+		"Power":        s.cloud != nil,
+		"PowerState":   snap.Info.Power,
 	}
 
 	tmpl, err := template.New("camera").Funcs(templateFuncs).Parse(cameraHTML)
@@ -761,7 +759,7 @@ const cameraHTML = `<!DOCTYPE html>
                     <div class="ptz-pad">
                         <button type="button" class="ptz-btn ptz-up" data-dir="up" title="Tilt up (hold)" aria-label="Tilt up">&#9650;</button>
                         <button type="button" class="ptz-btn ptz-left" data-dir="left" title="Pan left (hold)" aria-label="Pan left">&#9664;</button>
-                        {{if $.TUTKSettings}}<button type="button" class="ptz-btn ptz-home" data-ptz-home title="Recalibrate and return home (~20s)" aria-label="Home">&#8962;</button>{{end}}
+                        <button type="button" class="ptz-btn ptz-home" data-ptz-home title="{{if $.TUTKSettings}}Recalibrate and return home (~20s){{else}}Go to the home waypoint{{end}}" aria-label="Home">&#8962;</button>
                         <button type="button" class="ptz-btn ptz-right" data-dir="right" title="Pan right (hold)" aria-label="Pan right">&#9654;</button>
                         <button type="button" class="ptz-btn ptz-down" data-dir="down" title="Tilt down (hold)" aria-label="Tilt down">&#9660;</button>
                     </div>
@@ -778,7 +776,6 @@ const cameraHTML = `<!DOCTYPE html>
                     </span>
                 </div>
                 {{end}}
-                {{if $.Points}}
                 <div class="control">
                     <span class="control-label">{{if $.TUTKSettings}}Cruise point{{else}}Waypoint{{end}}</span>
                     <span class="button-group" role="group" aria-label="{{if $.TUTKSettings}}Cruise point{{else}}Waypoint{{end}}">
@@ -788,7 +785,6 @@ const cameraHTML = `<!DOCTYPE html>
                         <button type="button" class="act-btn" data-cam="{{$.Name}}" data-action="ptz" data-body='{"action":"point","point":4}'>4</button>
                     </span>
                 </div>
-                {{end}}
                 {{end}}
                 {{range .Controls}}
                 <div class="control" data-control="{{.Property}}"{{if .Hidden}} hidden{{end}}>

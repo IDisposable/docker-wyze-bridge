@@ -63,6 +63,9 @@ func TestPTZHTTP(t *testing.T) {
 		`{"direction":"away"}`:          400,
 		`{"direction":"stop","step":1}`: 400,
 		`{"step":1}`:                    400,
+		`{"point":-1,"x":1,"y":1}`:      400,
+		`{"point":1,"x":-1,"y":1}`:      400,
+		`{"point":1,"direction":"up"}`:  400,
 		`x`:                             400,
 	} {
 		if code := postPTZ(p, body); code != want {
@@ -75,6 +78,21 @@ func TestPTZHTTP(t *testing.T) {
 	s.err = gwell.ErrNotStreaming
 	if code := postPTZ(p, `{"direction":"left"}`); code != 409 {
 		t.Errorf("closed session: %d", code)
+	}
+}
+
+func TestPTZGoToEndsHold(t *testing.T) {
+	fastPTZ(t, time.Minute, time.Minute)
+	p, s := newPTZProxy(), &fakeSender{}
+	p.ptz.attach("CAM1", s)
+	for _, body := range []string{`{"direction":"left"}`, `{"point":2,"x":1200,"y":0}`} {
+		if code := postPTZ(p, body); code != 200 {
+			t.Fatalf("%s: %d", body, code)
+		}
+	}
+	want := []string{string(ptzStop), `{"cmd":9,"op":"move","idx":2,"x":1200,"y":0}`}
+	if got := s.sent(); len(got) != 3 || !slices.Equal(got[1:], want) {
+		t.Errorf("sent %v, want a move, then %v", got, want)
 	}
 }
 
@@ -127,7 +145,7 @@ func TestPTZNewMoveReplacesHold(t *testing.T) {
 			t.Errorf("sent %s after the new move", m)
 		}
 	}
-	if err := c.step("CAM1", ptzMoves["up"], 2); err != nil {
+	if err := c.once("CAM1", ptzMoves["up"].step(2)); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(30 * time.Millisecond)

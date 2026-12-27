@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
 )
 
@@ -21,7 +22,7 @@ func TestReconnect(t *testing.T) {
 		w.WriteHeader(status)
 	}))
 	defer srv.Close()
-	c := New(0)
+	c := New(0, nil)
 	c.base = srv.URL
 	if err := c.Reconnect(context.Background(), "AABB"); err != nil || path != "POST /stream/AABB/reconnect" {
 		t.Fatalf("%q %v", path, err)
@@ -50,7 +51,7 @@ func TestSetNightVision(t *testing.T) {
 	}))
 	defer srv.Close()
 	_, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
-	c := New(0)
+	c := New(0, nil)
 	c.base = "http://127.0.0.1:" + port
 
 	if err := c.SetNightVision(context.Background(), "GW_DUO_AABB", 2, wyzectl.NightVisionOn); err != nil {
@@ -77,7 +78,7 @@ func TestMoves(t *testing.T) {
 		w.WriteHeader(status)
 	}))
 	defer srv.Close()
-	c := New(0)
+	c := New(0, nil)
 	c.base = srv.URL
 	ctx := context.Background()
 
@@ -109,5 +110,38 @@ func TestStepSize(t *testing.T) {
 		if w, h := stepSize(tc.deg, 5), stepSize(tc.deg, 3); w != tc.wide || h != tc.high {
 			t.Errorf("%d degrees: %d and %d, want %d and %d", tc.deg, w, h, tc.wide, tc.high)
 		}
+	}
+}
+
+func TestWaypoints(t *testing.T) {
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		got = r.Method + " " + r.URL.Path + " " + string(b)
+	}))
+	defer srv.Close()
+	list := []wyzeapi.Waypoint{{Horizontal: 10, Vertical: 20}, {Horizontal: 30, Vertical: 40, Home: true}}
+	c := New(0, func(wyzeapi.CameraInfo) ([]wyzeapi.Waypoint, error) { return list, nil })
+	c.base = srv.URL
+	ctx := context.Background()
+	lite, duo := wyzeapi.CameraInfo{Model: "GW_PANOG"}, wyzeapi.CameraInfo{Model: "GW_DUO"}
+
+	if err := c.GoToPoint(ctx, "AABB", lite, 1); err != nil || got != `POST /control/AABB/ptz {"point":1,"x":10,"y":20}` {
+		t.Errorf("point: %s %v", got, err)
+	}
+	if err := c.GoToPoint(ctx, "AABB", lite, 3); !errors.Is(err, wyzeapi.ErrNoWaypoint) {
+		t.Errorf("point 3: %v", err)
+	}
+	if err := c.Home(ctx, "AABB", duo); err != nil || got != `POST /control/AABB/ptz {"point":2,"x":30,"y":40}` {
+		t.Errorf("home: %s %v", got, err)
+	}
+
+	list = list[:1]
+	got = ""
+	if err := c.Home(ctx, "AABB", lite); !errors.Is(err, wyzeapi.ErrNoWaypoint) || got != "" {
+		t.Errorf("home with none saved: %q %v", got, err)
+	}
+	if err := c.Home(ctx, "AABB", duo); err != nil || got != "POST /control/AABB/resetposition " {
+		t.Errorf("reset: %q %v", got, err)
 	}
 }

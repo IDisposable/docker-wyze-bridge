@@ -53,6 +53,8 @@ type ModelSpec struct {
 	// setting, which gwell-proxy writes over a Gwell control session.
 	// 0 is no Gwell settings.
 	GwellLenses int
+	// GwellReset: gwell-proxy can send the camera's position reset.
+	GwellReset bool
 	// StackedLenses: over Gwell, the camera sends the pictures of this many
 	// lenses in one picture, from top to bottom. 0 is one picture for each
 	// lens, or one lens.
@@ -134,7 +136,7 @@ var modelRegistry = map[string]ModelSpec{
 	// Both routes work on GW_DUO. Gwell gives the two lenses in one
 	// 2304x2592 picture. WebRTC gives a small picture of one lens in the
 	// picture of the other.
-	"GW_DUO":  {Name: "Cam Pan Duo", IsGwell: true, IsGwellP2P: true, IsPan: true, GwellLenses: 2, StackedLenses: 2},
+	"GW_DUO":  {Name: "Cam Pan Duo", IsGwell: true, IsGwellP2P: true, IsPan: true, GwellLenses: 2, StackedLenses: 2, GwellReset: true},
 	"WVOD1":   {Name: "Outdoor", Battery: true},
 	"HL_WCO2": {Name: "Outdoor V2", Battery: true},
 	"AN_RSCW": {Name: "Battery Cam Pro", Battery: true},

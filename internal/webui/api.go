@@ -14,7 +14,6 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/camcmd"
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/go2rtcmgr"
-	"github.com/IDisposable/docker-wyze-bridge/internal/lake"
 	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
@@ -593,12 +592,14 @@ func (s *Server) handlePTZ(w http.ResponseWriter, r *http.Request, cam *camera.C
 type liveMover interface {
 	RotateByAction(ctx context.Context, id string, dir wyzectl.RotationDirection, speed uint8) error
 	Step(ctx context.Context, id string, dir wyzectl.RotationDirection, deg int) error
+	GoToPoint(ctx context.Context, id string, info wyzeapi.CameraInfo, n int) error
+	Home(ctx context.Context, id string, info wyzeapi.CameraInfo) error
 }
 
 // handleLivePTZ is handlePTZ for a Lake or a Gwell camera, which turns
-// through its live session: move and step, and for a Lake camera point (a
-// waypoint of the Wyze app). The camera does not report its position, so a
-// step is a short turn of about the degrees asked for.
+// through its live session: move, step, point (a waypoint of the Wyze app) and
+// home. The camera does not report its position, so a step is a short turn of
+// about the degrees asked for.
 func (s *Server) handleLivePTZ(w http.ResponseWriter, r *http.Request, cam *camera.Camera, m liveMover, id string) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", "POST")
@@ -641,19 +642,19 @@ func (s *Server) handleLivePTZ(w http.ResponseWriter, r *http.Request, cam *came
 		}
 		err = m.Step(ctx, id, dir, deg)
 	case "point":
-		if !cam.GetInfo().IsLakeStreamer() {
-			writeJSONError(w, http.StatusNotImplemented, "point is not available for this camera")
-			return
-		}
-		if err = s.lakeRemote.GoToPoint(name, cam.GetInfo(), body.Point); err == nil {
+		if err = m.GoToPoint(ctx, id, cam.GetInfo(), body.Point); err == nil {
 			s.mirrorProperty(name, "cruise_point", strconv.Itoa(body.Point))
 			s.recordCommand(name, "ptz point")
 		}
-	case "goto", "home", "cruise", "tracking":
+	case "home":
+		if err = m.Home(ctx, id, cam.GetInfo()); err == nil {
+			s.recordCommand(name, "ptz home")
+		}
+	case "goto", "cruise", "tracking":
 		writeJSONError(w, http.StatusNotImplemented, body.Action+" is only available for TUTK cameras")
 		return
 	default:
-		writeJSONError(w, http.StatusBadRequest, "action must be move, step or point")
+		writeJSONError(w, http.StatusBadRequest, "action must be move, step, home or point")
 		return
 	}
 	if err != nil {
@@ -691,7 +692,7 @@ func writePTZError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, wyzectl.ErrCameraOffline):
 		writeJSONError(w, http.StatusConflict, "camera has no active stream; open the live view and try again")
-	case errors.Is(err, lake.ErrNoPoint):
+	case errors.Is(err, wyzeapi.ErrNoWaypoint):
 		writeJSONError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, wyzectl.ErrControlNotSupported):
 		writeJSONError(w, http.StatusNotImplemented, "this go2rtc build has no Wyze control endpoints")

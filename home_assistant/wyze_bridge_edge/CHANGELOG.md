@@ -17,9 +17,16 @@ Edge builds are numbered `5.10.1-edgeYYYYMMDDHHMM`.
 	([#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184)):
 	tap an arrow for a step, or hold it to move. It works from the camera's
 	page, the REST API, MQTT (`rotary_action`) and ONVIF, while the live view
-	is open and the camera streams over Gwell. There is no home position and
-	there are no waypoints. Not tested on a real camera yet; tell us how it
-	works.
+	is open and the camera streams over Gwell. The buttons 1 to 4 go to the
+	waypoints saved in the Wyze app. Not tested on a real camera yet; tell us
+	how it works.
+- **Home button for all pan cameras**: the Lake cameras (Pan v4, Bulb Cam
+	Pan, Solar Cam Pan), the Cam Pan Lite and the Cam Pan Duo now have it
+	too, on the camera's page, in the REST API, in MQTT (`reset_rotation`,
+	with a **Go Home** button in Home Assistant) and in ONVIF. They go to the
+	home waypoint saved in the Wyze app. If none is saved, the camera resets
+	its position; the Cam Pan Lite cannot, and gives an error. Not tested on
+	a real camera yet.
 - **Power state in Home Assistant**: on the newer cameras, the power switch
 	could change back and forth when Wyze gave two different values. The
 	bridge now uses the value it reads from the camera's own state.

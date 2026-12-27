@@ -95,16 +95,13 @@ func setupONVIF(ctx context.Context, cfg *config.Config, state *wyzeapi.StateFil
 	router := ptzRouter{
 		tutk:  ctl,
 		lake:  lakeRemote,
-		gwell: gwellctl.New(cfg.GwellProxyPort()),
-		isLake: func(name string) bool {
+		gwell: gwellctl.New(cfg.GwellProxyPort(), apiClient.GetWaypoints),
+		info: func(name string) (wyzeapi.CameraInfo, bool) {
 			cam := camMgr.GetCamera(name)
-			return cam != nil && cam.GetInfo().IsLakeStreamer()
-		},
-		gwellMAC: func(name string) string {
-			if cam := camMgr.GetCamera(name); cam != nil && cfg.GwellEnabled && cam.UsesGwell() {
-				return cam.GetInfo().MAC
+			if cam == nil {
+				return wyzeapi.CameraInfo{}, false
 			}
-			return ""
+			return cam.GetInfo(), cfg.GwellEnabled && cam.UsesGwell()
 		},
 	}
 	srv.SetPTZ(router)
@@ -138,29 +135,40 @@ func bridgePorts(cfg *config.Config) map[int]string {
 // live session of a Lake or Gwell camera. Those two have no position in
 // degrees.
 type ptzRouter struct {
-	tutk   onvif.PTZ
-	lake   *lake.Remote
-	isLake func(cam string) bool
-	gwell  gwellMover
-	// gwellMAC is "" for a camera that does not stream over Gwell.
-	gwellMAC func(cam string) string
+	tutk        onvif.PTZ
+	lake, gwell liveMover
+	// info also says whether the camera streams over Gwell.
+	info func(cam string) (info wyzeapi.CameraInfo, gwell bool)
 }
 
-type gwellMover interface {
-	RotateByAction(ctx context.Context, mac string, dir wyzectl.RotationDirection, speed uint8) error
+// liveMover turns a camera through its live session. id is the camera name
+// for Lake and the MAC for Gwell.
+type liveMover interface {
+	RotateByAction(ctx context.Context, id string, dir wyzectl.RotationDirection, speed uint8) error
+	Home(ctx context.Context, id string, info wyzeapi.CameraInfo) error
+}
+
+// live gives the mover of a Lake or Gwell camera, or nil.
+func (p ptzRouter) live(cam string) (m liveMover, id string, info wyzeapi.CameraInfo) {
+	info, gwell := p.info(cam)
+	switch {
+	case info.IsLakeStreamer():
+		return p.lake, cam, info
+	case gwell:
+		return p.gwell, info.MAC, info
+	}
+	return nil, "", info
 }
 
 // noPosition says whether cam turns through its live session.
 func (p ptzRouter) noPosition(cam string) bool {
-	return p.isLake(cam) || p.gwellMAC(cam) != ""
+	m, _, _ := p.live(cam)
+	return m != nil
 }
 
 func (p ptzRouter) RotateByAction(ctx context.Context, cam string, dir wyzectl.RotationDirection, speed uint8) error {
-	if p.isLake(cam) {
-		return p.lake.RotateByAction(ctx, cam, dir, speed)
-	}
-	if mac := p.gwellMAC(cam); mac != "" {
-		return p.gwell.RotateByAction(ctx, mac, dir, speed)
+	if m, id, _ := p.live(cam); m != nil {
+		return m.RotateByAction(ctx, id, dir, speed)
 	}
 	return p.tutk.RotateByAction(ctx, cam, dir, speed)
 }
@@ -187,8 +195,8 @@ func (p ptzRouter) GetPTZPosition(ctx context.Context, cam string) (wyzectl.PTZP
 }
 
 func (p ptzRouter) ResetRotation(ctx context.Context, cam string) error {
-	if p.noPosition(cam) {
-		return lake.ErrNoPosition
+	if m, id, info := p.live(cam); m != nil {
+		return m.Home(ctx, id, info)
 	}
 	return p.tutk.ResetRotation(ctx, cam)
 }

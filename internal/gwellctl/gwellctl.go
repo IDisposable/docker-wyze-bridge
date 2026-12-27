@@ -16,21 +16,25 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
 )
 
 // Client calls gwell-proxy on the loopback port.
 type Client struct {
-	base string
-	http *http.Client
+	base      string
+	http      *http.Client
+	waypoints wyzeapi.WaypointSource
 }
 
 // New returns a client for gwell-proxy on 127.0.0.1:port. The timeout
-// is above gwell-proxy's own 90 s limit for a set.
-func New(port int) *Client {
+// is above gwell-proxy's own 90 s limit for a set. Only GoToPoint and Home
+// use waypoints.
+func New(port int, waypoints wyzeapi.WaypointSource) *Client {
 	return &Client{
-		base: "http://127.0.0.1:" + strconv.Itoa(port),
-		http: &http.Client{Timeout: 100 * time.Second},
+		base:      "http://127.0.0.1:" + strconv.Itoa(port),
+		http:      &http.Client{Timeout: 100 * time.Second},
+		waypoints: waypoints,
 	}
 }
 
@@ -166,9 +170,43 @@ func (c *Client) move(ctx context.Context, mac string, dir wyzectl.RotationDirec
 	if int(dir) >= len(names) {
 		return fmt.Errorf("gwellctl: unknown direction %d", dir)
 	}
-	data, err := json.Marshal(map[string]any{"direction": names[dir], "step": step})
+	return c.ptz(ctx, mac, map[string]any{"direction": names[dir], "step": step})
+}
+
+func (c *Client) ptz(ctx context.Context, mac string, body map[string]any) error {
+	data, err := json.Marshal(body)
 	if err != nil {
 		return err
 	}
 	return c.do(ctx, http.MethodPost, mac, "ptz", data, nil)
+}
+
+// GoToPoint moves camera mac to waypoint n of the Wyze app, from 1. The
+// camera must stream.
+func (c *Client) GoToPoint(ctx context.Context, mac string, info wyzeapi.CameraInfo, n int) error {
+	p, err := c.waypoints.Point(info, n)
+	if err != nil {
+		return err
+	}
+	return c.goTo(ctx, mac, n, p)
+}
+
+// Home moves camera mac to its home waypoint; the camera must stream. With
+// none saved, a model that can do it resets its position, and the others give
+// wyzeapi.ErrNoWaypoint.
+func (c *Client) Home(ctx context.Context, mac string, info wyzeapi.CameraInfo) error {
+	n, p, err := c.waypoints.Home(info)
+	switch {
+	case err != nil:
+		return err
+	case n > 0:
+		return c.goTo(ctx, mac, n, p)
+	case wyzeapi.ModelSpecFor(info.Model).GwellReset:
+		return c.do(ctx, http.MethodPost, mac, "resetposition", nil, nil)
+	}
+	return fmt.Errorf("%w: this camera needs a home waypoint", wyzeapi.ErrNoWaypoint)
+}
+
+func (c *Client) goTo(ctx context.Context, mac string, n int, p wyzeapi.Waypoint) error {
+	return c.ptz(ctx, mac, map[string]any{"point": n, "x": p.Horizontal, "y": p.Vertical})
 }

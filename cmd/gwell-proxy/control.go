@@ -46,6 +46,7 @@ type controlConn interface {
 	Device(name string) (uint64, error)
 	ReadProWritable(ctx context.Context, tid uint64) ([]byte, error)
 	Write(ctx context.Context, tid uint64, s gwell.Setting, value int) error
+	ResetPosition(ctx context.Context, tid uint64) error
 	Done() <-chan struct{}
 	Close()
 }
@@ -340,7 +341,7 @@ func (b *controlBroker) camLock(camID string) *sync.Mutex {
 
 // do runs fn for camID on a session. When the session turns out to be
 // superseded, fn runs once more on a new session. fn must be safe to
-// run twice: a write sets an absolute value.
+// run twice: a write sets an absolute value, and a second reset does no harm.
 func (b *controlBroker) do(ctx context.Context, camID string, fn func(s controlConn, tid uint64) error) error {
 	m := b.camLock(camID)
 	m.Lock()
@@ -387,6 +388,16 @@ func (b *controlBroker) NightView(ctx context.Context, camID string) (int, error
 		return 0, err
 	}
 	return gwell.NightViewMode.Read(js)
+}
+
+// ResetPosition starts the position reset of a pan camera. It returns when
+// the camera has taken the command, before the motor is done.
+func (b *controlBroker) ResetPosition(ctx context.Context, camID string) error {
+	return b.do(ctx, camID, func(s controlConn, tid uint64) error {
+		wctx, cancel := context.WithTimeout(ctx, ctlWriteWait)
+		defer cancel()
+		return s.ResetPosition(wctx, tid)
+	})
 }
 
 // setResult is the outcome of Set.

@@ -182,12 +182,22 @@ func (cs *ControlSession) Write(ctx context.Context, tid uint64, s Setting, valu
 	if s.prop == "" || !s.Valid(value) {
 		return fmt.Errorf("gwell control: bad value %#x for %q", value, s.prop)
 	}
+	return cs.write(ctx, tid, s.path(), value)
+}
+
+// ResetPosition starts the position reset of device tid, a GW_DUO. The
+// reply comes before the motor is done.
+func (cs *ControlSession) ResetPosition(ctx context.Context, tid uint64) error {
+	return cs.write(ctx, tid, ctlResetPosition, 1)
+}
+
+func (cs *ControlSession) write(ctx context.Context, tid uint64, path string, value int) error {
 	if tid == 0 || cs.termID == 0 {
 		return errors.New("gwell control: missing device or access ID")
 	}
 	msgID := newMsgID()
 	f, err := cs.request(ctx, ctlSubWrite, func(sq uint32) []byte {
-		return buildWrite(cs.routingID, sq, cs.termID, msgID, tid, s.path(), value)
+		return buildWrite(cs.routingID, sq, cs.termID, msgID, tid, path, value)
 	})
 	if err != nil {
 		return err

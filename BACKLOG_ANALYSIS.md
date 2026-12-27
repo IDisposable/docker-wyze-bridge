@@ -65,7 +65,7 @@ Do not add a model without hardware evidence: discovery metadata, firmware and l
 
 | Issue | Model | Evidence in the issue | Test to ask for |
 |---|---|---|---|
-| [#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184) | `GW_PANOG` Cam Pan Lite | Streams on 5.10.0, firmware 2.1.0.99, first picture after 30 s. The reporter asks for pan and tilt. | The next edge build has pan and tilt for the `GW_PANOG` and the `GW_DUO` over Gwell (move and step). Ask for a test on both. |
+| [#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184) | `GW_PANOG` Cam Pan Lite | Streams on 5.10.0, firmware 2.1.0.99, first picture after 30 s. The reporter asks for pan and tilt. | The next edge build has pan and tilt for the `GW_PANOG` and the `GW_DUO` over Gwell (move, step, waypoints and home). Ask for a test on both. |
 | [#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162) | `ME_DB1` doorbell | Firmware 1.0.1.2388. The Lake session starts and two uids have sound, but there is no video. | The next edge build, which asks for H.264 (#80 needed it), with a charged battery. |
 | [#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141) | `ME_WCO3` Solar Cam Pan | Video (H.265), pan and tilt, night vision and the status light work on 5.8.0. On 5.10.0 the live view does not start in Edge, and the battery level is not reported. | The next edge build: it changes to the H.264 substream when H.265 gives no picture, and reads the battery without MQTT. Ask if a substream is on, if the page shows the H.265 hint, and if MQTT is on. |
 | [#80](https://github.com/IDisposable/docker-wyze-bridge/issues/80) | `ME_DB1` doorbell, `GW_OG2` beta, `WYZEDB3` | The `ME_DB1` streams on 5.10.0 with `lake_codec=h264`, firmware 1.0.0.1689. It plays on the camera page but not in the dashboard tile. The `GW_OG2` streams. | Does the tile play after **Play**? Then the requests: larger tiles, and the narrow view of the `ME_DB1` (the command is not known). |
@@ -91,7 +91,7 @@ From a source review of wyzeapy, ha-wyzeapi, wyze-sdk, jfarmer08/wyze-api, homeb
 
 | Item | Plan |
 |---|---|
-| Lake pan and tilt | **Done** (`internal/lake/remote.go`, from SecKatie/ha-wyzeapi#1041). Move, step and waypoints in the WebUI, REST, MQTT and ONVIF (move and stop only). Works on `HL_PAN4`, `HL_BCP` and `ME_WCO3`. |
+| Lake pan and tilt | **Done** (`internal/lake/remote.go`, from SecKatie/ha-wyzeapi#1041). Move, step, waypoints and home in the WebUI, REST, MQTT and ONVIF (move, stop and home only; home not tested). Works on `HL_PAN4`, `HL_BCP` and `ME_WCO3`. |
 | Lake source | A loopback websocket shim for go2rtc's `#format=lake`, and the Agora gateway session in the bridge, with no FFmpeg. Hardware test open. Protocol: [DOCS/LAKE_RESEARCH.md](DOCS/LAKE_RESEARCH.md). |
 | Lake resolution guard | **Done**: the bridge asks for the top resolution with each control message, every 12 s. #215 found the drop on an `HL_BCP` and measured the same change there: back in 1 to 11 s. |
 | `GW_DUO` night vision for one lens | **Done** in the gwell-proxy API (#220). The WebUI and MQTT set both lenses. |

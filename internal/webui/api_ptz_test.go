@@ -296,6 +296,19 @@ func (g *moveGwell) Step(_ context.Context, mac string, dir wyzectl.RotationDire
 	return g.err
 }
 
+func (g *moveGwell) GoToPoint(_ context.Context, mac string, info wyzeapi.CameraInfo, n int) error {
+	if n > 4 {
+		return wyzeapi.ErrNoWaypoint
+	}
+	g.calls = append(g.calls, fmt.Sprintf("%s %s point %d", mac, info.Model, n))
+	return g.err
+}
+
+func (g *moveGwell) Home(_ context.Context, mac string, info wyzeapi.CameraInfo) error {
+	g.calls = append(g.calls, fmt.Sprintf("%s %s home", mac, info.Model))
+	return g.err
+}
+
 func TestPTZ_Gwell(t *testing.T) {
 	srv, tutk := ptzServer(t, false)
 	g := &moveGwell{}
@@ -314,8 +327,10 @@ func TestPTZ_Gwell(t *testing.T) {
 		{"lite", `{"action":"move","direction":"stop"}`, 200},
 		{"duo", `{"action":"step","direction":"up"}`, 200},
 		{"duo", `{"action":"step","direction":"up","degrees":91}`, 400},
-		{"duo", `{"action":"point","point":1}`, 501},
-		{"duo", `{"action":"home"}`, 501},
+		{"duo", `{"action":"point","point":1}`, 200},
+		{"duo", `{"action":"point","point":5}`, 404},
+		{"lite", `{"action":"home"}`, 200},
+		{"lite", `{"action":"cruise","on":true}`, 501},
 		{"og", `{"action":"move","direction":"left"}`, 400},
 		{"promoted", `{"action":"move","direction":"left"}`, 501},
 	} {
@@ -323,7 +338,8 @@ func TestPTZ_Gwell(t *testing.T) {
 			t.Errorf("%s %s: %d %s, want %d", tc.cam, tc.body, w.Code, w.Body, tc.code)
 		}
 	}
-	want := []string{"AABBCCDDEEFF move 1", "AABBCCDDEEFF move 0", "AABBCCDDEEFF step 3 15"}
+	want := []string{"AABBCCDDEEFF move 1", "AABBCCDDEEFF move 0", "AABBCCDDEEFF step 3 15",
+		"AABBCCDDEEFF GW_DUO point 1", "AABBCCDDEEFF GW_PANOG home"}
 	if !slices.Equal(g.calls, want) || len(*tutk) != 0 {
 		t.Errorf("gwell %v, want %v; go2rtc %v", g.calls, want, *tutk)
 	}
@@ -342,8 +358,10 @@ func TestPTZ_Gwell(t *testing.T) {
 		if got := strings.Contains(body, `class="ptz"`); got != pad {
 			t.Errorf("%s: pad %v, want %v", cam, got, pad)
 		}
-		if strings.Contains(body, `"action":"point"`) {
-			t.Errorf("%s: waypoint buttons on a Gwell camera", cam)
+		for _, button := range []string{`"action":"point"`, "data-ptz-home"} {
+			if got := strings.Contains(body, button); got != pad {
+				t.Errorf("%s: %s %v, want %v", cam, button, got, pad)
+			}
 		}
 	}
 }

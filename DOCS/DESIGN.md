@@ -294,6 +294,8 @@ API (loopback only):
 | `GET /control/<MAC>/prowritable` | The camera's ProWritable JSON, to find more settings |
 | `POST /control/<MAC>/ptz` `{"direction":"left"}` | `{}`; 409 when the camera does not stream. `left`, `right`, `up` and `down` move until `stop` |
 | `POST /control/<MAC>/ptz` `{"direction":"left","step":3}` | The same reply. One step: 1 to 5 left and right, 1 to 3 up and down |
+| `POST /control/<MAC>/ptz` `{"point":2,"x":1200,"y":300}` | The same reply. Go to a waypoint: its number from 1 and its position |
+| `POST /control/<MAC>/resetposition` | `{}`. A `GW_DUO` turns to its end stops and back; the reply comes before the motor is done |
 
 **Pan and tilt.** A move is not a setting: it goes over the camera's video
 session, as JSON on the control KCP channel (`gwell/userdata.go`), so it
@@ -301,8 +303,17 @@ needs a stream. `ptzControl` in gwell-proxy has the session of each camera
 that streams. It sends a held move again every 200 ms until `stop`, and
 stops it after 30 s if no `stop` comes. The bridge changes degrees to a step
 size: 5, 15 and 30 degrees are 1, 3 and 5, or 1, 2 and 3 up and down. The
-bridge has no position, home or waypoints for these cameras. Not tested on a
-camera yet.
+bridge does not know the position of these cameras.
+
+**Waypoints and home.** Lake and Gwell cameras have their waypoints in the
+same cloud list (`wyzeapi.WaypointSource`, `internal/wyzeapi/waypoint.go`). A
+point is an entry of that list by its number, and home is the entry with
+`is_home`. With no home waypoint, a Lake camera and a `GW_DUO` reset their
+position. A `GW_PANOG` gives an error, because the bridge has no reset for it.
+The `GW_DUO` reset is an action, not a setting: it goes over the control
+session as a write with target type 3.
+
+Pan, tilt, waypoints and home over Gwell are not tested on a camera yet.
 
 `MODEL_OVERRIDES=<MODEL>:gwell_lenses=N` turns the control on for
 another Gwell model.
@@ -343,8 +354,7 @@ goes on. An audio change in the WebUI or MQTT starts the stream again.
 and sends the commands on it as `data_stream` actions. With no session a
 command returns `wyzectl.ErrCameraOffline`. A move runs until the stop
 command. The camera reports no position, so a step is a move of 30 ms for
-each degree, then a stop. A point is a waypoint of the Wyze app, read from
-the cloud (`internal/wyzeapi/waypoint.go`).
+each degree, then a stop. Points and home are in 4.4 ("Waypoints and home").
 
 **Late packets.** Repairs can arrive hundreds of packets late. The
 `#format=lake` client has an SRTP replay window of 4096 packets and puts
@@ -795,7 +805,7 @@ POST /api/cameras/{name}/stream   body: {"action":"start"|"stop"}; the same as M
 POST /api/cameras/{name}/power    body: {"state":"on"|"off"}; Wyze cloud power_on/power_off, then start/stop the stream; mirrored to MQTT power
 POST /api/cameras/{name}/photo    Photo to the microSD card over the TUTK session (MQTT set/take_photo); 501 for non-TUTK
 GET  /api/cameras/{name}/ptz      Current pan/tilt position
-POST /api/cameras/{name}/ptz      body: {"action":"move"|"step"|"goto"|"home"|"cruise"|"tracking"|"point",...}; cruise/tracking take "on", point takes "point" (stored cruise point, 1-based). Lake cameras: move, step, point; Gwell cameras: move, step; no GET for both
+POST /api/cameras/{name}/ptz      body: {"action":"move"|"step"|"goto"|"home"|"cruise"|"tracking"|"point",...}; cruise/tracking take "on", point takes "point" (stored cruise point, 1-based). Lake and Gwell cameras: move, step, point, home; no GET
 POST /api/cameras/{name}/reboot   Reboot the camera itself (Wyze run_action "restart"), then re-register the stream
 POST /api/cameras/{name}/pin      body: {"ip":"192.168.4.151"} — pin the LAN address (TUTK only; "" unpins); persisted by MAC
 POST /api/cameras/{name}/ignore   Drop the camera + remember its MAC (persisted; see 5.3.2)

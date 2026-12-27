@@ -63,8 +63,15 @@ func (c *Client) SetCameraControl(ctl cameraControl, sirenEnabled bool) {
 // has it.
 type lakeControl interface {
 	camcmd.Lake
-	Step(ctx context.Context, cam string, dir wyzectl.RotationDirection, deg int) error
-	GoToPoint(cam string, info wyzeapi.CameraInfo, n int) error
+	liveMover
+}
+
+// liveMover turns a camera through its live session. id is the camera name
+// for Lake and the MAC for Gwell. *lake.Remote and *gwellctl.Client have it.
+type liveMover interface {
+	Step(ctx context.Context, id string, dir wyzectl.RotationDirection, deg int) error
+	GoToPoint(ctx context.Context, id string, info wyzeapi.CameraInfo, n int) error
+	Home(ctx context.Context, id string, info wyzeapi.CameraInfo) error
 }
 
 // SetLakeControl attaches the pan/tilt and the siren of the Lake cameras.
@@ -79,8 +86,23 @@ func (c *Client) SetLakeControl(l lakeControl) {
 // move with no end would run to the travel limit.
 const liveStepDegrees = 15
 
-// applyLakeSet runs the pan/tilt commands that a Lake camera takes.
-func (c *Client) applyLakeSet(ctx context.Context, camName string, info wyzeapi.CameraInfo, property, raw string) {
+// liveMover gives the mover of a Lake or Gwell pan camera and its id there,
+// or nil.
+func (c *Client) liveMover(cam *camera.Camera, info wyzeapi.CameraInfo) (liveMover, string) {
+	if !info.IsPanCam() {
+		return nil, ""
+	}
+	if info.IsLakeStreamer() && c.lake != nil {
+		return c.lake, cam.Name()
+	}
+	if m, ok := c.gwell.(liveMover); ok && cam.UsesGwell() {
+		return m, info.MAC
+	}
+	return nil, ""
+}
+
+// applyLiveSet runs the pan/tilt commands that a Lake or Gwell camera takes.
+func (c *Client) applyLiveSet(ctx context.Context, camName string, info wyzeapi.CameraInfo, m liveMover, id, property, raw string) {
 	var err error
 	switch property {
 	case "rotary_action":
@@ -89,44 +111,24 @@ func (c *Client) applyLakeSet(ctx context.Context, camName string, info wyzeapi.
 			c.rejectPayload(camName, property, raw)
 			return
 		}
-		err = c.lake.Step(ctx, camName, dir, liveStepDegrees)
+		err = m.Step(ctx, id, dir, liveStepDegrees)
 	case "cruise_point":
 		n, convErr := strconv.Atoi(strings.TrimSpace(raw))
 		if convErr != nil || n < 1 {
 			c.rejectPayload(camName, property, raw)
 			return
 		}
-		if err = c.lake.GoToPoint(camName, info, n); err == nil {
+		if err = m.GoToPoint(ctx, id, info, n); err == nil {
 			c.publish(fmt.Sprintf("%s/%s/cruise_point", c.topic, camName), strconv.Itoa(n), true)
 		}
+	case "reset_rotation":
+		err = m.Home(ctx, id, info)
 	default:
-		c.log.Warn().Str("cam", camName).Str("property", property).Msg("a Lake camera does not take this command")
+		c.log.Warn().Str("cam", camName).Str("property", property).Msg("this camera does not take this command")
 		return
 	}
 	if err != nil {
-		c.log.Warn().Err(err).Str("cam", camName).Str("property", property).Msg("Lake pan/tilt failed")
-	}
-}
-
-// gwellMover turns a Gwell camera through its live session. *gwellctl.Client
-// has it.
-type gwellMover interface {
-	Step(ctx context.Context, mac string, dir wyzectl.RotationDirection, deg int) error
-}
-
-// applyGwellSet runs the pan/tilt command that a Gwell camera takes.
-func (c *Client) applyGwellSet(ctx context.Context, camName, mac string, m gwellMover, property, raw string) {
-	if property != "rotary_action" {
-		c.log.Warn().Str("cam", camName).Str("property", property).Msg("a Gwell camera does not take this command")
-		return
-	}
-	dir, _, ok := parseRotaryAction(raw)
-	if !ok {
-		c.rejectPayload(camName, property, raw)
-		return
-	}
-	if err := m.Step(ctx, mac, dir, liveStepDegrees); err != nil {
-		c.log.Warn().Err(err).Str("cam", camName).Str("property", property).Msg("Gwell pan/tilt failed")
+		c.log.Warn().Err(err).Str("cam", camName).Str("property", property).Msg("pan/tilt failed")
 	}
 }
 
@@ -174,12 +176,8 @@ func (c *Client) applyTutkSet(camName string, cam *camera.Camera, property, raw 
 		ctx = context.Background()
 	}
 	info := cam.GetInfo()
-	if c.lake != nil && info.IsLakeStreamer() && info.IsPanCam() {
-		c.applyLakeSet(ctx, camName, info, property, raw)
-		return
-	}
-	if m, ok := c.gwell.(gwellMover); ok && cam.UsesGwell() && info.IsPanCam() {
-		c.applyGwellSet(ctx, camName, info.MAC, m, property, raw)
+	if m, id := c.liveMover(cam, info); m != nil {
+		c.applyLiveSet(ctx, camName, info, m, id, property, raw)
 		return
 	}
 	if c.ctl == nil {

@@ -13,9 +13,9 @@ import (
 func TestParseWaypoints(t *testing.T) {
 	var list []any
 	if err := json.Unmarshal([]byte(`[
-		{"index":3,"horizontal":30,"vertical":31},
+		{"index":3,"horizontal":30,"vertical":31,"is_home":true},
 		{"index":"1","coordinate_point":"1000, 600"},
-		{"index":2,"coordinate_point":{"x":20,"y":21.7}},
+		{"index":2,"coordinate_point":{"x":20,"y":21.7},"is_home":null},
 		{"index":4,"coordinate_point":{"horizontal":"40","vertical":"41"}},
 		{"index":5,"coordinate_point":"nowhere"},
 		{"index":6,"horizontal":60},
@@ -23,9 +23,21 @@ func TestParseWaypoints(t *testing.T) {
 		"junk"]`), &list); err != nil {
 		t.Fatal(err)
 	}
-	want := []Waypoint{{1000, 600}, {20, 21}, {30, 31}, {40, 41}}
+	want := []Waypoint{{1000, 600, false}, {20, 21, false}, {30, 31, true}, {40, 41, false}}
 	if got := parseWaypoints(list); !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
+	}
+
+	src := WaypointSource(func(CameraInfo) ([]Waypoint, error) { return want, nil })
+	if n, p, err := src.Home(CameraInfo{}); n != 3 || p != want[2] || err != nil {
+		t.Errorf("home %d %v %v", n, p, err)
+	}
+	none := WaypointSource(func(CameraInfo) ([]Waypoint, error) { return want[:2], nil })
+	if n, _, err := none.Home(CameraInfo{}); n != 0 || err != nil {
+		t.Errorf("no home: %d %v", n, err)
+	}
+	if _, _, err := WaypointSource(nil).Home(CameraInfo{}); err == nil {
+		t.Error("no source gave no error")
 	}
 }
 
@@ -62,7 +74,7 @@ func TestGetWaypoints(t *testing.T) {
 		if (err != nil) != tt.fails || calls != tt.calls {
 			t.Errorf("%s: err %v after %d calls", tt.name, err, calls)
 		}
-		if !tt.fails && !slices.Equal(got, []Waypoint{{5, 6}}) {
+		if !tt.fails && !slices.Equal(got, []Waypoint{{5, 6, false}}) {
 			t.Errorf("%s: %v", tt.name, got)
 		}
 	}

@@ -146,7 +146,8 @@ property is set from the WebUI's camera controls
 
 ### Pan-cam additional topics (IsPanCam)
 
-A Lake pan camera has only `cruise_point` and `motion_tracking`.
+A Lake pan camera has only `cruise_point` and `motion_tracking`, and a Gwell
+pan camera only `cruise_point`.
 
 | Topic | Payload | HA entity type | Notes |
 |---|---|---|---|
@@ -277,12 +278,11 @@ bridge reads the flip settings and changes the direction when they are off
 (`PTZ_INVERT_<CAM>`). Positions and numeric degrees go to the camera
 unchanged.
 
-A Lake pan camera takes two of these, and only while its stream runs:
-`rotary_action` (one step of about 15 degrees) and `cruise_point` (a
-waypoint of the Wyze app).
-
-A Gwell pan camera (`GW_PANOG`, `GW_DUO`) takes only `rotary_action`, with the
-same step, and only while its stream runs.
+A Lake or Gwell pan camera takes three of these, and only while its stream
+runs: `rotary_action` (one step of about 15 degrees), `cruise_point` (a
+waypoint of the Wyze app) and `reset_rotation` (go to the home waypoint). With
+no home waypoint, a Lake camera and a `GW_DUO` reset their position, and a
+`GW_PANOG` does not move.
 
 ---
 

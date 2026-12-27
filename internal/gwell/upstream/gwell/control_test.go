@@ -89,6 +89,11 @@ func TestBuildWriteLayout(t *testing.T) {
 	if string(f[50:]) != want {
 		t.Fatalf("tail %q", f[50:])
 	}
+
+	f = buildWrite(1, 9, 0x42, 0x1234, 0xCAFE, ctlResetPosition, 1)
+	if f[38] != 3 || string(f[50:]) != "Action.resetPos.stVal\x001\x00" {
+		t.Errorf("action: target type %d, tail %q", f[38], f[50:])
+	}
 }
 
 func TestAckRequired(t *testing.T) {

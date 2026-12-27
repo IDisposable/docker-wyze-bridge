@@ -2,6 +2,7 @@ package wyzeapi
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -14,11 +15,51 @@ import (
 type Waypoint struct {
 	Horizontal int
 	Vertical   int
+	Home       bool
+}
+
+// ErrNoWaypoint is a waypoint that the camera's list does not have.
+var ErrNoWaypoint = errors.New("waypoint not saved in the Wyze app")
+
+// WaypointSource reads the waypoints of a camera. Client.GetWaypoints is one.
+type WaypointSource func(cam CameraInfo) ([]Waypoint, error)
+
+// Point is waypoint n of cam, from 1.
+func (src WaypointSource) Point(cam CameraInfo, n int) (Waypoint, error) {
+	points, err := src.list(cam)
+	if err != nil {
+		return Waypoint{}, err
+	}
+	if n < 1 || n > len(points) {
+		return Waypoint{}, fmt.Errorf("%w: %d (%d saved)", ErrNoWaypoint, n, len(points))
+	}
+	return points[n-1], nil
+}
+
+// Home is the home waypoint of cam and its number, or 0 when none is saved.
+func (src WaypointSource) Home(cam CameraInfo) (int, Waypoint, error) {
+	points, err := src.list(cam)
+	if err != nil {
+		return 0, Waypoint{}, err
+	}
+	for i, p := range points {
+		if p.Home {
+			return i + 1, p, nil
+		}
+	}
+	return 0, Waypoint{}, nil
+}
+
+func (src WaypointSource) list(cam CameraInfo) ([]Waypoint, error) {
+	if src == nil {
+		return nil, errors.New("no waypoint source")
+	}
+	return src(cam)
 }
 
 const waypointPath = "/v2/waypoint/get_list"
 
-// GetWaypoints reads the waypoints of a Lake pan camera, in the order of
+// GetWaypoints reads the waypoints of a Lake or Gwell pan camera, in the order of
 // the Wyze app. It sends the phone app's request, then the signed request
 // of the web app.
 func (c *Client) GetWaypoints(cam CameraInfo) ([]Waypoint, error) {
@@ -82,7 +123,8 @@ func parseWaypoints(list []any) []Waypoint {
 		if n := optNumber(m["index"]); n != nil {
 			index = *n
 		}
-		points = append(points, indexed{index, Waypoint{*h, *v}})
+		home, _ := m["is_home"].(bool)
+		points = append(points, indexed{index, Waypoint{*h, *v, home}})
 	}
 	slices.SortStableFunc(points, func(a, b indexed) int { return a.index - b.index })
 	out := make([]Waypoint, len(points))

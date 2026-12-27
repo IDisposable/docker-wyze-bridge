@@ -46,8 +46,12 @@ const (
 	// settings.
 	ctlLeafProWritable = "ProWritable"
 
-	// ctlTrgTypeSet is the write's target type for a setting.
-	ctlTrgTypeSet = 4
+	// The write's target type.
+	ctlTrgTypeAction = 3
+	ctlTrgTypeSet    = 4
+
+	// ctlResetPosition is the action that resets the position of a GW_DUO.
+	ctlResetPosition = "Action.resetPos.stVal"
 	// ctlErrOKApp is the success code some firmware puts in a 0xAF.
 	ctlErrOKApp = 20000
 )
@@ -78,7 +82,8 @@ func buildReadReq(routingID uint64, sqnum uint32, dst uint64, leaf string) []byt
 	return f
 }
 
-// buildWrite is the clear 0xAE that sets path to value on device dst.
+// buildWrite is the clear 0xAE that sets path, a setting or an action, to
+// value on device dst.
 // termID is the access ID of the session's token.
 //
 //	[24:32] term ID  [32:36] message ID  [36:38] 1 (dst present)
@@ -92,6 +97,9 @@ func buildWrite(routingID uint64, sqnum uint32, termID uint64, msgID uint32, dst
 	binary.LittleEndian.PutUint32(f[32:], msgID)
 	binary.LittleEndian.PutUint16(f[36:], 1)
 	f[38] = ctlTrgTypeSet
+	if strings.HasPrefix(path, "Action.") {
+		f[38] = ctlTrgTypeAction
+	}
 	f[39] = byte(len(path))
 	binary.LittleEndian.PutUint16(f[40:], uint16(len(val)))
 	binary.LittleEndian.PutUint64(f[42:], dst)

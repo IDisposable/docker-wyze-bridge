@@ -20,6 +20,8 @@ import (
 //	    move until {"direction":"stop"}, for ptzMaxHold at the most
 //	POST /control/{cam}/ptz  {"direction":"left","step":3}
 //	    one step: 1 to 5 to the left or right, 1 to 3 up or down
+//	POST /control/{cam}/ptz  {"point":2,"x":1200,"y":300}
+//	    go to a waypoint: its number from 1 and its position
 //	    200 {}; 409 when the camera does not stream
 
 // Variables so tests can shorten them.
@@ -108,15 +110,19 @@ func (c *ptzControl) stop(id string) error {
 	return c.sendLocked(id, ptzStop)
 }
 
-// step makes one step. It ends a held move first.
-func (c *ptzControl) step(id string, m ptzMove, n int) error {
+// once sends a command that ends by itself. It ends a held move first.
+func (c *ptzControl) once(id string, msg []byte) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if _, held := c.holds[id]; held {
 		delete(c.holds, id)
-		return c.sendLocked(id, ptzStop, m.step(n))
+		return c.sendLocked(id, ptzStop, msg)
 	}
-	return c.sendLocked(id, m.step(n))
+	return c.sendLocked(id, msg)
+}
+
+func ptzGoTo(point, x, y int) []byte {
+	return fmt.Appendf(nil, `{"cmd":9,"op":"move","idx":%d,"x":%d,"y":%d}`, point, x, y)
 }
 
 // hold moves the camera until stop, another move, or ptzMaxHold.
@@ -130,11 +136,10 @@ func (c *ptzControl) hold(id string, m ptzMove) error {
 	c.last++
 	hold := c.last
 	c.holds[id] = hold
+	tick, end := time.NewTicker(ptzRepeat), time.Now().Add(ptzMaxHold)
 	safe.Go(safe.Name{id, "ptz hold"}, func() {
-		tick := time.NewTicker(ptzRepeat)
 		defer tick.Stop()
-		for end := time.Now().Add(ptzMaxHold); ; {
-			now := <-tick.C
+		for now := range tick.C {
 			if !c.again(id, hold, m, now.After(end)) {
 				return
 			}
@@ -172,6 +177,9 @@ func (p *proxy) postPTZ(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Direction string `json:"direction"`
 		Step      int    `json:"step"`
+		Point     int    `json:"point"`
+		X         int    `json:"x"`
+		Y         int    `json:"y"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&req); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "bad body")
@@ -180,13 +188,18 @@ func (p *proxy) postPTZ(w http.ResponseWriter, r *http.Request) {
 	m, ok := ptzMoves[req.Direction]
 	var err error
 	switch {
+	case req.Point > 0 && req.X >= 0 && req.Y >= 0 && req.Direction == "" && req.Step == 0:
+		err = p.ptz.once(id, ptzGoTo(req.Point, req.X, req.Y))
+	case req.Point != 0:
+		writeJSONError(w, http.StatusBadRequest, "point must be 1 or more, with x and y 0 or more and no direction")
+		return
 	case req.Direction == "stop" && req.Step == 0:
 		err = p.ptz.stop(id)
 	case !ok || req.Step < 0 || req.Step > m.maxStep:
 		writeJSONError(w, http.StatusBadRequest, "direction must be left, right, up, down or stop; step 1 to 5, or 1 to 3 up and down")
 		return
 	case req.Step > 0:
-		err = p.ptz.step(id, m, req.Step)
+		err = p.ptz.once(id, m.step(req.Step))
 	default:
 		err = p.ptz.hold(id, m)
 	}

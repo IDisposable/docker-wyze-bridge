@@ -255,8 +255,9 @@ picture can take 20 s or more.
   `AUDIO_<CAM>=false` leaves it out. There is no talk-back on this path.
 - **Pan and tilt while the stream runs.** The commands go through the
   live session, so open the live view first. The camera does not report
-  its position: a step is a short turn, there is no home position, and
-  the cruise points are the waypoints saved in the Wyze app.
+  its position: a step is a short turn, and the cruise points are the
+  waypoints saved in the Wyze app. **Home** goes to the home waypoint. If
+  none is saved, the camera resets its position. Home is not tested yet.
 - **4K packet loss.** If a 4K stream breaks up, make the UDP receive
   buffer of the Docker host larger:
   `sysctl -w net.core.rmem_default=2097152 net.core.rmem_max=2097152`.
@@ -491,7 +492,7 @@ REST, all `POST /api/cameras/{name}/...`:
 | `power` | `{"state":"on"}` or `{"state":"off"}` |
 | `audio` | `{"enabled":true}` |
 | `photo` | none |
-| `ptz` | `{"action":"cruise","on":true}`, `{"action":"tracking","on":false}`, `{"action":"point","point":2}`, and the pan/tilt actions. A Lake camera takes `move`, `step` and `point`; a Gwell camera takes `move` and `step` |
+| `ptz` | `{"action":"cruise","on":true}`, `{"action":"tracking","on":false}`, `{"action":"point","point":2}`, and the pan/tilt actions. A Lake or Gwell camera takes `move`, `step`, `point` and `home` |
 | `reboot` | none |
 | `option` | `{"option":"auto_wake","value":"on"}`: `auto_wake`, `snapshot`, `audio`, `record` and `split_lenses` take `on` or `off`, `substream` takes `h264`, `sd` or `off`, `ptz_invert` takes `yes`, `no` or `follow`. An empty value is the default |
 
@@ -762,7 +763,7 @@ Each device has:
   the snapshot URI `http://HOST:1984/api/frame.jpeg?src=<camera_name>`,
 - PTZ for pan cameras on TUTK: continuous, absolute and relative moves,
   stop, home and status. Pan/tilt needs an open stream. Lake and Gwell
-  cameras have continuous moves and stop only.
+  cameras have continuous moves, stop and home only.
 
 Auth is WS-Security UsernameToken (digest or text) or HTTP Basic.
 PasswordDigest tokens must have a `Created` timestamp within five

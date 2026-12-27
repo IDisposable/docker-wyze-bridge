@@ -25,6 +25,7 @@ type fakeConn struct {
 	pending  int
 	lag      int
 	writes   []int
+	resets   int
 	noAck    bool
 	done     chan struct{}
 	closed   atomic.Bool
@@ -72,6 +73,16 @@ func (c *fakeConn) Write(ctx context.Context, tid uint64, s gwell.Setting, v int
 	}
 	c.writes = append(c.writes, v)
 	c.pending = v
+	return nil
+}
+
+func (c *fakeConn) ResetPosition(context.Context, uint64) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.noAck {
+		return gwell.ErrNoAck
+	}
+	c.resets++
 	return nil
 }
 
@@ -379,5 +390,22 @@ func TestControlHTTP(t *testing.T) {
 	}
 	if code, _ := do("GET", "/control/bad-id/prowritable", ""); code != 400 {
 		t.Fatalf("bad id: %d", code)
+	}
+}
+
+func TestResetPositionHTTP(t *testing.T) {
+	old, fresh := newFakeConn(0, 0), newFakeConn(0, 0)
+	old.noAck = true
+	o := &fakeOpener{conns: []*fakeConn{old, fresh}}
+	p := &proxy{ctl: newControlBroker(o.open), hubs: map[string]*hub{}}
+	for cam, want := range map[string]int{"cam1": 200, "missing": 404} {
+		w := httptest.NewRecorder()
+		p.routes().ServeHTTP(w, httptest.NewRequest("POST", "/control/"+cam+"/resetposition", nil))
+		if w.Code != want {
+			t.Errorf("%s: %d %s, want %d", cam, w.Code, w.Body, want)
+		}
+	}
+	if fresh.resets != 1 {
+		t.Errorf("%d resets, want 1", fresh.resets)
 	}
 }

@@ -3,13 +3,15 @@ package main
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/lake"
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
 )
 
-type fakePTZ struct{ moved []string }
+type fakePTZ struct{ moved, homed []string }
 
 func (f *fakePTZ) PTZSwap(context.Context, string) wyzectl.Swap { return wyzectl.Swap{} }
 
@@ -21,7 +23,13 @@ func (f *fakePTZ) SetPTZPosition(context.Context, string, uint8, uint16) error {
 func (f *fakePTZ) GetPTZPosition(context.Context, string) (wyzectl.PTZPosition, error) {
 	return wyzectl.PTZPosition{}, nil
 }
-func (f *fakePTZ) ResetRotation(context.Context, string) error { return nil }
+func (f *fakePTZ) ResetRotation(_ context.Context, cam string) error {
+	f.homed = append(f.homed, cam)
+	return nil
+}
+func (f *fakePTZ) Home(ctx context.Context, id string, _ wyzeapi.CameraInfo) error {
+	return f.ResetRotation(ctx, id)
+}
 
 type fakeActor struct{ actions []string }
 
@@ -34,13 +42,19 @@ func (f *fakeActor) SetProperty(string, any) error { return nil }
 
 func TestPTZRouter(t *testing.T) {
 	ctx := context.Background()
-	tutk, actor, remote := &fakePTZ{}, &fakeActor{}, lake.NewRemote(nil)
+	tutk, actor := &fakePTZ{}, &fakeActor{}
+	remote := lake.NewRemote(func(wyzeapi.CameraInfo) ([]wyzeapi.Waypoint, error) { return nil, nil })
 	defer remote.Attach("lake", actor)()
 	gwell := &fakePTZ{}
 	r := ptzRouter{
 		tutk: tutk, lake: remote, gwell: gwell,
-		isLake:   func(cam string) bool { return cam == "lake" },
-		gwellMAC: func(cam string) string { return map[string]string{"duo": "GW_DUO_AABB"}[cam] },
+		info: func(cam string) (wyzeapi.CameraInfo, bool) {
+			return map[string]wyzeapi.CameraInfo{
+				"lake": {Model: "HL_PAN4", MAC: "AABB"},
+				"duo":  {Model: "GW_DUO", MAC: "GW_DUO_AABB"},
+				"pan":  {Model: "HL_PAN2", MAC: "CCDD"},
+			}[cam], cam == "duo"
+		},
 	}
 
 	for _, cam := range []string{"lake", "pan", "duo"} {
@@ -60,7 +74,13 @@ func TestPTZRouter(t *testing.T) {
 	if _, err := r.GetPTZPosition(ctx, "duo"); !errors.Is(err, lake.ErrNoPosition) {
 		t.Errorf("GetPTZPosition = %v, want ErrNoPosition", err)
 	}
-	if err := r.ResetRotation(ctx, "pan"); err != nil {
-		t.Errorf("ResetRotation on TUTK = %v", err)
+	for _, cam := range []string{"lake", "pan", "duo"} {
+		if err := r.ResetRotation(ctx, cam); err != nil {
+			t.Errorf("home of %s: %v", cam, err)
+		}
+	}
+	if !slices.Equal(tutk.homed, []string{"pan"}) || !slices.Equal(gwell.homed, []string{"GW_DUO_AABB"}) ||
+		actor.actions[len(actor.actions)-1] != "camera-position::reset-position" {
+		t.Errorf("homed: tutk %v, gwell %v, lake %v", tutk.homed, gwell.homed, actor.actions)
 	}
 }

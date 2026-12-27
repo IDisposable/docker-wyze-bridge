@@ -1242,9 +1242,10 @@
         var home = box.querySelector('[data-ptz-home]');
         if (home) {
             home.addEventListener('click', function() {
-                posEl.textContent = 'recalibrating\u2026';
+                posEl.textContent = speedEl ? 'recalibrating\u2026' : 'going home\u2026';
                 api({ action: 'home' }).then(function() {
-                    setTimeout(refresh, 20000);
+                    if (speedEl) setTimeout(refresh, 20000);
+                    else posEl.textContent = '';
                 }).catch(showError);
             });
         }

@@ -246,6 +246,7 @@ func main() {
 	lakeRemote := lake.NewRemote(apiClient.GetWaypoints)
 	webServer := webui.NewServer(webui.Options{
 		LakeRemote: lakeRemote,
+		Waypoints:  apiClient.GetWaypoints,
 		Config:     cfg,
 		CameraMgr:  camMgr,
 		Version:    Version,
@@ -603,7 +604,7 @@ func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, 
 	mqttClient.SetCameraControl(ctl, cfg.SirenEnabled)
 	mqttClient.SetLakeControl(lakeRemote)
 	if cfg.GwellEnabled {
-		gwellCtl := gwellctl.New(cfg.GwellProxyPort())
+		gwellCtl := gwellctl.New(cfg.GwellProxyPort(), apiClient.GetWaypoints)
 		mqttClient.SetGwellControl(gwellCtl)
 		camMgr.SetGwellReconnect(gwellCtl.Reconnect)
 	}

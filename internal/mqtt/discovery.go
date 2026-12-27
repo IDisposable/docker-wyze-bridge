@@ -222,8 +222,9 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 	// TUTK-only controls require a local IOCtrl session.
 	if !cam.UsesTUTK() {
 		c.publishCloudControls(name, mac, paths, device)
-		if info.IsLakeStreamer() && info.IsPanCam() {
+		if m, _ := c.liveMover(cam, info); m != nil {
 			c.publishCruisePoint(name, mac, info.Nickname, device)
+			c.publishHome(name, mac, info.Nickname+" Go Home", device)
 		}
 		return
 	}
@@ -504,14 +505,21 @@ func (c *Client) publishPanControls(name, mac, nickname string, device map[strin
 		c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_%s/config", c.dtopic, mac, sw.suffix), cfg)
 	}
 	c.publishCruisePoint(name, mac, nickname, device)
-	reset := map[string]any{
-		"name":          nickname + " Reset Rotation",
-		"unique_id":     "wyze_" + mac + "_reset_rotation",
-		"command_topic": fmt.Sprintf("%s/%s/set/reset_rotation", c.topic, name),
-		"payload_press": "press",
-	}
-	maps.Copy(reset, avail)
-	c.publishDiscoveryConfig(fmt.Sprintf("%s/button/%s_reset_rotation/config", c.dtopic, mac), reset)
+	c.publishHome(name, mac, nickname+" Reset Rotation", device)
+}
+
+// publishHome registers the button that sends a pan camera home.
+func (c *Client) publishHome(name, mac, label string, device map[string]any) {
+	c.publishDiscoveryConfig(fmt.Sprintf("%s/button/%s_reset_rotation/config", c.dtopic, mac), map[string]any{
+		"name":                  label,
+		"unique_id":             "wyze_" + mac + "_reset_rotation",
+		"command_topic":         fmt.Sprintf("%s/%s/set/reset_rotation", c.topic, name),
+		"payload_press":         "press",
+		"availability_topic":    fmt.Sprintf("%s/%s/state", c.topic, name),
+		"payload_available":     "connected",
+		"payload_not_available": "disconnected",
+		"device":                device,
+	})
 }
 
 // publishCruisePoint registers the select for the points that the Wyze app
