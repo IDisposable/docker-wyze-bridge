@@ -153,6 +153,8 @@ property is set from the WebUI's camera controls
 | `{topic}/{cam}/siren_light` | `on` / `off` | switch | The light flashes with the siren. K10788, or `flash-at-siren` / `flash-with-siren` |
 | `{topic}/{cam}/motion_light` | `on` / `off` | switch | Motion turns the light on. `AN_RSCW`, `GW_OG2`, `HL_PAN4`, `ME_BTC`, `ME_WCO3`, `LD_CFP`: `motion-activate-light-switch`. `HL_BCP`: `motion-trigger` |
 | `{topic}/{cam}/motion_light_time` | `15` / `30` / `60` / `180` / `300` seconds | select | How long the light stays on after motion. `GW_OG2`, `HL_BCP`, `HL_CAM4B`, `HL_PAN4`, `ME_BTC`, `ME_WCO3`: `lighting-time`. `LD_CFP`: `light-on-duration` |
+| `{topic}/{cam}/ambient_light` | `on` / `off` | switch | The floodlight as a night light. `LD_CFP`: `ambient-light-switch`. `ME_WCO3`: `ambient-enabled` |
+| `{topic}/{cam}/ambient_brightness` | 1 to 100 | number | `LD_CFP`: `ambient-light-brightness`. `ME_WCO3`: `ambient-brightness` |
 | `{topic}/{cam}/light_for` | 1 to 900 seconds | none | The last `set/light_for`. The bridge cannot read it from the camera |
 | `{topic}/{cam}/bulb`, `bulb_brightness`, `bulb_temperature`, `bulb_color` | `on` / `off`, 1 to 100, 2700 to 6500 K, `#rrggbb` | one light | The lamp of `HL_BCP` and `HL_BC2` |
 | `{topic}/{cam}/speaker_volume` | 0 to 100 | number | Devicemgmt models: `camera` `volume` |
@@ -209,7 +211,7 @@ A Lake pan camera and `GW_PANOG` have all but `cruise_points`, and `GW_DUO` only
 | `spotlight_brightness` | integer 1 to 100 | `HL_CFL2` and `HL_BC`: local K10790. `HL_CAM4`: cloud `P1067` |
 | `siren_light` | `on` / `off` | `HL_CFL2` and `HL_BC`: local K10790 |
 | `light_for` | integer 1 to 900 | Cloud, `AN_RSCW`, `HL_PAN4` and `ME_WCO3`: turn the spotlight on for this number of seconds |
-| `warning_sound`, `warning_tone`, `warning_interval`, `motion_light`, `motion_light_time`, `bulb`, `bulb_brightness`, `bulb_temperature`, `bulb_color`, `speaker_volume`, `power_saving` | as on the state topic | Cloud, devicemgmt models only |
+| `warning_sound`, `warning_tone`, `warning_interval`, `motion_light`, `motion_light_time`, `ambient_light`, `ambient_brightness`, `bulb`, `bulb_brightness`, `bulb_temperature`, `bulb_color`, `speaker_volume`, `power_saving` | as on the state topic | Cloud, devicemgmt models only |
 
 `internal/camcmd` sends each setting. Local goes through the go2rtc
 fork's `/api/wyze/*` control endpoints and needs a TUTK camera with a

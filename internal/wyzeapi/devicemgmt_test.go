@@ -170,7 +170,7 @@ func TestGetDeviceSettings(t *testing.T) {
 		t.Errorf("settings %s, want %s", compactJSON(t, got), want)
 	}
 	want := `[{"name":"battery","properties":["power-saving"]},{"name":"camera","properties":["infrared-mode","logo-watermark","night-shot","night-shot-condition","rotate-angle","sound-collection-on","time-watermark","wdr"]},` +
-		`{"name":"camera-pnt","properties":["scan","tracking-ai"]},{"name":"camera-position","properties":["moving-speed"]},{"name":"indicator-light","properties":["mode"]},{"name":"motion-detection","properties":["motion-tag","motion-warning-interval","motion-warning-sound","motion-warning-switch","sensitivity-motion"]},` +
+		`{"name":"camera-pnt","properties":["scan","tracking-ai"]},{"name":"camera-position","properties":["moving-speed"]},{"name":"floodlight","properties":["ambient-brightness","ambient-enabled"]},{"name":"indicator-light","properties":["mode"]},{"name":"motion-detection","properties":["motion-tag","motion-warning-interval","motion-warning-sound","motion-warning-switch","sensitivity-motion"]},` +
 		`{"name":"sound-detection","properties":["on","sensitivity"]},{"name":"spotlight","properties":["brightness","flash-at-siren","lighting-time","motion-activate-light-switch"]}]`
 	if got := compactJSON(t, s.body["capabilities"]); got != want {
 		t.Errorf("groups %s\nwant %s", got, want)
@@ -204,6 +204,18 @@ func TestSetDeviceSettingForms(t *testing.T) {
 			t.Errorf("%s: sent %s, want [%s]", tt.name, got, tt.want)
 		}
 	}
+	// The names are the model's own.
+	for model, want := range map[string]string{
+		"LD_CFP":  `{"name":"floodlight","properties":[{"prop":"ambient-light-switch","value":true}]}`,
+		"ME_WCO3": `{"name":"floodlight","properties":[{"prop":"ambient-enabled","value":true}]}`,
+	} {
+		if err := c.SetDeviceSetting(CameraInfo{Model: model}, "ambient_light", "on"); err != nil {
+			t.Errorf("%s: %v", model, err)
+		}
+		if got := compactJSON(t, s.body["capabilities"]); got != "["+want+"]" {
+			t.Errorf("%s: sent %s, want [%s]", model, got, want)
+		}
+	}
 	calls := s.calls
 	for name, value := range map[string]string{"rotate": "90", "motion_sensitivity": "high", "bulb_color": "red", "warning_interval": "2"} {
 		if err := c.SetDeviceSetting(CameraInfo{Model: "HL_BCP"}, name, value); err == nil {
@@ -221,6 +233,8 @@ func TestSetDeviceSettingForms(t *testing.T) {
 func TestModelSettings(t *testing.T) {
 	warned := []string{"GW_GC1", "GW_GC2", "GW_OG2", "GW_PANOG", "GW_WBDC", "HL_BC2", "HL_BCP", "HL_CAM4B", "HL_PAN4", "LD_CFP", "ME_BTC", "ME_DB1", "ME_WCO3"}
 	for name, models := range map[string][]string{
+		"ambient_light":        {"LD_CFP", "ME_WCO3"},
+		"ambient_brightness":   {"LD_CFP", "ME_WCO3"},
 		"warning_tone":         warned,
 		"warning_interval":     warned,
 		"warning_sound":        slices.Concat([]string{"GW_DBD", "GW_DUO"}, warned),

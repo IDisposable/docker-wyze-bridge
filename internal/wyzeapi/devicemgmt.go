@@ -54,10 +54,10 @@ func floodlight(iid int) capability { return capability{"floodlight", iid} }
 // deviceMgmtModels are the cameras on the devicemgmt service. An iid is
 // the model's own.
 var deviceMgmtModels = map[string]deviceMgmtSpec{
-	"LD_CFP":  {device: 1, camera: 2, light: floodlight(4), siren: 7, card: cardSpace, settings: newSettings(ledOn, rotation, warnings, settingSet{"siren_light": {group: "floodlight", prop: "flash-with-siren"}}, motionLight("floodlight", "motion-activate-light-switch", "light-on-duration"))},
+	"LD_CFP":  {device: 1, camera: 2, light: floodlight(4), siren: 7, card: cardSpace, settings: newSettings(ledOn, rotation, warnings, settingSet{"siren_light": {group: "floodlight", prop: "flash-with-siren"}}, motionLight("floodlight", "motion-activate-light-switch", "light-on-duration"), ambientLight("ambient-light-switch", "ambient-light-brightness"))},
 	"AN_RSCW": {device: 1, camera: 2, light: spotlight(5), siren: 4, battery: 7, card: cardSpace, settings: baseSettings(ledMode, irLights, wdr, lightBrightness("spotlight"), lightFor, settingSet{"motion_light": {group: "spotlight", prop: "motion-activate-light-switch"}})},
 	"ME_WCO3": {device: 13, camera: 3, light: spotlight(21), lightBool: true, siren: 18, battery: 2, card: cardSpace | cardStatus,
-		settings: newSettings(ledMode, irLights, nightTrigger, wdr, rotation, warnings, powerSaving, aiTrack, panScan, panSpeed("camera-position"), lightSettings("spotlight", "flash-at-siren"), lightFor, motionLight("spotlight", "motion-activate-light-switch", "lighting-time"), soundAlarm, soundSensitivity("sound-detection", "sensitivity"))},
+		settings: newSettings(ledMode, irLights, nightTrigger, wdr, rotation, warnings, powerSaving, aiTrack, panScan, panSpeed("camera-position"), lightSettings("spotlight", "flash-at-siren"), lightFor, motionLight("spotlight", "motion-activate-light-switch", "lighting-time"), ambientLight("ambient-enabled", "ambient-brightness"), soundAlarm, soundSensitivity("sound-detection", "sensitivity"))},
 	"ME_DB1": {device: 3, noPower: true, camera: 1, siren: 9, battery: 4, card: cardSpace | cardStatus, settings: newSettings(ledMode, irLights, wdr, warnings, powerSaving, volume)},
 	"ME_BTC": {device: 8, camera: 3, light: spotlight(12), lightBool: true, battery: 2, card: cardStatus,
 		settings: newSettings(ledMode, irLights, rotation, warnings, lightSettings("spotlight", "flash-at-siren"), motionLight("spotlight", "motion-activate-light-switch", "lighting-time"))},

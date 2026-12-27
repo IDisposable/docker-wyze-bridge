@@ -47,6 +47,9 @@ Edge builds are numbered `5.11.0-edgeYYYYMMDDHHMM`.
 	seconds to 5 minutes. The V4 Lite has only the time. On the Pan v4, Solar Cam
 	Pan and Battery Cam Pro, **Light on for** turns the spotlight on for a number
 	of seconds (MQTT `set/light_for`). Not tested on a real camera yet.
+- **Ambient light**: a switch and the brightness for the Floodlight Pro and the
+	Solar Cam Pan. We do not know if each Solar Cam Pan has it; one that does not
+	gives an error. Not tested on a real camera yet.
 - **Warning sound at motion**: a switch, the type (voice or tone) and the
 	interval (10 seconds, 30 seconds, 1 minute or once) for the Lake cameras, the
 	Floodlight Pro, OG, OG 3X, OG v2, Window Bird Cam and Cam Pan Lite. The Cam

@@ -203,6 +203,14 @@ func motionLightTime(group, seconds string) settingSet {
 	return settingSet{"motion_light_time": {group: group, prop: seconds, form: formNumber}}
 }
 
+// ambientLight is the floodlight as a night light, with its own brightness.
+func ambientLight(on, brightness string) settingSet {
+	return settingSet{
+		"ambient_light":      {group: "floodlight", prop: on},
+		"ambient_brightness": {group: "floodlight", prop: brightness, form: formNumber},
+	}
+}
+
 // panSpeed is the speed of the motor, 1 to 3.
 func panSpeed(group string) settingSet {
 	return settingSet{"pan_speed": {group: group, prop: "moving-speed", form: formNumber}}
