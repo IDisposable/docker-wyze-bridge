@@ -41,6 +41,12 @@ Edge builds are numbered `5.11.0-edgeYYYYMMDDHHMM`.
 	sensitivity. Not tested on a real camera yet. A setting that the camera does
 	not have gives an error. To turn them off, set `gwell_lenses` to 0 for the
 	model in **Model Overrides**.
+- **Light on at motion**: the Pan v4, Bulb Cam Pan, Solar Cam Pan, Battery Cam
+	Solar, Floodlight Pro, OG v2 and Battery Cam Pro have a **Light on at motion**
+	switch, and all but the Battery Cam Pro a **Light time at motion** from 15
+	seconds to 5 minutes. The V4 Lite has only the time. On the Pan v4, Solar Cam
+	Pan and Battery Cam Pro, **Light on for** turns the spotlight on for a number
+	of seconds (MQTT `set/light_for`). Not tested on a real camera yet.
 - **Faster start of a Gwell camera**
 	([#218](https://github.com/IDisposable/docker-wyze-bridge/issues/218)):
 	an OG, Pan Duo or other Gwell camera on your network can start about

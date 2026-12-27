@@ -171,7 +171,7 @@ func TestGetDeviceSettings(t *testing.T) {
 	}
 	want := `[{"name":"battery","properties":["power-saving"]},{"name":"camera","properties":["infrared-mode","logo-watermark","night-shot","night-shot-condition","rotate-angle","sound-collection-on","time-watermark","wdr"]},` +
 		`{"name":"camera-pnt","properties":["scan","tracking-ai"]},{"name":"camera-position","properties":["moving-speed"]},{"name":"indicator-light","properties":["mode"]},{"name":"motion-detection","properties":["motion-tag","sensitivity-motion"]},` +
-		`{"name":"sound-detection","properties":["on","sensitivity"]},{"name":"spotlight","properties":["brightness","flash-at-siren"]}]`
+		`{"name":"sound-detection","properties":["on","sensitivity"]},{"name":"spotlight","properties":["brightness","flash-at-siren","lighting-time","motion-activate-light-switch"]}]`
 	if got := compactJSON(t, s.body["capabilities"]); got != want {
 		t.Errorf("groups %s\nwant %s", got, want)
 	}
@@ -187,8 +187,14 @@ func TestSetDeviceSettingForms(t *testing.T) {
 		{"time_watermark", "off", `{"name":"camera","properties":[{"prop":"time-watermark","value":false}]}`},
 		{"motion_sensitivity", "40", `{"name":"motion-detection","properties":[{"prop":"sensitivity-motion","value":40}]}`},
 		{"bulb_color", "#ff8000", `{"name":"bulb","properties":[{"prop":"light-mode","value":"color"},{"prop":"color","value":"0xFF8000"}]}`},
+		{"motion_light_time", "180", `{"name":"floodlight","properties":[{"prop":"lighting-time","value":180}]}`},
+		{"light_for", "90", `{"functions":[{"in":{"secs":90},"name":"turn-on-for"}],"name":"spotlight"}`},
 	} {
-		if err := c.SetDeviceSetting(CameraInfo{Model: "HL_BCP"}, tt.name, tt.value); err != nil {
+		model := "HL_BCP"
+		if tt.name == "light_for" {
+			model = "HL_PAN4"
+		}
+		if err := c.SetDeviceSetting(CameraInfo{Model: model}, tt.name, tt.value); err != nil {
 			t.Errorf("%s: %v", tt.name, err)
 			continue
 		}
@@ -219,6 +225,9 @@ func TestModelSettings(t *testing.T) {
 		"spotlight_brightness": {"AN_RSCW", "GW_GC1", "GW_OG2", "HL_BC2", "HL_BCP", "HL_CAM4B", "HL_PAN4", "ME_BTC", "ME_WCO3"},
 		"pan_cruise":           {"GW_PANOG", "HL_BCP", "HL_PAN4", "ME_WCO3"},
 		"pan_speed":            {"GW_PANOG", "HL_BCP", "HL_PAN4", "ME_WCO3"},
+		"motion_light":         {"AN_RSCW", "GW_OG2", "HL_BCP", "HL_PAN4", "LD_CFP", "ME_BTC", "ME_WCO3"},
+		"motion_light_time":    {"GW_OG2", "HL_BCP", "HL_CAM4B", "HL_PAN4", "LD_CFP", "ME_BTC", "ME_WCO3"},
+		"light_for":            {"AN_RSCW", "HL_PAN4", "ME_WCO3"},
 		"sound_detection":      {"HL_PAN4", "ME_WCO3"},
 		"sound_sensitivity":    {"GW_OG2", "GW_WBDC", "HL_BCP", "HL_PAN4", "ME_WCO3"},
 	} {

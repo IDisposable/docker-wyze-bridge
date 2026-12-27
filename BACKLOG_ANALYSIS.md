@@ -102,7 +102,7 @@ They are devicemgmt properties, except in row 9.
 
 | Order | Setting | Models | Work |
 |---|---|---|---|
-| 7 | Light on at motion, and light on for a number of seconds | `HL_PAN4`, `ME_WCO3`, `AN_RSCW`, `HL_CAM4`, `LD_CFP` | Medium. The names are different on each family |
+| 7 | Light on at motion, and light on for a number of seconds | `HL_CAM4` | Medium. The other models have it. First find if the devicemgmt service takes commands for a V4 |
 | 8 | Warning sound at motion: on or off, tone and interval | Lake and `GW_` models, `HL_CAM4`, `HL_BC`, `HL_CFL2` | Medium |
 | 9 | Garage door cover in Home Assistant | V3, V3 Pro and V4 with the `HL_CGDC` | Medium. `garage_door_trigger`, state on `P1056` or `P1301`. It moves a door, so it needs a confirmation in the WebUI |
 | 10 | Doorbell quick reply and chime ring | `ME_DB1`, `GW_DBD`, `HL_DB2`, `WYZEDB3`; the chime also on other models | Medium. The numbers of the voices and tones are not known |

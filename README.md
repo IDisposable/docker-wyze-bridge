@@ -447,6 +447,8 @@ entities:
 | Spotlight | A camera with its own light or a light accessory, not the garage door controller | TUTK or the Lake session first, then the Wyze cloud |
 | Spotlight brightness | The V4, Floodlight v2, Bulb Cam, Battery Cam Pro, OG, OG v2, and the Lake cameras with a light | TUTK, or the Wyze cloud |
 | Flash with the siren | Floodlight v2, Bulb Cam, Floodlight Pro, OG v2, and the Lake cameras with a light | TUTK, or the Wyze cloud |
+| Light on at motion, and how long (15 seconds to 5 minutes) | Pan v4, Bulb Cam Pan, Solar Cam Pan, Battery Cam Solar, Floodlight Pro and OG v2. The Battery Cam Pro has no time, and the V4 Lite has only the time | Wyze cloud |
+| Light on for a number of seconds | Pan v4, Solar Cam Pan, Battery Cam Pro | Wyze cloud |
 | Bulb, with brightness, white and color | Bulb Cam Pan and Bulb Cam 2 | Wyze cloud |
 | Speaker volume | Battery Video Doorbell, Bulb Cam 2, Window Bird Cam | Wyze cloud |
 | Power saving | Battery Video Doorbell, Solar Cam Pan | Wyze cloud |

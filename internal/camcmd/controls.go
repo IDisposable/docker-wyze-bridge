@@ -76,7 +76,8 @@ type Control struct {
 	Unit                   string
 	Color                  bool // #rrggbb
 	// Icon is for the Home Assistant entity of a setting that needs no
-	// special entity; "" is one that the mqtt package builds itself.
+	// special entity; "" is one that the mqtt package builds itself, or that
+	// has none.
 	Icon string
 	// Reported: only a TUTK camera that reports the setting has it.
 	Reported bool
@@ -88,6 +89,10 @@ func (c Control) Switch() bool {
 }
 
 var onOffOptions = []Option{{Value: "on", Label: "On"}, {Value: "off", Label: "Off"}}
+
+// lightTimes are the seconds that each camera with motion_light_time takes.
+var lightTimes = []Option{{Value: "15", Label: "15 s"}, {Value: "30", Label: "30 s"}, {Value: "60", Label: "1 min"},
+	{Value: "180", Label: "3 min"}, {Value: "300", Label: "5 min"}}
 
 // motionLevels is the highest motion_level. The camera counts from 0, the
 // highest, down to the lowest.
@@ -129,6 +134,9 @@ var Controls = []Control{
 	{Property: "spotlight", Label: "Spotlight", Group: Light, Options: onOffOptions},
 	{Property: "spotlight_brightness", Label: "Spotlight brightness", Group: Light, Min: 1, Max: 100, Unit: "%", Icon: "mdi:brightness-6"},
 	{Property: "siren_light", Label: "Flash with the siren", Group: Light, Options: onOffOptions, Icon: "mdi:alarm-light"},
+	{Property: "motion_light", Label: "Light on at motion", Group: Light, Options: onOffOptions, Icon: "mdi:motion-sensor"},
+	{Property: "motion_light_time", Label: "Light time at motion", Group: Light, Options: lightTimes, Icon: "mdi:timer-outline"},
+	{Property: "light_for", Label: "Light on for", Group: Light, Min: 1, Max: 900, Unit: "s"},
 	{Property: "bulb", Label: "Bulb", Group: Light, Options: onOffOptions},
 	{Property: "bulb_brightness", Label: "Bulb brightness", Group: Light, Min: 1, Max: 100, Unit: "%"},
 	{Property: "bulb_temperature", Label: "Bulb white", Group: Light, Min: 2700, Max: 6500, Step: 100, Unit: "K"},
@@ -197,6 +205,10 @@ func init() {
 		"bulb_color":       {parse: parseColor},
 		"speaker_volume":   {parse: parseNumber(0, 100)},
 		"power_saving":     {parse: parseWord},
+
+		"motion_light":      {parse: parseWord},
+		"motion_light_time": {parse: parseOption(lightTimes)},
+		"light_for":         {parse: parseNumber(1, 900)},
 	} {
 		settings[name] = spec
 	}
@@ -236,6 +248,14 @@ func newAlarms(model string) bool {
 func integratedLight(model string) bool { return model == "HL_CFL2" || model == "HL_BC" }
 
 func panModels(model string) bool { return wyzeapi.CameraInfo{Model: model}.IsPanCam() }
+
+// parseOption takes the value of one of options.
+func parseOption(options []Option) func(string) (value, bool) {
+	return func(raw string) (value, bool) {
+		word := strings.ToLower(strings.TrimSpace(raw))
+		return value{publish: word}, slices.ContainsFunc(options, func(o Option) bool { return o.Value == word })
+	}
+}
 
 var colorPattern = regexp.MustCompile(`^#[0-9a-f]{6}$`)
 

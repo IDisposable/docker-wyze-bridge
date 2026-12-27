@@ -25,6 +25,9 @@ type cloudSetting struct {
 	// with is written in the same request, to select the mode that uses the
 	// value.
 	with map[string]any
+	// function is run with the value as its argument prop. The service has no
+	// value to read for it.
+	function string
 }
 
 // encode returns the value for the service; ok is false for one that the
@@ -150,6 +153,9 @@ var (
 
 	panScan = settingSet{"pan_cruise": {group: "camera-pnt", prop: "scan"}}
 
+	// lightFor turns the spotlight on for a number of seconds.
+	lightFor = settingSet{"light_for": {group: "spotlight", prop: "secs", form: formNumber, function: "turn-on-for"}}
+
 	bulb = settingSet{
 		"bulb":             {group: "bulb", prop: "on"},
 		"bulb_brightness":  {group: "bulb", prop: "brightness", form: formNumber},
@@ -165,6 +171,16 @@ func lightSettings(group, flash string) settingSet {
 
 func lightBrightness(group string) settingSet {
 	return settingSet{"spotlight_brightness": {group: group, prop: "brightness", form: formNumber}}
+}
+
+// motionLight is the light that motion turns on: its switch, and the seconds
+// that it stays on.
+func motionLight(group, on, seconds string) settingSet {
+	return mergeSettings(settingSet{"motion_light": {group: group, prop: on}}, motionLightTime(group, seconds))
+}
+
+func motionLightTime(group, seconds string) settingSet {
+	return settingSet{"motion_light_time": {group: group, prop: seconds, form: formNumber}}
 }
 
 // panSpeed is the speed of the motor, 1 to 3.
@@ -201,6 +217,12 @@ func (c *Client) SetDeviceSetting(cam CameraInfo, name, value string) error {
 	if !ok {
 		return errBadSetting(name, value)
 	}
+	if set.function != "" {
+		return c.deviceMgmtRun(cam, map[string]any{
+			"name":      set.group,
+			"functions": []any{map[string]any{"name": set.function, "in": map[string]any{set.prop: v}}},
+		})
+	}
 	props := []any{}
 	for _, prop := range slices.Sorted(maps.Keys(set.with)) {
 		props = append(props, map[string]any{"prop": prop, "value": set.with[prop]})
@@ -218,7 +240,9 @@ func (c *Client) GetDeviceSettings(cam CameraInfo) (map[string]string, error) {
 	}
 	var props []deviceProp
 	for _, set := range settings {
-		props = append(props, deviceProp{set.group, set.prop})
+		if set.function == "" {
+			props = append(props, deviceProp{set.group, set.prop})
+		}
 	}
 	values, err := c.readProps(cam, props, nil)
 	if err != nil {
