@@ -4,13 +4,16 @@ How to build, run, and test wyze-bridge.
 
 ## Recommended: VS Code Dev Container
 
-The easiest way to develop is with the included devcontainer. It provides Go, go2rtc, and all tools pre-installed in a Linux environment.
+The easiest way to develop is with the included devcontainer.
+It provides Go, go2rtc, and all tools pre-installed in a Linux environment.
 
 ### Setup
 
-1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and the [Dev Containers](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers) VS Code extension
+1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and the [Dev
+   Containers](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers) VS Code extension
 2. Copy `.env.dev.example` to `.env.dev` and fill in your Wyze credentials
-3. Open the repo in VS Code, then **Reopen in Container** when prompted (or Ctrl+Shift+P → "Dev Containers: Reopen in Container")
+3. Open the repo in VS Code, then **Reopen in Container** when prompted (or Ctrl+Shift+P → "Dev Containers: Reopen in
+   Container")
 4. The container builds with Go 1.27.5, go2rtc, gopls, and golangci-lint pre-installed
 
 The devcontainer builds go2rtc from the `edge` branch of
@@ -19,9 +22,14 @@ container to pick up changes to that branch.
 
 ### Network requirements
 
-The devcontainer uses `--network=host` because TUTK P2P (the protocol go2rtc uses to reach cameras) can't traverse Docker's default bridge network — UDP discovery times out. On WSL2 + Docker Desktop this works transparently; the container shares the WSL2 VM's network namespace. If you're on Docker Desktop Mac/Windows without WSL, host networking isn't supported the same way — you'll need to run the bridge natively instead.
+The devcontainer uses `--network=host` because TUTK P2P (the protocol go2rtc uses to reach cameras) can't traverse
+Docker's default bridge network — UDP discovery times out.
+On WSL2 + Docker Desktop this works transparently; the container shares the WSL2 VM's network namespace.
+If you're on Docker Desktop Mac/Windows without WSL, host networking isn't supported the same way — you'll need to run
+the bridge natively instead.
 
-You can tell it's working when the logs show `wyze: dial wyze://...` followed by `camera connected successfully` within a few seconds. A **discovery timeout** error means UDP isn't reaching the cameras.
+You can tell it's working when the logs show `wyze: dial wyze://...` followed by `camera connected successfully` within
+a few seconds. A **discovery timeout** error means UDP isn't reaching the cameras.
 
 ### Run inside the devcontainer
 
@@ -38,12 +46,19 @@ If you prefer developing outside a container, you need:
 
 - **Go 1.27.5+** — [go.dev/dl](https://go.dev/dl/)
 - **go2rtc binary** — handles the actual camera streaming
-- **Wyze account** with API credentials from [developer-api-console.wyze.com](https://developer-api-console.wyze.com/#/apikey/view)
+- **Wyze account** with API credentials from
+  [developer-api-console.wyze.com](https://developer-api-console.wyze.com/#/apikey/view)
 - Cameras on the **same LAN** as your dev machine
 
 ### 1. Get go2rtc
 
-`cycle.sh` builds the head of [IDisposable/go2rtc](https://github.com/IDisposable/go2rtc)'s `edge` branch and writes `./go2rtc`, rebuilding when the branch moves. Set `GO2RTC_REPO` / `GO2RTC_REF` to build something else. The bridge finds that file automatically. The PTZ pad and MQTT pan, spotlight, photo, and siren commands need this fork. Upstream AlexxIT go2rtc can still stream. Those commands then return "endpoint not found".
+`cycle.sh` builds the head of [IDisposable/go2rtc](https://github.com/IDisposable/go2rtc)'s `edge` branch and writes
+`./go2rtc`, rebuilding when the branch moves.
+Set `GO2RTC_REPO` / `GO2RTC_REF` to build something else.
+The bridge finds that file automatically.
+The PTZ pad and MQTT pan, spotlight, photo, and siren commands need this fork.
+Upstream AlexxIT go2rtc can still stream.
+Those commands then return "endpoint not found".
 
 ### 2. Create your env file
 
@@ -63,9 +78,11 @@ cp .env.dev.example .env.dev
 
 #### Optional: WYZE_TOTP_KEY (for accounts with 2FA)
 
-If your Wyze account has two-factor authentication enabled, the bridge needs the TOTP secret to generate login codes automatically. This is the base32-encoded seed your authenticator app uses — not the 6-digit code itself.
+If your Wyze account has two-factor authentication enabled, the bridge needs the TOTP secret to generate login codes
+automatically. This is the base32-encoded seed your authenticator app uses — not the 6-digit code itself.
 
-To get it: go to your Wyze account's 2FA setup and choose "can't scan QR code" to reveal the raw secret (looks like `JBSWY3DPEHPK3PXP`). Set it in `.env.dev`:
+To get it: go to your Wyze account's 2FA setup and choose "can't scan QR code" to reveal the raw secret (looks like
+`JBSWY3DPEHPK3PXP`). Set it in `.env.dev`:
 
 ```
 WYZE_TOTP_KEY=JBSWY3DPEHPK3PXP
@@ -161,7 +178,8 @@ When running from a terminal, logs are human-readable (colored, timestamped). In
 
 ### Inspecting the Wyze API response
 
-Set `LOG_LEVEL=debug` to see every device discovered from the Wyze API, including devices that are skipped (wrong product_type, missing P2P params). This is useful for diagnosing why a camera doesn't appear.
+Set `LOG_LEVEL=debug` to see every device discovered from the Wyze API, including devices that are skipped (wrong
+product_type, missing P2P params). This is useful for diagnosing why a camera doesn't appear.
 
 ### go2rtc native UI
 

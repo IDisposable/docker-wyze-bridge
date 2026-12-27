@@ -419,11 +419,11 @@ bridge saves a change at once and does not restart:
 | A camera for each lens | Cam Pan Duo | `SPLIT_LENSES_<CAM>` |
 | Invert pan and tilt | TUTK pan cameras | `PTZ_INVERT_<CAM>` |
 
-A choice on this tab wins over the environment variable or the add-on
-option. **Default** goes back to it, and its label shows the value that it
-gives. The Audio buttons below the video and the MQTT `audio` switch save
-the same choice. The choices stay with the camera when its name changes. With an external go2rtc, the tab does not have the
-recording, substream and lens settings.
+A choice on this tab wins over the environment variable or the add-on option.
+**Default** goes back to it, and its label shows the value that it gives.
+The Audio buttons below the video and the MQTT `audio` switch save the same choice.
+The choices stay with the camera when its name changes.
+With an external go2rtc, the tab does not have the recording, substream and lens settings.
 
 There is a control on the other tabs for each MQTT command. A control shows only for a
 camera that can take it, with the same rules as the MQTT discovery
@@ -777,11 +777,11 @@ such as UniFi Protect that do not send it to RTSP on their own.
 
 #### UniFi Protect
 
-**Protect takes one camera from each IP address.** It knows a camera by the
-network MAC address of its IP address, not by the MAC or serial number that the
-ONVIF device gives. A second device on the bridge's address, also on another
-port, replaces the first one in Protect. We
-[reported this to Ubiquiti](https://community.ui.com/questions/Protect-treats-all-ONVIF-cameras-at-one-IP-address-as-one-camera-and-overwrites-the-adopted-one/71677934-e655-4907-a34e-eab0e2e2c9e0).
+**Protect takes one camera from each IP address.** It knows a camera by the network MAC address of its IP address, not
+by the MAC or serial number that the ONVIF device gives.
+A second device on the bridge's address, also on another port, replaces the first one in Protect.
+We [reported this to
+Ubiquiti](https://community.ui.com/questions/Protect-treats-all-ONVIF-cameras-at-one-IP-address-as-one-camera-and-overwrites-the-adopted-one/71677934-e655-4907-a34e-eab0e2e2c9e0).
 
 **Do not adopt a camera from Protect's list of found cameras.** All the devices
 of the bridge have one address there, and Protect then changes between them:
@@ -1417,10 +1417,15 @@ warning to the log. The registry feeds three surfaces:
 
 Current categories that report:
 
-- **`auth`** — Wyze API login or token refresh failed (bad credentials, MFA without a configured `WYZE_TOTP_KEY`, Wyze cloud down). The bridge waits between failed logins (30 s, doubled to 15 min; the time Wyze gives for a rate limit). Cleared automatically when the next attempt succeeds. A restart of the bridge ends the wait.
-- **`config`** — invalid `RECORD_PATH` / `RECORD_FILE_NAME` template (missing strftime tokens), malformed `RECORD_CMD` override, etc.
+- **`auth`** — Wyze API login or token refresh failed (bad credentials, MFA without a configured `WYZE_TOTP_KEY`, Wyze
+  cloud down). The bridge waits between failed logins (30 s, doubled to 15 min; the time Wyze gives for a rate limit).
+  Cleared automatically when the next attempt succeeds.
+  A restart of the bridge ends the wait.
+- **`config`** — invalid `RECORD_PATH` / `RECORD_FILE_NAME` template (missing strftime tokens), malformed `RECORD_CMD`
+  override, etc.
 - **`record_cmd/<cam>`** — a per-camera `RECORD_CMD` template failed to parse; bridge fell back to the built-in argv.
-- **`camera/chronic/<cam>`** — a camera has failed to connect ≥10 consecutive times (stuck in error state behind a 5-minute backoff). Cleared when that camera next reaches `streaming`.
+- **`camera/chronic/<cam>`** — a camera has failed to connect ≥10 consecutive times (stuck in error state behind a
+  5-minute backoff). Cleared when that camera next reaches `streaming`.
 
 Each entry includes enough context to act: the camera name, the
 specific setting at fault, and (where available) a hint about what
@@ -1500,8 +1505,9 @@ This fork builds on work from several upstream projects:
 - `wlatic/hacky-wyze-gwell`
 - `idisposable/docker-wyze-bridge`
 
-The `go2rtc` sidecar is [github.com/IDisposable/go2rtc](https://github.com/IDisposable/go2rtc), a fork of AlexxIT/go2rtc. Both are MIT.
-The `gwell` sidecar uses a vendored copy of the Go protocol packages from [github.com/wlatic/hacky-wyze-gwell](https://github.com/wlatic/hacky-wyze-gwell), which is licensed under MIT.
+The `go2rtc` sidecar is [github.com/IDisposable/go2rtc](https://github.com/IDisposable/go2rtc), a fork of
+AlexxIT/go2rtc. Both are MIT. The `gwell` sidecar uses a vendored copy of the Go protocol packages from
+[github.com/wlatic/hacky-wyze-gwell](https://github.com/wlatic/hacky-wyze-gwell), which is licensed under MIT.
 
  See [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
 

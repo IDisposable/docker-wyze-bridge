@@ -5,7 +5,8 @@
 - Docker installed on a machine on the **same LAN as your doorbell**
 - Your Wyze account email and password
 - Your Wyze API ID and API Key (from https://developer-api.wyze.com)
-- Your camera's local IP address (check your router's DHCP table — look for the device named something like "WyzeCam" with MAC starting in the Wyze OUI range)
+- Your camera's local IP address (check your router's DHCP table — look for the device named something like "WyzeCam"
+  with MAC starting in the Wyze OUI range)
 - About 10 minutes
 
 ---
@@ -41,7 +42,8 @@ wyze:
   alexxit/go2rtc:latest
 ```
 
-**Important: `--network host` is required.** go2rtc uses UDP broadcast to reach cameras on your LAN. Without host networking, it cannot see the cameras.
+**Important: `--network host` is required.** go2rtc uses UDP broadcast to reach cameras on your LAN.
+Without host networking, it cannot see the cameras.
 
 Leave this terminal running.
 
@@ -69,9 +71,12 @@ Back on the main go2rtc page at `http://localhost:1984`:
 2. Click **"Links"** next to it.
 3. You'll see RTSP, WebRTC, HLS links. Click the **"play"** icon next to the WebRTC link.
 
-**If it works:** You'll see live video in your browser. Note whether audio plays (look for the audio icon in the player).
+**If it works:** You'll see live video in your browser.
+Note whether audio plays (look for the audio icon in the player).
 
-**If it fails:** The stream will show a spinner and eventually error out. Check the terminal where Docker is running — you'll see error lines. Copy the last 20-30 lines of output.
+**If it fails:** The stream will show a spinner and eventually error out.
+Check the terminal where Docker is running — you'll see error lines.
+Copy the last 20-30 lines of output.
 
 ---
 
@@ -84,7 +89,10 @@ In the terminal output (from Step 2), look for lines containing:
 - `pcm`, `pcmu`, `aac` — the specific codec name
 - Any `audio` lines in the stream probe output
 
-You can also click **"Probe"** in the go2rtc WebUI next to your stream. This shows a JSON blob — look for the `medias` array. It will list something like:
+You can also click **"Probe"** in the go2rtc WebUI next to your stream.
+This shows a JSON blob — look for the `medias` array.
+It will list something like:
+
 ```
 "audio, recvonly, PCML/8000/1"
 ```
@@ -101,7 +109,8 @@ Regardless of pass/fail, report:
 2. **Does video connect?** Yes / No / Timeout
 3. **If no:** The last ~20 lines from the Docker terminal output
 4. **If yes:** What does the Probe output show for audio codec?
-5. **Error message if any:** The exact text, e.g., `connect failed: disco stage 1: timeout after 5s` or `expected K10003, got K10001`
+5. **Error message if any:** The exact text, e.g., `connect failed: disco stage 1: timeout after 5s` or
+   `expected K10003, got K10001`
 
 ---
 
@@ -121,4 +130,5 @@ Regardless of pass/fail, report:
 
 When done testing, Ctrl+C the Docker container. The `--rm` flag means it cleans up automatically.
 
-The stream URL that go2rtc generated (with uid, enr, mac) is what the new bridge will auto-generate and pass to go2rtc on every startup — you won't need to do this manually in production.
+The stream URL that go2rtc generated (with uid, enr, mac) is what the new bridge will auto-generate and pass to go2rtc
+on every startup — you won't need to do this manually in production.

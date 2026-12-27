@@ -9,7 +9,8 @@ It carries Wyze Gwell/IoTVideo P2P protocol code that the sidecar at
 ## Provenance
 
 - **Upstream repo:** https://github.com/wlatic/hacky-wyze-gwell
-- **Upstream module path:** `github.com/wlatic/wyze-gwell-bridge/wyze-p2p` (note: the module path does not match the repo name)
+- **Upstream module path:** `github.com/wlatic/wyze-gwell-bridge/wyze-p2p` (note: the module path does not match the
+  repo name)
 - **Pinned commit:** `9c1b99f8b6e4e4aea17a19a3cd7d2d169dda6e45`
 - **Commit date:** 2026-02-25
 - **License:** MIT, from the upstream README. Upstream has no LICENSE file.

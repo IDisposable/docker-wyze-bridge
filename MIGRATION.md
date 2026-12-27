@@ -4,7 +4,10 @@ This guide is for existing `docker-wyze-bridge` users upgrading from the Python-
 
 ## Quick Start
 
-1. Read [Breaking Changes](#breaking-changes) first. Many environment variables have new names, and the bridge ignores the old names. See [Env Variable Renames](#changed-env-variable-renames-40-reorg). At startup, the bridge logs a warning for each old name that is set.
+1. Read [Breaking Changes](#breaking-changes) first.
+   Many environment variables have new names, and the bridge ignores the old names.
+   See [Env Variable Renames](#changed-env-variable-renames-40-reorg).
+   At startup, the bridge logs a warning for each old name that is set.
 2. Change the image. The `latest` tag is the Go bridge:
 
 ```yaml
@@ -15,18 +18,22 @@ image: idisposablegithub365/wyze-bridge:latest
 
 - **Wyze credentials:** `WYZE_EMAIL`, `WYZE_PASSWORD`
 - **API credentials:** `API_ID` and `API_KEY` still work (new names: `WYZE_API_ID`, `WYZE_API_KEY`)
-- **MQTT:** `MQTT_HOST`, `MQTT_PORT`, `MQTT_USERNAME`, `MQTT_PASSWORD`, `MQTT_TOPIC`. `MQTT_DTOPIC` is now `MQTT_DISCOVERY_TOPIC`.
+- **MQTT:** `MQTT_HOST`, `MQTT_PORT`, `MQTT_USERNAME`, `MQTT_PASSWORD`, `MQTT_TOPIC`.
+  `MQTT_DTOPIC` is now `MQTT_DISCOVERY_TOPIC`.
 - **Home Assistant MQTT discovery:** the same entity types (camera, quality select, audio switch, night vision select)
 - **Camera filtering:** `FILTER_NAMES`, `FILTER_MODELS`, `FILTER_MACS`, `FILTER_BLOCKS`
 - **Per-camera overrides:** `QUALITY_{CAM_NAME}`, `AUDIO_{CAM_NAME}`, `RECORD_{CAM_NAME}`
 - **Recording:** `RECORD_ALL`, `RECORD_PATH`, `RECORD_FILE_NAME`, `RECORD_LENGTH`, `RECORD_KEEP`
-- **Snapshots:** `SNAPSHOT_CAMERAS`, `SNAPSHOT_KEEP`. `SNAPSHOT_INT` is now `SNAPSHOT_INTERVAL`, `IMG_DIR` is now `SNAPSHOT_PATH`, and `SNAPSHOT_FORMAT` is removed.
-- **WebUI auth:** now `BRIDGE_AUTH`, `BRIDGE_USERNAME`, `BRIDGE_PASSWORD`. The old `WB_*` names are ignored, so the WebUI has no auth until you rename them.
+- **Snapshots:** `SNAPSHOT_CAMERAS`, `SNAPSHOT_KEEP`.
+  `SNAPSHOT_INT` is now `SNAPSHOT_INTERVAL`, `IMG_DIR` is now `SNAPSHOT_PATH`, and `SNAPSHOT_FORMAT` is removed.
+- **WebUI auth:** now `BRIDGE_AUTH`, `BRIDGE_USERNAME`, `BRIDGE_PASSWORD`.
+  The old `WB_*` names are ignored, so the WebUI has no auth until you rename them.
 - **Network:** `WB_IP` is now `BRIDGE_IP`, which WebRTC still needs.
 - **Logging:** `LOG_LEVEL`
 - **Docker secrets:** `/run/secrets/{VAR_NAME}`
 - **HA add-on YAML:** `config.yml` with `CAM_OPTIONS`
-- **Ports:** 5080 (WebUI, changed from 5000 to avoid Frigate conflict), 8554 (RTSP), 8889 TCP and UDP (WebRTC media). HLS is on 5080 at `/hls/<camera_name>.m3u8`
+- **Ports:** 5080 (WebUI, changed from 5000 to avoid Frigate conflict), 8554 (RTSP), 8889 TCP and UDP (WebRTC media).
+  HLS is on 5080 at `/hls/<camera_name>.m3u8`
 
 ## What's New
 
@@ -55,27 +62,38 @@ image: idisposablegithub365/wyze-bridge:latest
 
 ### Changed: Remote P2P
 
-A TUTK camera on a different network connects over the internet (5.9.0, `TUTK_REMOTE`). There is no relay, so some routers do not permit the connection. Gwell P2P cameras must be on the same network as the bridge.
+A TUTK camera on a different network connects over the internet (5.9.0, `TUTK_REMOTE`).
+There is no relay, so some routers do not permit the connection.
+Gwell P2P cameras must be on the same network as the bridge.
 
-**If the camera does not connect:** Use a VPN (Tailscale, WireGuard, OpenVPN). Sample compose files for Tailscale and OpenVPN are provided.
+**If the camera does not connect:** Use a VPN (Tailscale, WireGuard, OpenVPN).
+Sample compose files for Tailscale and OpenVPN are provided.
 
 ### Removed: `MTX_*` Environment Variables
 
-MediaMTX has been replaced by go2rtc. All `MTX_*` variables are silently ignored. go2rtc's streaming configuration is managed automatically.
+MediaMTX has been replaced by go2rtc. All `MTX_*` variables are silently ignored. go2rtc's streaming configuration is
+managed automatically.
 
 ### Removed: `ON_DEMAND` Environment Variable
 
-All cameras are connected eagerly at startup. The `ON_DEMAND` env var is ignored. This is faster and more reliable — cameras are immediately available when you open a stream.
+All cameras are connected eagerly at startup.
+The `ON_DEMAND` env var is ignored. This is faster and more reliable — cameras are immediately available when you open a
+stream.
 
 ### Removed: Unraid Template
 
-The Unraid community app template (`unraid/wyze-bridge.xml`) is no longer maintained. Use the standard Docker Compose setup or install manually via Unraid's Docker UI.
+The Unraid community app template (`unraid/wyze-bridge.xml`) is no longer maintained.
+Use the standard Docker Compose setup or install manually via Unraid's Docker UI.
 
 ### Removed: FFmpeg-based Features
 
-The bridge no longer invokes FFmpeg directly. Features that depended on bridge-controlled FFmpeg subprocesses (custom transcoding, audio re-encoding, RTSP firmware proxy, FFmpeg flag overrides) are not available. go2rtc handles codec negotiation natively and uses its own bundled ffmpeg only for the JPEG snapshot endpoint (`/api/frame.jpeg`).
+The bridge no longer invokes FFmpeg directly.
+Features that depended on bridge-controlled FFmpeg subprocesses (custom transcoding, audio re-encoding, RTSP firmware
+proxy, FFmpeg flag overrides) are not available. go2rtc handles codec negotiation natively and uses its own bundled
+ffmpeg only for the JPEG snapshot endpoint (`/api/frame.jpeg`).
 
-Ignored vars: `FFMPEG_CMD`, `FFMPEG_FLAGS`, `FFMPEG_LOGLEVEL`, `AUDIO_CODEC`, `AUDIO_FILTER`, `H264_ENC`, `FORCE_ENCODE`.
+Ignored vars: `FFMPEG_CMD`, `FFMPEG_FLAGS`, `FFMPEG_LOGLEVEL`, `AUDIO_CODEC`, `AUDIO_FILTER`, `H264_ENC`,
+`FORCE_ENCODE`.
 
 ### Changed: `STREAM_AUTH` Behavior
 
@@ -91,27 +109,47 @@ The Go rewrite supports **global stream credentials only**:
 STREAM_AUTH=user:pass
 ```
 
-go2rtc's RTSP server uses a single username/password for all streams. Per-camera credential scoping is not supported. If you set a multi-user `STREAM_AUTH`, only the first user's credentials are applied globally.
+go2rtc's RTSP server uses a single username/password for all streams.
+Per-camera credential scoping is not supported.
+If you set a multi-user `STREAM_AUTH`, only the first user's credentials are applied globally.
 
-When `GO2RTC_API_USERNAME` and `GO2RTC_API_PASSWORD` are not set, the first `STREAM_AUTH` user also protects the go2rtc API on port 1984. Clients on loopback need no credentials. A client on another host that uses port 1984, for example Frigate, must send them.
+When `GO2RTC_API_USERNAME` and `GO2RTC_API_PASSWORD` are not set, the first `STREAM_AUTH` user also protects the go2rtc
+API on port 1984. Clients on loopback need no credentials.
+A client on another host that uses port 1984, for example Frigate, must send them.
 
 **Workaround:** Use your reverse proxy (nginx, Traefik) for per-path access control if needed.
 
 ### Changed: Camera names
 
-The Python bridge replaced spaces in camera names with a hyphen (`-`); the Go bridge replaces them with an underscore (`_`). So camera `Front Door` is now published at `rtsp://…/front_door` (not `front-door`). Adjust anything that hard-codes the old URL — Frigate `cameras.*.ffmpeg.inputs.path`, Home Assistant `camera:` platform entries, Lovelace dashboards, Node-RED nodes, and any browser bookmarks.
+The Python bridge replaced spaces in camera names with a hyphen (`-`); the Go bridge replaces them with an underscore
+(`_`). So camera `Front Door` is now published at `rtsp://…/front_door` (not `front-door`).
+Adjust anything that hard-codes the old URL — Frigate `cameras.*.ffmpeg.inputs.path`, Home Assistant `camera:` platform
+entries, Lovelace dashboards, Node-RED nodes, and any browser bookmarks.
 
 ### Changed: Substreams
 
-`SUBSTREAM=true` and `SUBSTREAM_<CAM>` work again, at `<cam>_sub` (not `<cam>-sub`). For a TUTK camera the stream is its SD channel at 360p; for a WebRTC camera it is a copy of the main stream, or a 640 transcode when the main stream asks for a profile. `SUB_QUALITY` and `SUB_RECORD` are ignored. The old firmware check is gone: if the main stream drops to SD, turn `SUBSTREAM` off for that camera. `SUBSTREAM_WIDTH` is new: a transcoded substream for any camera, WebRTC and Gwell too. See the README.
+`SUBSTREAM=true` and `SUBSTREAM_<CAM>` work again, at `<cam>_sub` (not `<cam>-sub`).
+For a TUTK camera the stream is its SD channel at 360p; for a WebRTC camera it is a copy of the main stream, or a 640
+transcode when the main stream asks for a profile.
+`SUB_QUALITY` and `SUB_RECORD` are ignored.
+The old firmware check is gone: if the main stream drops to SD, turn `SUBSTREAM` off for that camera.
+`SUBSTREAM_WIDTH` is new: a transcoded substream for any camera, WebRTC and Gwell too.
+See the README.
 
 ### Changed: WebUI Appearance
 
-The WebUI is a complete rewrite — dark theme, grid layout, WebRTC player via go2rtc. The URL structure is similar, but the default port moved from 5000 to **5080** (to avoid conflicting with Frigate, AirPlay, and Flask's dev default), and the look and feel is different. Override with `BRIDGE_PORT` if you need 5000 back.
+The WebUI is a complete rewrite — dark theme, grid layout, WebRTC player via go2rtc.
+The URL structure is similar, but the default port moved from 5000 to **5080** (to avoid conflicting with Frigate,
+AirPlay, and Flask's dev default), and the look and feel is different.
+Override with `BRIDGE_PORT` if you need 5000 back.
 
 ### Changed: Env Variable Renames (4.0 reorg)
 
-4.0 reorganizes the env-var namespace for clarity. Names are grouped by subsystem (Wyze / Bridge / Camera / Snapshot / Record / MQTT / Filter / Location / …) and the HA addon schema is nested under those same groups (Configuration tab shows collapsible sections). **No aliases** — old names are ignored; update your docker-compose / env file. At startup, the bridge logs a warning for each old name that is set.
+4.0 reorganizes the env-var namespace for clarity.
+Names are grouped by subsystem (Wyze / Bridge / Camera / Snapshot / Record / MQTT / Filter / Location / …) and the HA
+addon schema is nested under those same groups (Configuration tab shows collapsible sections).
+**No aliases** — old names are ignored; update your docker-compose / env file.
+At startup, the bridge logs a warning for each old name that is set.
 
 | Old (3.x) | New (4.0) | Notes |
 | ----------- | ----------- | ------- |
@@ -127,27 +165,43 @@ The WebUI is a complete rewrite — dark theme, grid layout, WebRTC player via g
 | `SNAPSHOT_FORMAT` | **removed** | split into `SNAPSHOT_PATH` + `SNAPSHOT_FILE_NAME` |
 | `MQTT_DTOPIC` | `MQTT_DISCOVERY_TOPIC` | "DTOPIC" was opaque |
 
-Unchanged: `WYZE_EMAIL`/`PASSWORD`/`API_ID`/`API_KEY`, `STREAM_AUTH`, `QUALITY`, `AUDIO`, all `MQTT_*` (except DTOPIC), `FILTER_*`, all `RECORD_*`, `LATITUDE`/`LONGITUDE`, `WEBHOOK_URLS`, `LOG_LEVEL`, `FORCE_IOTC_DETAIL`, `STATE_DIR`, `STUN_SERVER`, `GWELL_*`. Per-camera overrides (`QUALITY_<CAM>`, `AUDIO_<CAM>`, `RECORD_<CAM>`) also unchanged.
+Unchanged: `WYZE_EMAIL`/`PASSWORD`/`API_ID`/`API_KEY`, `STREAM_AUTH`, `QUALITY`, `AUDIO`, all `MQTT_*` (except DTOPIC),
+`FILTER_*`, all `RECORD_*`, `LATITUDE`/`LONGITUDE`, `WEBHOOK_URLS`, `LOG_LEVEL`, `FORCE_IOTC_DETAIL`, `STATE_DIR`,
+`STUN_SERVER`, `GWELL_*`. Per-camera overrides (`QUALITY_<CAM>`, `AUDIO_<CAM>`, `RECORD_<CAM>`) also unchanged.
 
 ### External go2rtc Mode
 
-Set `GO2RTC_URL=http://host:1984` (or `bridge.go2rtc_url` in the HA addon) to have the bridge feed into an existing go2rtc instance — useful when you're already running go2rtc for Frigate, Scrypted, or another consumer and don't want two copies fighting. When set:
+Set `GO2RTC_URL=http://host:1984` (or `bridge.go2rtc_url` in the HA addon) to have the bridge feed into an existing
+go2rtc instance — useful when you're already running go2rtc for Frigate, Scrypted, or another consumer and don't want
+two copies fighting. When set:
 
 - The bridge **does not spawn** its own go2rtc subprocess.
 - The bridge **does not write** a `go2rtc.yaml`.
-- The remote go2rtc must be a build of the bridge's go2rtc fork (`IDisposable/go2rtc`). The go2rtc in Frigate plays only the TUTK cameras that use DTLS. Older cameras fail there with `wyze: only DTLS cameras are supported`, and the camera settings do not work. For Frigate, the simplest way is to leave `GO2RTC_URL` empty and use the bridge's RTSP URLs as the camera inputs. To run the fork in Frigate instead:
-  1. Copy the binary from the bridge image that you run into Frigate's `/config` folder, with the name `go2rtc`: `docker run --rm --entrypoint cat idisposablegithub365/wyze-bridge:latest /usr/local/bin/go2rtc > <frigate config>/go2rtc`
+- The remote go2rtc must be a build of the bridge's go2rtc fork (`IDisposable/go2rtc`).
+  The go2rtc in Frigate plays only the TUTK cameras that use DTLS.
+  Older cameras fail there with `wyze: only DTLS cameras are supported`, and the camera settings do not work.
+  For Frigate, the simplest way is to leave `GO2RTC_URL` empty and use the bridge's RTSP URLs as the camera inputs.
+  To run the fork in Frigate instead:
+  1. Copy the binary from the bridge image that you run into Frigate's `/config` folder, with the name `go2rtc`:
+     `docker run --rm --entrypoint cat idisposablegithub365/wyze-bridge:latest /usr/local/bin/go2rtc > <frigate config>/go2rtc`
   2. Make it executable for all users: `chmod 755 <frigate config>/go2rtc`
   3. Restart Frigate. Its log shows that it uses the binary from `/config`.
 
-  Do this again after each update of the bridge. Frigate must also be able to reach the cameras, so it needs host networking for TUTK cameras.
+  Do this again after each update of the bridge.
+  Frigate must also be able to reach the cameras, so it needs host networking for TUTK cameras.
 - Streams are registered via the remote go2rtc's `/api/streams` endpoint (same code path as embedded mode).
-- **Recording (`RECORD_*`) is ignored** — the remote yaml controls recording; a warning is logged at startup if you have `RECORD_ALL=true` or any `RECORD_<CAM>=true` while `GO2RTC_URL` is set.
+- **Recording (`RECORD_*`) is ignored** — the remote yaml controls recording; a warning is logged at startup if you have
+  `RECORD_ALL=true` or any `RECORD_<CAM>=true` while `GO2RTC_URL` is set.
 - **`STREAM_AUTH` is ignored** — same reason; configure RTSP auth on the remote.
-- **OG-family Gwell cameras** (`GW_GC1`, `GW_GC2`): the bridge's gwell-proxy publishes them over RTSP to the `GO2RTC_URL` host on `GO2RTC_RTSP_PORT` (default `8554`). That port must be reachable from the bridge, and the remote must accept publishes without RTSP credentials.
-- Stream name collisions: if the remote go2rtc already has a stream named `front_door`, our `PUT /api/streams?name=front_door` overwrites it. Namespace your Wyze camera names (or the remote's) if this is a concern.
+- **OG-family Gwell cameras** (`GW_GC1`, `GW_GC2`): the bridge's gwell-proxy publishes them over RTSP to the
+  `GO2RTC_URL` host on `GO2RTC_RTSP_PORT` (default `8554`).
+  That port must be reachable from the bridge, and the remote must accept publishes without RTSP credentials.
+- Stream name collisions: if the remote go2rtc already has a stream named `front_door`, our
+  `PUT /api/streams?name=front_door` overwrites it.
+  Namespace your Wyze camera names (or the remote's) if this is a concern.
 
-The bridge probes the URL with a `ListStreams` call at startup and fails fast if unreachable, so a bad URL shows up as a clear boot error instead of silent "no cameras."
+The bridge probes the URL with a `ListStreams` call at startup and fails fast if unreachable, so a bad URL shows up as a
+clear boot error instead of silent "no cameras."
 
 ### Changed: Default On-Disk Layout
 
@@ -160,9 +214,11 @@ Bare-Docker defaults collapsed to a single `/media` volume:
 | docker-compose volumes | `./img:/img`, `./record:/record` | `./media:/media` |
 | VOLUME directive | `/config`, `/img`, `/record` | `/config`, `/media` |
 
-Single-volume mount is the main win — one host directory holds everything. Override any of `SNAPSHOT_PATH`, `SNAPSHOT_FILE_NAME`, `RECORD_PATH` to keep the 3.x layout if you need to.
+Single-volume mount is the main win — one host directory holds everything.
+Override any of `SNAPSHOT_PATH`, `SNAPSHOT_FILE_NAME`, `RECORD_PATH` to keep the 3.x layout if you need to.
 
-HA addon unaffected — it continues to write under `/media/wyze_bridge/` (scoped sub-path because HA's `/media` is shared across addons).
+HA addon unaffected — it continues to write under `/media/wyze_bridge/` (scoped sub-path because HA's `/media` is shared
+across addons).
 
 ### Changed: Snapshot Path Layout
 
@@ -175,7 +231,8 @@ The single-field `SNAPSHOT_FORMAT` is gone. Two replacement fields mirror the re
 
 The bridge `MkdirAll`s the full parent chain, so nested strftime subdirs in either field Just Work.
 
-**HA users:** snapshots now land under `/media/wyze_bridge/snapshots/<cam>/<YYYY>/<MM>/<DD>/<HH-MM-SS>.jpg` by default — a real time-lapse instead of one overwriting file — parallel to recordings at `/media/wyze_bridge/recordings/...`.
+**HA users:** snapshots now land under `/media/wyze_bridge/snapshots/<cam>/<YYYY>/<MM>/<DD>/<HH-MM-SS>.jpg` by default —
+a real time-lapse instead of one overwriting file — parallel to recordings at `/media/wyze_bridge/recordings/...`.
 
 ### Changed: State Persistence
 
@@ -297,6 +354,9 @@ rely on an earlier behavior, set the env var explicitly.
 
 ### Ignored Variables (silently dropped)
 
-`MTX_*`, `ON_DEMAND`, `CONNECT_TIMEOUT`, `OFFLINE_ERRNO`, `IGNORE_OFFLINE`, `SUB_QUALITY`, `SUB_RECORD`, `RTSP_FW`, `LLHLS`, `SUBJECT_ALT_NAME`, `FRESH_DATA`, `SUPERVISOR_TOKEN`
+`MTX_*`, `ON_DEMAND`, `CONNECT_TIMEOUT`, `OFFLINE_ERRNO`, `IGNORE_OFFLINE`, `SUB_QUALITY`, `SUB_RECORD`, `RTSP_FW`,
+`LLHLS`, `SUBJECT_ALT_NAME`, `FRESH_DATA`, `SUPERVISOR_TOKEN`
 
-`ROTATE_DOOR`, `ROTATE_CAM_<CAM>` and `ROTATE_IMG_<CAM>`: the bridge does not rotate streams or snapshots. The ⟳ button on a dashboard tile rotates only the picture on the web page. For an RTSP client, rotate the video there, for example with the ffmpeg filter `transpose=1`.
+`ROTATE_DOOR`, `ROTATE_CAM_<CAM>` and `ROTATE_IMG_<CAM>`: the bridge does not rotate streams or snapshots.
+The ⟳ button on a dashboard tile rotates only the picture on the web page.
+For an RTSP client, rotate the video there, for example with the ffmpeg filter `transpose=1`.

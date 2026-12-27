@@ -155,10 +155,16 @@ in the same units.
 
 ## Sources
 
-- [SecKatie/wyzeapy#336](https://github.com/SecKatie/wyzeapy/pull/336): `ME_WCO3` devicemgmt and the Lake flow, with XXTEA (Python).
-- [SecKatie/ha-wyzeapi#917](https://github.com/SecKatie/ha-wyzeapi/pull/917): Agora Web SDK player card for HA (browser only).
-- [SecKatie/ha-wyzeapi#1041](https://github.com/SecKatie/ha-wyzeapi/pull/1041): pan and tilt actions and waypoints for `HL_PAN4`.
-- [#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161): Go Lake receiver for `HL_PAN4` (`internal/wyzeapi/lake.go`, `internal/lake/`, `DOCS/LAKE_RECEIVER.md`).
-- [t0nyz0#2](https://github.com/t0nyz0/docker-wyze-bridge/pull/2): `HL_BCP` on top of #161 (sealed data stream, resolution per model).
-- [turbogizzmo/wyze-bridge-unifi](https://github.com/turbogizzmo/wyze-bridge-unifi/tree/main/agora-lake): `HL_BCP` with the Agora Python SDK, to UniFi Protect.
+- [SecKatie/wyzeapy#336](https://github.com/SecKatie/wyzeapy/pull/336): `ME_WCO3` devicemgmt and the Lake flow, with
+  XXTEA (Python).
+- [SecKatie/ha-wyzeapi#917](https://github.com/SecKatie/ha-wyzeapi/pull/917): Agora Web SDK player card for HA (browser
+  only).
+- [SecKatie/ha-wyzeapi#1041](https://github.com/SecKatie/ha-wyzeapi/pull/1041): pan and tilt actions and waypoints for
+  `HL_PAN4`.
+- [#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161): Go Lake receiver for `HL_PAN4`
+  (`internal/wyzeapi/lake.go`, `internal/lake/`, `DOCS/LAKE_RECEIVER.md`).
+- [t0nyz0#2](https://github.com/t0nyz0/docker-wyze-bridge/pull/2): `HL_BCP` on top of #161 (sealed data stream,
+  resolution per model).
+- [turbogizzmo/wyze-bridge-unifi](https://github.com/turbogizzmo/wyze-bridge-unifi/tree/main/agora-lake): `HL_BCP` with
+  the Agora Python SDK, to UniFi Protect.
 - Protocol research named in #161: alphabin/ClaudeWyze4Sln, mitchross/homelab-images#8, Jezza34000/homeassistant_petkit.

@@ -10,9 +10,15 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 ## Branch rules
 
 - `dev` is the default branch. All changes go into `dev`.
-- `main` accepts a PR from `dev` only (ruleset "Mainline only", check "main accepts dev only"). A contributor PR that targets `main` cannot merge. Change its base to `dev`, or port it.
-- A commit that takes a PR has `Closes #<PR>`. A commit that fixes an issue has `Fixes #<issue>`. A push to `dev` closes both.
-- All builds use the [IDisposable/go2rtc](https://github.com/IDisposable/go2rtc) fork. Edge and beta builds use the head of its `edge` branch. Release builds use the commit pinned in `docker/Dockerfile`; a weekly workflow opens a PR when the branch moves.
+- `main` accepts a PR from `dev` only (ruleset "Mainline only", check "main accepts dev only").
+  A contributor PR that targets `main` cannot merge.
+  Change its base to `dev`, or port it.
+- A commit that takes a PR has `Closes #<PR>`.
+  A commit that fixes an issue has `Fixes #<issue>`.
+  A push to `dev` closes both.
+- All builds use the [IDisposable/go2rtc](https://github.com/IDisposable/go2rtc) fork.
+  Edge and beta builds use the head of its `edge` branch.
+  Release builds use the commit pinned in `docker/Dockerfile`; a weekly workflow opens a PR when the branch moves.
 
 ## Closed since the 2026-12-20 snapshot
 
@@ -72,7 +78,8 @@ Do not add a model without hardware evidence: discovery metadata, firmware and l
 
 ## Wyze cloud commands
 
-From a source review of wyzeapy, ha-wyzeapi, wyze-sdk, jfarmer08/wyze-api, homebridge-wyze-smart-home and the old Python bridge (2026-12-19).
+From a source review of wyzeapy, ha-wyzeapi, wyze-sdk, jfarmer08/wyze-api, homebridge-wyze-smart-home and the old Python
+bridge (2026-12-19).
 
 | Item | Status |
 |---|---|
