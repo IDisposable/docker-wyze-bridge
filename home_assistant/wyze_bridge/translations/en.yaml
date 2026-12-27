@@ -79,6 +79,12 @@ configuration:
         description: >-
           Off by default. When on, MQTT set/alarm can fire the camera siren.
           That command also flashes the status LED.
+      garage_enabled:
+        name: Allow Garage Door
+        description: >-
+          Off by default. When on, the camera's page, the REST API and Home
+          Assistant can open and close the garage door of a camera with the
+          Wyze garage door controller. When off, they show only its state.
       lan_ip_resolve:
         name: Verify LAN IPs
         description: >-
@@ -470,7 +476,7 @@ configuration:
           flags the model needs. An empty name keeps the built-in name.
           `is_gwell` marks a Gwell camera. `is_gwell_p2p` streams it through
           gwell-proxy on the LAN. `is_webrtc` streams over Wyze WebRTC.
-          `is_pan` and `is_doorbell` change only the UI. `port_sweep` finds
+          `is_pan` shows the pan and tilt controls. `port_sweep` finds
           the port of a camera that does not answer TUTK discovery on UDP
           32761. `no_webrtc` keeps the camera on TUTK when TUTK fails.
           `gwell_lenses` sets night vision over a Gwell control session.
@@ -501,9 +507,6 @@ configuration:
           is_pan:
             name: Pan Camera
             description: Show the pan and tilt controls
-          is_doorbell:
-            name: Doorbell
-            description: Show the camera as a doorbell
           port_sweep:
             name: TUTK Port Sweep
             description: >-
@@ -538,8 +541,9 @@ configuration:
           lake_codec:
             name: Lake Video Codec
             description: >-
-              Empty is h265. Try h264 when a Lake camera connects but gives
-              no video
+              Empty keeps the built-in value: h264 for the Battery Video
+              Doorbell (ME_DB1), h265 for the others. Try the other one when
+              a Lake camera connects but gives no video
           lake_sealed:
             name: Lake Sealed Commands
             description: >-

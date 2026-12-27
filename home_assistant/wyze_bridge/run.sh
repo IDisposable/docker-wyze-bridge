@@ -50,6 +50,7 @@ export_opt 'bridge.stun_server' STUN_SERVER
 export_opt 'camera.quality'                 QUALITY
 export_opt 'camera.audio'                   AUDIO
 export_opt 'camera.siren_enabled'           SIREN_ENABLED
+export_opt 'camera.garage_enabled'          GARAGE_ENABLED
 export_opt 'camera.webrtc_profile'          WEBRTC_PROFILE
 export_opt 'camera.stream_linger'           STREAM_LINGER
 export_opt 'camera.lake_linger'             LAKE_LINGER
@@ -191,7 +192,7 @@ export_jq MODEL_OVERRIDES ';' '
     | select((.model // "") != "")
     | .model + ":" + ([
         (if .name then "name=\(.name)" else empty end),
-        (("is_gwell", "is_gwell_p2p", "is_webrtc", "is_pan", "is_doorbell") as $f
+        (("is_gwell", "is_gwell_p2p", "is_webrtc", "is_pan") as $f
          | "\($f)=\(.[$f] // false)"),
         (if .port_sweep != null then "port_sweep=\(.port_sweep)" else empty end),
         (if .no_webrtc != null then "no_webrtc=\(.no_webrtc)" else empty end),
