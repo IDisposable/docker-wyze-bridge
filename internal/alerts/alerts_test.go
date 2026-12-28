@@ -132,7 +132,8 @@ func TestPruneRemovesOldAlerts(t *testing.T) {
 }
 
 func TestLabels(t *testing.T) {
-	if KindLabel(1) != "motion" || KindLabel(2) != "sound" || KindLabel(13) != "motion" || KindLabel(99) != "event 99" {
+	if KindLabel(1) != "motion" || KindLabel(2) != "sound" || KindLabel(13) != "motion" || KindLabel(99) != "event 99" ||
+		KindLabel(10) != "doorbell" || KindLabel(11) != "automation" {
 		t.Error("kind labels")
 	}
 	if TagLabel(101) != "person" || TagLabel(102) != "vehicle" || TagLabel(5) != "" {
@@ -183,5 +184,18 @@ func TestDownloadGenericContentType(t *testing.T) {
 	}
 	if err := m.download(context.Background(), srv.URL, "a.mp4", "video/"); err == nil {
 		t.Error("a picture was accepted as a clip")
+	}
+}
+
+// An alert stored under a number gets the name that the number has now.
+func TestLoadNamesStoredKinds(t *testing.T) {
+	dir := t.TempDir()
+	idx := `[{"id":"a","kind":"event 11"},{"id":"b","kind":"event 99"},{"id":"c","kind":"sound"}]`
+	if err := os.WriteFile(filepath.Join(dir, "index.json"), []byte(idx), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	list := NewManager(dir, time.Minute, 0, &fakeAPI{}, nil, zerolog.Nop()).List("", 0)
+	if len(list) != 3 || list[0].Kind != "automation" || list[1].Kind != "event 99" || list[2].Kind != "sound" {
+		t.Errorf("alerts = %+v", list)
 	}
 }

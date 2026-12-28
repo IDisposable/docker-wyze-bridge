@@ -263,15 +263,20 @@ func macFromURL(u string) string {
 
 // KindLabel maps event_value to a display label. 1 and 2 match the Wyze
 // app's "Motion detected" / "Sound detected"; 13 is what HL_PAN3 reports
-// for its cloud-recorded (clip) events, shown by the app as motion.
+// for its cloud-recorded (clip) events, shown by the app as motion. 11 is a
+// recording that a Wyze rule started, not a detection.
 func KindLabel(v int) string {
 	switch v {
-	case 1, 13:
+	case 1, 6, 7, 13:
 		return "motion"
 	case 2:
 		return "sound"
 	case 4, 5:
 		return "smoke/co"
+	case 10:
+		return "doorbell"
+	case 11:
+		return "automation"
 	default:
 		return "event " + strconv.Itoa(v)
 	}
@@ -417,7 +422,13 @@ func (m *Manager) load() {
 		return
 	}
 	m.alerts = list
-	for _, a := range list {
+	for i, a := range list {
+		// The value can have a name now that it did not have when it was stored.
+		if n, ok := strings.CutPrefix(a.Kind, "event "); ok {
+			if v, err := strconv.Atoi(n); err == nil {
+				list[i].Kind = KindLabel(v)
+			}
+		}
 		m.seen[a.ID] = true
 		if a.Time > m.lastTS {
 			m.lastTS = a.Time
