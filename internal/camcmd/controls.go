@@ -333,8 +333,8 @@ func GwellValues(info wyzeapi.CameraInfo, read map[string]int) map[string]string
 }
 
 // LightValues turns the state of the light of a camera of model into the
-// published values. The brightness of an HL_CAM4 comes from the cloud:
-// go2rtc takes its 0 to 255 for percent.
+// published values. The brightness of an HL_CAM4 comes from the cloud, which
+// also takes the command.
 func LightValues(model string, info wyzectl.LightInfo) map[string]string {
 	out := map[string]string{}
 	word := func(name string, on *bool) {
