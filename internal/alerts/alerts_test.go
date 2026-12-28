@@ -199,3 +199,54 @@ func TestLoadNamesStoredKinds(t *testing.T) {
 		t.Errorf("alerts = %+v", list)
 	}
 }
+
+func TestPollAddsLateTagsAndClip(t *testing.T) {
+	srv := media(t)
+	now := time.Now().UnixMilli()
+	e := ev(srv.URL, "AABB", now-20000, "1", file(srv.URL, "AABB/a.jpg", 1))
+	e["tag_list"] = []any{}
+	api := &fakeAPI{events: []map[string]any{e}}
+	dir := t.TempDir()
+	cams := func() []Camera { return []Camera{{Name: "porch", Nickname: "Porch", MAC: "AABB"}} }
+	m := NewManager(dir, time.Minute, 0, api, cams, zerolog.Nop())
+	fired := 0
+	m.OnNew(func(Alert) { fired++ })
+	poll := func() Alert {
+		t.Helper()
+		if err := m.Poll(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		list := m.List("", 0)
+		if len(list) != 1 {
+			t.Fatalf("alerts = %+v", list)
+		}
+		return list[0]
+	}
+	if a := poll(); len(a.Tags) != 0 {
+		t.Fatalf("tags before = %v", a.Tags)
+	}
+	e["tag_list"] = []any{float64(101)}
+	e["file_list"] = append(e["file_list"].([]any), file(srv.URL, "AABB/a.mp4", 2))
+	a := poll()
+	if len(a.Tags) != 1 || a.Tags[0] != "person" {
+		t.Fatalf("late tag not added: %v", a.Tags)
+	}
+	if a.Clip == "" {
+		t.Fatal("late clip not added")
+	}
+	if _, err := os.Stat(filepath.Join(dir, a.Clip)); err != nil {
+		t.Fatal(err)
+	}
+	e["tag_list"] = []any{}
+	e["file_list"] = []any{}
+	if a := poll(); len(a.Tags) != 1 || a.Clip == "" || a.Image == "" {
+		t.Fatalf("lost or doubled: %+v", a)
+	}
+	if fired != 1 {
+		t.Errorf("OnNew fired %d times", fired)
+	}
+	m2 := NewManager(dir, time.Minute, 0, api, cams, zerolog.Nop())
+	if l := m2.List("", 0); len(l) != 1 || len(l[0].Tags) != 1 {
+		t.Errorf("after reload = %+v", l)
+	}
+}

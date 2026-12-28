@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -30,6 +31,10 @@ const mediaUserAgent = "okhttp/4.9.3"
 
 // pageSize is what wyzeapi.GetEventList asks for per call.
 const pageSize = 20
+
+// lookBack is how far each poll goes back over events that are already stored.
+// Wyze can add the AI tags and the clip of an event after the event itself.
+const lookBack = 10 * time.Minute
 
 // EventLister is satisfied by *wyzeapi.Client.
 type EventLister interface {
@@ -155,6 +160,9 @@ func (m *Manager) Poll(ctx context.Context) error {
 	m.mu.RLock()
 	begin := m.lastTS + 1
 	m.mu.RUnlock()
+	if back := now - lookBack.Milliseconds(); back < begin {
+		begin = back // read the recent events again, for late tags and clips
+	}
 	if floor := now - int64(24*time.Hour/time.Millisecond); begin < floor {
 		begin = floor // first run / long outage: last 24h only
 	}
@@ -298,38 +306,70 @@ func TagLabel(t int) string {
 	}
 }
 
-func (m *Manager) store(ctx context.Context, cam Camera, ev event) {
-	m.mu.RLock()
-	dup := m.seen[ev.id]
-	m.mu.RUnlock()
-	if dup {
-		return
-	}
-	t := time.UnixMilli(ev.ts)
-	kind := KindLabel(ev.value)
-	rel := filepath.Join(cam.Name, t.Format("2006-01-02"))
-	stem := fmt.Sprintf("%s_%s", t.Format("150405"), strings.ReplaceAll(kind, "/", "-"))
-	a := Alert{ID: ev.id, Camera: cam.Name, Nickname: cam.Nickname, Time: ev.ts, Kind: kind}
-	for _, tg := range ev.tags {
-		if l := TagLabel(tg); l != "" {
-			a.Tags = append(a.Tags, l)
+func tagLabels(tags []int) []string {
+	var out []string
+	for _, t := range tags {
+		if l := TagLabel(t); l != "" {
+			out = append(out, l)
 		}
 	}
-	if ev.image != "" {
+	return out
+}
+
+// update gives a stored alert the tags, the snapshot and the clip that Wyze
+// added after it was stored. It removes nothing, and it does not report the
+// alert as new.
+func (m *Manager) update(ctx context.Context, ev event) {
+	m.mu.RLock()
+	i := slices.IndexFunc(m.alerts, func(a Alert) bool { return a.ID == ev.id })
+	if i < 0 {
+		m.mu.RUnlock()
+		return
+	}
+	old := m.alerts[i]
+	m.mu.RUnlock()
+
+	a := old
+	a.Tags = slices.Clone(old.Tags) // List has given out copies that share the old slice
+	for _, t := range tagLabels(ev.tags) {
+		if !slices.Contains(a.Tags, t) {
+			a.Tags = append(a.Tags, t)
+		}
+	}
+	m.fetchMedia(ctx, &a, ev)
+	if len(a.Tags) == len(old.Tags) && a.Image == old.Image && a.Clip == old.Clip {
+		return
+	}
+	m.mu.Lock()
+	if i := slices.IndexFunc(m.alerts, func(a Alert) bool { return a.ID == ev.id }); i >= 0 {
+		m.alerts[i] = a
+	}
+	m.mu.Unlock()
+	m.log.Info().Str("cam", a.Camera).Strs("tags", a.Tags).Bool("image", a.Image != "").Bool("clip", a.Clip != "").Msg("alert updated")
+}
+
+// fetchMedia downloads the snapshot and the clip that the alert does not have yet.
+func (m *Manager) fetchMedia(ctx context.Context, a *Alert, ev event) {
+	t := time.UnixMilli(ev.ts)
+	rel := filepath.Join(a.Camera, t.Format("2006-01-02"))
+	stem := fmt.Sprintf("%s_%s", t.Format("150405"), strings.ReplaceAll(a.Kind, "/", "-"))
+	if a.Image == "" && ev.image != "" {
 		p := filepath.Join(rel, stem+".jpg")
 		if err := m.download(ctx, ev.image, p, "image/"); err == nil {
 			a.Image = p
 		} else {
-			m.log.Debug().Err(err).Str("cam", cam.Name).Msg("alert snapshot download failed")
+			m.log.Debug().Err(err).Str("cam", a.Camera).Msg("alert snapshot download failed")
 		}
 	}
 	for _, u := range ev.clips { // several variants; first that downloads wins
+		if a.Clip != "" {
+			break
+		}
 		p := filepath.Join(rel, stem+".mp4")
 		if err := m.download(ctx, u, p, "video/"); err == nil {
 			a.Clip = p
-			break
 		} else {
-			m.log.Debug().Err(err).Str("cam", cam.Name).Msg("alert clip download failed")
+			m.log.Debug().Err(err).Str("cam", a.Camera).Msg("alert clip download failed")
 		}
 	}
 	if a.Image == "" && a.Clip != "" {
@@ -338,9 +378,22 @@ func (m *Manager) store(ctx context.Context, cam Camera, ev event) {
 		if err := frameFromClip(ctx, filepath.Join(m.dir, a.Clip), filepath.Join(m.dir, p)); err == nil {
 			a.Image = p
 		} else {
-			m.log.Debug().Err(err).Str("cam", cam.Name).Msg("alert thumbnail from clip failed")
+			m.log.Debug().Err(err).Str("cam", a.Camera).Msg("alert thumbnail from clip failed")
 		}
 	}
+}
+
+func (m *Manager) store(ctx context.Context, cam Camera, ev event) {
+	m.mu.RLock()
+	dup := m.seen[ev.id]
+	m.mu.RUnlock()
+	if dup {
+		m.update(ctx, ev)
+		return
+	}
+	kind := KindLabel(ev.value)
+	a := Alert{ID: ev.id, Camera: cam.Name, Nickname: cam.Nickname, Time: ev.ts, Kind: kind, Tags: tagLabels(ev.tags)}
+	m.fetchMedia(ctx, &a, ev)
 	m.mu.Lock()
 	m.seen[ev.id] = true
 	m.alerts = append(m.alerts, a)
