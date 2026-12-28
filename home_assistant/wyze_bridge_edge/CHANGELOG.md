@@ -1,8 +1,8 @@
 # Changelog
 
-## 5.11.1-edge
+## 5.12.0-edge
 
-Edge builds are numbered `5.11.1-edgeYYYYMMDDHHMM`.
+Edge builds are numbered `5.12.0-edgeYYYYMMDDHHMM`.
 
 **Changes**
 
@@ -62,6 +62,11 @@ Edge builds are numbered `5.11.1-edgeYYYYMMDDHHMM`.
 - **Settings that Wyze refuses**: for the newer cameras, such as the Lake and
 	Gwell ones, some refused settings looked like a success. They now give an
 	error.
+- **FFmpeg sources over the go2rtc API**: go2rtc now refuses an `ffmpeg:` source
+	with quotes, or with a `video`, `audio`, `input`, `output` or `raw` value that
+	is not the name of a template, such as `#raw=-an`. This stops a client of the
+	API from adding FFmpeg arguments. A source in `GO2RTC_EXTRA_STREAMS` or in the
+	go2rtc YAML has no such limit, so put your own arguments there.
 - **go2rtc**:
 	- A HomeKit camera in `GO2RTC_EXTRA_STREAMS` no longer runs out of free
 		streams after some stops and starts.
