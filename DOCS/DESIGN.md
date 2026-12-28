@@ -970,7 +970,9 @@ For the transcode, go2rtc runs ffmpeg only while the substream has a viewer, and
 pipe, so it works with RTSP auth and the camera keeps one connection.
 The `ffmpeg:` presets are in `go2rtc.yaml`, one per width in use: libx264 baseline, 15 fps, 1.2 Mbps cap,
 `-vf scale=W:-2`. The width is in the preset because go2rtc's `#width=` scales to `W:-1`, which can give an odd height
-that libx264 refuses. The WebUI proxies accept `<cam>_sub` for a camera with a substream; a substream viewer counts as a
+that libx264 refuses.
+Each preset has `sliced-threads=0`, so a picture is one slice: UniFi Protect shows only the first slice correctly (#141).
+The WebUI proxies accept `<cam>_sub` for a camera with a substream; a substream viewer counts as a
 puller of the camera, but its errors are not recorded on the camera, because they can be the transcode's.
 `SUBSTREAM_WIDTH` is off with an external go2rtc, which has no presets; `SUBSTREAM` still works there.
 

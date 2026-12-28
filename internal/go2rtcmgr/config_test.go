@@ -107,7 +107,7 @@ func TestConfigBuilder_SubstreamPresets(t *testing.T) {
 	if len(cfg.FFmpeg) != 2 {
 		t.Fatalf("FFmpeg = %v, want two presets", cfg.FFmpeg)
 	}
-	if args := cfg.FFmpeg["h264/sub640"]; !strings.Contains(args, "-vf scale=640:-2") || !strings.Contains(args, "libx264") {
+	if args := cfg.FFmpeg["h264/sub640"]; !strings.Contains(args, "-vf scale=640:-2") || !strings.Contains(args, "libx264") || !strings.Contains(args, oneSlice) {
 		t.Errorf("h264/sub640 = %q", args)
 	}
 	if got, want := SubstreamSource("porch", 1280), "ffmpeg:porch#video=h264/sub1280#audio=copy"; got != want {
@@ -116,7 +116,7 @@ func TestConfigBuilder_SubstreamPresets(t *testing.T) {
 	full := NewConfigBuilder("info", "", "")
 	full.SetFullSubstream(true)
 	args := full.Build().FFmpeg["h264/full"]
-	if !strings.Contains(args, "libx264") || strings.Contains(args, "scale=") || strings.Contains(args, "-level") {
+	if !strings.Contains(args, "libx264") || !strings.Contains(args, oneSlice) || strings.Contains(args, "scale=") || strings.Contains(args, "-level") {
 		t.Errorf("h264/full = %q, want H.264 with no scale and no level", args)
 	}
 	if got, want := FullSubstreamSource("porch"), "ffmpeg:porch#video=h264/full#audio=copy"; got != want {
@@ -136,7 +136,7 @@ func TestConfigBuilder_LensPresets(t *testing.T) {
 	b.SetLensPresets(true)
 	presets := b.Build().FFmpeg
 	for name, crop := range map[string]string{"h264/lens1of2": "-vf crop=iw:ih/2:0:ih*0/2", "h264/lens2of2": "-vf crop=iw:ih/2:0:ih*1/2"} {
-		if args := presets[name]; !strings.Contains(args, crop) || !strings.Contains(args, "libx264") {
+		if args := presets[name]; !strings.Contains(args, crop) || !strings.Contains(args, "libx264") || !strings.Contains(args, oneSlice) {
 			t.Errorf("%s = %q, want %q", name, args, crop)
 		}
 	}

@@ -267,6 +267,11 @@ func SubstreamSource(cam string, width int) string {
 	return "ffmpeg:" + cam + "#video=" + substreamPreset(width) + "#audio=copy"
 }
 
+// oneSlice makes x264 encode each picture as one slice. The zerolatency tune
+// makes one per thread, and UniFi Protect shows only the first one correctly.
+// The cost is a delay of one picture for each thread after the first.
+const oneSlice = " -x264-params sliced-threads=0"
+
 // fullSubstreamPreset is the go2rtc ffmpeg template of a full-size
 // H.264 substream.
 const fullSubstreamPreset = "h264/full"
@@ -275,7 +280,7 @@ const fullSubstreamPreset = "h264/full"
 // no level: x264 finds the one that fits, 5.0 for 2K and 5.1 for 4K.
 // go2rtc's own h264 template says 4.1, which is too low for both.
 const fullSubstreamArgs = "-c:v libx264 -g 40 -preset:v ultrafast -tune:v zerolatency" +
-	" -crf 26 -maxrate 8M -bufsize 8M -threads 4 -pix_fmt:v yuv420p"
+	" -crf 26 -maxrate 8M -bufsize 8M -threads 4 -pix_fmt:v yuv420p" + oneSlice
 
 // FullSubstreamSource is SubstreamSource with the size of cam's stream.
 func FullSubstreamSource(cam string) string {
@@ -317,7 +322,7 @@ func CopySubstreamSource(cam string) string {
 // even height. width must be even (config.EvenWidth).
 func substreamArgs(width int) string {
 	return "-c:v libx264 -g 30 -profile:v baseline -preset:v ultrafast -tune:v zerolatency" +
-		" -crf 28 -maxrate 1200k -bufsize 1200k -r 15 -threads 2 -pix_fmt:v yuv420p" +
+		" -crf 28 -maxrate 1200k -bufsize 1200k -r 15 -threads 2 -pix_fmt:v yuv420p" + oneSlice +
 		fmt.Sprintf(" -vf scale=%d:-2", width)
 }
 

@@ -79,11 +79,11 @@ The camera needs no command: ha-wyzeapi#1041 played the sound of an
 `HL_PAN4` this way. The channel can also have the audio of another viewer
 who talks to the camera, and the camera's audio can have another `uid` than
 its video. `HL_BCP` announces two audio streams: `uid` 1, the one of the
-video, gives no packets, and `uid` 3 has the sound (#161). `ME_WCO3` announces
-two also (#141); that the second is `uid` 3 is not confirmed. `LakeAudioUID` of
-the model selects `uid` 3 for both. For the other models the bridge takes the audio
-with the `uid` of the video. If there is none after 2 s, it takes the lowest
-`uid` below 10000, because viewers use higher ones.
+video, gives no packets, and `uid` 3 has the sound (#161). `ME_WCO3` does
+the same (#141). `LakeAudioUID` of the model selects `uid` 3 for both. For the
+other models the bridge takes the audio with the `uid` of the video. If there
+is none after 2 s, it takes the lowest `uid` below 10000, because viewers use
+higher ones.
 
 ### Codec
 
@@ -147,8 +147,6 @@ in the same units.
 
 - Which audio codec does `ME_WCO3` send? The bridge offers Opus, G.711 and
   G.722. `HL_PAN4` and `HL_BCP` use PCMU.
-- Which `uid` has the sound of `ME_WCO3`? The debug log line `lake: an audio
-  stream was announced` gives each `uid`.
 - Do the audio packets of `HL_PAN4` have sound? The track is there (#161),
   but nobody listened to it.
 - Does a mains-powered `ME_WCO3` need the wakeup call?

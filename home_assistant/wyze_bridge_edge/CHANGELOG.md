@@ -12,9 +12,11 @@ Edge builds are numbered `5.12.1-edgeYYYYMMDDHHMM`.
 - **Solar Cam Pan with the audio on**
 	([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)): the
 	picture froze or stayed black. The camera announces two audio streams, and
-	the bridge now takes the second one, as it does for the Bulb Cam Pan. If the
-	camera does not have that stream, the picture plays with no sound. Not tested
-	on a real camera yet.
+	the bridge now takes the second one, as it does for the Bulb Cam Pan.
+- **Substreams in UniFi Protect**
+	([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)): the
+	picture was damaged below the top half. A transcoded substream and the stream
+	of one lens now have one slice for each picture.
 
 ## 5.12.0-edge
 
