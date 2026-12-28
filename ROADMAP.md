@@ -63,9 +63,6 @@ the camera. Left to do:
 
 ## Later
 
-- **Larger dashboard tiles, and a rotated picture**
-  ([#80](https://github.com/IDisposable/docker-wyze-bridge/issues/80)), for a
-  doorbell with a tall picture.
 - **Devicemgmt settings.** The cloud controls of `LD_CFP`, `AN_RSCW`,
   `GW_GC1`, `GW_GC2`, `HL_PAN4`, `HL_BCP` and `ME_WCO3` are written from
   other projects' research. `GW_GC1`, `HL_PAN4` and `HL_BCP` work on

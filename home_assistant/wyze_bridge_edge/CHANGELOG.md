@@ -44,6 +44,15 @@ Edge builds are numbered `5.11.1-edgeYYYYMMDDHHMM`.
 	([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)):
 	when a camera says that it has sound but sends none, or sends it with gaps,
 	the page now plays the video alone. Not tested on a real camera yet.
+- **Larger dashboard tiles**
+	([#80](https://github.com/IDisposable/docker-wyze-bridge/issues/80)):
+	the **▦** button in the header sets small, medium or large tiles. Each browser
+	keeps its own size.
+- **A turned picture fills the height**
+	([#80](https://github.com/IDisposable/docker-wyze-bridge/issues/80)):
+	a 4:3 picture that you turn with ⟳, such as the one of the V1 doorbell, is a
+	third larger in its tile and on the camera page, and its snapshot is no longer
+	cut.
 - **OG**: no more **Spotlight brightness** and **SD Card Used**, because the
 	camera does not have them
 	([#213](https://github.com/IDisposable/docker-wyze-bridge/issues/213)).

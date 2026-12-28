@@ -399,6 +399,9 @@ with the layout, but the stream the camera sends (RTSP, HLS, Home
 Assistant) is untouched. To flip the stream itself use the camera's
 own flip settings (see the detail page).
 
+The **▦** button in the header sets the size of the tiles: small, medium or large.
+Each browser keeps its own size, so a laptop and a phone can be different.
+
 ### Camera controls
 
 The bar below the video has the stream and recording buttons.

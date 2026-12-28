@@ -1032,6 +1032,25 @@
         });
     }
 
+    // Tile size: each click takes the next size. Each browser keeps its own,
+    // because a laptop and a large monitor need different sizes. The <head>
+    // applies the saved size before the first paint.
+    function wireTilesButton() {
+        const btn = document.getElementById('tiles-btn');
+        if (!btn) return;
+        const root = document.documentElement;
+        const sizes = ['small', 'medium', 'large'];
+        const current = function() { return Math.max(0, sizes.indexOf(root.getAttribute('data-tiles'))); };
+        const label = function() { btn.textContent = '▦ ' + ['Small', 'Medium', 'Large'][current()]; };
+        label();
+        btn.addEventListener('click', function() {
+            const next = sizes[(current() + 1) % sizes.length];
+            root.setAttribute('data-tiles', next);
+            label();
+            try { localStorage.setItem('wb-tiles', next); } catch (e) { /* private mode: the size is not kept */ }
+        });
+    }
+
     // Filter box: hides cards whose nickname / model / IP don't contain
     // the text. Purely client-side; nothing is sent to the server.
     function wireSearch() {
@@ -1110,6 +1129,7 @@
         wireDragHandles();
         wireRotateButtons();
         wireThemeButton();
+        wireTilesButton();
         wireSearch();
         wireDiscoverButton();
         initPTZ();

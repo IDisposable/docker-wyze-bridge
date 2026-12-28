@@ -196,3 +196,29 @@ test('an audio choice shows on both audio controls', async () => {
     await settle();
     assert.deepEqual(all.map(b => b.active), [true, true, false]);
 });
+
+test('the tile size button takes the next size and keeps it', () => {
+    const kept = {};
+    const root = { attrs: { 'data-tiles': 'medium' }, getAttribute(k) { return this.attrs[k] ?? null; }, setAttribute(k, v) { this.attrs[k] = v; } };
+    const btn = { textContent: '', addEventListener(type, fn) { this[type] = fn; } };
+    const ctx = {
+        console, setInterval() {}, clearTimeout() {}, setTimeout() {},
+        localStorage: { getItem: k => kept[k] ?? null, setItem(k, v) { kept[k] = v; } },
+        fetch: () => Promise.resolve({ json: () => Promise.resolve([]) }),
+        EventSource: class { addEventListener() {} close() {} },
+        document: {
+            readyState: 'complete', documentElement: root, addEventListener() {},
+            getElementById: id => id === 'tiles-btn' ? btn : null,
+            querySelector: () => null, querySelectorAll: () => [],
+        },
+    };
+    ctx.window = ctx;
+    ctx.addEventListener = () => {};
+    vm.runInNewContext(fs.readFileSync('static/app.js', 'utf8'), ctx);
+    assert.match(btn.textContent, /Medium/);
+    btn.click();
+    assert.equal(kept['wb-tiles'], 'large');
+    btn.click();
+    assert.equal(root.attrs['data-tiles'], 'small');
+    assert.match(btn.textContent, /Small/);
+});

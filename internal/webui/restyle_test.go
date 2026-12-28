@@ -37,6 +37,8 @@ func TestRenderIndex_HeaderChipsSearchTheme(t *testing.T) {
 		`<details class="ignored" id="ignored">`,
 		`Ignored cameras (1)`,
 		`localStorage.getItem('wb-theme')`,
+		`id="tiles-btn"`,
+		`localStorage.getItem('wb-tiles')`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("index missing %q", want)

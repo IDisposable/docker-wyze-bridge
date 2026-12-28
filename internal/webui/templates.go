@@ -540,7 +540,7 @@ const indexHTML = `<!DOCTYPE html>
     <title>Wyze Bridge</title>
     <link rel="icon" type="image/png" href="{{.BasePath}}/favicon.ico">
     <link rel="stylesheet" href="{{.BasePath}}/static/style.css">
-    <script>window.__BASE_PATH = '{{.BasePath}}';try{var t=localStorage.getItem('wb-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+    <script>window.__BASE_PATH = '{{.BasePath}}';try{var t=localStorage.getItem('wb-theme');if(t)document.documentElement.setAttribute('data-theme',t);t=localStorage.getItem('wb-tiles');if(t)document.documentElement.setAttribute('data-tiles',t)}catch(e){}</script>
     <script type="module" src="{{.BasePath}}/static/video-stream.js"></script>
 </head>
 <body>
@@ -557,6 +557,7 @@ const indexHTML = `<!DOCTYPE html>
             <a href="{{.BasePath}}/alerts" title="Motion and sound alerts">Alerts</a>
             <a href="{{.BasePath}}/metrics" title="Metrics, issues, events">Metrics</a>
             <a href="{{.BasePath}}/settings" title="Camera rules: network scope, names, MACs, models">Settings</a>
+            <button type="button" id="tiles-btn" class="tiles-btn" title="Size of the tiles in this browser: small, medium or large">▦ Small</button>
             <button type="button" id="lock-btn" class="lock-btn" data-locked="{{.Locked}}" title="{{if .Locked}}Tiles are locked; click to arrange{{else}}Drag the ⠿ handle to arrange; click to lock{{end}}">{{if .Locked}}🔒 Locked{{else}}🔓 Arrange{{end}}</button>
             <button type="button" id="discover-btn" class="discover-btn" title="Re-poll Wyze API for added/removed cameras">↻ Rediscover</button>
             <button type="button" id="theme-btn" class="theme-btn" title="Switch between light and dark" aria-label="Toggle light/dark theme"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"/></svg></button>

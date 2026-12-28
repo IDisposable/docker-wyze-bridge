@@ -847,6 +847,10 @@ the grid is in arranging mode, PUTs the full order after each drop, and the lock
 Unknown names are kept on PUT so an offline camera keeps its slot.
 The layout also carries a per-camera view `rotation` (quarter turns only; 0 is dropped) that the ⟳ button sets while
 arranging; it's a CSS transform on the tile and the detail player, never a change to the stream.
+For a quarter turn, the player takes the turned size of its box (container query units), so a 4:3 picture also fills
+the height.
+
+The tile size (small, medium or large) is a browser preference: `wb-tiles` in `localStorage`, `data-tiles` on `<html>`.
 
 #### 5.3.3 Per-Camera Overrides
 
