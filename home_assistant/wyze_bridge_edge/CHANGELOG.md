@@ -1,5 +1,56 @@
 # Changelog
 
+## 5.11.1-edge
+
+Edge builds are numbered `5.11.1-edgeYYYYMMDDHHMM`.
+
+**Changes**
+
+- **A camera for each lens of the Video Doorbell Duo**
+	([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170)):
+	`<cam>_lens1` is the street and `<cam>_lens2` the doorstep, each with its own
+	tile, streams, snapshot, Home Assistant camera and ONVIF device. To turn it
+	off, set **A camera for each lens** on the **Bridge** tab of the camera to
+	off, or set `SPLIT_LENSES_<CAM>=false`. Not tested on a real camera yet.
+- **Home Assistant settings with no stream**
+	([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170)):
+	the settings of a Gwell, Lake or WebRTC camera stay available when its stream
+	is stopped. The **Stream** and **Power** switches of all cameras stay
+	available too, so Home Assistant can start a stopped stream.
+- **Home Assistant values that stay unknown**: when you open the page of a Gwell
+	camera, the bridge now also gives the values that it reads to MQTT and Home
+	Assistant. `<cam>/param_info/get` does the same with no page.
+- **Entities that do nothing**: a Gwell, Lake or WebRTC camera has no more Home
+	Assistant entities for settings that it does not have, such as **Flip
+	Horizontal**.
+- **Notifications and motion detection**: the **Detection** tab now shows if they
+	are on or off.
+- **Pan and tilt buttons in Home Assistant**
+	([#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184)):
+	**Pan Left**, **Pan Right**, **Tilt Up** and **Tilt Down** turn a pan camera
+	by about 15 degrees while its stream runs. In MQTT it is `set/rotary_step`
+	with `left`, `right`, `up` or `down`.
+- **Pan cruise of the Cam Pan Lite**
+	([#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184)):
+	the switch did nothing. **Pan cruise** and **Motion tracking** now go to the
+	camera over your network, and the Cam Pan Duo has **Pan cruise** too. Not
+	tested on a real camera yet.
+- **Pan cameras that turn too far**
+	([#216](https://github.com/IDisposable/docker-wyze-bridge/issues/216)):
+	a stop that is lost on the network leaves the motor turning. The bridge now
+	sends each stop 3 times to a Cam Pan, Pan v2, Pan v3 or Pan Pro. Not tested
+	on a real camera yet.
+- **Black or frozen picture when the sound does not come**
+	([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)):
+	when a camera says that it has sound but sends none, or sends it with gaps,
+	the page now plays the video alone. Not tested on a real camera yet.
+- **OG**: no more **Spotlight brightness** and **SD Card Used**, because the
+	camera does not have them
+	([#213](https://github.com/IDisposable/docker-wyze-bridge/issues/213)).
+- **Log**: the reply of a Gwell camera to a pan command could start with a wrong
+	character
+	([#222](https://github.com/IDisposable/docker-wyze-bridge/issues/222)).
+
 ## 5.11.0-edge
 
 Edge builds are numbered `5.11.0-edgeYYYYMMDDHHMM`.
