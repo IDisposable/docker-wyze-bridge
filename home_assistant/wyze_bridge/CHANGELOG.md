@@ -1,5 +1,38 @@
 # Changelog
 
+## 5.12.1
+
+The go2rtc fork pin stays at `d7c2f78`, the same as 5.12.0.
+
+**Changes**
+
+- **"event 11" on the Alerts page**: it is a clip that a rule in the Wyze app
+	started, so the page now shows **Recorded by a Wyze rule**. A doorbell ring
+	shows **Doorbell**. The alerts that you already have get the new names too.
+- **Late tags and clips on the Alerts page**
+	([#228](https://github.com/IDisposable/docker-wyze-bridge/pull/228)): Wyze
+	can add the tags and the clip of an event after the bridge has copied it. The
+	bridge now asks again for each incomplete alert until 10 minutes after the
+	event. `ALERTS_LOOK_BACK` (**alerts**, **Look-Back Time** in the add-on)
+	changes this time, and `0` turns it off. An event that Wyze lists after a
+	newer one is no longer lost.
+- **Solar Cam Pan with the audio on**
+	([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)): the
+	picture froze or stayed black. The camera announces two audio streams, and
+	the bridge now takes the second one, as it does for the Bulb Cam Pan.
+- **Substreams in UniFi Protect**
+	([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)): the
+	picture was damaged below the top half. A transcoded substream and the stream
+	of one lens now have one slice for each picture.
+- **Motor speed of the Cam Pan Lite**
+	([#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184)): the
+	setting did nothing. It now goes to the camera over your network. Not tested
+	on a real camera yet.
+- **Message for a camera that does not stream**
+	([#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184)): a
+	command that needs the stream gave "no active TUTK session" for all cameras.
+	The message now says to start the stream.
+
 ## 5.12.0
 
 The go2rtc fork pin moves from `0cc34d1` to `d7c2f78`.
