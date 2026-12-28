@@ -62,6 +62,13 @@ Edge builds are numbered `5.11.1-edgeYYYYMMDDHHMM`.
 - **Settings that Wyze refuses**: for the newer cameras, such as the Lake and
 	Gwell ones, some refused settings looked like a success. They now give an
 	error.
+- **go2rtc**:
+	- A HomeKit camera in `GO2RTC_EXTRA_STREAMS` no longer runs out of free
+		streams after some stops and starts.
+	- An RTSP address in `GO2RTC_EXTRA_STREAMS` can have an IPv6 host with no
+		brackets, also with a login.
+	- When the go2rtc API has a login, a web page on another address can use it.
+		The API refused the CORS preflight of the browser.
 - **OG**: no more **Spotlight brightness** and **SD Card Used**, because the
 	camera does not have them
 	([#213](https://github.com/IDisposable/docker-wyze-bridge/issues/213)).
