@@ -147,7 +147,7 @@ func (c *Client) readIRRange(ctx context.Context, r paramReader, camName string)
 	if _, known := c.irRange.LoadOrStore(camName, true); !known {
 		if cam := c.camMgr.GetCamera(camName); cam != nil {
 			info := cam.GetInfo()
-			c.publishIRRange(camName, info.MAC, info.Nickname, haDeviceFromInfo(info))
+			c.publishIRRange(camName, info.MAC, info.Nickname, true, haDeviceFromInfo(info))
 		}
 	}
 	irled := "1"
@@ -172,7 +172,7 @@ func (c *Client) readNightTrigger(ctx context.Context, r paramReader, camName st
 	if _, known := c.nightTrigger.LoadOrStore(camName, true); !known {
 		if cam := c.camMgr.GetCamera(camName); cam != nil {
 			info := cam.GetInfo()
-			c.publishNightTrigger(camName, info.MAC, info.Nickname, haDeviceFromInfo(info))
+			c.publishNightTrigger(camName, info.MAC, info.Nickname, true, haDeviceFromInfo(info))
 		}
 	}
 	c.publish(fmt.Sprintf("%s/%s/night_trigger", c.topic, camName), string(v), true)
@@ -265,6 +265,11 @@ func (c *Client) handleGetCommand(camName, property string) {
 			}
 			c.publishCruisePoints(camName, points)
 		})
+		return
+	}
+	info := cam.GetInfo()
+	if r, ok := c.gwell.(gwellReader); ok && !cam.UsesTUTK() && (property == "param_info" && info.GwellLenses() > 0 || info.HasGwellSetting(property)) {
+		safe.Go(safe.Name{"gwell settings", camName}, func() { c.readGwell(r, camName, info) })
 		return
 	}
 	if !readable(property) {

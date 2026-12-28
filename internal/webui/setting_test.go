@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -178,6 +179,38 @@ func TestHandleSettings_Gwell(t *testing.T) {
 	srv.gwell = readGwell{err: errors.New("no reply")}
 	if code, _ := get(); code != http.StatusServiceUnavailable {
 		t.Errorf("error: %d", code)
+	}
+}
+
+type alertCloud struct{ *fakeCloud }
+
+func (alertCloud) GetAlertSwitches(wyzeapi.CameraInfo) (map[string]string, error) {
+	return map[string]string{"notifications": "on", "rotate": "off"}, nil
+}
+
+func TestHandleSettings_Alerts(t *testing.T) {
+	srv, _ := testServer(t)
+	injectCam(srv, "bell", "GW_DBD")
+	srv.gwell = readGwell{read: map[string]int{"rotate": 1}}
+	srv.cloud = alertCloud{&fakeCloud{}}
+	mirrored := make(chan map[string]string, 1)
+	srv.OnSettingsRead(func(cam string, settings map[string]string) {
+		if cam == "bell" {
+			mirrored <- settings
+		}
+	})
+	w := httptest.NewRecorder()
+	srv.handleAPICameraAction(w, httptest.NewRequest("GET", "/api/cameras/bell/settings", nil))
+	var body struct{ Settings map[string]string }
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"rotate": "on", "notifications": "on"}
+	if !maps.Equal(body.Settings, want) {
+		t.Errorf("settings %v, want %v", body.Settings, want)
+	}
+	if got := <-mirrored; !maps.Equal(got, want) {
+		t.Errorf("mirrored %v, want %v", got, want)
 	}
 }
 

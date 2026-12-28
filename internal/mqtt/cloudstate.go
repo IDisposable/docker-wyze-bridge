@@ -168,12 +168,45 @@ func (c *Client) pollSettings(reader cloudReader, cam *camera.Camera) error {
 	if err != nil || c.cloudSetSince(cam.Name(), start) {
 		return err
 	}
+	c.publishSettingValues(cam.Name(), settings)
+	return nil
+}
+
+// publishSettingValues publishes settings that were read, in the payloads the
+// set handlers publish.
+func (c *Client) publishSettingValues(camName string, settings map[string]string) {
 	for name, word := range settings {
 		if payload, ok := camcmd.Parse(name, word); ok {
-			c.publish(fmt.Sprintf("%s/%s/%s", c.topic, cam.Name(), name), payload, true)
+			c.publish(fmt.Sprintf("%s/%s/%s", c.topic, camName, name), payload, true)
 		}
 	}
-	return nil
+}
+
+// PublishSettings publishes the settings that the WebUI read from a camera,
+// but not just after a set: the read can have the old value.
+func (c *Client) PublishSettings(camName string, settings map[string]string) {
+	if c.IsConnected() && !c.cloudSetSince(camName, time.Now().Add(-cloudSettle)) {
+		c.publishSettingValues(camName, settings)
+	}
+}
+
+// gwellReader reads the settings of a camera through gwell-proxy.
+// *gwellctl.Client has it.
+type gwellReader interface {
+	Settings(ctx context.Context, mac string) (map[string]int, error)
+}
+
+// readGwell reads and publishes the Gwell settings of a camera.
+func (c *Client) readGwell(r gwellReader, camName string, info wyzeapi.CameraInfo) {
+	start := time.Now()
+	read, err := r.Settings(c.ctx(), info.MAC)
+	if err != nil {
+		c.log.Warn().Err(err).Str("cam", camName).Msg("cannot read the settings of the camera")
+		return
+	}
+	if !c.cloudSetSince(camName, start) {
+		c.publishSettingValues(camName, camcmd.GwellValues(info, read))
+	}
 }
 
 // noteCloudSet records that the bridge just set something on a camera.
@@ -263,11 +296,7 @@ func (c *Client) publishCloudProps(cam *camera.Camera, props map[string]string) 
 		pub("notifications", v)
 	}
 	if !cam.UsesTUTK() {
-		pid := "P1047"
-		if info.Model == "WVOD1" || info.Model == "HL_WCO2" {
-			pid = "P1029"
-		}
-		if v, ok := zeroOffSwitch(props[pid]); ok {
+		if v, ok := zeroOffSwitch(props[info.MotionPID()]); ok {
 			pub("motion_detection", v)
 		}
 	}

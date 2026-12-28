@@ -165,11 +165,56 @@ func (s *Server) gwellSettings(info wyzeapi.CameraInfo) gwellReader {
 	return r
 }
 
+// alertReader reads the notifications and motion detection switches from the
+// Wyze cloud. *wyzeapi.Client has it.
+type alertReader interface {
+	GetAlertSwitches(cam wyzeapi.CameraInfo) (map[string]string, error)
+}
+
+// readAlerts starts a read of the alert switches. The returned function adds
+// them to settings; what the camera itself reported wins.
+func (s *Server) readAlerts(cam *camera.Camera) func(settings map[string]string) {
+	r, ok := s.cloud.(alertReader)
+	if !ok {
+		return func(map[string]string) {}
+	}
+	info := cam.GetInfo()
+	got := make(chan map[string]string, 1)
+	safe.Go(safe.Name{"alert switches", cam.Name()}, func() {
+		alerts, err := r.GetAlertSwitches(info)
+		if err != nil {
+			s.log.Debug().Err(err).Str("cam", info.Name).Msg("alert switches read failed")
+		}
+		got <- alerts
+	}, func() { got <- nil })
+	return func(settings map[string]string) {
+		select {
+		case alerts := <-got:
+			for name, v := range alerts {
+				if _, ok := settings[name]; !ok {
+					settings[name] = v
+				}
+			}
+		case <-time.After(alertsTimeout):
+		}
+	}
+}
+
+// writeSettings replies with settings that are not from a TUTK session, and
+// gives them to the observer. The TUTK ones have a poller of their own.
+func (s *Server) writeSettings(w http.ResponseWriter, cam string, settings map[string]string) {
+	if s.onSettingsRead != nil {
+		mirror := maps.Clone(settings)
+		safe.Go(safe.Name{"settings read", cam}, func() { s.onSettingsRead(cam, mirror) })
+	}
+	writeJSON(w, map[string]any{"status": "ok", "camera": cam, "settings": settings})
+}
+
 // handleSettings serves GET /api/cameras/{name}/settings: the camera's
 // settings, read over the live TUTK session with no wake. For a camera
 // with a light stream it opens a commands-only session, for a camera with
 // Gwell settings it asks gwell-proxy, and for a devicemgmt camera it reads
-// the settings from the Wyze cloud.
+// the settings from the Wyze cloud. The alert switches come from the cloud.
 func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, cam *camera.Camera) {
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", "GET")
@@ -182,6 +227,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, cam *cam
 	}
 	if info := cam.GetInfo(); !cam.UsesTUTK() && light == "" && s.gwellSettings(info) != nil {
 		allowSlowReply(w, info)
+		addAlerts := s.readAlerts(cam)
 		read, err := s.gwellSettings(info).Settings(r.Context(), info.MAC)
 		if err != nil {
 			// 503 stops the page: gwell-proxy did its own retry.
@@ -196,7 +242,8 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, cam *cam
 				maps.Copy(settings, more)
 			}
 		}
-		writeJSON(w, map[string]any{"status": "ok", "camera": cam.Name(), "settings": settings})
+		addAlerts(settings)
+		s.writeSettings(w, cam.Name(), settings)
 		return
 	}
 	if !cam.UsesTUTK() && light == "" {
@@ -205,6 +252,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, cam *cam
 			writeJSONError(w, http.StatusNotImplemented, "settings readback is not available for this camera")
 			return
 		}
+		addAlerts := s.readAlerts(cam)
 		settings, err := r.GetDeviceSettings(cam.GetInfo())
 		if err != nil {
 			// 503 stops the page: a 502 is tried again, and each try is a
@@ -212,7 +260,8 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, cam *cam
 			writeJSONError(w, http.StatusServiceUnavailable, err.Error())
 			return
 		}
-		writeJSON(w, map[string]any{"status": "ok", "camera": cam.Name(), "settings": settings})
+		addAlerts(settings)
+		s.writeSettings(w, cam.Name(), settings)
 		return
 	}
 	ctl := s.ptz.Load()
@@ -255,10 +304,12 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, cam *cam
 	if info, err := ctl.GetLight(ctx, name); err == nil {
 		maps.Copy(settings, camcmd.LightValues(info))
 	}
+	s.readAlerts(cam)(settings)
 	writeJSON(w, map[string]any{"status": "ok", "camera": cam.Name(), "settings": settings})
 }
 
 const (
 	settingsReadTimeout = 10 * time.Second
 	settingsWakeTimeout = 45 * time.Second
+	alertsTimeout       = 5 * time.Second
 )

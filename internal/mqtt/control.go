@@ -21,6 +21,7 @@ type cameraControl interface {
 	TakePhoto(ctx context.Context, cam string) error
 	RotateByAction(ctx context.Context, cam string, dir wyzectl.RotationDirection, speed uint8) error
 	RotateByDegree(ctx context.Context, cam string, hDeg, vDeg int16, speed uint8) error
+	Step(ctx context.Context, cam string, dir wyzectl.RotationDirection, deg int) error
 	SetPTZPosition(ctx context.Context, cam string, vertical uint8, horizontal uint16) error
 	ResetRotation(ctx context.Context, cam string) error
 	GetCruisePoints(ctx context.Context, cam string) ([]wyzectl.CruisePoint, error)
@@ -85,9 +86,9 @@ func (c *Client) SetLakeControl(l lakeControl) {
 	}
 }
 
-// liveStepDegrees is how far rotary_action turns a Lake or Gwell camera. A
-// move with no end would run to the travel limit.
-const liveStepDegrees = 15
+// stepDegrees is how far rotary_step turns a camera, and rotary_action a Lake
+// or Gwell camera, where a move with no end would run to the travel limit.
+const stepDegrees = 15
 
 // liveMover gives the mover of a Lake or Gwell pan camera and its id there,
 // or nil.
@@ -108,13 +109,13 @@ func (c *Client) liveMover(cam *camera.Camera, info wyzeapi.CameraInfo) (liveMov
 func (c *Client) applyLiveSet(ctx context.Context, camName string, info wyzeapi.CameraInfo, m liveMover, id, property, raw string) {
 	var err error
 	switch property {
-	case "rotary_action":
+	case "rotary_action", "rotary_step":
 		dir, _, ok := parseRotaryAction(raw)
 		if !ok {
 			c.rejectPayload(camName, property, raw)
 			return
 		}
-		err = m.Step(ctx, id, dir, liveStepDegrees)
+		err = m.Step(ctx, id, dir, stepDegrees)
 	case "cruise_point":
 		n, convErr := strconv.Atoi(strings.TrimSpace(raw))
 		if convErr != nil || n < 1 {
@@ -245,6 +246,17 @@ func (c *Client) applyTutkSet(camName string, cam *camera.Camera, property, raw 
 			return
 		}
 		err = c.ctl.RotateByAction(ctx, camName, dir, speed)
+	case "rotary_step":
+		if !info.IsPanCam() {
+			c.log.Warn().Str("cam", camName).Msg("rotary_step is only for pan cameras")
+			return
+		}
+		dir, _, ok := parseRotaryAction(raw)
+		if !ok {
+			c.rejectPayload(camName, property, raw)
+			return
+		}
+		err = c.ctl.Step(ctx, camName, dir, stepDegrees)
 	case "rotary_degree":
 		if !info.IsPanCam() {
 			c.log.Warn().Str("cam", camName).Msg("rotary_degree is only for pan cameras")
