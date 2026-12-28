@@ -367,6 +367,12 @@ configuration:
         description: >-
           Delete alerts older than this, e.g. 7d. 0 keeps them forever.
           Default 7d.
+      look_back:
+        name: Look-Back Time
+        description: >-
+          How long after an event the bridge asks again for tags, snapshots
+          and clips that are missing, e.g. 10m. Make it longer than the poll
+          interval. 0 disables this. Default 10m.
 
   onvif:
     name: ONVIF
