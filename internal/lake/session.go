@@ -379,7 +379,7 @@ func (s *Session) handle(m message, startRenewal func()) error {
 			Bool("same", num(m.Body["uid"]) == s.videoUID && num(m.Body["ssrcId"]) == s.videoSSRC).
 			Msg("lake: the camera announced a video stream")
 	case "on_add_audio_stream":
-		s.log.Debug().
+		s.log.Debug().Int64("uid", num(m.Body["uid"])).
 			Bool("same", num(m.Body["ssrcId"]) == s.audioSSRC).
 			Bool("camera", num(m.Body["uid"]) < minViewerUID).
 			Msg("lake: an audio stream was announced after the join")

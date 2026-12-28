@@ -101,9 +101,10 @@ var modelRegistry = map[string]ModelSpec{
 	// Lake cameras: 2k gives 3840x2160 on HL_PAN4. HL_BCP stays at
 	// 640x360 with 2k; 2.5k gives 2560x1440. HL_BCP sends video as uid 1
 	// and sound as uid 3; uid 1 has an audio stream too, with no packets.
+	// ME_WCO3 also has two; its uid 3 is not confirmed.
 	"HL_PAN4": {Name: "Pan v4", IsLake: true, IsPan: true, LakeLight: "spotlight::on", LakeLightFrom: "4.70.0.920"},
 	"HL_BCP":  {Name: "Bulb Cam Pan", IsLake: true, IsPan: true, LakeResolution: "2.5k", LakeSealed: true, LakeAudioUID: 3, LakeSiren: "0", LakeLight: "floodlight::on"},
-	"ME_WCO3": {Name: "Solar Cam Pan", IsLake: true, IsPan: true, LakeWakeup: true, Battery: true, LakeSiren: "2.0.0.1708", LakeLight: "spotlight::on", LakeLightFrom: "2.0.0.1160"},
+	"ME_WCO3": {Name: "Solar Cam Pan", IsLake: true, IsPan: true, LakeAudioUID: 3, LakeWakeup: true, Battery: true, LakeSiren: "2.0.0.1708", LakeLight: "spotlight::on", LakeLightFrom: "2.0.0.1160"},
 	"ME_DB1":  {Name: "Battery Video Doorbell", IsLake: true, LakeResolution: "hd", LakeCodec: "h264", LakeWakeup: true, Battery: true, LakeSiren: "1.0.0.1708"},
 	// Not tested on a camera.
 	"ME_BTC":   {Name: "Battery Cam Solar", IsLake: true, LakeSealed: true, LakeWakeup: true, Battery: true, LakeSiren: "0", LakeLight: "spotlight::on"},
