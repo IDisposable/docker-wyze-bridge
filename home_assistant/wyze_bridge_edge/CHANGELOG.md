@@ -1,5 +1,21 @@
 # Changelog
 
+## 5.12.1-edge
+
+Edge builds are numbered `5.12.1-edgeYYYYMMDDHHMM`.
+
+**Changes**
+
+- **"event 11" on the Alerts page**: it is a clip that a rule in the Wyze app
+	started, so the page now shows **Recorded by a Wyze rule**. A doorbell ring
+	shows **Doorbell**. The alerts that you already have get the new names too.
+- **Solar Cam Pan with the audio on**
+	([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)): the
+	picture froze or stayed black. The camera announces two audio streams, and
+	the bridge now takes the second one, as it does for the Bulb Cam Pan. If the
+	camera does not have that stream, the picture plays with no sound. Not tested
+	on a real camera yet.
+
 ## 5.12.0-edge
 
 Edge builds are numbered `5.12.0-edgeYYYYMMDDHHMM`.
