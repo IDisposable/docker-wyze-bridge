@@ -9,7 +9,8 @@ import (
 // camera. nil is not reported.
 type HardwareState struct {
 	Charging *bool
-	// PowerSource is 0 to 4. The meaning of the numbers is not known.
+	// PowerSource is 0 to 4. 1 is the battery on a GW_DBD; the meaning of
+	// the others is not known.
 	PowerSource *int
 	// Card is the state of the microSD card, one of CardStates; "" is not
 	// reported.

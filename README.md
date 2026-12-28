@@ -120,16 +120,16 @@ configure the path, the bridge routes based on the model.
 | Wyze Cam Pan v4 | `HL_PAN4` | Lake (Agora) | Confirmed, 4K HEVC ([#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161), see [Lake cameras](#lake-cameras-hl_pan4-hl_bcp-me_wco3)) |
 | Wyze Bulb Cam Pan | `HL_BCP` | Lake (Agora) | Confirmed, 2K HEVC ([#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161)) |
 | Wyze Solar Cam Pan | `ME_WCO3` | Lake (Agora) | Confirmed ([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)) |
-| Wyze Cam Pan Duo | `GW_DUO` | Gwell P2P / WebRTC | Confirmed ([#177](https://github.com/IDisposable/docker-wyze-bridge/issues/177)): both lenses in one 2304x2592 picture, and a [stream for each lens](#cameras-with-two-lenses). `MODEL_OVERRIDES=GW_DUO:is_webrtc=true` selects WebRTC. Pan and tilt over Gwell not tested yet |
-| Wyze Cam Pan Lite | `GW_PANOG` | Gwell P2P | Confirmed on firmware 2.1.0.99 ([#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184)); pan and tilt not tested yet |
+| Wyze Cam Pan Duo | `GW_DUO` | Gwell P2P / WebRTC | Confirmed ([#177](https://github.com/IDisposable/docker-wyze-bridge/issues/177)): both lenses in one 2304x2592 picture, and a [stream for each lens](#cameras-with-two-lenses). `MODEL_OVERRIDES=GW_DUO:is_webrtc=true` selects WebRTC. Pan and tilt over Gwell confirmed on firmware 1.0.0.167 ([#222](https://github.com/IDisposable/docker-wyze-bridge/issues/222)) |
+| Wyze Cam Pan Lite | `GW_PANOG` | Gwell P2P | Confirmed on firmware 2.1.0.99 ([#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184)), with pan and tilt, home and waypoints |
 | Wyze Cam Outdoor | `WVOD1` | TUTK via base station | Should work |
 | Wyze Cam Outdoor V2 | `HL_WCO2` | TUTK | Should work |
 | Wyze Cam Doorbell V1 | `WYZEDB3` | TUTK | Confirmed, 1728x1296 at quality `hd` ([#101](https://github.com/IDisposable/docker-wyze-bridge/issues/101)) |
 | Wyze Cam Doorbell V2 (2K) | `HL_DB2` | TUTK | Confirmed |
 | Wyze Video Doorbell Pro | `GW_BE1` | WebRTC | **Confirmed 2026-04-20** |
 | Wyze Video Doorbell Pro 2 | `AN_RDB1` | WebRTC | Expected (same lineage) |
-| Wyze Video Doorbell Duo | `GW_DBD` | Gwell P2P | Confirmed on firmware 1.0.24.21 ([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170)). WebRTC connects but gives no video |
-| Wyze Battery Video Doorbell | `ME_DB1` | Lake (Agora) | Confirmed on firmware 1.0.0.1689, H.264 ([#80](https://github.com/IDisposable/docker-wyze-bridge/issues/80)) |
+| Wyze Video Doorbell Duo | `GW_DBD` | Gwell P2P | Confirmed on firmware 1.0.24.21 ([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170)): both lenses in one 1600x2280 picture, and a [stream for each lens](#cameras-with-two-lenses). WebRTC connects but gives no video |
+| Wyze Battery Video Doorbell | `ME_DB1` | Lake (Agora) | Confirmed on firmware 1.0.0.1689 ([#80](https://github.com/IDisposable/docker-wyze-bridge/issues/80)) and 1.0.1.2388 ([#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162)), H.264 |
 | Wyze Battery Cam Solar | `ME_BTC` | Lake (Agora) | Not tested yet |
 | Wyze Cam v4 Lite | `HL_CAM4B` | Lake (Agora) | Not tested yet |
 | Wyze Bulb Cam 2 | `HL_BC2` | Lake (Agora) | Not tested yet |
@@ -416,7 +416,7 @@ bridge saves a change at once and does not restart:
 | Audio | TUTK and Lake cameras | `AUDIO_<CAM>` |
 | Record all the time | All cameras | `RECORD_<CAM>` |
 | Substream (off, SD, H.264) | All cameras. No SD for Gwell P2P cameras and the V1 | `SUBSTREAM_<CAM>`, `SUBSTREAM_CODEC_<CAM>` |
-| A camera for each lens | Cam Pan Duo | `SPLIT_LENSES_<CAM>` |
+| A camera for each lens | Cam Pan Duo, Video Doorbell Duo | `SPLIT_LENSES_<CAM>` |
 | Invert pan and tilt | TUTK pan cameras | `PTZ_INVERT_<CAM>` |
 
 A choice on this tab wins over the environment variable or the add-on option.
@@ -446,7 +446,7 @@ entities:
 | Motion detection | TUTK cameras, and all cameras through the cloud | TUTK first, then the Wyze cloud |
 | Notifications | All cameras | Wyze cloud |
 | Spotlight | A camera with its own light or a light accessory, not the garage door controller | TUTK or the Lake session first, then the Wyze cloud |
-| Spotlight brightness | The V4, Floodlight v2, Bulb Cam, Battery Cam Pro, OG, OG v2, and the Lake cameras with a light | TUTK, or the Wyze cloud |
+| Spotlight brightness | The V4, Floodlight v2, Bulb Cam, Battery Cam Pro, OG v2, and the Lake cameras with a light | TUTK, or the Wyze cloud |
 | Flash with the siren | Floodlight v2, Bulb Cam, Floodlight Pro, OG v2, and the Lake cameras with a light | TUTK, or the Wyze cloud |
 | Light on at motion, and how long (15 seconds to 5 minutes) | Pan v4, Bulb Cam Pan, Solar Cam Pan, Battery Cam Solar, Floodlight Pro and OG v2. The Battery Cam Pro has no time, and the V4 Lite has only the time | Wyze cloud |
 | Light on for a number of seconds | Pan v4, Solar Cam Pan, Battery Cam Pro | Wyze cloud |
@@ -458,10 +458,10 @@ entities:
 | Garage door (open / close) | A V3, V3 Pro or V4 with the garage door controller, with `GARAGE_ENABLED=true` | Wyze cloud |
 | Power on / off | All cameras | Wyze cloud |
 | **⟲ Reboot camera** | All cameras | Wyze cloud |
-| Pan cruise | Pan cameras over TUTK, Pan v4, Bulb Cam Pan, Solar Cam Pan, Cam Pan Lite | the camera's TUTK session, or the Wyze cloud |
+| Pan cruise | Pan cameras over TUTK, Pan v4, Bulb Cam Pan, Solar Cam Pan, Cam Pan Lite, Cam Pan Duo | the camera's TUTK session, the Wyze cloud, or a Gwell control session |
 | Motor speed (1 to 3) | Pan v4, Bulb Cam Pan, Solar Cam Pan, Cam Pan Lite | Wyze cloud |
-| Motion tracking | Pan cameras over TUTK, Pan v4, Bulb Cam Pan, Solar Cam Pan, Cam Pan Lite | the camera's TUTK session, or the Wyze cloud |
-| Cruise point 1 to 4 | Pan cameras over TUTK, Lake cameras | the camera's TUTK or Lake session |
+| Motion tracking | Pan cameras over TUTK, Pan v4, Bulb Cam Pan, Solar Cam Pan, Cam Pan Lite | the camera's TUTK session, the Wyze cloud, or a Gwell control session |
+| Cruise point 1 to 4 | Pan cameras over TUTK, Lake and Gwell pan cameras | the camera's TUTK, Lake or Gwell session |
 
 The devicemgmt models are the newer cameras that take their cloud
 commands from another Wyze service: the Lake cameras, Battery Cam Pro,
@@ -867,8 +867,16 @@ already has keep their IDs, which HA made from the names.
 - `select.wyze_<mac>_quality` (HD / SD, saved like the Settings page
   choice and kept in step with it), `switch.wyze_<mac>_audio`: runtime
   controls
+- `switch.wyze_<mac>_stream`: starts and stops the stream
 - `switch.wyze_<mac>_recording`: starts and stops recording, and
   flips with the record button
+- `button.wyze_<mac>_step_left`, `_step_right`, `_step_up` and
+  `_step_down`: turn a pan camera by one step of about 15 degrees while
+  its stream runs
+- The settings of the camera. On a camera that does not use TUTK they
+  work with no stream. Home Assistant shows `unknown` for a Gwell setting
+  until the bridge reads it: open the page of the camera, or publish to
+  `wyzebridge/<cam>/param_info/get`
 - `binary_sensor.wyze_<mac>_stream_ok` (Stream OK) and
   `sensor.wyze_<mac>_video` (Video: `unknown`, `idle`, `live`,
   `no_video`, with `last_error`, `last_error_at` and `last_video` as
@@ -1242,14 +1250,14 @@ SUBSTREAM_CODEC_PAN_V4=h264   # full-size H.264 for an H.265 camera
 
 #### Cameras with two lenses
 
-A Cam Pan Duo sends the pictures of its two lenses one above the other.
-The bridge also serves each lens as a camera:
+A Cam Pan Duo and a Video Doorbell Duo send the pictures of their two lenses
+one above the other. The bridge also serves each lens as a camera:
 
-| Stream | Picture |
-|---|---|
-| `<cam>` | The two lenses, 2304x2592 |
-| `<cam>_lens1` | The top lens, 2304x1296 |
-| `<cam>_lens2` | The bottom lens, 2304x1296: the one that pans and tilts |
+| Stream | Cam Pan Duo | Video Doorbell Duo |
+|---|---|---|
+| `<cam>` | The two lenses, 2304x2592 | The two lenses, 1600x2280 |
+| `<cam>_lens1` | The top lens, 2304x1296 | The top lens, 1600x1140: the street |
+| `<cam>_lens2` | The bottom lens, 2304x1296: the one that pans and tilts | The bottom lens, 1600x1140: the doorstep |
 
 Each lens has its own dashboard tile, RTSP, HLS and WebRTC stream,
 snapshot (`/api/snapshot/<cam>_lens1`), MQTT thumbnail, Home Assistant

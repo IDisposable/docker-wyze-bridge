@@ -129,9 +129,9 @@ property is set from the WebUI's camera controls
 | `{topic}/{cam}/rssi` | integer (dBm) | sensor | Device list `rssi`, each 30s from the last refresh. Only when the device list has it |
 | `{topic}/{cam}/battery` | integer (percent) | sensor | Battery cameras only (`WVOD1`, `HL_WCO2`, `AN_RSCW`, `ME_WCO3`, `ME_DB1`, `ME_BTC`, `GW_BE1`, `GW_DBD`, or `MODEL_OVERRIDES` `is_battery=true`). Device list `electricity`, and `battery-level` every 5 min on `AN_RSCW`, `ME_WCO3`, `ME_DB1` and `ME_BTC` |
 | `{topic}/{cam}/charging` | `on` / `off` | binary_sensor | `AN_RSCW`, `ME_WCO3`, `ME_DB1`, `ME_BTC`, `GW_DBD`: `battery` `charging-status`, every 5 min |
-| `{topic}/{cam}/power_source` | integer, meaning not known | none | The same cameras: `battery` `power-source`, every 5 min |
+| `{topic}/{cam}/power_source` | integer | none | The same cameras: `battery` `power-source`, every 5 min. `1` is the battery on `GW_DBD`; the meaning of the others is not known |
 | `{topic}/{cam}/sd_card` | `ready` / `none` / `error` / `formatting` | sensor | Devicemgmt models: `storage-status` or `sd-card-status`, every 5 min |
-| `{topic}/{cam}/sd_card_used` | integer (percent) | sensor | The devicemgmt models with `memory-card-management`: all but `ME_BTC`, `HL_PAN4`, `HL_BCP`, `HL_BC2` and `HL_CAM4B`. Only while the card is `ready` |
+| `{topic}/{cam}/sd_card_used` | integer (percent) | sensor | The devicemgmt models with `memory-card-management`: all but `GW_GC1`, `ME_BTC`, `HL_PAN4`, `HL_BCP`, `HL_BC2` and `HL_CAM4B`. Only while the card is `ready` |
 | `{topic}/{cam}/sd_card_total` | integer, unit not known | none | The same cameras as `sd_card_used` |
 | `{topic}/{cam}/hor_flip` | `1` / `2` | switch | `param_info` 6; `1`=normal, `2`=flipped |
 | `{topic}/{cam}/ver_flip` | `1` / `2` | switch | `param_info` 7; `1`=normal, `2`=flipped. The Wyze app's Rotate 180 sets both to `2` |
@@ -167,13 +167,13 @@ property is set from the WebUI's camera controls
 ### Pan-cam additional topics (IsPanCam)
 
 A Lake pan camera and `GW_PANOG` have all but `cruise_points`, and `GW_DUO` only
-`cruise_point`.
+`cruise_point` and `pan_cruise`.
 
 | Topic | Payload | HA entity type | Notes |
 |---|---|---|---|
-| `{topic}/{cam}/pan_cruise` | `on` / `off` | switch | Devicemgmt models: `camera-pnt` `scan` |
+| `{topic}/{cam}/pan_cruise` | `on` / `off` | switch | Lake models: `camera-pnt` `scan`. `GW_PANOG` and `GW_DUO`: a Gwell control session |
 | `{topic}/{cam}/pan_speed` | 1 to 3 | number | Devicemgmt models only: `moving-speed` |
-| `{topic}/{cam}/motion_tracking` | `on` / `off` | switch | Devicemgmt models: `tracking` or `tracking-ai` |
+| `{topic}/{cam}/motion_tracking` | `on` / `off` | switch | Lake models: `tracking` or `tracking-ai`. `GW_PANOG`: a Gwell control session |
 | `{topic}/{cam}/cruise_point` | `1`–`4` | select | The last cruise point moved to |
 | `{topic}/{cam}/cruise_points` | JSON list | — | `[{"vertical":v,"horizontal":h,"time":s}]`, the stored cruise points |
 
@@ -271,7 +271,9 @@ both on each firmware.
 
 Any payload. A camera setting reads all of the camera's settings over its
 local TUTK session with `wake=1` (go2rtc dials a camera with no viewer) and
-publishes each one on its state topic. TUTK cameras only.
+publishes each one on its state topic. A camera with Gwell settings is read
+through gwell-proxy, for one of those settings or `param_info`. A read can
+wake a battery camera.
 
 | Property | Wyze command | Notes |
 |---|---|---|
@@ -287,11 +289,12 @@ Other properties have no readback and are ignored.
 
 | Topic | Payload | Action |
 |---|---|---|
-| `{topic}/{cam}/set/pan_cruise` | `on`/`off`/`1`/`2` | K11016SetCruise. Devicemgmt models: the Wyze cloud |
+| `{topic}/{cam}/set/pan_cruise` | `on`/`off`/`1`/`2` | K11016SetCruise. Lake models: the Wyze cloud. `GW_PANOG` and `GW_DUO`: a Gwell control session, not tested |
 | `{topic}/{cam}/set/pan_speed` | 1 to 3 | Devicemgmt models: the Wyze cloud |
-| `{topic}/{cam}/set/motion_tracking` | `on`/`off`/`1`/`2` | K11022SetMotionTracking. Devicemgmt models: the Wyze cloud |
+| `{topic}/{cam}/set/motion_tracking` | `on`/`off`/`1`/`2` | K11022SetMotionTracking. Lake models: the Wyze cloud. `GW_PANOG`: a Gwell control session, not tested |
 | `{topic}/{cam}/set/rotary_degree` | `up`/`down`/`left`/`right` or `(x,y)` | K11000SetRotaryByDegree |
 | `{topic}/{cam}/set/rotary_action` | action string | K11002SetRotaryByAction |
+| `{topic}/{cam}/set/rotary_step` | `left`, `right`, `up` or `down` | One step of 15 degrees: K11006GetCurCruisePoint, then K11018SetPTZPosition |
 | `{topic}/{cam}/set/reset_rotation` | any | K11004ResetRotatePosition |
 | `{topic}/{cam}/set/cruise_point` | `1`–`4` | K11010GetCruisePoints, then K11018SetPTZPosition to that point |
 | `{topic}/{cam}/set/cruise_points` | JSON list of `{vertical, horizontal, time}` | K11012SetCruisePoints. `time` is the wait in seconds; `0` or no `time` is 10 |
@@ -303,8 +306,8 @@ bridge reads the flip settings and changes the direction when they are off
 (`PTZ_INVERT_<CAM>`). Positions and numeric degrees go to the camera
 unchanged.
 
-A Lake or Gwell pan camera takes three of the commands that move the camera,
-and only while its stream runs: `rotary_action` (one step of about 15 degrees), `cruise_point` (a
+A Lake or Gwell pan camera takes four of the commands that move the camera,
+and only while its stream runs: `rotary_step` and `rotary_action` (both one step of about 15 degrees), `cruise_point` (a
 waypoint of the Wyze app) and `reset_rotation` (go to the home waypoint). With
 no home waypoint, a Lake camera and a `GW_DUO` reset their position, and a
 `GW_PANOG` does not move.
@@ -314,6 +317,10 @@ no home waypoint, a Lake camera and a `GW_DUO` reset their position, and a
 ## Home Assistant MQTT Discovery entities
 
 All entities use availability from `{topic}/{cam}/state` (connected/disconnected) unless noted.
+`stream` and `power` use `{topic}/bridge/state` (online/offline).
+On a camera that does not stream over TUTK, so do the settings, the spotlight and an alarm that the cloud switches: they
+work with no stream.
+Such a camera gets no entity for a setting that it has no command for.
 
 ### All cameras
 
@@ -364,6 +371,7 @@ entity key and `entity_category: config`. The four `bulb` topics are one
 | `pan_speed` | `number` | `{base}pan_speed` | `{base}set/pan_speed` |
 | `motion_tracking` | `switch` | `{base}motion_tracking` | `{base}set/motion_tracking` |
 | `reset_rotation` | `button` | — | `{base}set/reset_rotation` |
+| `step_left`, `step_right`, `step_up`, `step_down` | `button` | — | `{base}set/rotary_step` |
 | `cruise_point` | `select` | `{base}cruise_point` | `{base}set/cruise_point` |
 | `pan_tilt` | `cover` | — | `{base}set/rotary_degree` + tilt |
 
