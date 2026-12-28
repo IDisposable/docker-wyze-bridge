@@ -462,7 +462,7 @@ entities:
 | Power on / off | All cameras | Wyze cloud |
 | **⟲ Reboot camera** | All cameras | Wyze cloud |
 | Pan cruise | Pan cameras over TUTK, Pan v4, Bulb Cam Pan, Solar Cam Pan, Cam Pan Lite, Cam Pan Duo | the camera's TUTK session, the Wyze cloud, or a Gwell control session |
-| Motor speed (1 to 3) | Pan v4, Bulb Cam Pan, Solar Cam Pan, Cam Pan Lite | Wyze cloud |
+| Motor speed (1 to 3) | Pan v4, Bulb Cam Pan, Solar Cam Pan, Cam Pan Lite | the Wyze cloud, or a Gwell control session |
 | Motion tracking | Pan cameras over TUTK, Pan v4, Bulb Cam Pan, Solar Cam Pan, Cam Pan Lite | the camera's TUTK session, the Wyze cloud, or a Gwell control session |
 | Cruise point 1 to 4 | Pan cameras over TUTK, Lake and Gwell pan cameras | the camera's TUTK, Lake or Gwell session |
 
@@ -747,7 +747,7 @@ How to add a camera depends on what your NVR accepts:
 | ------- | ---------- |
 | Finds ONVIF devices on the network | Nothing more. Discovery needs host networking, and the NVR on the same network as the bridge |
 | Takes a full URL | Use `http://HOST:8600/onvif/<camera_name>/device_service`. All cameras share the port |
-| Takes only a host and a port | Set `ONVIF_CAMERA_PORTS=true`. Each device then has a port of its own: use `HOST:8601`, `HOST:8602` and so on |
+| Takes only a host and a port, such as UniFi Protect and the ONVIF integration of Home Assistant | Set `ONVIF_CAMERA_PORTS=true`. Each device then has a port of its own: use `HOST:8601`, `HOST:8602` and so on |
 
 The WebUI's Settings page lists all the ONVIF devices with their ports, and a
 camera's page shows its own. The startup log has them too (`ONVIF device up`).
@@ -1408,6 +1408,9 @@ The bridge exposes several operational endpoints at `http://HOST:5080`:
 | `/api/metrics` | Same snapshot as `/metrics` but as JSON — convenient for scripting or piping into other tooling. |
 | `/api/health` | Compact health check: `{status, version, uptime, config_errors, issues}`. `status` flips to `"degraded"` whenever the issues list is non-empty, which maps cleanly to a HA `binary_sensor`. |
 | `/dashboard.yaml` | Auto-generated Home Assistant Lovelace dashboard referencing the MQTT discovery entities the bridge publishes — one glance card per camera with snapshot, recording indicator, and audio/quality controls. See [Home Assistant](#home-assistant) below. |
+
+The full log goes to the standard output of the container. Read it with
+`docker logs --since 10m wyze-bridge`, or on the **Log** tab of the add-on.
 
 ### Recording controls
 

@@ -179,8 +179,8 @@ func (cs *ControlSession) ReadProWritable(ctx context.Context, tid uint64) ([]by
 // Write sets s of device tid to value. The write goes out once and is not
 // resent. ErrNoAck and ErrNoReply mean the outcome is not known.
 func (cs *ControlSession) Write(ctx context.Context, tid uint64, s Setting, value int) error {
-	if s.prop == "" || !s.Valid(value) {
-		return fmt.Errorf("gwell control: bad value %#x for %q", value, s.prop)
+	if s.group == "" || !s.Valid(value) {
+		return fmt.Errorf("gwell control: bad value %#x for %q", value, s)
 	}
 	return cs.write(ctx, tid, s.path(), value)
 }

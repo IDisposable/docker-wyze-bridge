@@ -505,7 +505,7 @@ func (c CameraInfo) HasGwellSetting(name string) bool {
 		return !doorbell
 	case "pan_cruise":
 		return c.IsPanCam()
-	case "motion_tracking":
+	case "motion_tracking", "pan_speed":
 		return c.Model == "GW_PANOG"
 	}
 	return false

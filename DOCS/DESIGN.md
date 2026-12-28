@@ -262,11 +262,12 @@ requests for different cameras run at once on one session.
 | `rotate`, `time_watermark`, `logo_watermark`, `record_sound` | `videoSetting.setVal.` `flip`, `showTimestamp`, `showLogo`, `recordSound` | 1 on, 0 off |
 | `pan_cruise` (`GW_PANOG`, `GW_DUO`) | `autoCycle.setVal.enable` | 1 on, 0 off |
 | `motion_tracking` (`GW_PANOG`) | `motionDetect.setVal.motionTracking` | 1 on, 0 off |
+| `pan_speed` (`GW_PANOG`) | `rotateSpeed.setVal` | 1, 6 or 10 for speed 1, 2 or 3 |
 
 A write can name only these paths (`gwell.NightViewMode`,
-`gwell.Settings`). They are verified on the OG, firmware 1.1.0.123. The
-settings of `GW_BE1`, `pan_cruise` and `motion_tracking` are not tested on
-a camera.
+`gwell.Settings`). They are verified on the OG, firmware 1.1.0.123.
+`pan_cruise` and `motion_tracking` work on `GW_PANOG` (#184). The settings of
+`GW_BE1`, `pan_cruise` of `GW_DUO` and `pan_speed` are not tested on a camera.
 
 **Read.** The camera page reads the settings when its panel opens, and
 MQTT `<property>/get` reads them too. Both publish the values to MQTT. There

@@ -172,7 +172,7 @@ A Lake pan camera and `GW_PANOG` have all but `cruise_points`, and `GW_DUO` only
 | Topic | Payload | HA entity type | Notes |
 |---|---|---|---|
 | `{topic}/{cam}/pan_cruise` | `on` / `off` | switch | Lake models: `camera-pnt` `scan`. `GW_PANOG` and `GW_DUO`: a Gwell control session |
-| `{topic}/{cam}/pan_speed` | 1 to 3 | number | Devicemgmt models only: `moving-speed` |
+| `{topic}/{cam}/pan_speed` | 1 to 3 | number | Lake models: `moving-speed`. `GW_PANOG`: a Gwell control session |
 | `{topic}/{cam}/motion_tracking` | `on` / `off` | switch | Lake models: `tracking` or `tracking-ai`. `GW_PANOG`: a Gwell control session |
 | `{topic}/{cam}/cruise_point` | `1`–`4` | select | The last cruise point moved to |
 | `{topic}/{cam}/cruise_points` | JSON list | — | `[{"vertical":v,"horizontal":h,"time":s}]`, the stored cruise points |
@@ -289,9 +289,9 @@ Other properties have no readback and are ignored.
 
 | Topic | Payload | Action |
 |---|---|---|
-| `{topic}/{cam}/set/pan_cruise` | `on`/`off`/`1`/`2` | K11016SetCruise. Lake models: the Wyze cloud. `GW_PANOG` and `GW_DUO`: a Gwell control session, not tested |
-| `{topic}/{cam}/set/pan_speed` | 1 to 3 | Devicemgmt models: the Wyze cloud |
-| `{topic}/{cam}/set/motion_tracking` | `on`/`off`/`1`/`2` | K11022SetMotionTracking. Lake models: the Wyze cloud. `GW_PANOG`: a Gwell control session, not tested |
+| `{topic}/{cam}/set/pan_cruise` | `on`/`off`/`1`/`2` | K11016SetCruise. Lake models: the Wyze cloud. `GW_PANOG` and `GW_DUO`: a Gwell control session, not tested on `GW_DUO` |
+| `{topic}/{cam}/set/pan_speed` | 1 to 3 | Lake models: the Wyze cloud. `GW_PANOG`: a Gwell control session, not tested |
+| `{topic}/{cam}/set/motion_tracking` | `on`/`off`/`1`/`2` | K11022SetMotionTracking. Lake models: the Wyze cloud. `GW_PANOG`: a Gwell control session |
 | `{topic}/{cam}/set/rotary_degree` | `up`/`down`/`left`/`right` or `(x,y)` | K11000SetRotaryByDegree |
 | `{topic}/{cam}/set/rotary_action` | action string | K11002SetRotaryByAction |
 | `{topic}/{cam}/set/rotary_step` | `left`, `right`, `up` or `down` | One step of 15 degrees: K11006GetCurCruisePoint, then K11018SetPTZPosition |

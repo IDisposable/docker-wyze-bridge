@@ -17,6 +17,14 @@ Edge builds are numbered `5.12.1-edgeYYYYMMDDHHMM`.
 	([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)): the
 	picture was damaged below the top half. A transcoded substream and the stream
 	of one lens now have one slice for each picture.
+- **Motor speed of the Cam Pan Lite**
+	([#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184)): the
+	setting did nothing. It now goes to the camera over your network. Not tested
+	on a real camera yet.
+- **Message for a camera that does not stream**
+	([#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184)): a
+	command that needs the stream gave "no active TUTK session" for all cameras.
+	The message now says to start the stream.
 
 ## 5.12.0-edge
 

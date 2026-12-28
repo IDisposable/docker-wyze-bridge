@@ -489,6 +489,25 @@ func TestSettingsOverGwell(t *testing.T) {
 	}
 }
 
+func TestPanSpeedOverGwell(t *testing.T) {
+	g := &fakeGwell{}
+	s := &Sender{Gwell: g, Cloud: &fakeCloud{}, Log: zerolog.Nop()}
+	lite := Target{Name: "lite", Info: wyzeapi.CameraInfo{Model: "GW_PANOG", MAC: "AABB"}}
+	for _, speed := range []string{"1", "2", "3"} {
+		if pub, err := send(t, s, lite, "pan_speed", speed); err != nil || !slices.Equal(pub, []string{speed}) {
+			t.Errorf("speed %s: published %v, %v", speed, pub, err)
+		}
+	}
+	if want := []string{"AABB:1 pan_speed=1", "AABB:1 pan_speed=6", "AABB:1 pan_speed=10"}; !slices.Equal(g.calls, want) {
+		t.Errorf("calls %v, want %v", g.calls, want)
+	}
+	for n, want := range map[int]string{1: "1", 6: "2", 10: "3", 4: ""} {
+		if got := GwellValues(lite.Info, map[string]int{"pan_speed": n})["pan_speed"]; got != want {
+			t.Errorf("camera value %d is %q, want %q", n, got, want)
+		}
+	}
+}
+
 func TestDoorbellProSettings(t *testing.T) {
 	g := &fakeGwell{}
 	s := &Sender{Gwell: g, Log: zerolog.Nop()}

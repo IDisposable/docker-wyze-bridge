@@ -244,7 +244,7 @@ func TestModelSettings(t *testing.T) {
 		"motion_tracking":      {"HL_BCP", "HL_PAN4", "ME_WCO3"},
 		"spotlight_brightness": {"AN_RSCW", "GW_OG2", "HL_BC2", "HL_BCP", "HL_CAM4B", "HL_PAN4", "ME_BTC", "ME_WCO3"},
 		"pan_cruise":           {"HL_BCP", "HL_PAN4", "ME_WCO3"},
-		"pan_speed":            {"GW_PANOG", "HL_BCP", "HL_PAN4", "ME_WCO3"},
+		"pan_speed":            {"HL_BCP", "HL_PAN4", "ME_WCO3"},
 		"motion_light":         {"AN_RSCW", "GW_OG2", "HL_BCP", "HL_PAN4", "LD_CFP", "ME_BTC", "ME_WCO3"},
 		"motion_light_time":    {"GW_OG2", "HL_BCP", "HL_CAM4B", "HL_PAN4", "LD_CFP", "ME_BTC", "ME_WCO3"},
 		"light_for":            {"AN_RSCW", "HL_PAN4", "ME_WCO3"},

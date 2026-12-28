@@ -129,11 +129,11 @@ func (c *Client) commandStream(cam string) (name string, own bool) {
 	return cam, false
 }
 
-// ErrCameraOffline is returned when go2rtc has no active TUTK producer
-// for the requested camera. Distinguishable from other 4xx errors so
-// the MQTT subscriber can silently drop the command instead of logging
-// it as a bug.
-var ErrCameraOffline = errors.New("wyzectl: camera has no active TUTK session")
+// ErrCameraOffline is returned when the requested camera has no session
+// that takes the command, because it does not stream. Distinguishable
+// from other 4xx errors so the MQTT subscriber can log a warning and not
+// a bug.
+var ErrCameraOffline = errors.New("the camera does not stream; start its stream first")
 
 // ErrControlNotSupported is returned when the go2rtc build doesn't
 // expose the requested endpoint — either the fork isn't in use, or the

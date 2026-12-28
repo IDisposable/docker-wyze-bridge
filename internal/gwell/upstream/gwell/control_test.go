@@ -72,6 +72,13 @@ func TestSettings(t *testing.T) {
 	if s := Settings["pan_cruise"]; s.path() != "ProWritable.autoCycle.setVal.enable" || s.With(0, 2, 1) != 1 {
 		t.Errorf("pan_cruise: %s %d", s.path(), s.With(0, 2, 1))
 	}
+	speed := Settings["pan_speed"]
+	if v, err := speed.Read([]byte(`{"rotateSpeed":{"setVal":6,"t":1}}`)); v != 6 || err != nil || speed.path() != "ProWritable.rotateSpeed.setVal" {
+		t.Errorf("pan_speed: %s %d %v", speed.path(), v, err)
+	}
+	if _, err := speed.Read(js); !errors.Is(err, ErrNoSetting) {
+		t.Errorf("no pan_speed: %v", err)
+	}
 	if Settings["motion_tagging"].Valid(4) || Settings["irled"].Valid(2) || !Settings["irled"].Valid(0x0100) {
 		t.Error("Valid")
 	}
