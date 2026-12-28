@@ -122,8 +122,9 @@ var modelRegistry = map[string]ModelSpec{
 	// through Wyze's relay when the bridge does not find its LAN IP.
 	"GW_BE1":  {Name: "Doorbell Pro", IsGwell: true, IsWebRTCStreamer: true, Battery: true, GwellLenses: 1},
 	"AN_RDB1": {Name: "Doorbell Pro 2", IsGwell: true, IsWebRTCStreamer: true},
-	// The Doorbell Duo connects over WebRTC but sends no media.
-	"GW_DBD": {Name: "Doorbell Duo", IsGwell: true, IsGwellP2P: true, Battery: true, GwellLenses: 2},
+	// The Doorbell Duo connects over WebRTC but sends no media. Gwell gives
+	// the two lenses in one 1600x2280 picture: the street, then the doorstep.
+	"GW_DBD": {Name: "Doorbell Duo", IsGwell: true, IsGwellP2P: true, Battery: true, GwellLenses: 2, StackedLenses: 2},
 	// OG (FW 1.1.0.123) does not answer a WebRTC offer, and the cloud
 	// relay drops the session: LAN-direct only.
 	"GW_GC1":   {Name: "OG", IsGwell: true, IsGwellP2P: true, NoWebRTC: true, GwellLenses: 1},
@@ -501,6 +502,10 @@ func (c CameraInfo) HasGwellSetting(name string) bool {
 		return doorbell
 	case "night_trigger", "irled", "status_light", "motion_tagging", "rotate", "motion_sensitivity":
 		return !doorbell
+	case "pan_cruise":
+		return c.IsPanCam()
+	case "motion_tracking":
+		return c.Model == "GW_PANOG"
 	}
 	return false
 }

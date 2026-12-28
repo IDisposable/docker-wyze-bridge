@@ -43,6 +43,7 @@ type cardProps int
 
 const (
 	cardSpace  cardProps = 1 << iota // memory-card-management: state and space
+	cardState                        // memory-card-management: state only
 	cardStatus                       // sd-card: state
 )
 
@@ -63,6 +64,9 @@ func hardwareProps(model string) []deviceProp {
 	}
 	if spec.card&cardSpace != 0 {
 		props = append(props, propCardState, propCardTotal, propCardUsed)
+	}
+	if spec.card&cardState != 0 {
+		props = append(props, propCardState)
 	}
 	if spec.card&cardStatus != 0 {
 		props = append(props, propCardStatus)

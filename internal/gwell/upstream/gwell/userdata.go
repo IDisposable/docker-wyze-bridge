@@ -90,14 +90,12 @@ func buildUserData(msg []byte, ms uint32, key *RC5Key) []byte {
 
 // parseUserData is the JSON of a decrypted frame, or nil.
 func parseUserData(f []byte) []byte {
-	if len(f) < 12 || f[0] != userDataFrame || !bytes.Equal(f[4:8], userDataMagic) || f[9] != userDataPacket {
+	if len(f) <= userDataHdrLen || f[0] != userDataFrame || !bytes.Equal(f[4:8], userDataMagic) || f[9] != userDataPacket {
 		return nil
 	}
-	body := f[12:]
-	body = body[:min(len(body), int(le16(f[10:])))]
-	i := bytes.IndexByte(body, '{')
-	if i < 0 {
+	end := min(len(f), 12+int(le16(f[10:])))
+	if end <= userDataHdrLen || f[userDataHdrLen] != '{' {
 		return nil
 	}
-	return body[i:]
+	return f[userDataHdrLen:end]
 }

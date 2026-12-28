@@ -365,6 +365,8 @@ var Settings = map[string]Setting{
 	"time_watermark":     {group: "videoSetting", prop: "showTimestamp", bits: 1, max: 1, oneField: true},
 	"logo_watermark":     {group: "videoSetting", prop: "showLogo", bits: 1, max: 1, oneField: true},
 	"record_sound":       {group: "videoSetting", prop: "recordSound", bits: 1, max: 1, oneField: true},
+	"motion_tracking":    {group: "motionDetect", prop: "motionTracking", bits: 1, max: 1, oneField: true},
+	"pan_cruise":         {group: "autoCycle", prop: "enable", bits: 1, max: 1, oneField: true},
 }
 
 func (s Setting) path() string { return ctlLeafProWritable + "." + s.group + ".setVal." + s.prop }

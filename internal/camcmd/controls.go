@@ -188,11 +188,13 @@ func init() {
 		"motion_tracking": {parse: parseWord, models: panModels,
 			local: func(ctx context.Context, l Local, cam string, v value) error {
 				return l.SetMotionTracking(ctx, cam, v.n == 1)
-			}},
+			},
+			gwell: gwellSetting("motion_tracking")},
 		"pan_cruise": {parse: parseWord, models: panModels,
 			local: func(ctx context.Context, l Local, cam string, v value) error {
 				return l.SetPanCruise(ctx, cam, v.n == 1)
-			}},
+			},
+			gwell: gwellSetting("pan_cruise")},
 		"pan_speed": {parse: parseNumber(1, 3)},
 		"spotlight_brightness": {
 			parse:  parseNumber(1, 100),

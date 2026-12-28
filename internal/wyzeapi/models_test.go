@@ -407,10 +407,10 @@ func TestStackedLenses(t *testing.T) {
 	maps.Copy(saved, modelRegistry)
 	t.Cleanup(func() { modelRegistry = saved })
 
-	if errs := ApplyModelOverrides("GW_DBD:stacked_lenses=2"); len(errs) != 0 {
+	if errs := ApplyModelOverrides("GW_WC:stacked_lenses=2"); len(errs) != 0 {
 		t.Fatal(errs)
 	}
-	for model, want := range map[string]int{"GW_DUO": 2, "GW_DBD": 2, "GW_GC1": 0} {
+	for model, want := range map[string]int{"GW_DUO": 2, "GW_DBD": 2, "GW_WC": 2, "GW_GC1": 0} {
 		if got := (CameraInfo{Model: model}).StackedLenses(); got != want {
 			t.Errorf("%s: %d, want %d", model, got, want)
 		}
