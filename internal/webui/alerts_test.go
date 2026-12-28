@@ -20,6 +20,8 @@ func (noEvents) GetEventList([]string, int64, int64) ([]map[string]any, error) {
 	return nil, nil
 }
 
+func (noEvents) GetEventsByID([]string) ([]map[string]any, error) { return nil, nil }
+
 func TestAlertsPageAndMedia(t *testing.T) {
 	srv, _ := testServer(t)
 	dir := t.TempDir()
@@ -29,7 +31,7 @@ func TestAlertsPageAndMedia(t *testing.T) {
 	idx := `[{"id":"e1","camera":"porch","nickname":"Front Porch","ts":` +
 		strconv.FormatInt(time.Now().UnixMilli(), 10) + `,"kind":"motion","tags":["person"],"image":"porch/2026-10-11/171000_motion.jpg"},{"id":"e2","camera":"porch","kind":"automation"}]`
 	os.WriteFile(filepath.Join(dir, "index.json"), []byte(idx), 0o644)
-	srv.SetAlerts(alerts.NewManager(dir, time.Minute, 0, noEvents{}, func() []alerts.Camera { return nil }, zerolog.Nop()))
+	srv.SetAlerts(alerts.NewManager(dir, time.Minute, 0, 0, noEvents{}, func() []alerts.Camera { return nil }, zerolog.Nop()))
 
 	w := httptest.NewRecorder()
 	srv.handleAlertsPage(w, httptest.NewRequest("GET", "/alerts", nil))

@@ -152,6 +152,7 @@ export_array '.webhooks.urls' WEBHOOK_URLS
 export_opt 'alerts.interval' ALERTS_INTERVAL
 export_opt 'alerts.path'     ALERTS_PATH
 export_opt 'alerts.keep'     ALERTS_KEEP
+export_opt 'alerts.look_back' ALERTS_LOOK_BACK
 
 # ── ONVIF ───────────────────────────────────────────────────────────────────
 export_opt 'onvif.enabled'   ONVIF_ENABLED

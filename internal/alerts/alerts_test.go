@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +18,18 @@ import (
 type fakeAPI struct {
 	events []map[string]any
 	calls  int
+	asked  []string // the IDs of the last GetEventsByID
+}
+
+func (f *fakeAPI) GetEventsByID(ids []string) ([]map[string]any, error) {
+	f.asked = ids
+	var out []map[string]any
+	for _, e := range f.events {
+		if slices.Contains(ids, e["event_id"].(string)) {
+			out = append(out, e)
+		}
+	}
+	return out, nil
 }
 
 func (f *fakeAPI) GetEventList(macs []string, begin, end int64) ([]map[string]any, error) {
@@ -77,7 +90,7 @@ func TestPollStoresImageAndClip(t *testing.T) {
 	cams := func() []Camera {
 		return []Camera{{Name: "porch", Nickname: "Porch", MAC: "aabb"}, {Name: "living", Nickname: "Living", MAC: "CCDD"}}
 	}
-	m := NewManager(dir, time.Minute, 0, api, cams, zerolog.Nop())
+	m := NewManager(dir, time.Minute, 0, 10*time.Minute, api, cams, zerolog.Nop())
 	if err := m.Poll(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -105,9 +118,111 @@ func TestPollStoresImageAndClip(t *testing.T) {
 	if len(m.List("", 0)) != 2 {
 		t.Error("duplicate alerts after re-poll")
 	}
-	m2 := NewManager(dir, time.Minute, 0, api, cams, zerolog.Nop())
+	m2 := NewManager(dir, time.Minute, 0, 10*time.Minute, api, cams, zerolog.Nop())
 	if len(m2.List("", 0)) != 2 {
 		t.Error("index not reloaded")
+	}
+}
+
+// Wyze can add the tags and the clip after the event, and a file can fail to
+// download at first.
+func TestPollCompletesAlerts(t *testing.T) {
+	srv := media(t)
+	ago := func(d time.Duration) int64 { return time.Now().Add(-d).UnixMilli() }
+	late := ev(srv.URL, "AABB", ago(5*time.Minute), "1", file(srv.URL, "AABB/a.jpg", 1), file(srv.URL, "AABB/missing.mp4", 2))
+	late["tag_list"] = []any{}
+	old := ev(srv.URL, "AABB", ago(11*time.Minute), "1", file(srv.URL, "AABB/b.jpg", 1))
+	full := ev(srv.URL, "AABB", ago(2*time.Minute), "1", file(srv.URL, "AABB/c.jpg", 1), file(srv.URL, "AABB/c.mp4", 2))
+	api := &fakeAPI{events: []map[string]any{old, late, full}}
+	dir := t.TempDir()
+	cams := func() []Camera { return []Camera{{Name: "porch", MAC: "AABB"}} }
+	m := NewManager(dir, time.Minute, 0, 10*time.Minute, api, cams, zerolog.Nop())
+	fired := 0
+	m.OnNew(func(Alert) { fired++ })
+	poll := func() Alert {
+		t.Helper()
+		if err := m.Poll(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		list := NewManager(dir, time.Minute, 0, 10*time.Minute, api, cams, zerolog.Nop()).List("", 0)
+		if len(list) != 3 {
+			t.Fatalf("alerts = %+v", list)
+		}
+		return list[1]
+	}
+	if a := poll(); a.Image == "" || a.Clip != "" || len(a.Tags) != 0 {
+		t.Fatalf("first poll = %+v", a)
+	}
+	late["tag_list"] = []any{float64(101), float64(103)}
+	late["file_list"] = []any{file(srv.URL, "AABB/a.mp4", 2)}
+	a := poll()
+	if !slices.Equal(api.asked, []string{a.ID}) {
+		t.Errorf("asked for %v, want only the recent incomplete alert %s", api.asked, a.ID)
+	}
+	if a.Image == "" || a.Clip == "" || !slices.Equal(a.Tags, []string{"person", "pet"}) {
+		t.Errorf("second poll = %+v", a)
+	}
+	if _, err := os.Stat(filepath.Join(dir, a.Clip)); err != nil {
+		t.Error(err)
+	}
+	api.asked = nil
+	poll()
+	if api.asked != nil {
+		t.Errorf("asked for %v again", api.asked)
+	}
+	if fired != 3 {
+		t.Errorf("OnNew fired %d times, want 3", fired)
+	}
+}
+
+func TestPollKeepsStoredTags(t *testing.T) {
+	srv := media(t)
+	e := ev(srv.URL, "AABB", time.Now().UnixMilli()-20000, "1", file(srv.URL, "AABB/a.jpg", 1))
+	api := &fakeAPI{events: []map[string]any{e}}
+	m := NewManager(t.TempDir(), time.Minute, 0, 10*time.Minute, api, func() []Camera { return []Camera{{Name: "porch", MAC: "AABB"}} }, zerolog.Nop())
+	for _, tags := range [][]any{{float64(101)}, {float64(103)}, {}} {
+		e["tag_list"] = tags
+		if err := m.Poll(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if l := m.List("", 0); len(l) != 1 || !slices.Equal(l[0].Tags, []string{"person", "pet"}) {
+		t.Errorf("alerts = %+v, want one with both tags", l)
+	}
+}
+
+// An event can come into the list after a newer event of another camera.
+func TestPollStoresEventListedLate(t *testing.T) {
+	srv := media(t)
+	now := time.Now().UnixMilli()
+	newer := ev(srv.URL, "CCDD", now-10000, "1", file(srv.URL, "CCDD/b.jpg", 1))
+	api := &fakeAPI{events: []map[string]any{newer}}
+	cams := func() []Camera { return []Camera{{Name: "porch", MAC: "AABB"}, {Name: "living", MAC: "CCDD"}} }
+	m := NewManager(t.TempDir(), time.Minute, 0, 0, api, cams, zerolog.Nop())
+	for range 2 {
+		if err := m.Poll(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		api.events = []map[string]any{ev(srv.URL, "AABB", now-25000, "1", file(srv.URL, "AABB/a.jpg", 1)), newer}
+	}
+	if l := m.List("", 0); len(l) != 2 || l[0].Camera != "living" || l[1].Camera != "porch" {
+		t.Errorf("alerts = %+v, want living and porch", l)
+	}
+}
+
+func TestPollLookBackOff(t *testing.T) {
+	srv := media(t)
+	api := &fakeAPI{events: []map[string]any{
+		ev(srv.URL, "AABB", time.Now().UnixMilli()-1000, "1", file(srv.URL, "AABB/a.jpg", 1)),
+	}}
+	m := NewManager(t.TempDir(), time.Minute, 0, 0, api, func() []Camera { return []Camera{{Name: "porch", MAC: "AABB"}} }, zerolog.Nop())
+	for range 2 {
+		if err := m.Poll(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(m.List("", 0)) != 1 || api.asked != nil {
+		t.Errorf("alerts = %v, asked for %v, want no question by ID", m.List("", 0), api.asked)
 	}
 }
 
@@ -119,7 +234,7 @@ func TestPruneRemovesOldAlerts(t *testing.T) {
 		ev(srv.URL, "AABB", now.Add(-time.Minute).UnixMilli(), "2", file(srv.URL, "AABB/new.jpg", 1)),
 	}}
 	dir := t.TempDir()
-	m := NewManager(dir, time.Minute, 2*time.Hour, api, func() []Camera { return []Camera{{Name: "porch", MAC: "AABB"}} }, zerolog.Nop())
+	m := NewManager(dir, time.Minute, 2*time.Hour, 0, api, func() []Camera { return []Camera{{Name: "porch", MAC: "AABB"}} }, zerolog.Nop())
 	m.Poll(context.Background())
 	old := m.List("", 0)[1]
 	m.prune()
@@ -175,7 +290,7 @@ func TestDownloadGenericContentType(t *testing.T) {
 	}))
 	defer srv.Close()
 	dir := t.TempDir()
-	m := NewManager(dir, time.Minute, 0, &fakeAPI{}, func() []Camera { return nil }, zerolog.Nop())
+	m := NewManager(dir, time.Minute, 0, 0, &fakeAPI{}, func() []Camera { return nil }, zerolog.Nop())
 	if err := m.download(context.Background(), srv.URL, "a.jpg", "image/"); err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +309,7 @@ func TestLoadNamesStoredKinds(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "index.json"), []byte(idx), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	list := NewManager(dir, time.Minute, 0, &fakeAPI{}, nil, zerolog.Nop()).List("", 0)
+	list := NewManager(dir, time.Minute, 0, 0, &fakeAPI{}, nil, zerolog.Nop()).List("", 0)
 	if len(list) != 3 || list[0].Kind != "automation" || list[1].Kind != "event 99" || list[2].Kind != "sound" {
 		t.Errorf("alerts = %+v", list)
 	}

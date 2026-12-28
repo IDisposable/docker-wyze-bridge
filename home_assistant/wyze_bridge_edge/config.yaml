@@ -155,6 +155,7 @@ schema:
     interval: 'match(^\d+[smhd]?$)?'
     path: str?
     keep: 'match(^\d+[smhd]?$)?'
+    look_back: 'match(^\d+[smhd]?$)?'
   onvif:
     enabled: bool?
     port: port?

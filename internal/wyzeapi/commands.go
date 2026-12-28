@@ -2,6 +2,8 @@ package wyzeapi
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 )
 
 // RunAction sends a run_action command to a camera via the Wyze cloud API.
@@ -40,21 +42,45 @@ func (c *Client) GetEventList(macs []string, beginTimeMS, endTimeMS int64) ([]ma
 		uniqueMACs = append(uniqueMACs, m)
 	}
 
+	return c.postEvents("get_event_list", map[string]any{
+		"count":            20,
+		"order_by":         1,
+		"begin_time":       beginTimeMS,
+		"end_time":         endTimeMS,
+		"device_id_list":   uniqueMACs,
+		"event_value_list": []any{},
+		"event_tag_list":   []any{},
+	})
+}
+
+// maxEventIDs is how many events GetEventsByID asks for per request. Wyze
+// refuses a request with too many.
+const maxEventIDs = 50
+
+// GetEventsByID fetches the events with these IDs. Wyze leaves out the ones
+// that it does not know.
+func (c *Client) GetEventsByID(ids []string) ([]map[string]any, error) {
+	var result []map[string]any
+	for chunk := range slices.Chunk(ids, maxEventIDs) {
+		events, err := c.postEvents("get-event-list-by-ids", map[string]any{"event_id_list": chunk})
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, events...)
+	}
+	return result, nil
+}
+
+func (c *Client) postEvents(endpoint string, params map[string]any) ([]map[string]any, error) {
 	resp, err := c.withFreshAuth(func(auth *AuthState) (map[string]any, error) {
 		payload := authenticatedPayload(auth, "get_event_list")
-		payload["count"] = 20
-		payload["order_by"] = 1
-		payload["begin_time"] = beginTimeMS
-		payload["end_time"] = endTimeMS
-		payload["device_id_list"] = uniqueMACs
-		payload["event_value_list"] = []any{}
-		payload["event_tag_list"] = []any{}
+		maps.Copy(payload, params)
 		sorted := sortDict(payload)
 		headers := signPayloadHeaders(auth, "9319141212m2ik", sorted)
-		return c.postRaw(c.CloudURL+"/v4/device/get_event_list", headers, sorted)
+		return c.postRaw(c.CloudURL+"/v4/device/"+endpoint, headers, sorted)
 	})
 	if err != nil {
-		return nil, fmt.Errorf("get_event_list: %w", err)
+		return nil, fmt.Errorf("%s: %w", endpoint, err)
 	}
 
 	eventList, ok := resp["event_list"].([]any)

@@ -1316,7 +1316,13 @@ their snapshots and clips, to local storage. The WebUI shows them.
 ALERTS_INTERVAL=1m                          # poll interval; 0 disables
 ALERTS_PATH=/media/alerts
 ALERTS_KEEP=7d                              # retention; 0 = keep forever
+ALERTS_LOOK_BACK=10m                        # 0 disables
 ```
+
+Wyze can add the tags and the clip of an event after the bridge has copied it.
+At each poll the bridge asks again for the incomplete alerts that are not older
+than `ALERTS_LOOK_BACK`. Make it longer than `ALERTS_INTERVAL`. The add-on
+option is **alerts**, **Look-Back Time**.
 
 ### Recording
 
