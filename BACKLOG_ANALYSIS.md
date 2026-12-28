@@ -120,6 +120,7 @@ Left out on purpose:
 | Lake source | A loopback websocket shim for go2rtc's `#format=lake`, and the Agora gateway session in the bridge, with no FFmpeg. Hardware test open. Protocol: [DOCS/LAKE_RESEARCH.md](DOCS/LAKE_RESEARCH.md). |
 | Lake resolution guard | **Done**: the bridge asks for the top resolution with each control message, every 12 s. #215 found the drop on an `HL_BCP` and measured the same change there: back in 1 to 11 s. |
 | `GW_DUO` night vision for one lens | **Done** in the gwell-proxy API (#220). The WebUI and MQTT set both lenses. |
+| Speak codecs | Open. A camera that asks for `opus/48000` or `aac/8000` cannot play a voice message: go2rtc has no FFmpeg template with that name (`go2rtcAudioArg` in `internal/webui/speak.go`). It is not known if a camera asks for one of these. |
 | Not in the go2rtc fork | Keep Gwell out of go2rtc. In go2rtc, a Gwell hang stops all cameras, and the fork diverges more from upstream. The separate process costs some duplicate memory. |
 
 ## Close-out rules
