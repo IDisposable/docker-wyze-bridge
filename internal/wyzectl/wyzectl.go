@@ -458,13 +458,15 @@ func (c *Client) RotateByAction(ctx context.Context, cam string, dir RotationDir
 	if dir > RotationDown {
 		return fmt.Errorf("wyzectl: rotate_action direction %d outside [0, 4]", dir)
 	}
+	post := c.postStop
 	if dir != RotationStop {
 		dir = c.PTZSwap(ctx, cam).Direction(dir)
+		post = c.postMotor
 	}
 	// Dir is the field the fork's handler reads (no json tag).
 	// direction is the name this client has always sent. Both go out
 	// so either decoder accepts the body.
-	return c.postJSON(ctx, cam, "rotate_action", struct {
+	return post(ctx, cam, "rotate_action", struct {
 		Direction byte `json:"direction"`
 		Dir       byte `json:"Dir"`
 		Speed     byte `json:"speed"`
@@ -485,7 +487,7 @@ func (c *Client) RotateByDegree(ctx context.Context, cam string, hDeg, vDeg int1
 	if vDeg < -128 || vDeg > 127 {
 		return fmt.Errorf("wyzectl: rotate_degree vDeg %d outside [-128, 127] (firmware limit, #862)", vDeg)
 	}
-	return c.postJSON(ctx, cam, "rotate_degree", map[string]any{
+	return c.postMotor(ctx, cam, "rotate_degree", map[string]any{
 		"h":     hDeg,
 		"v":     vDeg,
 		"speed": speed,
@@ -520,7 +522,7 @@ func (c *Client) SetPTZPosition(ctx context.Context, cam string, vertical uint8,
 	}
 	// v/h are this client's names. Vertical/Horizontal are the fields
 	// the fork handler reads today.
-	return c.postJSON(ctx, cam, "ptz_position", struct {
+	return c.postMotor(ctx, cam, "ptz_position", struct {
 		V          uint8  `json:"v"`
 		H          uint16 `json:"h"`
 		Vertical   uint8  `json:"Vertical"`
@@ -557,17 +559,50 @@ func (c *Client) GetPTZPosition(ctx context.Context, cam string) (PTZPosition, e
 	return pos, nil
 }
 
+// Step turns the camera by deg degrees in a direction of its picture. It reads
+// the position and moves to an absolute one, so a slow network cannot make the
+// turn longer.
+func (c *Client) Step(ctx context.Context, cam string, dir RotationDirection, deg int) error {
+	pos, err := c.GetPTZPosition(ctx, cam)
+	if err != nil {
+		return err
+	}
+	v, h := stepPosition(pos, c.PTZSwap(ctx, cam).Direction(dir), deg)
+	return c.SetPTZPosition(ctx, cam, v, h)
+}
+
+// stepPosition computes the absolute target for a relative step in a motor
+// direction (Swap).
+// Observed on HL_PAN3: horizontal grows as the camera turns left
+// (0-359, hard stops at both ends, no wraparound) and vertical grows
+// as it tilts down (0 = straight up, 180 = straight down). Targets
+// are clamped; the firmware clamps further to its mechanical range.
+func stepPosition(pos PTZPosition, dir RotationDirection, deg int) (uint8, uint16) {
+	v, h := int(pos.Vertical), int(pos.Horizontal)
+	switch dir {
+	case RotationLeft:
+		h += deg
+	case RotationRight:
+		h -= deg
+	case RotationUp:
+		v -= deg
+	case RotationDown:
+		v += deg
+	}
+	return uint8(min(max(v, 0), 180)), uint16(min(max(h, 0), 359))
+}
+
 // ResetRotation returns the motor to its calibrated home position.
 // K11004ResetRotatePosition, payload `[position:1]` (3 in the wyzecam
 // reference implementation). On HL_PAN3 this runs a full calibration
 // sweep before settling, which takes ~20s.
 func (c *Client) ResetRotation(ctx context.Context, cam string) error {
-	return c.postJSON(ctx, cam, "reset_rotation", nil)
+	return c.postMotor(ctx, cam, "reset_rotation", nil)
 }
 
 // SetPanCruise turns the pan camera cruise loop on or off (K11016).
 func (c *Client) SetPanCruise(ctx context.Context, cam string, on bool) error {
-	return c.postJSON(ctx, cam, "pan_cruise", map[string]bool{"on": on})
+	return c.postMotor(ctx, cam, "pan_cruise", map[string]bool{"on": on})
 }
 
 // CruisePoint is one stop of a pan camera's cruise loop. Time is the

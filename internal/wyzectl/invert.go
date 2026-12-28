@@ -62,19 +62,20 @@ type flipState struct {
 	at                   time.Time
 }
 
-// Inverter has the direction rule and the last known flip settings of the
-// cameras. All clients share one, so a flip that one client sets counts for
-// the moves of the others.
+// Inverter has the direction rule, the last known flip settings and the motor
+// state of the cameras. All clients share one, so a flip or a move that one
+// client sends counts for the others.
 type Inverter struct {
 	rule func(cam string) Invert
 
-	mu   sync.Mutex
-	cams map[string]flipState
+	mu     sync.Mutex
+	cams   map[string]flipState
+	motors map[string]*motorState
 }
 
 // NewInverter returns an Inverter with the direction rule of each camera.
 func NewInverter(rule func(cam string) Invert) *Inverter {
-	return &Inverter{rule: rule, cams: map[string]flipState{}}
+	return &Inverter{rule: rule, cams: map[string]flipState{}, motors: map[string]*motorState{}}
 }
 
 func (f *Inverter) get(cam string) flipState {

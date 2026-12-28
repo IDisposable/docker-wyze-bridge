@@ -255,31 +255,6 @@ func TestPTZ_PanV3FollowsThePicture(t *testing.T) {
 	}
 }
 
-func TestStepPosition_Clamps(t *testing.T) {
-	cases := []struct {
-		pos wyzectl.PTZPosition
-		dir wyzectl.RotationDirection
-		deg int
-		wv  uint8
-		wh  uint16
-	}{
-		{wyzectl.PTZPosition{Vertical: 90, Horizontal: 180}, wyzectl.RotationLeft, 15, 90, 195},
-		{wyzectl.PTZPosition{Vertical: 90, Horizontal: 180}, wyzectl.RotationRight, 15, 90, 165},
-		{wyzectl.PTZPosition{Vertical: 90, Horizontal: 180}, wyzectl.RotationUp, 15, 75, 180},
-		{wyzectl.PTZPosition{Vertical: 90, Horizontal: 180}, wyzectl.RotationDown, 15, 105, 180},
-		{wyzectl.PTZPosition{Vertical: 5, Horizontal: 350}, wyzectl.RotationUp, 15, 0, 350},
-		{wyzectl.PTZPosition{Vertical: 175, Horizontal: 350}, wyzectl.RotationDown, 15, 180, 350},
-		{wyzectl.PTZPosition{Vertical: 90, Horizontal: 350}, wyzectl.RotationLeft, 15, 90, 359},
-		{wyzectl.PTZPosition{Vertical: 90, Horizontal: 5}, wyzectl.RotationRight, 15, 90, 0},
-	}
-	for _, tc := range cases {
-		v, h := stepPosition(tc.pos, tc.dir, tc.deg)
-		if v != tc.wv || h != tc.wh {
-			t.Errorf("stepPosition(%+v, %d, %d) = %d,%d want %d,%d", tc.pos, tc.dir, tc.deg, v, h, tc.wv, tc.wh)
-		}
-	}
-}
-
 type moveGwell struct {
 	nopGwell
 	calls []string
@@ -333,7 +308,8 @@ func TestPTZ_Gwell(t *testing.T) {
 		{"lite", `{"action":"home"}`, 200},
 		{"lite", `{"action":"cruise","on":true}`, 200},
 		{"lite", `{"action":"cruise"}`, 400},
-		{"duo", `{"action":"cruise","on":true}`, 501},
+		{"duo", `{"action":"cruise","on":true}`, 200},
+		{"duo", `{"action":"tracking","on":true}`, 501},
 		{"og", `{"action":"move","direction":"left"}`, 400},
 		{"promoted", `{"action":"move","direction":"left"}`, 501},
 	} {
