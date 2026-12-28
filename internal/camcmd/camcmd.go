@@ -54,8 +54,8 @@ type Local interface {
 type Gwell interface {
 	SetNightVision(ctx context.Context, mac string, lenses int, mode wyzectl.NightVisionMode) error
 	// SetSetting writes a setting of CameraInfo.HasGwellSetting: 1 is on
-	// or dusk, 0 is off or dark; motion_sensitivity is 1 to 100, and
-	// motion_level 0 (highest) to 4.
+	// or dusk, 0 is off or dark; motion_sensitivity is 1 to 100,
+	// motion_level 0 (highest) to 4, and pan_speed 1 to 10.
 	SetSetting(ctx context.Context, mac string, lenses int, name string, value int) error
 }
 

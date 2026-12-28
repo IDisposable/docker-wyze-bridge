@@ -2,6 +2,7 @@ package gwell
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -340,18 +341,19 @@ func parseWriteResp(f []byte, msgID uint32) error {
 // Setting is a ProWritable number with one field of bits per lens. A write
 // can name only the settings in this package.
 type Setting struct {
-	group, prop string
-	bits        int  // width of the field of one lens
-	min, max    int  // lowest and highest value of a write
-	oneField    bool // one field for the camera, not one per lens
+	group, prop string // with no prop, setVal is the number itself
+	bits        int    // width of the field of one lens
+	min, max    int    // lowest and highest value of a write
+	oneField    bool   // one field for the camera, not one per lens
 }
 
 // NightViewMode has 0 auto, 1 off, 2 on.
 var NightViewMode = Setting{group: "videoSetting", prop: "nightViewMode", bits: 8, max: 2}
 
 // Settings are the settings by the name that the bridge uses. 1 is on, or
-// dusk for night_trigger; motion_sensitivity is 1 to 100. motion_level is the
-// same property on a GW_BE1: 0 is the highest of five levels.
+// dusk for night_trigger; motion_sensitivity is 1 to 100, pan_speed 1 to 10.
+// motion_level is the same property as motion_sensitivity on a GW_BE1: 0 is
+// the highest of five levels.
 var Settings = map[string]Setting{
 	"night_trigger":  {group: "videoSetting", prop: "nightVisionCon", bits: 8, max: 1},
 	"irled":          {group: "light", prop: "iRLight", bits: 8, max: 1},
@@ -367,12 +369,19 @@ var Settings = map[string]Setting{
 	"record_sound":       {group: "videoSetting", prop: "recordSound", bits: 1, max: 1, oneField: true},
 	"motion_tracking":    {group: "motionDetect", prop: "motionTracking", bits: 1, max: 1, oneField: true},
 	"pan_cruise":         {group: "autoCycle", prop: "enable", bits: 1, max: 1, oneField: true},
+	"pan_speed":          {group: "rotateSpeed", bits: 8, min: 1, max: 10, oneField: true},
 }
 
-func (s Setting) path() string { return ctlLeafProWritable + "." + s.group + ".setVal." + s.prop }
+func (s Setting) path() string {
+	path := ctlLeafProWritable + "." + s.group + ".setVal"
+	if s.prop != "" {
+		path += "." + s.prop
+	}
+	return path
+}
 
 // String is the name of the setting on the camera.
-func (s Setting) String() string { return s.prop }
+func (s Setting) String() string { return cmp.Or(s.prop, s.group) }
 
 // Takes says whether n can be written to a lens.
 func (s Setting) Takes(n int) bool { return n >= s.min && n <= s.max }
@@ -419,7 +428,7 @@ func (s Setting) Read(prowritable []byte) (int, error) {
 		}
 	}
 	var g struct {
-		SetVal map[string]json.RawMessage `json:"setVal"`
+		SetVal json.RawMessage `json:"setVal"`
 	}
 	if len(root[s.group]) == 0 {
 		return 0, fmt.Errorf("%w: %s", ErrNoSetting, s.path())
@@ -427,14 +436,21 @@ func (s Setting) Read(prowritable []byte) (int, error) {
 	if err := json.Unmarshal(root[s.group], &g); err != nil {
 		return 0, fmt.Errorf("%s: %w", s.path(), err)
 	}
-	raw, ok := g.SetVal[s.prop]
-	if !ok {
+	raw := g.SetVal
+	if s.prop != "" && len(raw) > 0 {
+		var props map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &props); err != nil {
+			return 0, fmt.Errorf("%s: %w", s.path(), err)
+		}
+		raw = props[s.prop]
+	}
+	if len(raw) == 0 {
 		return 0, fmt.Errorf("%w: %s", ErrNoSetting, s.path())
 	}
 	// A number, or the same in quotes.
 	n, err := strconv.Atoi(strings.Trim(string(raw), `"`))
 	if err != nil || !s.Valid(n) {
-		return 0, fmt.Errorf("bad %s %s", s.prop, raw)
+		return 0, fmt.Errorf("bad %s %s", s, raw)
 	}
 	return n, nil
 }

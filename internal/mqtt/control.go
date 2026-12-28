@@ -307,7 +307,7 @@ func (c *Client) logControlErr(camName, property string, err error) {
 	ev := c.log.Warn().Str("cam", camName).Str("property", property).Err(err)
 	switch {
 	case err == wyzectl.ErrCameraOffline:
-		ev.Msg("camera has no live TUTK session")
+		ev.Msg("camera does not stream")
 	case err == wyzectl.ErrControlNotSupported:
 		ev.Msg("go2rtc build has no this control endpoint")
 	default:

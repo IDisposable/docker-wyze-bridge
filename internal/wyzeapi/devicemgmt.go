@@ -79,7 +79,7 @@ var deviceMgmtModels = map[string]deviceMgmtSpec{
 		settings: mergeSettings(wdr, warnings, soundSensitivity("motion-detection", "sensitivity-sound"), lightSettings("spotlight", "flash-at-siren"), motionLight("spotlight", "motion-activate-light-switch", "lighting-time"))},
 	"GW_WBDC":  {device: 6, camera: 2, siren: 9, card: cardSpace, settings: mergeSettings(wdr, warnings, volume, soundSensitivity("motion-detection", "sensitivity-sound"))},
 	"GW_WC":    {device: 5, camera: 1, siren: 8, card: cardSpace},
-	"GW_PANOG": {device: 7, camera: 2, siren: 10, card: cardSpace, settings: mergeSettings(warnings, panSpeed("camera-position"))},
+	"GW_PANOG": {device: 7, camera: 2, siren: 10, card: cardSpace, settings: warnings},
 	"GW_DUO":   {device: 3, camera: 1, light: spotlight(8), lightBool: true, siren: 7, card: cardSpace, settings: warningSwitch},
 	"GW_DBD":   {device: 3, battery: 6, card: cardSpace, settings: warningSwitch},
 }

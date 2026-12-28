@@ -37,9 +37,8 @@ Each `GW_` model but `GW_BE1` streams through gwell-proxy. `GW_DUO`
 and `GW_GC1` work on hardware. Left to do:
 
 - A hardware test of `GW_GC2` and `GW_WC`.
-- A test of pan cruise and motion tracking on a `GW_PANOG`, which go over the
-  Gwell control session. The motor speed goes over the cloud and is not
-  tested.
+- A test of the motor speed on a `GW_PANOG`, which goes over the Gwell control
+  session. Pan cruise and motion tracking work.
 - A test of the camera for each lens on a `GW_DBD`.
 - The motion detection switch of a `GW_DBD`, which has no known state.
 

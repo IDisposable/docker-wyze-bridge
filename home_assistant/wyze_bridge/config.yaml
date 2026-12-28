@@ -6,7 +6,7 @@ description: >-
 slug: wyze_bridge
 url: https://github.com/IDisposable/docker-wyze-bridge
 image: ghcr.io/idisposable/docker-wyze-bridge-homeassistant
-version: 5.12.0
+version: 5.12.1
 stage: stable
 arch:
   - amd64
@@ -154,6 +154,7 @@ schema:
     interval: 'match(^\d+[smhd]?$)?'
     path: str?
     keep: 'match(^\d+[smhd]?$)?'
+    look_back: 'match(^\d+[smhd]?$)?'
   onvif:
     enabled: bool?
     port: port?

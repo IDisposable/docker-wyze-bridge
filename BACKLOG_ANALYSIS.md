@@ -1,9 +1,9 @@
 # Open issues and pull requests: triage
 
-**Snapshot:** 2026-12-28 (UTC). 5.12.0 is the latest release.
+**Snapshot:** 2026-12-28 (UTC). 5.12.1 is the latest release.
 
 **Repository:** [IDisposable/docker-wyze-bridge](https://github.com/IDisposable/docker-wyze-bridge)
-**Scope:** 5 open issues and 2 open PRs.
+**Scope:** 4 open issues and 1 open PR.
 
 This document sorts the backlog. It does not approve a merge. Check the current diff and tests before you take a change.
 
@@ -43,6 +43,7 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 | #203 | Pan v1 on TUTK SDK 3.1.10 (5.8.0). The reporter confirmed it. |
 | #213 | OG spotlight switch and state (5.8.0). The spotlight at motion and the card state work on 5.11.0; the camera has no spotlight brightness and does not report the used space. |
 | #219 | Alert pictures and clips with a generic content type (5.10.0). |
+| #228 | Reimplemented from the PR's idea: the bridge asks for incomplete alerts again by ID (5.12.1). |
 | #60, #81, #90, #97, #103, #105, #124, #131, #136, #137, #140, #188, #210 | Closed. |
 
 ## Open PRs
@@ -56,7 +57,7 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 | Issue | Next step |
 |---|---|
 | [#218](https://github.com/IDisposable/docker-wyze-bridge/issues/218) | Closed. The Gwell first connection and the colors (5.10.0), and the shorter wait after the network detect probe (5.11.0): the first picture of a `GW_DUO` comes in 2.1 s, not 7.1 s. Confirmed by the reporter. Left: two Gwell sessions on one camera, which the bridge cannot change. |
-| [#216](https://github.com/IDisposable/docker-wyze-bridge/issues/216) | V4 and two Pan v2 on another network give video over the internet. On 5.11.0 the stop works, but a short click can turn a Pan v2 by about 90 degrees. 5.12.0 sends each stop 3 times, because one lost packet has this effect. Left: a test on the camera. The login page that the reporter asks for is `BRIDGE_AUTH`. |
+| [#216](https://github.com/IDisposable/docker-wyze-bridge/issues/216) | Closed. V4 and two Pan v2 on another network give video over the internet. On 5.11.0 the stop works, but a short click can turn a Pan v2 by about 90 degrees. 5.12.0 sends each stop 3 times, because one lost packet has this effect. Left: a test on the camera. The login page that the reporter asks for is `BRIDGE_AUTH`. |
 | [#220](https://github.com/IDisposable/docker-wyze-bridge/issues/220) | Closed. Night vision for one lens of a `GW_DUO` in one write: the `modes` field (5.10.0). Left: a test on a camera. |
 | [#222](https://github.com/IDisposable/docker-wyze-bridge/issues/222) | Closed. A camera for each lens of a `GW_DUO` (`SPLIT_LENSES`, 5.10.0), and pan and tilt over Gwell (5.11.0): four directions, a held move with a stop, and waypoints work on firmware 1.0.0.167. The log of a camera reply could start at a byte of the time; 5.12.0 corrects it. Left: a test of home, the lens ONVIF devices and the Home Assistant cameras. |
 | [#223](https://github.com/IDisposable/docker-wyze-bridge/issues/223) | Closed. Pan v3 directions follow the picture (`PTZ_INVERT_<CAM>`, 5.10.0), confirmed on an upright and an upside-down camera. The Pan v3 ignores the speed of K11002. The WebUI has a step size of 5, 15 or 30 degrees (5.11.0). |
@@ -70,10 +71,10 @@ Do not add a model without hardware evidence: discovery metadata, firmware and l
 
 | Issue | Model | Evidence in the issue | Test to ask for |
 |---|---|---|---|
-| [#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184) | `GW_PANOG` Cam Pan Lite | On 5.11.0, firmware 2.1.0.99, the arrows, the step sizes, home and the points 1 to 4 work, also from Home Assistant. Pan cruise does nothing. | 5.12.0 sends pan cruise and motion tracking over Gwell, and has pan and tilt buttons in Home Assistant. Ask for a test of these and of the motor speed. |
+| [#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184) | `GW_PANOG` Cam Pan Lite | On 5.12.0, firmware 2.1.0.99, the arrows, the step sizes, home, the points 1 to 4, pan cruise, motion tracking and the Home Assistant buttons work. The motor speed does nothing. | 5.12.1 sends the motor speed over Gwell. Asked for a test of speeds 1 and 3, and of ONVIF with a port for each camera. |
 | [#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162) | `ME_DB1` doorbell | Works on 5.11.0, firmware 1.0.1.2388, with no override. The picture comes in about 15 s. | Close it. Ask if the sound works. |
-| [#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141) | `ME_WCO3` Solar Cam Pan | On 5.11.0 the battery level, the charging state and the microSD card work. The live view in Edge plays with the audio off, with a green edge; with the audio on it is black or stops. | 5.12.0 changes to video only when the sound does not come. Ask for the `lake: joined` line of the log, the codecs and the byte counts from go2rtc with the audio on, and a picture of the green edge. |
-| [#80](https://github.com/IDisposable/docker-wyze-bridge/issues/80) | `ME_DB1` doorbell, `GW_OG2` beta, `WYZEDB3` | The `ME_DB1` streams on 5.10.0 with `lake_codec=h264`, firmware 1.0.0.1689. It plays on the camera page but not in the dashboard tile. The `GW_OG2` streams. The `ME_DB1` lost 50% of its battery in some hours, with Scrypted connected. | Does the tile play after **Play**? Does the drain stop without the Scrypted prebuffer? 5.12.0 has larger tiles, and a turned picture that fills the height. Left: the narrow view of the `ME_DB1` (the command is not known). |
+| [#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141) | `ME_WCO3` Solar Cam Pan | The picture, the sound (audio stream 3), the battery level, the charging state and the microSD card work. In UniFi Protect the substream has no sound, and its picture was damaged below the first slice. | 5.12.1 encodes one slice for each picture. Asked for a test in Protect, and for the go2rtc stream data that shows the audio codec. |
+| [#80](https://github.com/IDisposable/docker-wyze-bridge/issues/80) | `ME_DB1` doorbell, `GW_OG2` beta, `WYZEDB3` | The `ME_DB1` streams on 5.10.0 with `lake_codec=h264`, firmware 1.0.0.1689. On 5.12.0 the V1 doorbell looks right when turned, and the `GW_OG2` plays steadily. The top of the `ME_DB1` picture can be cut off. The `ME_DB1` lost 50% of its battery in some hours, with Scrypted connected. | Asked to compare the picture on the camera page with the Wyze app, and to try the tile sizes on a large screen. Does the drain stop without the Scrypted prebuffer? Left: the narrow view of the `ME_DB1` (the command is not known). |
 
 ## Wyze cloud commands
 

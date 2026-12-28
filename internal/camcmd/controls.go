@@ -191,7 +191,10 @@ func init() {
 				return l.SetPanCruise(ctx, cam, v.n == 1)
 			},
 			gwell: gwellSetting("pan_cruise")},
-		"pan_speed": {parse: parseNumber(1, 3)},
+		"pan_speed": {parse: parseNumber(1, len(gwellSpeeds)),
+			gwell: func(ctx context.Context, g Gwell, info wyzeapi.CameraInfo, v value) error {
+				return g.SetSetting(ctx, info.MAC, info.GwellLenses(), "pan_speed", gwellSpeeds[v.n-1])
+			}},
 		"spotlight_brightness": {
 			parse:  parseNumber(1, 100),
 			models: integratedLight,
@@ -228,6 +231,9 @@ func init() {
 		settings[name] = spec
 	}
 }
+
+// gwellSpeeds is what a GW_PANOG takes for pan_speed 1 to 3.
+var gwellSpeeds = []int{1, 6, 10}
 
 func onOffSetting(name string, models func(string) bool) setting {
 	return setting{
@@ -319,6 +325,11 @@ func GwellValues(info wyzeapi.CameraInfo, read map[string]int) map[string]string
 			continue
 		case "motion_level":
 			out[name] = strconv.Itoa(motionLevels - n)
+			continue
+		case "pan_speed":
+			if i := slices.Index(gwellSpeeds, n); i >= 0 {
+				out[name] = strconv.Itoa(i + 1)
+			}
 			continue
 		case "night_vision":
 			words = []string{"auto", "off", "on"}

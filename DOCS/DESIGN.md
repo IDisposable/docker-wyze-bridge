@@ -262,11 +262,12 @@ requests for different cameras run at once on one session.
 | `rotate`, `time_watermark`, `logo_watermark`, `record_sound` | `videoSetting.setVal.` `flip`, `showTimestamp`, `showLogo`, `recordSound` | 1 on, 0 off |
 | `pan_cruise` (`GW_PANOG`, `GW_DUO`) | `autoCycle.setVal.enable` | 1 on, 0 off |
 | `motion_tracking` (`GW_PANOG`) | `motionDetect.setVal.motionTracking` | 1 on, 0 off |
+| `pan_speed` (`GW_PANOG`) | `rotateSpeed.setVal` | 1, 6 or 10 for speed 1, 2 or 3 |
 
 A write can name only these paths (`gwell.NightViewMode`,
-`gwell.Settings`). They are verified on the OG, firmware 1.1.0.123. The
-settings of `GW_BE1`, `pan_cruise` and `motion_tracking` are not tested on
-a camera.
+`gwell.Settings`). They are verified on the OG, firmware 1.1.0.123.
+`pan_cruise` and `motion_tracking` work on `GW_PANOG` (#184). The settings of
+`GW_BE1`, `pan_cruise` of `GW_DUO` and `pan_speed` are not tested on a camera.
 
 **Read.** The camera page reads the settings when its panel opens, and
 MQTT `<property>/get` reads them too. Both publish the values to MQTT. There
@@ -970,7 +971,9 @@ For the transcode, go2rtc runs ffmpeg only while the substream has a viewer, and
 pipe, so it works with RTSP auth and the camera keeps one connection.
 The `ffmpeg:` presets are in `go2rtc.yaml`, one per width in use: libx264 baseline, 15 fps, 1.2 Mbps cap,
 `-vf scale=W:-2`. The width is in the preset because go2rtc's `#width=` scales to `W:-1`, which can give an odd height
-that libx264 refuses. The WebUI proxies accept `<cam>_sub` for a camera with a substream; a substream viewer counts as a
+that libx264 refuses.
+Each preset has `sliced-threads=0`, so a picture is one slice: UniFi Protect shows only the first slice correctly (#141).
+The WebUI proxies accept `<cam>_sub` for a camera with a substream; a substream viewer counts as a
 puller of the camera, but its errors are not recorded on the camera, because they can be the transcode's.
 `SUBSTREAM_WIDTH` is off with an external go2rtc, which has no presets; `SUBSTREAM` still works there.
 

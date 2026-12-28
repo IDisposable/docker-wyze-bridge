@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -31,9 +32,14 @@ const mediaUserAgent = "okhttp/4.9.3"
 // pageSize is what wyzeapi.GetEventList asks for per call.
 const pageSize = 20
 
+// listOverlap is how far before the last stored event a poll starts. Wyze lists
+// an event some seconds late, so an older event can follow a newer one.
+const listOverlap = time.Minute
+
 // EventLister is satisfied by *wyzeapi.Client.
 type EventLister interface {
 	GetEventList(macs []string, beginTimeMS, endTimeMS int64) ([]map[string]any, error)
+	GetEventsByID(ids []string) ([]map[string]any, error)
 }
 
 // Camera identifies a camera whose events we mirror.
@@ -58,11 +64,14 @@ type Alert struct {
 	Clip     string   `json:"clip,omitempty"`  // path relative to Dir
 }
 
+func (a *Alert) incomplete() bool { return len(a.Tags) == 0 || a.Image == "" || a.Clip == "" }
+
 // Manager polls Wyze and owns the on-disk alert store.
 type Manager struct {
 	dir      string
 	interval time.Duration
 	keep     time.Duration
+	lookBack time.Duration
 	api      EventLister
 	cameras  CameraSource
 	http     *http.Client
@@ -70,15 +79,17 @@ type Manager struct {
 	onNew    func(Alert)
 
 	mu     sync.RWMutex
-	alerts []Alert // newest first
+	alerts []Alert // newest first; only the goroutine of Run writes it
 	seen   map[string]bool
 	lastTS int64
 }
 
 // NewManager builds a Manager storing under dir (e.g. /media/alerts).
-func NewManager(dir string, interval, keep time.Duration, api EventLister, cams CameraSource, log zerolog.Logger) *Manager {
+// lookBack is how long after an event the Manager asks for its missing parts;
+// many events never get a clip or a tag, so there must be an end. 0 is off.
+func NewManager(dir string, interval, keep, lookBack time.Duration, api EventLister, cams CameraSource, log zerolog.Logger) *Manager {
 	m := &Manager{
-		dir: dir, interval: interval, keep: keep, api: api, cameras: cams, log: log,
+		dir: dir, interval: interval, keep: keep, lookBack: lookBack, api: api, cameras: cams, log: log,
 		http: &http.Client{Timeout: 60 * time.Second},
 		seen: map[string]bool{},
 	}
@@ -137,11 +148,15 @@ func (m *Manager) Run(ctx context.Context) {
 	}
 }
 
-// Poll fetches events newer than the last one stored and mirrors them.
+// Poll completes the stored alerts, then fetches the events since the last
+// one stored and mirrors the new ones.
 func (m *Manager) Poll(ctx context.Context) error {
 	cams := m.cameras()
 	if len(cams) == 0 {
 		return nil
+	}
+	if err := m.refresh(ctx); err != nil {
+		m.log.Warn().Err(err).Msg("alerts refresh failed")
 	}
 	byMAC := map[string]Camera{}
 	macs := make([]string, 0, len(cams))
@@ -153,7 +168,7 @@ func (m *Manager) Poll(ctx context.Context) error {
 
 	now := time.Now().UnixMilli()
 	m.mu.RLock()
-	begin := m.lastTS + 1
+	begin := m.lastTS - listOverlap.Milliseconds()
 	m.mu.RUnlock()
 	if floor := now - int64(24*time.Hour/time.Millisecond); begin < floor {
 		begin = floor // first run / long outage: last 24h only
@@ -186,6 +201,47 @@ func (m *Manager) Poll(ctx context.Context) error {
 		begin = maxTS + 1
 	}
 	return m.save()
+}
+
+// refresh asks for the recent alerts that are incomplete. Wyze can add the
+// tags and the clip after the event.
+func (m *Manager) refresh(ctx context.Context) error {
+	if m.lookBack <= 0 {
+		return nil
+	}
+	cutoff := time.Now().Add(-m.lookBack).UnixMilli()
+	var ids []string
+	for _, a := range m.alerts {
+		if a.Time >= cutoff && a.incomplete() {
+			ids = append(ids, a.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	events, err := m.api.GetEventsByID(ids)
+	if err != nil {
+		return err
+	}
+	for _, raw := range events {
+		ev, ok := parseEvent(raw)
+		if !ok {
+			continue
+		}
+		i := slices.IndexFunc(m.alerts, func(a Alert) bool { return a.ID == ev.id })
+		if i < 0 {
+			continue
+		}
+		a := m.alerts[i]
+		if !m.fill(ctx, &a, ev) {
+			continue
+		}
+		m.mu.Lock()
+		m.alerts[i] = a
+		m.mu.Unlock()
+		m.log.Info().Str("cam", a.Camera).Strs("tags", a.Tags).Bool("image", a.Image != "").Bool("clip", a.Clip != "").Msg("alert updated")
+	}
+	return nil
 }
 
 type event struct {
@@ -263,15 +319,20 @@ func macFromURL(u string) string {
 
 // KindLabel maps event_value to a display label. 1 and 2 match the Wyze
 // app's "Motion detected" / "Sound detected"; 13 is what HL_PAN3 reports
-// for its cloud-recorded (clip) events, shown by the app as motion.
+// for its cloud-recorded (clip) events, shown by the app as motion. 11 is a
+// recording that a Wyze rule started, not a detection.
 func KindLabel(v int) string {
 	switch v {
-	case 1, 13:
+	case 1, 6, 7, 13:
 		return "motion"
 	case 2:
 		return "sound"
 	case 4, 5:
 		return "smoke/co"
+	case 10:
+		return "doorbell"
+	case 11:
+		return "automation"
 	default:
 		return "event " + strconv.Itoa(v)
 	}
@@ -300,42 +361,9 @@ func (m *Manager) store(ctx context.Context, cam Camera, ev event) {
 	if dup {
 		return
 	}
-	t := time.UnixMilli(ev.ts)
 	kind := KindLabel(ev.value)
-	rel := filepath.Join(cam.Name, t.Format("2006-01-02"))
-	stem := fmt.Sprintf("%s_%s", t.Format("150405"), strings.ReplaceAll(kind, "/", "-"))
 	a := Alert{ID: ev.id, Camera: cam.Name, Nickname: cam.Nickname, Time: ev.ts, Kind: kind}
-	for _, tg := range ev.tags {
-		if l := TagLabel(tg); l != "" {
-			a.Tags = append(a.Tags, l)
-		}
-	}
-	if ev.image != "" {
-		p := filepath.Join(rel, stem+".jpg")
-		if err := m.download(ctx, ev.image, p, "image/"); err == nil {
-			a.Image = p
-		} else {
-			m.log.Debug().Err(err).Str("cam", cam.Name).Msg("alert snapshot download failed")
-		}
-	}
-	for _, u := range ev.clips { // several variants; first that downloads wins
-		p := filepath.Join(rel, stem+".mp4")
-		if err := m.download(ctx, u, p, "video/"); err == nil {
-			a.Clip = p
-			break
-		} else {
-			m.log.Debug().Err(err).Str("cam", cam.Name).Msg("alert clip download failed")
-		}
-	}
-	if a.Image == "" && a.Clip != "" {
-		// Some HL_PAN3 events ship only a clip; use its first frame.
-		p := strings.TrimSuffix(a.Clip, ".mp4") + ".jpg"
-		if err := frameFromClip(ctx, filepath.Join(m.dir, a.Clip), filepath.Join(m.dir, p)); err == nil {
-			a.Image = p
-		} else {
-			m.log.Debug().Err(err).Str("cam", cam.Name).Msg("alert thumbnail from clip failed")
-		}
-	}
+	m.fill(ctx, &a, ev)
 	m.mu.Lock()
 	m.seen[ev.id] = true
 	m.alerts = append(m.alerts, a)
@@ -348,6 +376,45 @@ func (m *Manager) store(ctx context.Context, cam Camera, ev event) {
 	if m.onNew != nil {
 		m.onNew(a)
 	}
+}
+
+// fill gives the alert the tags, the snapshot and the clip that it does not
+// have yet, and reports if there were any.
+func (m *Manager) fill(ctx context.Context, a *Alert, ev event) (changed bool) {
+	for _, t := range ev.tags {
+		if l := TagLabel(t); l != "" && !slices.Contains(a.Tags, l) {
+			a.Tags, changed = append(a.Tags, l), true
+		}
+	}
+	t := time.UnixMilli(ev.ts)
+	stem := filepath.Join(a.Camera, t.Format("2006-01-02"), t.Format("150405")+"_"+strings.ReplaceAll(a.Kind, "/", "-"))
+	if a.Image == "" && ev.image != "" {
+		if err := m.download(ctx, ev.image, stem+".jpg", "image/"); err == nil {
+			a.Image, changed = stem+".jpg", true
+		} else {
+			m.log.Debug().Err(err).Str("cam", a.Camera).Msg("alert snapshot download failed")
+		}
+	}
+	if a.Clip == "" {
+		for _, u := range ev.clips { // several variants; first that downloads wins
+			if err := m.download(ctx, u, stem+".mp4", "video/"); err == nil {
+				a.Clip, changed = stem+".mp4", true
+				break
+			} else {
+				m.log.Debug().Err(err).Str("cam", a.Camera).Msg("alert clip download failed")
+			}
+		}
+	}
+	if a.Image == "" && a.Clip != "" {
+		// Some HL_PAN3 events ship only a clip; use its first frame.
+		p := strings.TrimSuffix(a.Clip, ".mp4") + ".jpg"
+		if err := frameFromClip(ctx, filepath.Join(m.dir, a.Clip), filepath.Join(m.dir, p)); err == nil {
+			a.Image, changed = p, true
+		} else {
+			m.log.Debug().Err(err).Str("cam", a.Camera).Msg("alert thumbnail from clip failed")
+		}
+	}
+	return changed
 }
 
 func (m *Manager) download(ctx context.Context, url, rel, wantType string) error {
@@ -417,7 +484,13 @@ func (m *Manager) load() {
 		return
 	}
 	m.alerts = list
-	for _, a := range list {
+	for i, a := range list {
+		// The value can have a name now that it did not have when it was stored.
+		if n, ok := strings.CutPrefix(a.Kind, "event "); ok {
+			if v, err := strconv.Atoi(n); err == nil {
+				list[i].Kind = KindLabel(v)
+			}
+		}
 		m.seen[a.ID] = true
 		if a.Time > m.lastTS {
 			m.lastTS = a.Time
