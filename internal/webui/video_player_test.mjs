@@ -114,6 +114,7 @@ const {
     bufferRate,
     seekTarget,
     holeSkip,
+    fragmentInfo,
     trimPoint,
     playsHEVC,
 } = await import('./static/video-stream.js');
@@ -475,6 +476,113 @@ test('video-rtc subclass MSE staging buffer grows beyond 2MB and resets cleanly 
     } finally {
         globalThis.MediaSource = prevMS;
         globalThis.URL = prevURL;
+    }
+});
+
+// fragment is the start of go2rtc's MP4 fragment for one frame.
+function fragment(track, seconds, clock) {
+    const v = new DataView(new ArrayBuffer(200));
+    const atom = (at, size, name) => {
+        v.setUint32(at, size);
+        for (let i = 0; i < 4; i++) v.setUint8(at + 4 + i, name.charCodeAt(i));
+    };
+    atom(0, 108, 'moof');
+    atom(8, 16, 'mfhd');
+    atom(24, 84, 'traf');
+    atom(32, 28, 'tfhd');
+    v.setUint32(44, track);
+    atom(60, 20, 'tfdt');
+    v.setBigUint64(72, BigInt(Math.round(seconds * clock)));
+    atom(80, 28, 'trun');
+    return v.buffer;
+}
+
+test('fragmentInfo reads the track and the time of a fragment', () => {
+    assert.deepEqual(fragmentInfo(fragment(2, 3, 16000)), { track: 2, time: 48000 });
+    assert.equal(fragmentInfo(new ArrayBuffer(20)), null);
+    assert.equal(fragmentInfo(new ArrayBuffer(200)), null);
+});
+
+// playMSE sends `seconds` of video at 10 frames/s, with sound up to
+// soundEnd(t), to a player whose browser plays the time that both have.
+// It returns the player and the time when it dropped the sound.
+function playMSE(codecs, seconds, soundEnd) {
+    let sb = null;
+    let played = [];
+    class SB {
+        constructor() { this.updating = false; this._fns = []; }
+        get buffered() {
+            return { length: played.length, start: i => played[i][0], end: i => played[i][1] };
+        }
+        addEventListener(type, fn) { this._fns.push(fn); }
+        appendBuffer() { this.updating = true; }
+        remove() {}
+        done() { this.updating = false; this._fns.forEach(fn => fn()); }
+    }
+    class MS {
+        static isTypeSupported() { return true; }
+        constructor() { this.readyState = 'open'; }
+        addEventListener() {}
+        addSourceBuffer() { return (sb = new SB()); }
+        setLiveSeekableRange() {}
+    }
+    const prevMS = globalThis.MediaSource;
+    const prevURL = globalThis.URL;
+    const warn = console.warn;
+    globalThis.MediaSource = MS;
+    globalThis.URL = { createObjectURL: () => 'blob:fake', revokeObjectURL: () => {} };
+    console.warn = () => {};
+    try {
+        const el = new StreamEl();
+        el.oninit();
+        el.wsURL = 'ws://localhost/ws?src=cam';
+        el.onconnect();
+        const ws = el.ws;
+        el.onmessage = {};
+        el.onmse();
+        el.onmessage['mse']({ type: 'mse', value: `video/mp4; codecs="${codecs}"` });
+        el.ondata(new ArrayBuffer(700));
+        sb.done();
+        for (let i = 0; i <= seconds * 10; i++) {
+            const t = i / 10;
+            const end = Math.min(t, soundEnd(t));
+            played = end > 0 ? [[0, end]] : [];
+            el.ondata(fragment(1, t, 90000));
+            sb.done();
+            if (el.ws !== ws) return { el, droppedAt: t };
+            if (soundEnd(t) > 0) {
+                el.ondata(fragment(2, soundEnd(t), 16000));
+                sb.done();
+            }
+        }
+        return { el, droppedAt: -1 };
+    } finally {
+        globalThis.MediaSource = prevMS;
+        globalThis.URL = prevURL;
+        console.warn = warn;
+    }
+}
+
+test('sound that does not come makes the player take video only', () => {
+    const silent = playMSE('hvc1.1.6.L153.B0,mp4a.40.2', 20, () => 0);
+    assert.equal(silent.droppedAt, 5);
+    assert.equal(silent.el.media, 'video');
+    assert.equal(silent.el.codecs(() => true).includes('mp4a'), false);
+
+    const gaps = playMSE('avc1.640029,opus', 20, t => t / 2);
+    assert.equal(gaps.droppedAt, 10);
+});
+
+test('normal sound, no sound track and a small drift keep the player as it is', () => {
+    for (const [codecs, sound] of [
+        ['avc1.640029,mp4a.40.2', t => t],
+        ['avc1.640029,mp4a.40.2', t => t - 2],
+        ['avc1.640029', t => t],
+        ['avc1.640029,mp4a.40.2', t => t * 0.99],
+    ]) {
+        const { el, droppedAt } = playMSE(codecs, 900, sound);
+        assert.equal(droppedAt, -1, codecs);
+        assert.equal(el.media, 'video,audio');
     }
 });
 
