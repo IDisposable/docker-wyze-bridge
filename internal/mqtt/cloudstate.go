@@ -284,6 +284,8 @@ func (c *Client) publishDeviceState(cam *camera.Camera, state *wyzeapi.DeviceSta
 //	      open, 2 and 0 closed
 //	P1063 the V4's own light, 1 on, 2 off (tested)
 //
+// It also publishes the PropSettings of the camera.
+//
 // Motion detection comes from the cloud only for a camera with no TUTK
 // session; for a TUTK camera the local readback is newer.
 func (c *Client) publishCloudProps(cam *camera.Camera, props map[string]string) {
@@ -306,6 +308,7 @@ func (c *Client) publishCloudProps(cam *camera.Camera, props map[string]string) 
 	if v, ok := onOffWordProp(props[info.LightPID()]); ok {
 		pub("spotlight", v)
 	}
+	c.publishSettingValues(name, info.PropSettings(props))
 	// While the door moves, the cloud can have the old state.
 	if info.HasGarageDoor() && !c.cloudSetSince(name, time.Now().Add(-wyzeapi.GarageMoveTime)) {
 		if open, ok := wyzeapi.GarageDoorOpen(props["P1056"]); ok && open {

@@ -97,13 +97,13 @@ bridge (2026-12-19).
 
 No code and no test on a camera yet.
 A model can accept a setting that its hardware does not have, so each row needs a test on a camera.
-They are devicemgmt properties.
+They are devicemgmt properties, but a V4 has some of them as a P-id (`internal/wyzeapi/propsettings.go`).
 Rows 10 and 12 are on hold.
 
 | Order | Setting | Models | Work |
 |---|---|---|---|
-| 7 | Light on at motion, and light on for a number of seconds | `HL_CAM4` | Medium. The other models have it. First find if the devicemgmt service takes commands for a V4 |
-| 8 | Warning sound at motion: on or off, tone and interval | `HL_CAM4`, `HL_BC`, `HL_CFL2` | Medium. The devicemgmt models have it. First find if that service takes commands for these |
+| 7 | Light on for a number of seconds | `HL_CAM4` | Medium. Three devicemgmt models have it. The command for a V4 is not known |
+| 8 | Warning sound at motion: on or off, tone and interval | `HL_BC`, `HL_CFL2` | Small, but we have no camera to test. Try `P1075` to `P1077` of the V4 first |
 | 10 | Doorbell quick reply and chime ring | `ME_DB1`, `GW_DBD`, `HL_DB2`, `WYZEDB3`; the chime also on other models | Medium. The numbers of the voices and tones are not known |
 | 12 | Motion zone | Lake models, `LD_CFP`, `AN_RSCW`, `GW_OG2`, `WYZEC1-JZ`, `WYZECP1_JEF` | Large. Needs a grid editor in the WebUI |
 

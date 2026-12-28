@@ -122,7 +122,11 @@ func (c *Client) readLight(ctx context.Context, r paramReader, camName string) {
 		}
 		return
 	}
-	c.publishValues(camName, camcmd.LightValues(info))
+	model := ""
+	if cam := c.camMgr.GetCamera(camName); cam != nil {
+		model = cam.GetInfo().Model
+	}
+	c.publishValues(camName, camcmd.LightValues(model, info))
 }
 
 func (c *Client) publishValues(camName string, values map[string]string) {

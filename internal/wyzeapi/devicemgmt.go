@@ -231,8 +231,18 @@ func (c *Client) deviceMgmtSet(cam CameraInfo, pid, pvalue string) error {
 }
 
 func (c *Client) deviceMgmtRun(cam CameraInfo, group map[string]any) error {
-	_, err := c.deviceMgmtPost(cam, "/action/run_action", []any{group})
-	return err
+	resp, err := c.deviceMgmtPost(cam, "/action/run_action", []any{group})
+	if err != nil {
+		return err
+	}
+	// A refused command is in the result list of a reply that is a success.
+	list, _ := resp["resultList"].([]any)
+	for _, item := range list {
+		if r, ok := item.(map[string]any); ok && fmt.Sprint(r["code"]) != "1" && getString(r, "msg") != "" {
+			return fmt.Errorf("run_action %v: %s", group["name"], getString(r, "msg"))
+		}
+	}
+	return nil
 }
 
 // deviceMgmtPost sends one request to the devicemgmt service. It takes the

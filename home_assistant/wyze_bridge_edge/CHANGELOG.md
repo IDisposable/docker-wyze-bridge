@@ -53,6 +53,15 @@ Edge builds are numbered `5.11.1-edgeYYYYMMDDHHMM`.
 	a 4:3 picture that you turn with ⟳, such as the one of the V1 doorbell, is a
 	third larger in its tile and on the camera page, and its snapshot is no longer
 	cut.
+- **V4 light and warning sound at motion**: the camera's page, MQTT and Home
+	Assistant can now set if motion turns the light on and for how long, and if
+	the camera makes a warning sound, with its type and interval.
+- **V4 light brightness**: 100% gave only about 39% of the full level, because
+	the camera counts to 255. The same number now gives a brighter light. A
+	change of the brightness also turns the light on.
+- **Settings that Wyze refuses**: for the newer cameras, such as the Lake and
+	Gwell ones, some refused settings looked like a success. They now give an
+	error.
 - **OG**: no more **Spotlight brightness** and **SD Card Used**, because the
 	camera does not have them
 	([#213](https://github.com/IDisposable/docker-wyze-bridge/issues/213)).

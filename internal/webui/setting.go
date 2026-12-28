@@ -302,7 +302,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request, cam *cam
 		settings["night_trigger"] = string(v)
 	}
 	if info, err := ctl.GetLight(ctx, name); err == nil {
-		maps.Copy(settings, camcmd.LightValues(info))
+		maps.Copy(settings, camcmd.LightValues(cam.GetInfo().Model, info))
 	}
 	s.readAlerts(cam)(settings)
 	writeJSON(w, map[string]any{"status": "ok", "camera": cam.Name(), "settings": settings})

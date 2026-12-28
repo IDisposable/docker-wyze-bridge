@@ -16,6 +16,8 @@ func TestGetAlertSwitches(t *testing.T) {
 			map[string]string{"notifications": "off", "motion_detection": "on"}},
 		{"HL_CAM4", `{"code":"1","data":{"property_list":[{"pid":"P1","value":"0"},{"pid":"P1047","value":"1"}]}}`,
 			map[string]string{"notifications": "off", "motion_detection": "on"}},
+		{"HL_CAM4", `{"code":"1","data":{"property_list":[{"pid":"P1067","value":"255"},{"pid":"P1069","value":"1"}]}}`,
+			map[string]string{"spotlight_brightness": "100", "motion_light": "on"}},
 		{"WVOD1", `{"code":"1","data":{"property_list":[{"pid":"P1","value":"1"},{"pid":"P1047","value":"1"},{"pid":"P1029","value":"0"}]}}`,
 			map[string]string{"notifications": "on", "motion_detection": "off"}},
 		{"HL_CAM4", `{"code":"1","data":{"property_list":[{"pid":"P1","value":"x"}]}}`, map[string]string{}},
