@@ -131,6 +131,7 @@ type Config struct {
 	AlertsInterval time.Duration // 0 disables
 	AlertsPath     string
 	AlertsKeep     time.Duration
+	AlertsLookBack time.Duration // re-read window for late tags and clips; 0 disables
 
 	// Sunrise/Sunset
 	Latitude  float64
@@ -326,6 +327,7 @@ func Load() (*Config, error) {
 		AlertsInterval: envDuration("ALERTS_INTERVAL", time.Minute),
 		AlertsPath:     env("ALERTS_PATH", "/media/alerts"),
 		AlertsKeep:     envDuration("ALERTS_KEEP", 7*24*time.Hour),
+		AlertsLookBack: envDuration("ALERTS_LOOK_BACK", 10*time.Minute),
 
 		// Sunrise/Sunset
 		Latitude:  envFloat("LATITUDE", 0),

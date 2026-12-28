@@ -77,7 +77,7 @@ func TestPollStoresImageAndClip(t *testing.T) {
 	cams := func() []Camera {
 		return []Camera{{Name: "porch", Nickname: "Porch", MAC: "aabb"}, {Name: "living", Nickname: "Living", MAC: "CCDD"}}
 	}
-	m := NewManager(dir, time.Minute, 0, api, cams, zerolog.Nop())
+	m := NewManager(dir, time.Minute, 0, 10*time.Minute, api, cams, zerolog.Nop())
 	if err := m.Poll(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestPollStoresImageAndClip(t *testing.T) {
 	if len(m.List("", 0)) != 2 {
 		t.Error("duplicate alerts after re-poll")
 	}
-	m2 := NewManager(dir, time.Minute, 0, api, cams, zerolog.Nop())
+	m2 := NewManager(dir, time.Minute, 0, 10*time.Minute, api, cams, zerolog.Nop())
 	if len(m2.List("", 0)) != 2 {
 		t.Error("index not reloaded")
 	}
@@ -119,7 +119,7 @@ func TestPruneRemovesOldAlerts(t *testing.T) {
 		ev(srv.URL, "AABB", now.Add(-time.Minute).UnixMilli(), "2", file(srv.URL, "AABB/new.jpg", 1)),
 	}}
 	dir := t.TempDir()
-	m := NewManager(dir, time.Minute, 2*time.Hour, api, func() []Camera { return []Camera{{Name: "porch", MAC: "AABB"}} }, zerolog.Nop())
+	m := NewManager(dir, time.Minute, 2*time.Hour, 10*time.Minute, api, func() []Camera { return []Camera{{Name: "porch", MAC: "AABB"}} }, zerolog.Nop())
 	m.Poll(context.Background())
 	old := m.List("", 0)[1]
 	m.prune()
@@ -175,7 +175,7 @@ func TestDownloadGenericContentType(t *testing.T) {
 	}))
 	defer srv.Close()
 	dir := t.TempDir()
-	m := NewManager(dir, time.Minute, 0, &fakeAPI{}, func() []Camera { return nil }, zerolog.Nop())
+	m := NewManager(dir, time.Minute, 0, 10*time.Minute, &fakeAPI{}, func() []Camera { return nil }, zerolog.Nop())
 	if err := m.download(context.Background(), srv.URL, "a.jpg", "image/"); err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +194,7 @@ func TestLoadNamesStoredKinds(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "index.json"), []byte(idx), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	list := NewManager(dir, time.Minute, 0, &fakeAPI{}, nil, zerolog.Nop()).List("", 0)
+	list := NewManager(dir, time.Minute, 0, 10*time.Minute, &fakeAPI{}, nil, zerolog.Nop()).List("", 0)
 	if len(list) != 3 || list[0].Kind != "automation" || list[1].Kind != "event 99" || list[2].Kind != "sound" {
 		t.Errorf("alerts = %+v", list)
 	}
@@ -208,7 +208,7 @@ func TestPollAddsLateTagsAndClip(t *testing.T) {
 	api := &fakeAPI{events: []map[string]any{e}}
 	dir := t.TempDir()
 	cams := func() []Camera { return []Camera{{Name: "porch", Nickname: "Porch", MAC: "AABB"}} }
-	m := NewManager(dir, time.Minute, 0, api, cams, zerolog.Nop())
+	m := NewManager(dir, time.Minute, 0, 10*time.Minute, api, cams, zerolog.Nop())
 	fired := 0
 	m.OnNew(func(Alert) { fired++ })
 	poll := func() Alert {
@@ -245,8 +245,51 @@ func TestPollAddsLateTagsAndClip(t *testing.T) {
 	if fired != 1 {
 		t.Errorf("OnNew fired %d times", fired)
 	}
-	m2 := NewManager(dir, time.Minute, 0, api, cams, zerolog.Nop())
+	m2 := NewManager(dir, time.Minute, 0, 10*time.Minute, api, cams, zerolog.Nop())
 	if l := m2.List("", 0); len(l) != 1 || len(l[0].Tags) != 1 {
 		t.Errorf("after reload = %+v", l)
+	}
+}
+
+func TestPollLookBackOff(t *testing.T) {
+	srv := media(t)
+	e := ev(srv.URL, "AABB", time.Now().UnixMilli()-20000, "1", file(srv.URL, "AABB/a.jpg", 1))
+	e["tag_list"] = []any{}
+	api := &fakeAPI{events: []map[string]any{e}}
+	cams := func() []Camera { return []Camera{{Name: "porch", MAC: "AABB"}} }
+	m := NewManager(t.TempDir(), time.Minute, 0, 0, api, cams, zerolog.Nop())
+	for range 2 {
+		if err := m.Poll(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		e["tag_list"] = []any{float64(101)}
+	}
+	if l := m.List("", 0); len(l) != 1 || len(l[0].Tags) != 0 {
+		t.Errorf("read a stored event again: %+v", l)
+	}
+}
+
+func TestLookBackSkipsPrunedAlerts(t *testing.T) {
+	srv := media(t)
+	now := time.Now()
+	api := &fakeAPI{events: []map[string]any{
+		ev(srv.URL, "AABB", now.Add(-3*time.Hour).UnixMilli(), "1", file(srv.URL, "AABB/old.jpg", 1)),
+		ev(srv.URL, "AABB", now.Add(-time.Minute).UnixMilli(), "2", file(srv.URL, "AABB/new.jpg", 1)),
+	}}
+	dir := t.TempDir()
+	start := func() *Manager {
+		return NewManager(dir, time.Minute, 2*time.Hour, 24*time.Hour, api, func() []Camera { return []Camera{{Name: "porch", MAC: "AABB"}} }, zerolog.Nop())
+	}
+	m := start()
+	if err := m.Poll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	m.prune()
+	m = start() // the index does not have the pruned alert
+	if err := m.Poll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if l := m.List("", 0); len(l) != 1 || l[0].Kind != "sound" {
+		t.Errorf("stored a pruned alert again: %+v", l)
 	}
 }

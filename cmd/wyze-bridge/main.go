@@ -404,7 +404,7 @@ func main() {
 	startBridgeHeartbeat(ctx, camMgr, webServer)
 
 	// Alerts: mirror Wyze cloud motion/sound events (snapshot + clip).
-	alertMgr := alerts.NewManager(cfg.AlertsPath, cfg.AlertsInterval, cfg.AlertsKeep, apiClient,
+	alertMgr := alerts.NewManager(cfg.AlertsPath, cfg.AlertsInterval, cfg.AlertsKeep, cfg.AlertsLookBack, apiClient,
 		func() []alerts.Camera {
 			var out []alerts.Camera
 			for _, c := range camMgr.Cameras() {

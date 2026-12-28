@@ -1316,6 +1316,7 @@ their snapshots and clips, to local storage. The WebUI shows them.
 ALERTS_INTERVAL=1m                          # poll interval; 0 disables
 ALERTS_PATH=/media/alerts
 ALERTS_KEEP=7d                              # retention; 0 = keep forever
+ALERTS_LOOK_BACK=10m                        # read recent events again, for late tags and clips; 0 disables, max 24h
 ```
 
 ### Recording

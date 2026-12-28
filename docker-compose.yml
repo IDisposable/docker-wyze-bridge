@@ -188,6 +188,7 @@ services:
             # - ALERTS_INTERVAL=1m                # 0 disables
             # - ALERTS_PATH=/media/alerts
             # - ALERTS_KEEP=7d                    # 0 = keep forever
+            # - ALERTS_LOOK_BACK=10m              # late tags and clips; 0 disables
 
             # ── State persistence ────────────────────────────────
             # Where wyze-bridge.state.json + gwell/token_cache.json

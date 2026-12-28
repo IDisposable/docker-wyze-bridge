@@ -367,6 +367,12 @@ configuration:
         description: >-
           Delete alerts older than this, e.g. 7d. 0 keeps them forever.
           Default 7d.
+      look_back:
+        name: Look-Back Time
+        description: >-
+          How far back each poll reads events again, to add the tags and
+          clips that Wyze sends late, e.g. 10m or 1h. 0 turns this off.
+          Default 10m, maximum 24h.
 
   onvif:
     name: ONVIF

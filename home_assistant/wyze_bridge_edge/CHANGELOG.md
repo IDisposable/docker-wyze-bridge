@@ -11,8 +11,9 @@ Edge builds are numbered `5.12.1-edgeYYYYMMDDHHMM`.
 	shows **Doorbell**. The alerts that you already have get the new names too.
 - **Late tags and clips on the Alerts page**: Wyze can add the tags and the clip
 	of an event after the bridge has copied it. The bridge now reads the last 10
-	minutes again on each poll, and adds what an alert does not have yet. Not
-	tested on a real camera yet.
+	minutes again on each poll, and adds what an alert does not have yet. Set
+	another time with `ALERTS_LOOK_BACK` (**Alerts > Look-Back Time**), or `0` to
+	turn it off. Not tested on a real camera yet.
 - **Solar Cam Pan with the audio on**
 	([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)): the
 	picture froze or stayed black. The camera announces two audio streams, and

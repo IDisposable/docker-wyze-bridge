@@ -32,10 +32,6 @@ const mediaUserAgent = "okhttp/4.9.3"
 // pageSize is what wyzeapi.GetEventList asks for per call.
 const pageSize = 20
 
-// lookBack is how far each poll goes back over events that are already stored.
-// Wyze can add the AI tags and the clip of an event after the event itself.
-const lookBack = 10 * time.Minute
-
 // EventLister is satisfied by *wyzeapi.Client.
 type EventLister interface {
 	GetEventList(macs []string, beginTimeMS, endTimeMS int64) ([]map[string]any, error)
@@ -68,6 +64,7 @@ type Manager struct {
 	dir      string
 	interval time.Duration
 	keep     time.Duration
+	lookBack time.Duration
 	api      EventLister
 	cameras  CameraSource
 	http     *http.Client
@@ -80,10 +77,15 @@ type Manager struct {
 	lastTS int64
 }
 
-// NewManager builds a Manager storing under dir (e.g. /media/alerts).
-func NewManager(dir string, interval, keep time.Duration, api EventLister, cams CameraSource, log zerolog.Logger) *Manager {
+// NewManager builds a Manager storing under dir (e.g. /media/alerts). lookBack
+// is how far each poll goes back over events that are already stored, because
+// Wyze can add the AI tags and the clip of an event after the event itself.
+func NewManager(dir string, interval, keep, lookBack time.Duration, api EventLister, cams CameraSource, log zerolog.Logger) *Manager {
+	if keep > 0 {
+		lookBack = min(lookBack, keep) // do not store pruned alerts again after a restart
+	}
 	m := &Manager{
-		dir: dir, interval: interval, keep: keep, api: api, cameras: cams, log: log,
+		dir: dir, interval: interval, keep: keep, lookBack: lookBack, api: api, cameras: cams, log: log,
 		http: &http.Client{Timeout: 60 * time.Second},
 		seen: map[string]bool{},
 	}
@@ -160,7 +162,7 @@ func (m *Manager) Poll(ctx context.Context) error {
 	m.mu.RLock()
 	begin := m.lastTS + 1
 	m.mu.RUnlock()
-	if back := now - lookBack.Milliseconds(); back < begin {
+	if back := now - m.lookBack.Milliseconds(); back < begin {
 		begin = back // read the recent events again, for late tags and clips
 	}
 	if floor := now - int64(24*time.Hour/time.Millisecond); begin < floor {
@@ -329,9 +331,11 @@ func (m *Manager) update(ctx context.Context, ev event) {
 	old := m.alerts[i]
 	m.mu.RUnlock()
 
-	a := old
-	a.Tags = slices.Clone(old.Tags) // List has given out copies that share the old slice
-	for _, t := range tagLabels(ev.tags) {
+	a := Alert{
+		ID: old.ID, Camera: old.Camera, Nickname: old.Nickname, Time: old.Time, Kind: old.Kind,
+		Tags: tagLabels(ev.tags), Image: old.Image, Clip: old.Clip,
+	}
+	for _, t := range old.Tags {
 		if !slices.Contains(a.Tags, t) {
 			a.Tags = append(a.Tags, t)
 		}
@@ -341,6 +345,8 @@ func (m *Manager) update(ctx context.Context, ev event) {
 		return
 	}
 	m.mu.Lock()
+	// Only prune removes an alert, and Run does not prune during a poll. If the
+	// alert is gone all the same, it was removed on purpose: do not add it again.
 	if i := slices.IndexFunc(m.alerts, func(a Alert) bool { return a.ID == ev.id }); i >= 0 {
 		m.alerts[i] = a
 	}
@@ -361,15 +367,15 @@ func (m *Manager) fetchMedia(ctx context.Context, a *Alert, ev event) {
 			m.log.Debug().Err(err).Str("cam", a.Camera).Msg("alert snapshot download failed")
 		}
 	}
-	for _, u := range ev.clips { // several variants; first that downloads wins
-		if a.Clip != "" {
-			break
-		}
-		p := filepath.Join(rel, stem+".mp4")
-		if err := m.download(ctx, u, p, "video/"); err == nil {
-			a.Clip = p
-		} else {
-			m.log.Debug().Err(err).Str("cam", a.Camera).Msg("alert clip download failed")
+	if a.Clip == "" {
+		for _, u := range ev.clips { // several variants; first that downloads wins
+			p := filepath.Join(rel, stem+".mp4")
+			if err := m.download(ctx, u, p, "video/"); err == nil {
+				a.Clip = p
+				break
+			} else {
+				m.log.Debug().Err(err).Str("cam", a.Camera).Msg("alert clip download failed")
+			}
 		}
 	}
 	if a.Image == "" && a.Clip != "" {
