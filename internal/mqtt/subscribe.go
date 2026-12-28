@@ -121,7 +121,7 @@ func (c *Client) dispatchSet(camName, property, value string) {
 		c.applySetting(camName, cam, property, property, value)
 	case "take_photo",
 		"cruise_point", "cruise_points",
-		"rotary_action", "rotary_degree", "ptz_position", "reset_rotation":
+		"rotary_action", "rotary_step", "rotary_degree", "ptz_position", "reset_rotation":
 		c.runOrdered(camName, func() { c.applyTutkSet(camName, cam, property, value) })
 	case "motion_tracking", "pan_cruise", "pan_speed":
 		if !cam.GetInfo().IsPanCam() {

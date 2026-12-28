@@ -69,6 +69,9 @@ func TestSettings(t *testing.T) {
 	if s := Settings["rotate"]; s.path() != "ProWritable.videoSetting.setVal.flip" || s.With(0, 2, 1) != 1 || s.Takes(2) {
 		t.Error("rotate")
 	}
+	if s := Settings["pan_cruise"]; s.path() != "ProWritable.autoCycle.setVal.enable" || s.With(0, 2, 1) != 1 {
+		t.Errorf("pan_cruise: %s %d", s.path(), s.With(0, 2, 1))
+	}
 	if Settings["motion_tagging"].Valid(4) || Settings["irled"].Valid(2) || !Settings["irled"].Valid(0x0100) {
 		t.Error("Valid")
 	}

@@ -44,6 +44,10 @@ func TestPublishCloudProps(t *testing.T) {
 		{"V4 light is P1063", wyzeapi.CameraInfo{Name: "v4", Model: "HL_CAM4"}, map[string]string{
 			"wyze/v4/notifications": "2", "wyze/v4/alarm": "off", "wyze/v4/spotlight": "off",
 		}},
+		{"V4 settings", wyzeapi.CameraInfo{Name: "gate", Model: "HL_CAM4"}, map[string]string{
+			"wyze/gate/notifications": "2", "wyze/gate/alarm": "off", "wyze/gate/spotlight": "off",
+			"wyze/gate/motion_light": "on", "wyze/gate/motion_light_time": "15", "wyze/gate/warning_interval": "30",
+		}},
 		{"V4 light accessory is P1056", wyzeapi.CameraInfo{Name: "v4", Model: "HL_CAM4", Dongle: "HL_CAM3SS"}, map[string]string{
 			"wyze/v4/notifications": "2", "wyze/v4/alarm": "off", "wyze/v4/spotlight": "on",
 		}},
@@ -58,7 +62,11 @@ func TestPublishCloudProps(t *testing.T) {
 			cam.SetForceWebRTC(true)
 			tt.want["wyze/yard/motion_detection"] = "2"
 		}
-		c.publishCloudProps(cam, props)
+		read := maps.Clone(props)
+		if tt.name == "V4 settings" {
+			maps.Copy(read, map[string]string{"P1069": "1", "P1070": "15", "P1077": "1"})
+		}
+		c.publishCloudProps(cam, read)
 		if !maps.Equal(got, tt.want) {
 			t.Errorf("%s: published %v\nwant %v", tt.name, got, tt.want)
 		}
@@ -158,7 +166,7 @@ func TestDeviceMgmtDiscovery(t *testing.T) {
 		if (got[spot] != "") != tt.spot || (got[siren] != "") != tt.siren || (got["homeassistant/sensor/CCDD_battery/config"] != "") != tt.bt || (got["homeassistant/binary_sensor/CCDD_charging/config"] != "") != tt.bt {
 			t.Errorf("%s siren=%v: spotlight %q, siren %q", tt.model, tt.sirenEnabled, got[spot], got[siren])
 		}
-		if _, space := got["homeassistant/sensor/CCDD_sd_card_used/config"]; space != tt.bt {
+		if space := got["homeassistant/sensor/CCDD_sd_card_used/config"] != ""; space != tt.bt {
 			t.Errorf("%s: used space sensor = %v, want %v", tt.model, space, tt.bt)
 		}
 		for _, topic := range []string{"button/CCDD_reboot", "switch/CCDD_status_light", "switch/CCDD_motion_tagging", "sensor/CCDD_sd_card"} {

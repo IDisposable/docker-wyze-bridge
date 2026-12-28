@@ -34,25 +34,30 @@ func component(ctl camcmd.Control) string {
 }
 
 // publishSettings registers the controls that need no entity of their own
-// kind, and the bulb.
-func (c *Client) publishSettings(name, mac string, paths camcmd.Paths, device map[string]any) {
+// kind, and the bulb. live is for a camera whose settings need its stream.
+// The entity of a setting that the camera does not have is removed.
+func (c *Client) publishSettings(name, mac string, paths camcmd.Paths, live bool, device map[string]any) {
 	for _, ctl := range camcmd.Controls {
-		if ctl.Icon == "" || !paths.Has(ctl.Property) {
+		if ctl.Icon == "" {
 			continue
 		}
-		cfg := map[string]any{
-			"name":                  paths.Info.Nickname + " " + ctl.Label,
-			"unique_id":             "wyze_" + mac + "_" + ctl.Property,
-			"state_topic":           fmt.Sprintf("%s/%s/%s", c.topic, name, ctl.Property),
-			"command_topic":         fmt.Sprintf("%s/%s/set/%s", c.topic, name, ctl.Property),
-			"icon":                  ctl.Icon,
-			"entity_category":       "config",
-			"availability_topic":    fmt.Sprintf("%s/%s/state", c.topic, name),
-			"payload_available":     "connected",
-			"payload_not_available": "disconnected",
-			"device":                device,
-		}
 		kind := component(ctl)
+		topic := fmt.Sprintf("%s/%s/%s_%s/config", c.dtopic, kind, mac, ctl.Property)
+		if !paths.Has(ctl.Property) {
+			if !paths.Info.IsTutkStreamer() {
+				c.publish(topic, "", true)
+			}
+			continue
+		}
+		cfg := c.whenAvailable(name, live, map[string]any{
+			"name":            paths.Info.Nickname + " " + ctl.Label,
+			"unique_id":       "wyze_" + mac + "_" + ctl.Property,
+			"state_topic":     fmt.Sprintf("%s/%s/%s", c.topic, name, ctl.Property),
+			"command_topic":   fmt.Sprintf("%s/%s/set/%s", c.topic, name, ctl.Property),
+			"icon":            ctl.Icon,
+			"entity_category": "config",
+			"device":          device,
+		})
 		switch kind {
 		case "switch":
 			cfg["payload_on"], cfg["payload_off"] = "on", "off"
@@ -68,19 +73,19 @@ func (c *Client) publishSettings(name, mac string, paths camcmd.Paths, device ma
 			}
 			cfg["options"] = options
 		}
-		c.publishDiscoveryConfig(fmt.Sprintf("%s/%s/%s_%s/config", c.dtopic, kind, mac, ctl.Property), cfg)
+		c.publishDiscoveryConfig(topic, cfg)
 	}
 	if paths.Has("bulb") {
-		c.publishBulb(name, mac, paths.Info.Nickname, device)
+		c.publishBulb(name, mac, paths.Info.Nickname, live, device)
 	}
 }
 
 // publishBulb registers the lamp of a Bulb Cam as one light with
 // brightness, color and white temperature.
-func (c *Client) publishBulb(name, mac, nickname string, device map[string]any) {
+func (c *Client) publishBulb(name, mac, nickname string, live bool, device map[string]any) {
 	state := func(p string) string { return fmt.Sprintf("%s/%s/%s", c.topic, name, p) }
 	set := func(p string) string { return fmt.Sprintf("%s/%s/set/%s", c.topic, name, p) }
-	c.publishDiscoveryConfig(fmt.Sprintf("%s/light/%s_bulb/config", c.dtopic, mac), map[string]any{
+	c.publishDiscoveryConfig(fmt.Sprintf("%s/light/%s_bulb/config", c.dtopic, mac), c.whenAvailable(name, live, map[string]any{
 		"name":                     nickname + " Bulb",
 		"unique_id":                "wyze_" + mac + "_bulb",
 		"state_topic":              state("bulb"),
@@ -99,11 +104,8 @@ func (c *Client) publishBulb(name, mac, nickname string, device map[string]any) 
 		"rgb_command_topic":        set("bulb_color"),
 		"rgb_command_template":     "{{ '#%02x%02x%02x' | format(red, green, blue) }}",
 		"rgb_value_template":       "{{ value[1:3] | int(base=16) }},{{ value[3:5] | int(base=16) }},{{ value[5:7] | int(base=16) }}",
-		"availability_topic":       fmt.Sprintf("%s/%s/state", c.topic, name),
-		"payload_available":        "connected",
-		"payload_not_available":    "disconnected",
 		"device":                   device,
-	})
+	}))
 }
 
 // catalogSetting says whether property is a setting of the control catalog.
@@ -120,7 +122,11 @@ func (c *Client) readLight(ctx context.Context, r paramReader, camName string) {
 		}
 		return
 	}
-	c.publishValues(camName, camcmd.LightValues(info))
+	model := ""
+	if cam := c.camMgr.GetCamera(camName); cam != nil {
+		model = cam.GetInfo().Model
+	}
+	c.publishValues(camName, camcmd.LightValues(model, info))
 }
 
 func (c *Client) publishValues(camName string, values map[string]string) {

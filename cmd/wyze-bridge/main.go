@@ -345,6 +345,11 @@ func main() {
 			mqttClient.PublishProperty(camName, property, value)
 		}
 	})
+	webServer.OnSettingsRead(func(camName string, settings map[string]string) {
+		if mqttClient != nil {
+			mqttClient.PublishSettings(camName, settings)
+		}
+	})
 	// Recording manager owns the per-camera ffmpeg supervisors. Needs
 	// to exist before wireCameraStateChanges so state-change callbacks
 	// can start/stop recorders on transitions.

@@ -128,9 +128,10 @@ func TestGetHardwareStateCard(t *testing.T) {
 		percent            int // -1 is none
 		asked              int
 	}{
-		{"GW_GC1", `{"name":"memory-card-management","properties":{"storage-status":"available","storage-total-space":30000,"storage-used-space":"10000"}}`, "ready", 33, 3},
-		{"GW_GC1", `{"name":"memory-card-management","properties":{"storage-status":"noexisten","storage-total-space":0,"storage-used-space":0}}`, "none", -1, 3},
-		{"GW_GC1", `{"name":"memory-card-management","properties":{"storage-status":"new word"}}`, "", -1, 3},
+		{"GW_GC2", `{"name":"memory-card-management","properties":{"storage-status":"available","storage-total-space":30000,"storage-used-space":"10000"}}`, "ready", 33, 3},
+		{"GW_GC2", `{"name":"memory-card-management","properties":{"storage-status":"noexisten","storage-total-space":0,"storage-used-space":0}}`, "none", -1, 3},
+		{"GW_GC2", `{"name":"memory-card-management","properties":{"storage-status":"new word"}}`, "", -1, 3},
+		{"GW_GC1", `{"name":"memory-card-management","properties":{"storage-status":"available"}}`, "ready", -1, 1},
 		{"HL_PAN4", `{"name":"sd-card","properties":{"sd-card-status":3}}`, "error", -1, 1},
 		{"ME_WCO3", `{"name":"sd-card","properties":{"sd-card-status":4}}`, "formatting", -1, 6},
 	} {

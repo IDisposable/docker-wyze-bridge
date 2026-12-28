@@ -51,6 +51,12 @@ func (s *Server) OnPropertySet(fn PropertySetObserver) {
 	s.onPropertySet = fn
 }
 
+// OnSettingsRead registers the observer for the settings that a page read from
+// a camera, by property name, so main.go can mirror them to MQTT.
+func (s *Server) OnSettingsRead(fn func(camName string, settings map[string]string)) {
+	s.onSettingsRead = fn
+}
+
 // Server is the WebUI HTTP server.
 //
 // go2rtcAPI is late-bound: NewServer accepts nil so the WebUI can come
@@ -76,16 +82,17 @@ type Server struct {
 	startTime time.Time
 	// rootCtx ties fire-and-forget handler goroutines to bridge
 	// shutdown. Set via SetRootContext; defaults to context.Background.
-	rootCtx       context.Context
-	onSnapReq     SnapshotRequester
-	onDiscoverReq DiscoverRequester
-	mars          MarsTokenMinter
-	cloud         CloudCommander
-	gwell         camcmd.Gwell // nil when GWELL_ENABLED is off
-	onPropertySet PropertySetObserver
-	lanResolver   LanResolverInfo
-	gwellPanics   atomic.Pointer[func() PanicSummary]
-	onvif         atomic.Pointer[ONVIF]
+	rootCtx        context.Context
+	onSnapReq      SnapshotRequester
+	onDiscoverReq  DiscoverRequester
+	mars           MarsTokenMinter
+	cloud          CloudCommander
+	gwell          camcmd.Gwell // nil when GWELL_ENABLED is off
+	onPropertySet  PropertySetObserver
+	onSettingsRead func(camName string, settings map[string]string)
+	lanResolver    LanResolverInfo
+	gwellPanics    atomic.Pointer[func() PanicSummary]
+	onvif          atomic.Pointer[ONVIF]
 	// sidecars are the restart buttons on the metrics page; see sidecars.go.
 	sidecarMu sync.Mutex
 	sidecars  []Sidecar

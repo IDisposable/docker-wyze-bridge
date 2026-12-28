@@ -60,9 +60,10 @@ func TestPathsHas(t *testing.T) {
 		has, not          []string
 	}{
 		{"HL_CAM4", true, true, false,
-			[]string{"time_watermark", "motion_sensitivity", "sound_detection", "spotlight_brightness", "siren", "fps"},
+			[]string{"time_watermark", "motion_sensitivity", "sound_detection", "spotlight_brightness", "siren", "fps",
+				"motion_light", "motion_light_time", "warning_sound", "warning_tone", "warning_interval"},
 			[]string{"rotate", "motion_tracking", "bulb", "siren_light", "speaker_volume"}},
-		{"HL_CAM4", true, false, false, []string{"spotlight"}, []string{"spotlight_brightness", "notifications"}},
+		{"HL_CAM4", true, false, false, []string{"spotlight"}, []string{"spotlight_brightness", "notifications", "motion_light"}},
 		{"WYZEC1", true, true, false, []string{"time_watermark"}, []string{"sound_detection", "motion_sensitivity"}},
 		{"HL_PAN2", true, true, false, []string{"motion_tracking", "pan_cruise"}, []string{"power_saving", "pan_speed"}},
 		{"HL_BCP", false, true, false, []string{"bulb", "bulb_color", "record_sound"}, []string{"fps", "hor_flip"}},
@@ -70,7 +71,8 @@ func TestPathsHas(t *testing.T) {
 		{"GW_PANOG", false, true, true, []string{"motion_tracking", "pan_cruise", "pan_speed", "night_vision", "rotate"}, nil},
 		{"GW_OG2", false, true, true, []string{"night_vision", "wdr", "siren_light"}, []string{"motion_level"}},
 		{"GW_NEW", false, true, true, nil, []string{"night_vision", "wdr"}},
-		{"GW_DUO", false, true, true, []string{"warning_sound"}, []string{"motion_tracking", "pan_cruise", "warning_tone", "warning_interval"}},
+		{"GW_PANOG", false, true, false, []string{"pan_speed"}, []string{"motion_tracking", "pan_cruise"}},
+		{"GW_DUO", false, true, true, []string{"warning_sound", "pan_cruise"}, []string{"motion_tracking", "warning_tone", "warning_interval"}},
 		{"HL_CAM4B", false, true, false, []string{"motion_light_time"}, []string{"motion_tracking", "pan_cruise", "pan_speed", "motion_light"}},
 		{"AN_RSCW", false, true, false, []string{"motion_light", "light_for"}, []string{"motion_light_time"}},
 		{"HL_CFL2", true, true, false, []string{"siren_light", "spotlight_brightness"}, nil},
@@ -105,7 +107,8 @@ func TestNewSettingRoutes(t *testing.T) {
 		{model: "HL_PAN2", prop: "motion_tracking", raw: "on", tutk: true, local: "cam:motion_tracking=true"},
 		{model: "HL_PAN2", prop: "pan_cruise", raw: "1", tutk: true, local: "cam:pan_cruise=true"},
 		{model: "HL_PAN4", prop: "pan_cruise", raw: "off", cloud: "pan_cruise=off"},
-		{model: "HL_CAM4", prop: "spotlight_brightness", raw: "70", tutk: true, cloud: "P1067=70"},
+		{model: "HL_CAM4", prop: "spotlight_brightness", raw: "70", tutk: true, cloud: "spotlight_brightness=70"},
+		{model: "HL_CAM4", prop: "motion_light", raw: "on", tutk: true, cloud: "motion_light=on"},
 		{model: "HL_CFL2", prop: "spotlight_brightness", raw: "70", tutk: true, lightCall: `cam:light={"brightness":70}`},
 		{model: "HL_CFL2", prop: "siren_light", raw: "off", tutk: true, lightCall: `cam:light={"flash_with_siren":false}`},
 		{model: "HL_BC", prop: "siren", raw: "on", light: "cam_light", lightCall: "cam_light:siren=true", cloud: "siren_on"},
@@ -141,8 +144,11 @@ func TestReadValues(t *testing.T) {
 		t.Errorf("params %v, want %v", got, want)
 	}
 	on, n := false, 30
-	light := LightValues(wyzectl.LightInfo{On: &on, Brightness: &n})
+	light := LightValues("HL_CFL2", wyzectl.LightInfo{On: &on, Brightness: &n})
 	if want := map[string]string{"spotlight": "off", "spotlight_brightness": "30"}; !maps.Equal(light, want) {
 		t.Errorf("light %v, want %v", light, want)
+	}
+	if light = LightValues("HL_CAM4", wyzectl.LightInfo{On: &on, Brightness: &n}); !maps.Equal(light, map[string]string{"spotlight": "off"}) {
+		t.Errorf("V4 light %v, want no brightness", light)
 	}
 }

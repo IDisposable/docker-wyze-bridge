@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -53,6 +54,10 @@ func (f *fakeControl) RotateByDegree(_ context.Context, _ string, h, v int16, sp
 }
 func (f *fakeControl) SetPTZPosition(_ context.Context, _ string, v uint8, h uint16) error {
 	f.ptz = fmt.Sprintf("%d,%d", v, h)
+	return nil
+}
+func (f *fakeControl) Step(_ context.Context, _ string, dir wyzectl.RotationDirection, deg int) error {
+	f.action = fmt.Sprintf("step %d:%d", dir, deg)
 	return nil
 }
 func (f *fakeControl) ResetRotation(context.Context, string) error {
@@ -167,6 +172,45 @@ func TestApplyTutkSet_PanAndPhoto(t *testing.T) {
 	c.applyTutkSet("pan", cam, "reset_rotation", "")
 	if ctl.photo != 1 || ctl.action != "1:40" || ctl.degree != "10,-5,30" || ctl.ptz != "20,175" || ctl.reset != 1 {
 		t.Fatalf("ctl = %+v", ctl)
+	}
+	c.applyTutkSet("pan", cam, "rotary_step", "up")
+	c.applyTutkSet("pan", cam, "rotary_step", "stop")
+	if ctl.action != "step 3:15" {
+		t.Errorf("rotary_step: %s", ctl.action)
+	}
+}
+
+type readGwell struct{ nopGwell }
+
+func (readGwell) Settings(context.Context, string) (map[string]int, error) {
+	return map[string]int{"night_vision": 2, "status_light": 1, "motion_sensitivity": 40, "wdr": 1}, nil
+}
+
+func TestGetGwellSettings(t *testing.T) {
+	cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "bell", Model: "GW_DBD"}, "hd", true, false)
+	c := testClient(cam, &fakeControl{}, false)
+	c.gwell = readGwell{}
+	got := capture(c)
+	c.handleGetCommand("bell", "status_light")
+	want := map[string]string{"wyze/bell/night_vision": "on", "wyze/bell/status_light": "1", "wyze/bell/motion_sensitivity": "40"}
+	for deadline := time.Now().Add(5 * time.Second); len(got()) < len(want) && time.Now().Before(deadline); {
+		time.Sleep(time.Millisecond)
+	}
+	if g := got(); !maps.Equal(g, want) {
+		t.Errorf("published %v, want %v", g, want)
+	}
+
+	// A value that was read just after a set can be the old one.
+	c.connected = true
+	c.noteCloudSet("bell")
+	c.PublishSettings("bell", map[string]string{"status_light": "off"})
+	if g := got(); g["wyze/bell/status_light"] != "1" {
+		t.Errorf("published %v", g)
+	}
+	c.cloudSets.Delete("bell")
+	c.PublishSettings("bell", map[string]string{"status_light": "off", "notifications": "on"})
+	if g := got(); g["wyze/bell/status_light"] != "2" || g["wyze/bell/notifications"] != "1" {
+		t.Errorf("published %v", g)
 	}
 }
 
@@ -402,14 +446,14 @@ func TestGwellPanCommands(t *testing.T) {
 	webrtc := camera.NewCamera(wyzeapi.CameraInfo{Name: "duo", MAC: "GW_DUO_AABB", Model: "GW_DUO"}, "hd", true, false)
 	webrtc.SetForceWebRTC(true)
 	for _, cmd := range [][2]string{
-		{"rotary_action", "up,40"}, {"rotary_action", "sideways"},
+		{"rotary_action", "up,40"}, {"rotary_action", "sideways"}, {"rotary_step", "right"},
 		{"cruise_point", "2"}, {"ptz_position", "20,175"}, {"reset_rotation", ""},
 	} {
 		c.applyTutkSet("pan", pan, cmd[0], cmd[1])
 	}
 	c.applyTutkSet("og", og, "rotary_action", "left")
 	c.applyTutkSet("duo", webrtc, "rotary_action", "left")
-	if want := []string{"GW_PANOG_AABB step 3 15", "GW_PANOG_AABB GW_PANOG point 2", "GW_PANOG_AABB GW_PANOG home"}; !slices.Equal(g.calls, want) {
+	if want := []string{"GW_PANOG_AABB step 3 15", "GW_PANOG_AABB step 2 15", "GW_PANOG_AABB GW_PANOG point 2", "GW_PANOG_AABB GW_PANOG home"}; !slices.Equal(g.calls, want) {
 		t.Errorf("calls %v, want %v", g.calls, want)
 	}
 	if len(published) != 1 || published["wyze/pan/cruise_point"] != "2" {
@@ -419,7 +463,7 @@ func TestGwellPanCommands(t *testing.T) {
 	for cam, want := range map[*camera.Camera]bool{pan: true, og: false, webrtc: false} {
 		c.PublishDiscovery(cam)
 		mac := cam.GetInfo().MAC
-		for _, topic := range []string{"select/" + mac + "_cruise_point", "button/" + mac + "_reset_rotation"} {
+		for _, topic := range []string{"select/" + mac + "_cruise_point", "button/" + mac + "_reset_rotation", "button/" + mac + "_step_left"} {
 			if got := published["homeassistant/"+topic+"/config"] != ""; got != want {
 				t.Errorf("%s: %v, want %v", topic, got, want)
 			}

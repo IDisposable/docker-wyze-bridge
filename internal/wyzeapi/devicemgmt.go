@@ -72,14 +72,14 @@ var deviceMgmtModels = map[string]deviceMgmtSpec{
 		settings: newSettings(ledOn, irLights, nightTrigger, wdr, rotation, warnings, volume, bulb, lightSettings("floodlight", "flash-with-siren"))},
 	// OG (tested): a "floodlight" write gets a success reply and does
 	// nothing.
-	"GW_GC1":  {device: 3, camera: 1, light: spotlight(7), siren: 6, card: cardSpace, settings: mergeSettings(warnings, lightBrightness("spotlight"))},
+	"GW_GC1":  {device: 3, camera: 1, light: spotlight(7), siren: 6, card: cardState, settings: warnings},
 	"GW_GC2":  {device: 3, camera: 1, siren: 6, card: cardSpace, settings: warnings},
 	"GW_GC1B": {device: 3, camera: 1, siren: 8, card: cardSpace},
 	"GW_OG2": {device: 6, camera: 2, light: spotlight(10), lightBool: true, siren: 9, card: cardSpace,
 		settings: mergeSettings(wdr, warnings, soundSensitivity("motion-detection", "sensitivity-sound"), lightSettings("spotlight", "flash-at-siren"), motionLight("spotlight", "motion-activate-light-switch", "lighting-time"))},
 	"GW_WBDC":  {device: 6, camera: 2, siren: 9, card: cardSpace, settings: mergeSettings(wdr, warnings, volume, soundSensitivity("motion-detection", "sensitivity-sound"))},
 	"GW_WC":    {device: 5, camera: 1, siren: 8, card: cardSpace},
-	"GW_PANOG": {device: 7, camera: 2, siren: 10, card: cardSpace, settings: mergeSettings(warnings, tracking, panScan, panSpeed("camera-position"))},
+	"GW_PANOG": {device: 7, camera: 2, siren: 10, card: cardSpace, settings: mergeSettings(warnings, panSpeed("camera-position"))},
 	"GW_DUO":   {device: 3, camera: 1, light: spotlight(8), lightBool: true, siren: 7, card: cardSpace, settings: warningSwitch},
 	"GW_DBD":   {device: 3, battery: 6, card: cardSpace, settings: warningSwitch},
 }
@@ -231,8 +231,18 @@ func (c *Client) deviceMgmtSet(cam CameraInfo, pid, pvalue string) error {
 }
 
 func (c *Client) deviceMgmtRun(cam CameraInfo, group map[string]any) error {
-	_, err := c.deviceMgmtPost(cam, "/action/run_action", []any{group})
-	return err
+	resp, err := c.deviceMgmtPost(cam, "/action/run_action", []any{group})
+	if err != nil {
+		return err
+	}
+	// A refused command is in the result list of a reply that is a success.
+	list, _ := resp["resultList"].([]any)
+	for _, item := range list {
+		if r, ok := item.(map[string]any); ok && fmt.Sprint(r["code"]) != "1" && getString(r, "msg") != "" {
+			return fmt.Errorf("run_action %v: %s", group["name"], getString(r, "msg"))
+		}
+	}
+	return nil
 }
 
 // deviceMgmtPost sends one request to the devicemgmt service. It takes the

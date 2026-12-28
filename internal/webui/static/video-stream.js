@@ -76,6 +76,13 @@
 // takes the data-h264 stream instead, or shows the hint on the page. A
 // browser can also say that it plays H.265 and then show no picture: the
 // player does the same HEVC_WAIT_MS after the first video data.
+//
+// Sound that does not come. The browser plays only the time for which it
+// has video and sound. When a camera announces sound and then sends none, or
+// sends it with long gaps, the picture stays black or stops. When the sound
+// is SOUND_LAG seconds behind the video in the first SOUND_CHECK seconds of
+// a connection, the player connects again with video only.
+//
 // NOTE: docker/Dockerfile overwrites video-rtc.js with upstream go2rtc's
 // vanilla copy at build time, so video-stream.js must only import VideoRTC
 // from ./video-rtc.js and keep all bridge-side fixes in this subclass.
@@ -90,6 +97,9 @@ const DIAL_MAX_MS = 90000;     // longest wait for a first picture without an er
 const DECODE_MAX = 3;          // this many decode errors stop MSE
 const DECODE_WINDOW_MS = 60000; // ...when they come within this time
 const HEVC_WAIT_MS = 15000;    // H.265 data but no picture for this long → H.264
+const SOUND_LAG = 5;           // sound this many seconds behind the video...
+const SOUND_CHECK = 60;        // ...this early in a connection → video only
+const VIDEO_CLOCK = 90000;     // timescale of go2rtc's MP4 video track
 const HOLE_MS = 750;           // stuck this long with data buffered → skip the hole
 const HOLE_AHEAD = 1.0;        // ...when at least this many seconds are buffered
 const HOLE_LAND = 0.5;         // land this far short of the newest data
@@ -192,6 +202,22 @@ export function seekTarget(t, lo, hi, target) {
 export function trimPoint(start, t) {
     const cut = t - TRIM_KEEP;
     return cut > start + TRIM_STEP ? cut : start;
+}
+
+// fragmentInfo gives the track number and the decode time of an MP4
+// fragment from go2rtc, or null for other data. go2rtc sends one frame per
+// fragment: moof(mfhd, traf(tfhd, tfdt, trun)), mdat.
+export function fragmentInfo(data) {
+    if (data.byteLength < 80) return null;
+    const v = new DataView(data);
+    if (v.getUint32(4) !== 0x6d6f6f66 || v.getUint32(64) !== 0x74666474) return null; // moof, tfdt
+    return { track: v.getUint32(44), time: Number(v.getBigUint64(72)) };
+}
+
+// soundLags says whether the sound holds the picture back: the video goes
+// up to videoEnd seconds and the playable data only up to end.
+export function soundLags(videoEnd, end) {
+    return videoEnd <= SOUND_CHECK && videoEnd - end >= SOUND_LAG;
 }
 
 // holeSkip says where a stuck player should jump: `ahead` seconds are
@@ -315,6 +341,13 @@ if (typeof customElements !== 'undefined' && !customElements.get('video-rtc')) {
             this.reconnect();
         }
 
+        // dropSound connects again with video only.
+        dropSound() {
+            console.warn('[video-rtc] no sound from the camera, video only');
+            this.media = 'video';
+            this.reconnect();
+        }
+
         oninit() {
             this.applyEffectiveMode();
             super.oninit();
@@ -407,6 +440,10 @@ if (typeof customElements !== 'undefined' && !customElements.get('video-rtc')) {
 
                 this.mseCodecs = msg.value;
 
+                const sound = /mp4a|flac|opus/i.test(msg.value);
+                let videoTrack = 0; // go2rtc starts with a video keyframe
+                let videoEnd = 0;
+
                 const sb = ms.addSourceBuffer(msg.value);
                 sb.mode = 'segments';
                 sb.addEventListener('updateend', () => {
@@ -417,6 +454,14 @@ if (typeof customElements !== 'undefined' && !customElements.get('video-rtc')) {
                             bufLen = 0;
                         } catch (e) {
                             // console.debug(e);
+                        }
+                    }
+
+                    if (sound && !sb.updating && this.media.includes('audio')) {
+                        const n = sb.buffered.length;
+                        if (soundLags(videoEnd, n ? sb.buffered.end(n - 1) : 0)) {
+                            this.dropSound();
+                            return;
                         }
                     }
 
@@ -441,6 +486,11 @@ if (typeof customElements !== 'undefined' && !customElements.get('video-rtc')) {
                 this.ondata = data => {
                     if (!header && !this.mediaAt) this.mediaAt = Date.now();
                     header = false;
+                    const info = sound && fragmentInfo(data);
+                    if (info) {
+                        videoTrack = videoTrack || info.track;
+                        if (info.track === videoTrack) videoEnd = info.time / VIDEO_CLOCK;
+                    }
                     if (sb.updating || bufLen > 0) {
                         const b = new Uint8Array(data);
                         const need = bufLen + b.byteLength;

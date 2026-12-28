@@ -9,7 +9,8 @@ import (
 // camera. nil is not reported.
 type HardwareState struct {
 	Charging *bool
-	// PowerSource is 0 to 4. The meaning of the numbers is not known.
+	// PowerSource is 0 to 4. 1 is the battery on a GW_DBD; the meaning of
+	// the others is not known.
 	PowerSource *int
 	// Card is the state of the microSD card, one of CardStates; "" is not
 	// reported.
@@ -43,6 +44,7 @@ type cardProps int
 
 const (
 	cardSpace  cardProps = 1 << iota // memory-card-management: state and space
+	cardState                        // memory-card-management: state only
 	cardStatus                       // sd-card: state
 )
 
@@ -63,6 +65,9 @@ func hardwareProps(model string) []deviceProp {
 	}
 	if spec.card&cardSpace != 0 {
 		props = append(props, propCardState, propCardTotal, propCardUsed)
+	}
+	if spec.card&cardState != 0 {
+		props = append(props, propCardState)
 	}
 	if spec.card&cardStatus != 0 {
 		props = append(props, propCardStatus)

@@ -169,9 +169,12 @@ var (
 	warningSwitch = settingSet{"warning_sound": {group: "motion-detection", prop: "motion-warning-switch"}}
 	warnings      = settingSet{
 		"warning_sound":    warningSwitch["warning_sound"],
-		"warning_tone":     {group: "motion-detection", prop: "motion-warning-sound", form: formIndex, words: []string{"voice", "tone"}},
-		"warning_interval": {group: "motion-detection", prop: "motion-warning-interval", form: formIndex, words: []string{"10", "30", "60", "once"}},
+		"warning_tone":     {group: "motion-detection", prop: "motion-warning-sound", form: formIndex, words: warningTones},
+		"warning_interval": {group: "motion-detection", prop: "motion-warning-interval", form: formIndex, words: warningIntervals},
 	}
+
+	warningTones     = []string{"voice", "tone"}
+	warningIntervals = []string{"10", "30", "60", "once"}
 
 	// lightFor turns the spotlight on for a number of seconds.
 	lightFor = settingSet{"light_for": {group: "spotlight", prop: "secs", form: formNumber, function: "turn-on-for"}}
@@ -221,7 +224,7 @@ func soundSensitivity(group, prop string) settingSet {
 }
 
 // HasCloudSettings says whether GetDeviceSettings reads something for the
-// camera.
+// camera. The settings of PropSettings do not count.
 func (c CameraInfo) HasCloudSettings() bool {
 	return len(deviceMgmtModels[c.Model].settings) > 0
 }
@@ -230,13 +233,23 @@ func (c CameraInfo) HasCloudSettings() bool {
 // camera.
 func (c CameraInfo) HasCloudSetting(name string) bool {
 	_, ok := deviceMgmtModels[c.Model].settings[name]
+	if !ok {
+		_, ok = propSettings[c.Model][name]
+	}
 	return ok
 }
 
-// SetDeviceSetting writes a setting of a devicemgmt camera: "on" or "off",
-// a number, "#rrggbb", or a word of the setting ("auto" for night_vision,
+// SetDeviceSetting writes a cloud setting of a camera: "on" or "off", a
+// number, "#rrggbb", or a word of the setting ("auto" for night_vision,
 // "dusk" and "dark" for night_trigger).
 func (c *Client) SetDeviceSetting(cam CameraInfo, name, value string) error {
+	if set, ok := propSettings[cam.Model][name]; ok {
+		v, ok := set.encode(value)
+		if !ok {
+			return errBadSetting(name, value)
+		}
+		return c.SetProperty(cam, set.pid, v)
+	}
 	set, ok := deviceMgmtModels[cam.Model].settings[name]
 	if !ok {
 		return ErrNotSupported
@@ -259,8 +272,7 @@ func (c *Client) SetDeviceSetting(cam CameraInfo, name, value string) error {
 	return c.deviceMgmtRun(cam, map[string]any{"name": set.group, "properties": props})
 }
 
-// GetDeviceSettings reads the settings that SetDeviceSetting writes. A
-// setting that the camera does not report is absent.
+// GetDeviceSettings reads the settings of a devicemgmt camera. A setting that the camera does not report is absent.
 func (c *Client) GetDeviceSettings(cam CameraInfo) (map[string]string, error) {
 	settings := deviceMgmtModels[cam.Model].settings
 	if len(settings) == 0 {

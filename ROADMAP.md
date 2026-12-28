@@ -22,27 +22,26 @@ runs no FFmpeg for it. The protocol is in
 - A test of the sound: `HL_BCP` with the audio of `uid` 3, and `HL_PAN4` and
   `ME_WCO3` by ear. Video and pan and tilt work on the three models.
 - A test of the `HL_BCP` siren, which goes over the live session.
-- A hardware test of `ME_DB1` ([#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162)).
-  The session starts and gives no video. The model flag `lake_codec=h264` is
-  the next test.
+- The live view of `ME_WCO3` with sound, which stays black or stops
+  ([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)). The
+  page now changes to video only. The codec and the packets of that sound
+  are not known.
+- The sound of `ME_DB1`. The video works on two firmware versions.
 
 ## Gwell for the `GW_` cameras
 
 Each `GW_` model but `GW_BE1` streams through gwell-proxy. `GW_DUO`
 ([#177](https://github.com/IDisposable/docker-wyze-bridge/issues/177)),
-`GW_DBD` ([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170))
+`GW_DBD` ([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170)),
+`GW_PANOG` ([#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184))
 and `GW_GC1` work on hardware. Left to do:
 
-- A hardware test of `GW_PANOG` ([#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184)),
-`GW_GC2` and `GW_WC`.
-- A test of the camera for each lens on a `GW_DUO`
-  ([#222](https://github.com/IDisposable/docker-wyze-bridge/issues/222)), with
-  the CPU load of two lens streams.
-- The picture layout of a `GW_DBD`, to know if it can have a camera for each
-  lens ([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170)).
-- A shorter wait after the network detect probe, which takes 5 s of each
-  start ([#218](https://github.com/IDisposable/docker-wyze-bridge/issues/218)).
-  This needs a test on a camera.
+- A hardware test of `GW_GC2` and `GW_WC`.
+- A test of pan cruise and motion tracking on a `GW_PANOG`, which go over the
+  Gwell control session. The motor speed goes over the cloud and is not
+  tested.
+- A test of the camera for each lens on a `GW_DBD`.
+- The motion detection switch of a `GW_DBD`, which has no known state.
 
 ## Next: full-size H.264 substream
 
@@ -58,7 +57,8 @@ the camera. Left to do:
 `TUTK_REMOTE` connects to a V3, a V4 and a Pan v2 over the internet. Left to do
 ([#216](https://github.com/IDisposable/docker-wyze-bridge/issues/216)):
 
-- A test of pan and tilt on the Pan v2, with the ONVIF stop, and of the Pan v3.
+- A test of the repeated stop on the Pan v2: a short click can turn it by 90
+  degrees. And a test of the Pan v3.
 - A relay for a router that does not permit the direct connection.
 
 ## Later

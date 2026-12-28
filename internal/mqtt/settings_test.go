@@ -6,7 +6,9 @@ import (
 	"testing"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
+	"github.com/IDisposable/docker-wyze-bridge/internal/config"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
+	"github.com/rs/zerolog"
 )
 
 func TestSettingsDiscovery(t *testing.T) {
@@ -48,6 +50,57 @@ func TestSettingsDiscovery(t *testing.T) {
 	for topic, payload := range got {
 		if payload != "" {
 			t.Errorf("%s stays after RemoveDiscovery", topic)
+		}
+	}
+}
+
+// A setting that goes over the cloud or Gwell works with no stream, so its
+// entity follows the bridge.
+func TestSettingsAvailability(t *testing.T) {
+	c, got := recordingClient()
+	c.camMgr = camera.NewManager(&config.Config{}, nil, nil, zerolog.Nop())
+	c.gwell = nopGwell{}
+	c.sirenEnabled = true
+	for name, model := range map[string]string{"v3": "WYZE_CAKP2JFUS", "bell": "GW_DBD", "bulb": "HL_BCP", "lite": "GW_PANOG", "og": "GW_GC1"} {
+		c.PublishDiscovery(camera.NewCamera(wyzeapi.CameraInfo{Name: name, MAC: name, Model: model}, "hd", true, false))
+	}
+	const bridge = "wyze/bridge/state"
+	for topic, want := range map[string]string{
+		"switch/v3_stream":             bridge,
+		"switch/v3_power":              bridge,
+		"select/v3_night_vision":       "wyze/v3/state",
+		"switch/v3_time_watermark":     "wyze/v3/state",
+		"switch/v3_hor_flip":           "wyze/v3/state",
+		"select/bell_night_vision":     bridge,
+		"switch/bell_irled":            bridge,
+		"switch/bell_status_light":     bridge,
+		"switch/bell_motion_detection": bridge,
+		"switch/bell_time_watermark":   bridge,
+		"select/bell_night_trigger":    bridge,
+		"camera/bell":                  "wyze/bell/state",
+		"switch/bulb_spotlight":        bridge,
+		"light/bulb_bulb":              bridge,
+		"siren/bulb_alarm":             "wyze/bulb/state",
+		"siren/lite_alarm":             bridge,
+		"switch/lite_pan_cruise":       bridge,
+	} {
+		var m map[string]any
+		if err := json.Unmarshal([]byte(got["homeassistant/"+topic+"/config"]), &m); err != nil {
+			t.Errorf("%s: %v", topic, err)
+			continue
+		}
+		on, off := "connected", "disconnected"
+		if want == bridge {
+			on, off = "online", "offline"
+		}
+		if m["availability_topic"] != want || m["payload_available"] != on || m["payload_not_available"] != off {
+			t.Errorf("%s: %v %v %v, want %s", topic, m["availability_topic"], m["payload_available"], m["payload_not_available"], want)
+		}
+	}
+	// These cameras do not have these; an entity from before goes away.
+	for _, topic := range []string{"switch/bell_hor_flip", "number/og_spotlight_brightness", "sensor/og_sd_card_used"} {
+		if payload, ok := got["homeassistant/"+topic+"/config"]; !ok || payload != "" {
+			t.Errorf("%s: %q, want an empty config", topic, payload)
 		}
 	}
 }

@@ -524,13 +524,7 @@ func (s *Server) handlePTZ(w http.ResponseWriter, r *http.Request, cam *camera.C
 			writeJSONError(w, http.StatusBadRequest, "degrees must be 1-90")
 			return
 		}
-		pos, perr := ctl.GetPTZPosition(ctx, name)
-		if perr != nil {
-			writePTZError(w, perr)
-			return
-		}
-		v, h := stepPosition(pos, ctl.PTZSwap(ctx, name).Direction(dir), deg)
-		err = ctl.SetPTZPosition(ctx, name, v, h)
+		err = ctl.Step(ctx, name, dir, deg)
 	case "home":
 		err = ctl.ResetRotation(ctx, name)
 	case "cruise", "tracking":
@@ -601,8 +595,8 @@ type liveMover interface {
 
 // handleLivePTZ is handlePTZ for a Lake or a Gwell camera, which turns
 // through its live session: move, step, point (a waypoint of the Wyze app) and
-// home. Cruise and tracking go through camcmd. The camera does not report its position, so a step is a short turn of
-// about the degrees asked for.
+// home. Cruise and tracking go through camcmd. The camera does not report its
+// position, so a step is a short turn of about the degrees asked for.
 func (s *Server) handleLivePTZ(w http.ResponseWriter, r *http.Request, cam *camera.Camera, m liveMover, id string) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", "POST")
@@ -674,29 +668,6 @@ func (s *Server) handleLivePTZ(w http.ResponseWriter, r *http.Request, cam *came
 		return
 	}
 	writeJSON(w, map[string]string{"status": "ok", "camera": name})
-}
-
-// stepPosition computes the absolute target for a relative step in a motor
-// direction (wyzectl.Swap).
-// Observed on HL_PAN3: horizontal grows as the camera turns left
-// (0-359, hard stops at both ends, no wraparound) and vertical grows
-// as it tilts down (0 = straight up, 180 = straight down). Targets
-// are clamped; the firmware clamps further to its mechanical range.
-func stepPosition(pos wyzectl.PTZPosition, dir wyzectl.RotationDirection, deg int) (uint8, uint16) {
-	v, h := int(pos.Vertical), int(pos.Horizontal)
-	switch dir {
-	case wyzectl.RotationLeft:
-		h += deg
-	case wyzectl.RotationRight:
-		h -= deg
-	case wyzectl.RotationUp:
-		v -= deg
-	case wyzectl.RotationDown:
-		v += deg
-	}
-	v = min(max(v, 0), 180)
-	h = min(max(h, 0), 359)
-	return uint8(v), uint16(h)
 }
 
 // writePTZError maps wyzectl errors onto HTTP status codes.

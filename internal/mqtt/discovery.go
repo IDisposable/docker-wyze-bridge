@@ -56,36 +56,30 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 	c.publishLensDiscovery(cam, info, device)
 
 	// Stream switch entity
-	c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_stream/config", c.dtopic, mac), map[string]any{
-		"name":                  info.Nickname + " Stream",
-		"unique_id":             "wyze_" + mac + "_stream",
-		"state_topic":           fmt.Sprintf("%s/%s/state", c.topic, name),
-		"command_topic":         fmt.Sprintf("%s/%s/state/set", c.topic, name),
-		"payload_on":            "start",
-		"payload_off":           "stop",
-		"state_on":              "connected",
-		"state_off":             "disconnected",
-		"availability_topic":    fmt.Sprintf("%s/%s/state", c.topic, name),
-		"payload_available":     "connected",
-		"payload_not_available": "disconnected",
-		"device":                device,
-	})
+	c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_stream/config", c.dtopic, mac), c.whenAvailable(name, false, map[string]any{
+		"name":          info.Nickname + " Stream",
+		"unique_id":     "wyze_" + mac + "_stream",
+		"state_topic":   fmt.Sprintf("%s/%s/state", c.topic, name),
+		"command_topic": fmt.Sprintf("%s/%s/state/set", c.topic, name),
+		"payload_on":    "start",
+		"payload_off":   "stop",
+		"state_on":      "connected",
+		"state_off":     "disconnected",
+		"device":        device,
+	}))
 
 	// Power switch entity
-	c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_power/config", c.dtopic, mac), map[string]any{
-		"name":                  info.Nickname + " Power",
-		"unique_id":             "wyze_" + mac + "_power",
-		"state_topic":           fmt.Sprintf("%s/%s/power", c.topic, name),
-		"command_topic":         fmt.Sprintf("%s/%s/power/set", c.topic, name),
-		"payload_on":            "on",
-		"payload_off":           "off",
-		"state_on":              "on",
-		"state_off":             "off",
-		"availability_topic":    fmt.Sprintf("%s/%s/state", c.topic, name),
-		"payload_available":     "connected",
-		"payload_not_available": "disconnected",
-		"device":                device,
-	})
+	c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_power/config", c.dtopic, mac), c.whenAvailable(name, false, map[string]any{
+		"name":          info.Nickname + " Power",
+		"unique_id":     "wyze_" + mac + "_power",
+		"state_topic":   fmt.Sprintf("%s/%s/power", c.topic, name),
+		"command_topic": fmt.Sprintf("%s/%s/power/set", c.topic, name),
+		"payload_on":    "on",
+		"payload_off":   "off",
+		"state_on":      "on",
+		"state_off":     "off",
+		"device":        device,
+	}))
 
 	// Reboot button entity
 	c.publishDiscoveryConfig(fmt.Sprintf("%s/button/%s_reboot/config", c.dtopic, mac), map[string]any{
@@ -144,76 +138,73 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 		"device":                device,
 	})
 
+	paths := c.paths(cam, info)
+	live := cam.UsesTUTK()
+	// setting registers a setting, or removes its entity from a camera that
+	// has no command for it. A TUTK camera keeps it during a fallback.
+	setting := func(component, property string, cfg map[string]any) {
+		topic := fmt.Sprintf("%s/%s/%s_%s/config", c.dtopic, component, mac, property)
+		if !paths.Has(property) && !info.IsTutkStreamer() {
+			c.publish(topic, "", true)
+			return
+		}
+		c.publishDiscoveryConfig(topic, c.whenAvailable(name, live, cfg))
+	}
+
 	// Night vision select entity
-	c.publishDiscoveryConfig(fmt.Sprintf("%s/select/%s_night_vision/config", c.dtopic, mac), map[string]any{
-		"name":                  info.Nickname + " Night Vision",
-		"unique_id":             "wyze_" + mac + "_night_vision",
-		"state_topic":           fmt.Sprintf("%s/%s/night_vision", c.topic, name),
-		"command_topic":         fmt.Sprintf("%s/%s/set/night_vision", c.topic, name),
-		"options":               []string{"auto", "on", "off"},
-		"availability_topic":    fmt.Sprintf("%s/%s/state", c.topic, name),
-		"payload_available":     "connected",
-		"payload_not_available": "disconnected",
-		"device":                device,
+	setting("select", "night_vision", map[string]any{
+		"name":          info.Nickname + " Night Vision",
+		"unique_id":     "wyze_" + mac + "_night_vision",
+		"state_topic":   fmt.Sprintf("%s/%s/night_vision", c.topic, name),
+		"command_topic": fmt.Sprintf("%s/%s/set/night_vision", c.topic, name),
+		"options":       []string{"auto", "on", "off"},
+		"device":        device,
 	})
 
 	// Camera settings. The state topics also carry the values the camera
 	// reports (readback.go).
-	c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_irled/config", c.dtopic, mac), map[string]any{
-		"name":                  info.Nickname + " IR",
-		"unique_id":             "wyze_" + mac + "_irled",
-		"state_topic":           fmt.Sprintf("%s/%s/irled", c.topic, name),
-		"command_topic":         fmt.Sprintf("%s/%s/set/irled", c.topic, name),
-		"payload_on":            "1",
-		"payload_off":           "2",
-		"availability_topic":    fmt.Sprintf("%s/%s/state", c.topic, name),
-		"payload_available":     "connected",
-		"payload_not_available": "disconnected",
-		"device":                device,
+	setting("switch", "irled", map[string]any{
+		"name":          info.Nickname + " IR",
+		"unique_id":     "wyze_" + mac + "_irled",
+		"state_topic":   fmt.Sprintf("%s/%s/irled", c.topic, name),
+		"command_topic": fmt.Sprintf("%s/%s/set/irled", c.topic, name),
+		"payload_on":    "1",
+		"payload_off":   "2",
+		"device":        device,
 	})
 
-	c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_motion_detection/config", c.dtopic, mac), map[string]any{
-		"name":                  info.Nickname + " Motion Detection",
-		"unique_id":             "wyze_" + mac + "_motion_detection",
-		"state_topic":           fmt.Sprintf("%s/%s/motion_detection", c.topic, name),
-		"command_topic":         fmt.Sprintf("%s/%s/set/motion_detection", c.topic, name),
-		"payload_on":            "1",
-		"payload_off":           "2",
-		"availability_topic":    fmt.Sprintf("%s/%s/state", c.topic, name),
-		"payload_available":     "connected",
-		"payload_not_available": "disconnected",
-		"device":                device,
+	setting("switch", "motion_detection", map[string]any{
+		"name":          info.Nickname + " Motion Detection",
+		"unique_id":     "wyze_" + mac + "_motion_detection",
+		"state_topic":   fmt.Sprintf("%s/%s/motion_detection", c.topic, name),
+		"command_topic": fmt.Sprintf("%s/%s/set/motion_detection", c.topic, name),
+		"payload_on":    "1",
+		"payload_off":   "2",
+		"device":        device,
 	})
 
-	c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_hor_flip/config", c.dtopic, mac), map[string]any{
-		"name":                  info.Nickname + " Flip Horizontal",
-		"unique_id":             "wyze_" + mac + "_hor_flip",
-		"state_topic":           fmt.Sprintf("%s/%s/hor_flip", c.topic, name),
-		"command_topic":         fmt.Sprintf("%s/%s/set/hor_flip", c.topic, name),
-		"payload_on":            "2", // the camera's flip value: 1 normal, 2 flipped
-		"payload_off":           "1",
-		"availability_topic":    fmt.Sprintf("%s/%s/state", c.topic, name),
-		"payload_available":     "connected",
-		"payload_not_available": "disconnected",
-		"device":                device,
+	setting("switch", "hor_flip", map[string]any{
+		"name":          info.Nickname + " Flip Horizontal",
+		"unique_id":     "wyze_" + mac + "_hor_flip",
+		"state_topic":   fmt.Sprintf("%s/%s/hor_flip", c.topic, name),
+		"command_topic": fmt.Sprintf("%s/%s/set/hor_flip", c.topic, name),
+		"payload_on":    "2", // the camera's flip value: 1 normal, 2 flipped
+		"payload_off":   "1",
+		"device":        device,
 	})
 
-	c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_ver_flip/config", c.dtopic, mac), map[string]any{
-		"name":                  info.Nickname + " Flip Vertical",
-		"unique_id":             "wyze_" + mac + "_ver_flip",
-		"state_topic":           fmt.Sprintf("%s/%s/ver_flip", c.topic, name),
-		"command_topic":         fmt.Sprintf("%s/%s/set/ver_flip", c.topic, name),
-		"payload_on":            "2",
-		"payload_off":           "1",
-		"availability_topic":    fmt.Sprintf("%s/%s/state", c.topic, name),
-		"payload_available":     "connected",
-		"payload_not_available": "disconnected",
-		"device":                device,
+	setting("switch", "ver_flip", map[string]any{
+		"name":          info.Nickname + " Flip Vertical",
+		"unique_id":     "wyze_" + mac + "_ver_flip",
+		"state_topic":   fmt.Sprintf("%s/%s/ver_flip", c.topic, name),
+		"command_topic": fmt.Sprintf("%s/%s/set/ver_flip", c.topic, name),
+		"payload_on":    "2",
+		"payload_off":   "1",
+		"device":        device,
 	})
 
 	c.publishCloudDiscovery(name, mac, info, device)
-	paths := c.paths(cam, info)
-	c.publishSettings(name, mac, paths, device)
+	c.publishSettings(name, mac, paths, live, device)
 	if info.HasGarageDoor() {
 		c.publishGarageDoor(name, mac, info.Nickname, device)
 	}
@@ -228,20 +219,34 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 		if m, _ := c.liveMover(cam, info); m != nil {
 			c.publishCruisePoint(name, mac, info.Nickname, device)
 			c.publishHome(name, mac, info.Nickname+" Go Home", device)
+			c.publishArrows(name, mac, info.Nickname, device)
 		}
 		return
 	}
 	c.publishTutkControls(name, mac, info.Nickname, device, info.MayHaveLight())
 	if _, ok := c.irRange.Load(name); ok {
-		c.publishIRRange(name, mac, info.Nickname, device)
+		c.publishIRRange(name, mac, info.Nickname, true, device)
 	}
 	if _, ok := c.nightTrigger.Load(name); ok {
-		c.publishNightTrigger(name, mac, info.Nickname, device)
+		c.publishNightTrigger(name, mac, info.Nickname, true, device)
 	}
 	if info.IsPanCam() {
 		c.publishCruisePoint(name, mac, info.Nickname, device)
 		c.publishHome(name, mac, info.Nickname+" Reset Rotation", device)
+		c.publishArrows(name, mac, info.Nickname, device)
 	}
+}
+
+// whenAvailable adds the availability of an entity of camera name: its stream
+// for one that needs it (live), else the bridge.
+func (c *Client) whenAvailable(name string, live bool, cfg map[string]any) map[string]any {
+	cfg["availability_topic"] = fmt.Sprintf("%s/bridge/state", c.topic)
+	cfg["payload_available"], cfg["payload_not_available"] = "online", "offline"
+	if live {
+		cfg["availability_topic"] = fmt.Sprintf("%s/%s/state", c.topic, name)
+		cfg["payload_available"], cfg["payload_not_available"] = "connected", "disconnected"
+	}
+	return cfg
 }
 
 // LensID identifies one lens in unique IDs: the camera's MAC and the lens.
@@ -279,19 +284,19 @@ func (c *Client) publishLensDiscovery(cam *camera.Camera, info wyzeapi.CameraInf
 func (c *Client) publishCloudControls(name, mac string, paths camcmd.Paths, device map[string]any) {
 	info := paths.Info
 	if paths.Has("status_light") {
-		c.publishStatusLight(name, mac, info.Nickname, device)
+		c.publishStatusLight(name, mac, info.Nickname, false, device)
 	}
 	if paths.Has("motion_tagging") {
-		c.publishMotionTagging(name, mac, info.Nickname, device)
+		c.publishMotionTagging(name, mac, info.Nickname, false, device)
 	}
 	if paths.Has("night_trigger") {
-		c.publishNightTrigger(name, mac, info.Nickname, device)
+		c.publishNightTrigger(name, mac, info.Nickname, false, device)
 	}
 	if paths.Has("spotlight") {
-		c.publishSpotlight(name, mac, info.Nickname, device)
+		c.publishSpotlight(name, mac, info.Nickname, false, device)
 	}
 	if paths.Has("siren") && c.sirenEnabled {
-		c.publishSiren(name, mac, info.Nickname, device)
+		c.publishSiren(name, mac, info.Nickname, info.IsLakeStreamer() && !info.HasCloudSiren(), device)
 	}
 }
 
@@ -361,6 +366,8 @@ func (c *Client) publishCloudDiscovery(name, mac string, info wyzeapi.CameraInfo
 			"entity_category":     "diagnostic",
 			"device":              device,
 		})
+	} else if card {
+		c.publish(topic("sensor", "sd_card_used"), "", true)
 	}
 	if info.SignalStrength != nil {
 		c.publishDiscoveryConfig(topic("sensor", "wifi"), map[string]any{
@@ -395,8 +402,8 @@ func (c *Client) publishTutkControls(name, mac, nickname string, device map[stri
 		"payload_not_available": "disconnected",
 		"device":                device,
 	}
-	c.publishStatusLight(name, mac, nickname, device)
-	c.publishMotionTagging(name, mac, nickname, device)
+	c.publishStatusLight(name, mac, nickname, true, device)
+	c.publishMotionTagging(name, mac, nickname, true, device)
 
 	bitrate := map[string]any{
 		"name":          nickname + " Bitrate",
@@ -421,7 +428,7 @@ func (c *Client) publishTutkControls(name, mac, nickname string, device map[stri
 	c.publishDiscoveryConfig(fmt.Sprintf("%s/number/%s_fps/config", c.dtopic, mac), fps)
 
 	if light {
-		c.publishSpotlight(name, mac, nickname, device)
+		c.publishSpotlight(name, mac, nickname, true, device)
 	} else {
 		c.publish(fmt.Sprintf("%s/switch/%s_spotlight/config", c.dtopic, mac), "", true)
 	}
@@ -436,91 +443,76 @@ func (c *Client) publishTutkControls(name, mac, nickname string, device map[stri
 	c.publishDiscoveryConfig(fmt.Sprintf("%s/button/%s_take_photo/config", c.dtopic, mac), photo)
 
 	if c.sirenEnabled {
-		c.publishSiren(name, mac, nickname, device)
+		c.publishSiren(name, mac, nickname, true, device)
 	}
 }
 
-func (c *Client) publishIRRange(name, mac, nickname string, device map[string]any) {
-	c.publishSelect(name, mac, "ir_range", nickname+" IR Range", "mdi:led-on", []string{"off", "near", "far"}, device)
+func (c *Client) publishIRRange(name, mac, nickname string, live bool, device map[string]any) {
+	c.publishSelect(name, mac, "ir_range", nickname+" IR Range", "mdi:led-on", []string{"off", "near", "far"}, live, device)
 }
 
-func (c *Client) publishNightTrigger(name, mac, nickname string, device map[string]any) {
-	c.publishSelect(name, mac, "night_trigger", nickname+" Night Vision Trigger", "mdi:weather-sunset-down", []string{"dusk", "dark"}, device)
+func (c *Client) publishNightTrigger(name, mac, nickname string, live bool, device map[string]any) {
+	c.publishSelect(name, mac, "night_trigger", nickname+" Night Vision Trigger", "mdi:weather-sunset-down", []string{"dusk", "dark"}, live, device)
 }
 
-func (c *Client) publishSelect(name, mac, property, label, icon string, options []string, device map[string]any) {
-	c.publishDiscoveryConfig(fmt.Sprintf("%s/select/%s_%s/config", c.dtopic, mac, property), map[string]any{
-		"name":                  label,
-		"unique_id":             "wyze_" + mac + "_" + property,
-		"state_topic":           fmt.Sprintf("%s/%s/%s", c.topic, name, property),
-		"command_topic":         fmt.Sprintf("%s/%s/set/%s", c.topic, name, property),
-		"options":               options,
-		"icon":                  icon,
-		"availability_topic":    fmt.Sprintf("%s/%s/state", c.topic, name),
-		"payload_available":     "connected",
-		"payload_not_available": "disconnected",
-		"device":                device,
-	})
+func (c *Client) publishSelect(name, mac, property, label, icon string, options []string, live bool, device map[string]any) {
+	c.publishDiscoveryConfig(fmt.Sprintf("%s/select/%s_%s/config", c.dtopic, mac, property), c.whenAvailable(name, live, map[string]any{
+		"name":          label,
+		"unique_id":     "wyze_" + mac + "_" + property,
+		"state_topic":   fmt.Sprintf("%s/%s/%s", c.topic, name, property),
+		"command_topic": fmt.Sprintf("%s/%s/set/%s", c.topic, name, property),
+		"options":       options,
+		"icon":          icon,
+		"device":        device,
+	}))
 }
 
-func (c *Client) publishStatusLight(name, mac, nickname string, device map[string]any) {
-	c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_status_light/config", c.dtopic, mac), map[string]any{
-		"name":                  nickname + " Status Light",
-		"unique_id":             "wyze_" + mac + "_status_light",
-		"state_topic":           fmt.Sprintf("%s/%s/status_light", c.topic, name),
-		"command_topic":         fmt.Sprintf("%s/%s/set/status_light", c.topic, name),
-		"payload_on":            "1",
-		"payload_off":           "2",
-		"availability_topic":    fmt.Sprintf("%s/%s/state", c.topic, name),
-		"payload_available":     "connected",
-		"payload_not_available": "disconnected",
-		"device":                device,
-	})
+func (c *Client) publishStatusLight(name, mac, nickname string, live bool, device map[string]any) {
+	c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_status_light/config", c.dtopic, mac), c.whenAvailable(name, live, map[string]any{
+		"name":          nickname + " Status Light",
+		"unique_id":     "wyze_" + mac + "_status_light",
+		"state_topic":   fmt.Sprintf("%s/%s/status_light", c.topic, name),
+		"command_topic": fmt.Sprintf("%s/%s/set/status_light", c.topic, name),
+		"payload_on":    "1",
+		"payload_off":   "2",
+		"device":        device,
+	}))
 }
 
-func (c *Client) publishMotionTagging(name, mac, nickname string, device map[string]any) {
-	c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_motion_tagging/config", c.dtopic, mac), map[string]any{
-		"name":                  nickname + " Motion Tagging",
-		"unique_id":             "wyze_" + mac + "_motion_tagging",
-		"state_topic":           fmt.Sprintf("%s/%s/motion_tagging", c.topic, name),
-		"command_topic":         fmt.Sprintf("%s/%s/set/motion_tagging", c.topic, name),
-		"payload_on":            "1",
-		"payload_off":           "2",
-		"availability_topic":    fmt.Sprintf("%s/%s/state", c.topic, name),
-		"payload_available":     "connected",
-		"payload_not_available": "disconnected",
-		"device":                device,
-	})
+func (c *Client) publishMotionTagging(name, mac, nickname string, live bool, device map[string]any) {
+	c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_motion_tagging/config", c.dtopic, mac), c.whenAvailable(name, live, map[string]any{
+		"name":          nickname + " Motion Tagging",
+		"unique_id":     "wyze_" + mac + "_motion_tagging",
+		"state_topic":   fmt.Sprintf("%s/%s/motion_tagging", c.topic, name),
+		"command_topic": fmt.Sprintf("%s/%s/set/motion_tagging", c.topic, name),
+		"payload_on":    "1",
+		"payload_off":   "2",
+		"device":        device,
+	}))
 }
 
-func (c *Client) publishSpotlight(name, mac, nickname string, device map[string]any) {
-	c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_spotlight/config", c.dtopic, mac), map[string]any{
-		"name":                  nickname + " Spotlight",
-		"unique_id":             "wyze_" + mac + "_spotlight",
-		"state_topic":           fmt.Sprintf("%s/%s/spotlight", c.topic, name),
-		"command_topic":         fmt.Sprintf("%s/%s/set/spotlight", c.topic, name),
-		"payload_on":            "on",
-		"payload_off":           "off",
-		"availability_topic":    fmt.Sprintf("%s/%s/state", c.topic, name),
-		"payload_available":     "connected",
-		"payload_not_available": "disconnected",
-		"device":                device,
-	})
+func (c *Client) publishSpotlight(name, mac, nickname string, live bool, device map[string]any) {
+	c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_spotlight/config", c.dtopic, mac), c.whenAvailable(name, live, map[string]any{
+		"name":          nickname + " Spotlight",
+		"unique_id":     "wyze_" + mac + "_spotlight",
+		"state_topic":   fmt.Sprintf("%s/%s/spotlight", c.topic, name),
+		"command_topic": fmt.Sprintf("%s/%s/set/spotlight", c.topic, name),
+		"payload_on":    "on",
+		"payload_off":   "off",
+		"device":        device,
+	}))
 }
 
-func (c *Client) publishSiren(name, mac, nickname string, device map[string]any) {
-	c.publishDiscoveryConfig(fmt.Sprintf("%s/siren/%s_alarm/config", c.dtopic, mac), map[string]any{
-		"name":                  nickname + " Siren",
-		"unique_id":             "wyze_" + mac + "_alarm",
-		"state_topic":           fmt.Sprintf("%s/%s/alarm", c.topic, name),
-		"command_topic":         fmt.Sprintf("%s/%s/set/alarm", c.topic, name),
-		"payload_on":            "on",
-		"payload_off":           "off",
-		"availability_topic":    fmt.Sprintf("%s/%s/state", c.topic, name),
-		"payload_available":     "connected",
-		"payload_not_available": "disconnected",
-		"device":                device,
-	})
+func (c *Client) publishSiren(name, mac, nickname string, live bool, device map[string]any) {
+	c.publishDiscoveryConfig(fmt.Sprintf("%s/siren/%s_alarm/config", c.dtopic, mac), c.whenAvailable(name, live, map[string]any{
+		"name":          nickname + " Siren",
+		"unique_id":     "wyze_" + mac + "_alarm",
+		"state_topic":   fmt.Sprintf("%s/%s/alarm", c.topic, name),
+		"command_topic": fmt.Sprintf("%s/%s/set/alarm", c.topic, name),
+		"payload_on":    "on",
+		"payload_off":   "off",
+		"device":        device,
+	}))
 }
 
 // publishGarageDoor registers the door as a cover, or as a sensor when
@@ -563,6 +555,27 @@ func (c *Client) publishHome(name, mac, label string, device map[string]any) {
 		"payload_not_available": "disconnected",
 		"device":                device,
 	})
+}
+
+// arrows are the buttons that turn a pan camera by one step.
+var arrows = []struct{ dir, label, icon string }{
+	{"left", "Pan Left", "mdi:arrow-left"},
+	{"right", "Pan Right", "mdi:arrow-right"},
+	{"up", "Tilt Up", "mdi:arrow-up"},
+	{"down", "Tilt Down", "mdi:arrow-down"},
+}
+
+func (c *Client) publishArrows(name, mac, nickname string, device map[string]any) {
+	for _, a := range arrows {
+		c.publishDiscoveryConfig(fmt.Sprintf("%s/button/%s_step_%s/config", c.dtopic, mac, a.dir), c.whenAvailable(name, true, map[string]any{
+			"name":          nickname + " " + a.label,
+			"unique_id":     "wyze_" + mac + "_step_" + a.dir,
+			"command_topic": fmt.Sprintf("%s/%s/set/rotary_step", c.topic, name),
+			"payload_press": a.dir,
+			"icon":          a.icon,
+			"device":        device,
+		}))
+	}
 }
 
 // publishCruisePoint registers the select for the points that the Wyze app
@@ -640,6 +653,10 @@ func (c *Client) RemoveDiscovery(mac string) {
 		{"light", "_bulb"},
 		{"select", "_cruise_point"},
 		{"button", "_reset_rotation"},
+		{"button", "_step_left"},
+		{"button", "_step_right"},
+		{"button", "_step_up"},
+		{"button", "_step_down"},
 		{"binary_sensor", "_stream_ok"},
 		{"sensor", "_video"},
 	}

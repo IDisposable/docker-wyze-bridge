@@ -1,6 +1,7 @@
 package gwell
 
 import (
+	"bytes"
 	"encoding/hex"
 	"errors"
 	"testing"
@@ -32,16 +33,24 @@ func TestUserDataFrame(t *testing.T) {
 }
 
 func TestParseUserDataBad(t *testing.T) {
-	good := append([]byte{2, 2, 0, 0, 0xFF, 0xFF, 0xFF, 0x88, 0, 2, 0xFF, 0xFF}, "{}"...)
-	if string(parseUserData(good)) != "{}" {
-		t.Error("a length past the end is not cut")
+	// The time has a byte with the value of '{'.
+	hdr := []byte{2, 2, 0, 0, 0xFF, 0xFF, 0xFF, 0x88, 0, 2, 0xFF, 0xFF, 1, 0, 0, 0, 0x11, '{', 0x22, 0x33}
+	good := append(bytes.Clone(hdr), "{}"...)
+	if got := parseUserData(good); string(got) != "{}" {
+		t.Errorf("a length past the end: %q", got)
 	}
+	packet := bytes.Clone(good)
+	packet[9] = 1
+	size := bytes.Clone(good)
+	size[10], size[11] = 8, 0
 	for name, f := range map[string][]byte{
-		"empty":  nil,
-		"short":  good[:11],
-		"type":   append([]byte{4}, good[1:]...),
-		"packet": append(append([]byte{}, good[:9]...), 1, 8, 0, '{', '}'),
-		"text":   append(append([]byte{}, good[:12]...), "ok"...),
+		"empty":   nil,
+		"short":   good[:11],
+		"no JSON": hdr,
+		"type":    append([]byte{4}, good[1:]...),
+		"packet":  packet,
+		"size":    size,
+		"text":    append(bytes.Clone(hdr), "ok"...),
 	} {
 		if got := parseUserData(f); got != nil {
 			t.Errorf("%s: %q", name, got)

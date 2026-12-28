@@ -34,10 +34,6 @@ func (p Paths) Has(property string) bool {
 		return p.TUTK || info.HasLakeSiren() || p.Cloud && info.HasCloudSiren()
 	case "garage_door":
 		return p.Cloud && info.HasGarageDoor()
-	case "spotlight_brightness":
-		if p.Cloud && info.Model == "HL_CAM4" {
-			return true
-		}
 	case "motion_detection", "notifications":
 		if p.Cloud {
 			return true
@@ -188,23 +184,19 @@ func init() {
 		"motion_tracking": {parse: parseWord, models: panModels,
 			local: func(ctx context.Context, l Local, cam string, v value) error {
 				return l.SetMotionTracking(ctx, cam, v.n == 1)
-			}},
+			},
+			gwell: gwellSetting("motion_tracking")},
 		"pan_cruise": {parse: parseWord, models: panModels,
 			local: func(ctx context.Context, l Local, cam string, v value) error {
 				return l.SetPanCruise(ctx, cam, v.n == 1)
-			}},
+			},
+			gwell: gwellSetting("pan_cruise")},
 		"pan_speed": {parse: parseNumber(1, 3)},
 		"spotlight_brightness": {
 			parse:  parseNumber(1, 100),
 			models: integratedLight,
 			local: func(ctx context.Context, l Local, cam string, v value) error {
 				return l.SetLight(ctx, cam, wyzectl.LightInfo{Brightness: &v.n})
-			},
-			cloud: func(c Cloud, info wyzeapi.CameraInfo, v value) error {
-				if info.Model != "HL_CAM4" {
-					return wyzeapi.ErrNotSupported
-				}
-				return c.SetProperty(info, "P1067", v.publish)
 			},
 		},
 		"siren_light": {
@@ -340,9 +332,10 @@ func GwellValues(info wyzeapi.CameraInfo, read map[string]int) map[string]string
 	return out
 }
 
-// LightValues turns the state of the camera's own light into the published
-// values.
-func LightValues(info wyzectl.LightInfo) map[string]string {
+// LightValues turns the state of the light of a camera of model into the
+// published values. The brightness of an HL_CAM4 comes from the cloud, which
+// also takes the command.
+func LightValues(model string, info wyzectl.LightInfo) map[string]string {
 	out := map[string]string{}
 	word := func(name string, on *bool) {
 		if on != nil {
@@ -354,7 +347,7 @@ func LightValues(info wyzectl.LightInfo) map[string]string {
 	}
 	word("spotlight", info.On)
 	word("siren_light", info.FlashWithSiren)
-	if info.Brightness != nil {
+	if info.Brightness != nil && model != "HL_CAM4" {
 		out["spotlight_brightness"] = strconv.Itoa(*info.Brightness)
 	}
 	return out

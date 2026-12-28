@@ -154,6 +154,7 @@ header .header-nav a {
 header .header-nav a:hover { color: var(--text); background: var(--bg-hover); text-decoration: none; }
 header .discover-btn,
 header .lock-btn,
+header .tiles-btn,
 header .theme-btn {
     background: transparent;
     color: var(--text);
@@ -169,6 +170,7 @@ header .theme-btn { padding: 0.35rem 0.5rem; display: inline-flex; align-items: 
 header .theme-btn svg { display: block; }
 header .discover-btn:hover:not(:disabled),
 header .lock-btn:hover:not(:disabled),
+header .tiles-btn:hover,
 header .theme-btn:hover { background: var(--bg-hover); border-color: var(--accent-bright); }
 header .discover-btn:disabled,
 header .lock-btn:disabled { opacity: 0.6; cursor: default; }
@@ -179,9 +181,12 @@ main { padding: 1.5rem; max-width: 1600px; margin: 0 auto; }
 /* ── Camera grid ────────────────────────────────────────────────── */
 .camera-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--tile-min, 300px)), 1fr));
     gap: 1.25rem;
 }
+/* The tile size button. */
+:root[data-tiles="medium"] { --tile-min: 420px; }
+:root[data-tiles="large"] { --tile-min: 600px; }
 
 .camera-card {
     position: relative;
@@ -416,15 +421,22 @@ main { padding: 1.5rem; max-width: 1600px; margin: 0 auto; }
 }
 .camera-grid.arranging .rotate-btn:hover { background: var(--accent-bright); }
 
-/* View rotation. A quarter turn of a 16:9 picture inside a 16:9 box
-   has to shrink by 9/16 to fit, which leaves bars on the sides; a
-   half turn fits as-is. Picture only — the stream is not touched. */
-.camera-preview[data-rot="90"] video-rtc, .camera-preview[data-rot="90"] img,
-.player-container[data-rot="90"] video-rtc { transform: rotate(90deg) scale(0.5625); }
+/* View rotation, of the picture only: the stream is not touched. For a
+   quarter turn, the player is as wide as the box is high and as high as
+   the box is wide, so a picture of any shape fills the height of the box. */
 .camera-preview[data-rot="180"] video-rtc, .camera-preview[data-rot="180"] img,
 .player-container[data-rot="180"] video-rtc { transform: rotate(180deg); }
-.camera-preview[data-rot="270"] video-rtc, .camera-preview[data-rot="270"] img,
-.player-container[data-rot="270"] video-rtc { transform: rotate(270deg) scale(0.5625); }
+.camera-preview:is([data-rot="90"], [data-rot="270"]),
+.player-container:is([data-rot="90"], [data-rot="270"]) { position: relative; container-type: size; }
+:is(.camera-preview, .player-container):is([data-rot="90"], [data-rot="270"]) > :is(video-rtc, img) {
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: 100cqh;
+    height: 100cqw;
+    object-fit: contain;
+    transform: translate(-50%, -50%) rotate(90deg);
+}
+:is(.camera-preview, .player-container)[data-rot="270"] > :is(video-rtc, img) { transform: translate(-50%, -50%) rotate(270deg); }
 /* One lens of a camera that sends two pictures, one above the other: the
    player has the full picture, and the box shows the top or bottom half.
    The box turns, not the player. */
@@ -804,7 +816,7 @@ main.settings { max-width: 960px; }
     .chips { order: 3; width: 100%; }
     .search { margin-left: 0; }
     .search input { width: 100%; max-width: none; }
-    .camera-grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1rem; }
+    .camera-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--tile-min, 240px)), 1fr)); gap: 1rem; }
     main { padding: 1rem; }
 }
 

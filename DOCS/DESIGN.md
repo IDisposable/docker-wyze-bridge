@@ -210,7 +210,7 @@ expect it, and it costs 6 bytes per frame.
 
 gwell-proxy writes the settings of a camera with
 `ModelSpec.GwellLenses`: 2 on `GW_DUO` and `GW_DBD`, 1 on the other known `GW_`
-models. Only `GW_DUO` and `GW_GC1` are tested.
+models. `GW_DUO`, `GW_DBD`, `GW_PANOG` and `GW_GC1` are tested.
 `GW_BE1` streams over WebRTC, so its settings session is its only Gwell
 session. The bridge
 sends `night_vision` for such a camera (MQTT `set`, the detail page) to
@@ -260,12 +260,17 @@ requests for different cameras run at once on one session.
 | `motion_level` (`GW_BE1` in place of `motion_sensitivity`) | `motionDetect.setVal.sensitivity` | 0 (level 5, the highest) to 4 (level 1) |
 | `wdr` (`GW_BE1`) | `videoSetting.setVal.enableWDR` | 1 on, 0 off |
 | `rotate`, `time_watermark`, `logo_watermark`, `record_sound` | `videoSetting.setVal.` `flip`, `showTimestamp`, `showLogo`, `recordSound` | 1 on, 0 off |
+| `pan_cruise` (`GW_PANOG`, `GW_DUO`) | `autoCycle.setVal.enable` | 1 on, 0 off |
+| `motion_tracking` (`GW_PANOG`) | `motionDetect.setVal.motionTracking` | 1 on, 0 off |
 
 A write can name only these paths (`gwell.NightViewMode`,
 `gwell.Settings`). They are verified on the OG, firmware 1.1.0.123. The
-settings of `GW_BE1` are not tested on a camera.
+settings of `GW_BE1`, `pan_cruise` and `motion_tracking` are not tested on
+a camera.
 
-**Read.** The camera page reads the settings when its panel opens. This
+**Read.** The camera page reads the settings when its panel opens, and
+MQTT `<property>/get` reads them too. Both publish the values to MQTT. There
+is no poll: each read can cost a handshake and can wake a battery camera. This
 also opens the control session, so the first set does not wait for one.
 The page starts the camera's video at the same time, and a control
 handshake that comes first would delay the picture by 23 s. The read
@@ -484,6 +489,8 @@ const (
 the calls above and ignore them. Their commands and state are on `devicemgmt-service-beta.wyze.com`.
 `Client.SetProperty` and `Client.RunAction` send the matching command for these models, so the callers do not change; a
 command that the service does not have returns `ErrNotSupported`.
+The service can refuse a property inside a reply that is a success (`resultList`, code 0); `deviceMgmtRun` returns that
+as an error.
 `Client.SetDeviceSetting` writes night vision, its dusk or dark trigger, IR lights, status light and motion tagging
 (`CameraInfo.HasCloudSetting`), which have no P-id.
 `Client.GetDeviceState`, `Client.GetDeviceSettings` and `Client.GetHardwareState` read the state for the MQTT cloud poll,
@@ -494,6 +501,11 @@ If Wyze refuses each part, the property is not the cause, and there is no split 
 `deviceMgmtModels` has the capability names and ids of each model; the ids are different on each.
 A Lake camera also takes its light, and from some firmware its siren, on the live session (`ModelSpec.LakeLight`,
 `LakeSiren`): `camcmd` sends to the session first and then to the cloud, because the session gives no reply.
+
+**Settings with a P-id (`propsettings.go`).** `HL_CAM4` has its light brightness, light at motion and warning sound in
+the property list (`P1067`, `P1069`, `P1070`, `P1075` to `P1077`).
+`propSettings` has the ids and values, `Client.SetDeviceSetting` writes them with `SetProperty`, and
+`CameraInfo.PropSettings` reads them from the property list that the MQTT cloud poll has.
 
 ### 5.2 go2rtc Manager (`internal/go2rtcmgr/`)
 
@@ -786,6 +798,9 @@ so a buffered player that hasn't moved for 750ms with at least 1s buffered skips
 and sat on the spinner indefinitely), and runs a watchdog that restarts a visible player whose `currentTime` hasn't
 moved for 20s, one restart per 1.5s page-wide, doubling the wait for a player that keeps failing up to 5 min: go2rtc's
 video-rtc.js logs a failed dial and then waits on the socket forever.
+An MSE player plays only the time for which it has video and sound. When the sound is 5 s behind the video in the first
+60 s of a connection, `video-stream.js` connects again with video only. It reads the time of the video from each
+fragment (`fragmentInfo`).
 Consumer-side errors such as `codecs not matched` (a snapshot asking an H264 stream for JPEG) are logged but not
 recorded against the camera. go2rtc's `WRN [rtsp] error="..." stream=<name>` log lines are the other signal:
 `go2rtcmgr.Manager.OnWarning` → `ParseStreamError` → `Manager.RecordStreamError`, which stores the text on the camera
@@ -839,6 +854,10 @@ the grid is in arranging mode, PUTs the full order after each drop, and the lock
 Unknown names are kept on PUT so an offline camera keeps its slot.
 The layout also carries a per-camera view `rotation` (quarter turns only; 0 is dropped) that the ⟳ button sets while
 arranging; it's a CSS transform on the tile and the detail player, never a change to the stream.
+For a quarter turn, the player takes the turned size of its box (container query units), so a 4:3 picture also fills
+the height.
+
+The tile size (small, medium or large) is a browser preference: `wb-tiles` in `localStorage`, `data-tiles` on `<html>`.
 
 #### 5.3.3 Per-Camera Overrides
 
@@ -913,8 +932,8 @@ the last picture that the bridge took, which never dials the camera.
 The bridge takes one picture each time the video of such a camera becomes live.
 Interval snapshots skip the camera unless it is live, `SNAPSHOT_CAMERAS` names it, or its saved `snapshot` option is on.
 
-**Lens streams (`lens.go`):** a camera with `ModelSpec.StackedLenses` (`GW_DUO`) sends its two pictures one above the
-other over Gwell. `Manager.Lenses` lists `<cam>_lens1` (top) and `<cam>_lens2`, and `applyLensesLocked` adds them as
+**Lens streams (`lens.go`):** a camera with `ModelSpec.StackedLenses` (`GW_DUO`, `GW_DBD`) sends its two pictures one
+above the other over Gwell. `Manager.Lenses` lists `<cam>_lens1` (top) and `<cam>_lens2`, and `applyLensesLocked` adds them as
 `ffmpeg:<cam>#video=h264/lens<N>of2#audio=copy`.
 The preset crops with ffmpeg in full size: the camera sends one slice for the full picture, so there is no cut without a
 transcode. ffmpeg runs only for a viewer and pulls `<cam>`, so the camera has one session.
@@ -1073,6 +1092,9 @@ current bridge HA entities for backward compatibility.
 `sensor/{mac}_video/config` (device class `enum`, attributes from `video_attrs`).
 They have no availability topic, so they report while the camera is down.
 
+**Availability** (`whenAvailable`): an entity that needs the stream follows `{topic}/{cam}/state`. The Stream and Power
+switches, and the settings that go over the cloud or Gwell, follow `{topic}/bridge/state`.
+
 ### 5.5 WebUI (`internal/webui/`)
 
 **Complete rewrite.** No Flask, no Jinja2, no Python template porting.
@@ -1102,7 +1124,7 @@ POST /api/cameras/{name}/option  body: {"option":"auto_wake","value":"on"}; save
 POST /api/cameras/{name}/record  body: {"action":"start"|"stop"} — toggles ffmpeg recorder
 POST /api/cameras/{name}/snapshot Force capture to SNAPSHOT_PATH
 POST /api/cameras/{name}/property body: {"property":"hor_flip","value":"on"}; camera-side setting through internal/camcmd (local first, then cloud; same as MQTT set topics; "alarm" = "siren", 403 without SIREN_ENABLED; "garage_door" open or close, 403 without GARAGE_ENABLED); mirrored to the MQTT state topic
-GET  /api/cameras/{name}/settings {"settings":{"hor_flip":"off","night_vision":"auto","status_light":"on","bitrate":"120",...}}; K10020 read over the live TUTK session, no wake; 409 with no session, 501 for non-TUTK
+GET  /api/cameras/{name}/settings {"settings":{"hor_flip":"off","night_vision":"auto","status_light":"on","bitrate":"120",...}}; K10020 read over the live TUTK session, no wake; 409 with no session. A Gwell camera is read through gwell-proxy and a devicemgmt model from the cloud, both mirrored to MQTT; 501 for the others. `notifications` and `motion_detection` come from the cloud
 POST /api/cameras/{name}/stream   body: {"action":"start"|"stop"}; the same as MQTT state/set
 POST /api/cameras/{name}/power    body: {"state":"on"|"off"}; Wyze cloud power_on/power_off, then start/stop the stream; mirrored to MQTT power
 POST /api/cameras/{name}/photo    Photo to the microSD card over the TUTK session (MQTT set/take_photo); 501 for non-TUTK
@@ -1609,7 +1631,7 @@ client that takes one camera per device sees every camera. `cmd/wyze-bridge/onvi
 | Host in URIs | The host the client dialed; in a ProbeMatch, the local address on the route to the client. Not `BRIDGE_IP`: it can be a public name for remote WebRTC viewers, and ONVIF is for the LAN |
 | Stream URI user | `go2rtcmgr.RTSPCreds` gives the RTSP user (one `STREAM_AUTH` entry, no camera list). When it is also the ONVIF user, the URI carries it (`rtsp://user:pass@host`), for clients such as UniFi Protect that do not send it to RTSP. The caller already authenticated with it. Never with an external go2rtc. |
 | Auth | WS-Security UsernameToken (digest or text) or HTTP Basic. The ONVIF core pre-auth operations (`GetSystemDateAndTime`, `GetCapabilities`, `GetServices`, `GetServiceCapabilities`, `GetHostname`, `GetWsdlUrl`) need none. |
-| PTZ | Through `wyzectl` to go2rtc's `/api/wyze/*`. ContinuousMove takes the larger velocity axis and speed 1-9, and stops after its Timeout (default 5 s). A `mover` for each camera sends the commands one at a time and drops a move that a newer command replaces. It does not depend on the client's connection. It tries a stop up to 3 times, and sends one after a move that failed, because the camera can have started. Directions follow the picture (`wyzectl.Swap`, `PTZ_INVERT_<CAM>`). Generic space x = -1 is full left (Wyze horizontal 359), y = 1 is full up (Wyze vertical 0). No presets. A Lake camera goes to `lake.Remote` and a Gwell camera to gwell-proxy; both have ContinuousMove and Stop only. |
+| PTZ | Through `wyzectl` to go2rtc's `/api/wyze/*`. ContinuousMove takes the larger velocity axis and speed 1-9, and stops after its Timeout (default 5 s). A `mover` for each camera sends the commands one at a time and drops a move that a newer command replaces. It does not depend on the client's connection. It tries a stop up to 3 times, and sends one after a move that failed, because the camera can have started. For each client of `wyzectl`, a stop goes out 3 times in 400 ms (`motor.go`), because it is one packet with no reply; a newer motor command ends that. Directions follow the picture (`wyzectl.Swap`, `PTZ_INVERT_<CAM>`). Generic space x = -1 is full left (Wyze horizontal 359), y = 1 is full up (Wyze vertical 0). No presets. A Lake camera goes to `lake.Remote` and a Gwell camera to gwell-proxy; both have ContinuousMove and Stop only. |
 | WS-Discovery | UDP 3702 on 239.255.255.250. One ProbeMatch per device for an ONVIF probe, Hello when a device comes up, Bye when it goes. Needs host networking. |
 | Sync | The device list follows the camera manager every 15 s. |
 
