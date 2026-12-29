@@ -100,8 +100,8 @@ func (c *Camera) rtspStream(quality string) string {
 	return rtspSource(c.rtspURL, quality)
 }
 
-// takesQuality says whether the bridge can select cam's HD or SD stream.
-func (m *Manager) takesQuality(cam *Camera) bool {
+// TakesQuality says whether the bridge can select cam's HD or SD stream.
+func (m *Manager) TakesQuality(cam *Camera) bool {
 	switch _, protocol := m.streamSourceFor(cam); protocol {
 	case "tutk":
 		return true

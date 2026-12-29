@@ -75,7 +75,7 @@ func TestRegisterStreamRTSP(t *testing.T) {
 	if s := mgr.ControlStream("coop"); s != "coop_tutk" {
 		t.Errorf("ControlStream = %q", s)
 	}
-	if !cam.UsesTUTK() || !cam.Snapshot().RTSP || !mgr.takesQuality(cam) {
+	if !cam.UsesTUTK() || !cam.Snapshot().RTSP || !mgr.TakesQuality(cam) {
 		t.Error("want TUTK commands, RTSP video and a quality setting")
 	}
 
@@ -102,7 +102,7 @@ func TestRTSPWithoutSDStream(t *testing.T) {
 	if src := mgr.substreamSource(cam); src != "" {
 		t.Errorf("substream = %q, want none", src)
 	}
-	if mgr.takesQuality(cam) {
+	if mgr.TakesQuality(cam) {
 		t.Error("quality setting for a server with one stream")
 	}
 }

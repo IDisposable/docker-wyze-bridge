@@ -236,6 +236,11 @@ To go back to WebRTC, set `MODEL_OVERRIDES=GW_BE1:is_webrtc=true` (add-on: **Mod
 moves the doorbell to WebRTC by itself when Gwell fails again and again. Tested on a doorbell on wires; one that runs
 only on its battery is not tested, and one with no chime is not tested.
 
+The wide lens of the doorbell bends the picture. The camera page, the dashboard and the snapshots show it flat; the
+**Straighten** button on the camera page turns this off and on, and **Full screen** shows the picture on the full
+screen. The flat picture loses its edges, and with them the date and time.
+The streams, the recordings and the ONVIF snapshot stay as the camera sends them.
+
 ### Bulb Cam (`HL_BC`)
 
 The Bulb Cam streams over WebRTC. TUTK
@@ -452,7 +457,9 @@ entities:
 | Control | Shows for | Sent through |
 |---|---|---|
 | Stop / Start (stream), Restart Stream | All cameras | go2rtc |
-| HD / SD, Audio on / off | All cameras | go2rtc |
+| HD / SD | TUTK cameras. The others set their own quality | go2rtc |
+| Straighten | The Doorbell Pro. See [Doorbell Pro](#doorbell-pro-gw_be1) | your browser, and the bridge for the snapshots |
+| Audio on / off | All cameras | go2rtc |
 | Flip horizontal, flip vertical, bitrate, FPS, Take photo | TUTK cameras | the camera's TUTK session |
 | Status light, IR LED, motion tagging | TUTK cameras, the devicemgmt models. No IR LED on Floodlight Pro | the camera's TUTK session, the Wyze cloud for a devicemgmt model, or a Gwell control session |
 | Auto night vision turns on at dusk / dark | A TUTK camera that reports the setting (V3, V4), when the live view is open. Also the Pan v4, Bulb Cam Pan, Solar Cam Pan, Bulb Cam 2, V4 Lite, and the `GW_` cameras but the Doorbell Pro | the camera's TUTK session, the Wyze cloud, or a Gwell control session |
@@ -527,7 +534,7 @@ REST, all `POST /api/cameras/{name}/...`:
 | `photo` | none |
 | `ptz` | `{"action":"cruise","on":true}`, `{"action":"tracking","on":false}`, `{"action":"point","point":2}`, and the pan/tilt actions. A Lake or Gwell camera takes `move`, `step`, `point` and `home`, and `cruise` and `tracking` when it has them |
 | `reboot` | none |
-| `option` | `{"option":"auto_wake","value":"on"}`: `auto_wake`, `snapshot`, `audio`, `record` and `split_lenses` take `on` or `off`, `substream` takes `h264`, `sd` or `off`, `ptz_invert` takes `yes`, `no` or `follow`. An empty value is the default |
+| `option` | `{"option":"auto_wake","value":"on"}`: `auto_wake`, `snapshot`, `audio`, `record`, `split_lenses` and `straighten` take `on` or `off`, `substream` takes `h264`, `sd` or `off`, `ptz_invert` takes `yes`, `no` or `follow`. An empty value is the default |
 
 `GET /api/cameras/{name}/settings` reads the TUTK settings (live
 session only, no wake), or the cloud settings of a devicemgmt model. `POST /api/sidecars/{go2rtc|gwell_proxy}/restart`
@@ -1034,6 +1041,7 @@ add-on entry.
 | `SUBSTREAM_CODEC_<CAM>` | `substream_codec` | Bridge tab, **Substream**, H.264 | `h264`, `none` | `SUBSTREAM_CODEC`, off |
 | `SUBSTREAM_WIDTH_<CAM>` | `substream_width` | No | Pixels, at most 1280; `0` is off | `SUBSTREAM_WIDTH`, off |
 | `SPLIT_LENSES_<CAM>` | `split_lenses` | Bridge tab, **A camera for each lens** | `true`, `false`. See [Cameras with two lenses](#cameras-with-two-lenses) | `SPLIT_LENSES`, on |
+| No | No | **Straighten** button | On, Off. Doorbell Pro only | On |
 | `PTZ_INVERT_<CAM>` | `ptz_invert` | Bridge tab, **Invert pan and tilt** | `yes`, `no`, `follow` | `follow` for the Pan v3, `no` for the others |
 | `RTSP_URL_<CAM>` | `rtsp_url` | No, it has a login | The address of the camera's [own RTSP server](#rtsp-server-of-the-camera-v3-pan-v3-v4) | The normal connection |
 | `WEBRTC_PROFILE_<CAM>` | `webrtc_profile` | No | For example `2k`; `none` asks for nothing. WebRTC cameras only | `WEBRTC_PROFILE` |

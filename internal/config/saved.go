@@ -12,6 +12,7 @@ const (
 	OptSubstream   = "substream"
 	OptPTZInvert   = "ptz_invert"
 	OptSplitLenses = "split_lenses"
+	OptStraighten  = "straighten"
 )
 
 var camOptions = map[string][]string{
@@ -22,6 +23,7 @@ var camOptions = map[string][]string{
 	OptSubstream:   {"h264", "sd", "off"},
 	OptPTZInvert:   {PTZInvertYes, PTZInvertNo, PTZInvertFollow},
 	OptSplitLenses: {"on", "off"},
+	OptStraighten:  {"on", "off"},
 }
 
 // ValidCamOption says whether option exists and takes value.

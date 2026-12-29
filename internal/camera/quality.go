@@ -109,7 +109,7 @@ func (m *Manager) SetQuality(ctx context.Context, name, quality string) (string,
 	if err != nil {
 		return "", err
 	}
-	if !m.takesQuality(cam) {
+	if !m.TakesQuality(cam) {
 		return "", ErrQualityNotTUTK
 	}
 	effective := q
@@ -177,7 +177,7 @@ func (m *Manager) QualityRows() []QualityRow {
 			Name:     cam.Name(),
 			Nickname: nick,
 			Model:    info.ModelName(),
-			TUTK:     m.takesQuality(cam),
+			TUTK:     m.TakesQuality(cam),
 			Saved:    m.SavedQuality(cam),
 			Default:  m.cfg.CamQuality(cam.Name()),
 			Quality:  cam.GetQuality(),

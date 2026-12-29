@@ -62,6 +62,9 @@ type ModelSpec struct {
 	// LensHeights: the lines of the top and the bottom picture of
 	// StackedLenses. Zero is two pictures of the same height.
 	LensHeights [2]int
+	// LensCurve: the two factors that make the picture of a very wide lens
+	// flat (camera.Manager.Straighten). Zero is no correction.
+	LensCurve [2]float64
 	// IsLake: streams over Agora RTC, which Wyze calls Lake. It has
 	// priority over the other path flags.
 	IsLake bool
@@ -125,7 +128,7 @@ var modelRegistry = map[string]ModelSpec{
 	// Both routes work on GW_BE1 (FW 1.0.77). Gwell gives the full
 	// 1440x1440 picture and 16 kHz sound; WebRTC gives 1440x800, cut at the
 	// top and the bottom, and 8 kHz.
-	"GW_BE1":  {Name: "Doorbell Pro", IsGwell: true, IsGwellP2P: true, Battery: true, GwellLenses: 1},
+	"GW_BE1":  {Name: "Doorbell Pro", IsGwell: true, IsGwellP2P: true, Battery: true, GwellLenses: 1, LensCurve: [2]float64{-0.7071, 0.5}},
 	"AN_RDB1": {Name: "Doorbell Pro 2", IsGwell: true, IsWebRTCStreamer: true},
 	// The Doorbell Duo connects over WebRTC but sends no media. Gwell gives
 	// the two lenses in one 1600x2280 picture: the street, then the doorstep,
@@ -526,6 +529,11 @@ func (c CameraInfo) GwellLenses() int {
 // picture, from top to bottom; 0 when it is one picture.
 func (c CameraInfo) StackedLenses() int {
 	return ModelSpecFor(c.Model).StackedLenses
+}
+
+// LensCurve is the correction of the wide lens; zero is none.
+func (c CameraInfo) LensCurve() [2]float64 {
+	return ModelSpecFor(c.Model).LensCurve
 }
 
 // LensHeights is the ratio of the heights of the two stacked pictures.

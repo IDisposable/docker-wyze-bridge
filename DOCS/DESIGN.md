@@ -949,10 +949,19 @@ reader gets the change at once. `Discover` installs them before it makes the cam
 `Config.Defaults` is a view without them; the tab uses it to name the value of each Default.
 The options are `auto_wake`, `snapshot` (`CamSnapshot`: wins over `SNAPSHOT_CAMERAS`, has no environment variable),
 `audio` (`SetAudio` from the page buttons and MQTT saves it too), `record`, `substream` (`h264`, `sd`, `off`; replaces
-all three substream settings of the camera), `ptz_invert` and `split_lenses`.
+all three substream settings of the camera), `ptz_invert`, `split_lenses` and `straighten`.
 A substream or lens change adds or deletes only the extra streams; the main stream and its viewers stay.
 The bridge always gives the embedded go2rtc the `h264/full` and `WebRTCSubstreamWidth` presets, because go2rtc reads its
 presets only at its start.
+
+**Straight picture (`straighten.go`):** `ModelSpec.LensCurve` has the two factors of a very wide lens (`GW_BE1`).
+A point at the distance r from the center of the flat picture comes from `r * (1 + k0*r^2 + k1*r^4)`, with r in picture
+widths. The option `straighten` is on by default for such a camera.
+`video-stream.js` draws the live picture with WebGL on a canvas behind the `<video>`, whose own picture moves out of its
+box, so the browser's controls stay in use and the bridge does no work.
+`Manager.StraightenJPEG` does the same for the snapshots: the files, MQTT and `/api/snapshot/<cam>`.
+The streams, the recordings and the ONVIF snapshot (a direct go2rtc URL) keep the picture of the camera, because a change
+needs a transcode.
 
 **Stop and wake (`stopped.go`):** `StopStream` saves the camera's MAC (`OnStoppedChange`, `stopped` in the state file),
 and `StartStream` and `RestartStream` remove it.

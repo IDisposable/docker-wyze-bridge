@@ -148,6 +148,9 @@ func (s *Server) handleOption(w http.ResponseWriter, r *http.Request, cam *camer
 	}
 	s.recordCommand(cam.Name(), "bridge option "+body.Option+" = "+value)
 	reply := map[string]any{"status": "ok", "options": s.camMgr.SavedOptions(cam)}
+	if body.Option == config.OptStraighten {
+		s.RefreshSnapshot(cam.Name())
+	}
 	if body.Option == config.OptAudio {
 		reply["settings"] = s.audioMarks(cam)
 	}
