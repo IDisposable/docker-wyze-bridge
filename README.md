@@ -114,7 +114,7 @@ configure the path, the bridge routes based on the model.
 | Wyze Cam Floodlight V2 (2K) | `HL_CFL2` | TUTK / WebRTC | Confirmed over WebRTC; TUTK finds the camera's port by a sweep (see [Floodlight V2](#floodlight-v2-hl_cfl2)) |
 | Wyze Bulb Cam | `HL_BC` | WebRTC | Confirmed on FW 21.1.7.1256, 2K at quality `hd` (see [Bulb Cam](#bulb-cam-hl_bc)) |
 | Wyze Cam Pan | `WYZECP1_JEF` | TUTK (no DTLS) | Confirmed, also with TUTK SDK 3.1.10 firmware ([#203](https://github.com/IDisposable/docker-wyze-bridge/issues/203)) |
-| Wyze Cam Pan V2 | `HL_PAN2` | TUTK / WebRTC | Confirmed over TUTK, from another network ([#216](https://github.com/IDisposable/docker-wyze-bridge/issues/216)); pan and tilt not confirmed yet |
+| Wyze Cam Pan V2 | `HL_PAN2` | TUTK / WebRTC | Confirmed over TUTK with pan and tilt, from another network ([#216](https://github.com/IDisposable/docker-wyze-bridge/issues/216)) |
 | Wyze Cam Pan V3 | `HL_PAN3` | TUTK | Mostly working |
 | Wyze Cam Pan Pro (2K) | `HL_PANP` | TUTK | Should work |
 | Wyze Cam Pan v4 | `HL_PAN4` | Lake (Agora) | Confirmed, 4K HEVC ([#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161), see [Lake cameras](#lake-cameras-hl_pan4-hl_bcp-me_wco3)) |
@@ -276,7 +276,8 @@ picture can take 20 s or more.
   live session, so open the live view first. The camera does not report
   its position: a step is a short turn, and the cruise points are the
   waypoints saved in the Wyze app. **Home** goes to the home waypoint. If
-  none is saved, the camera resets its position. Home is not tested yet.
+  none is saved, the camera resets its position. Home is confirmed on the
+  Solar Cam Pan only.
 - **4K packet loss.** If a 4K stream breaks up, make the UDP receive
   buffer of the Docker host larger:
   `sysctl -w net.core.rmem_default=2097152 net.core.rmem_max=2097152`.
@@ -851,7 +852,12 @@ Protect shows "Invalid credentials" for port 8600 also when the user is
 correct: that port needs the camera's path, which Protect does not take.
 Do not add port 1984: that is go2rtc's ONVIF server, which gives all streams in
 one device, and Protect then changes between the streams. Confirmed with
-Protect 7.4 and a Cam V3, on the main stream and on the substream.
+Protect 7.4 and a Cam V3, on the main stream and on the substream, and with a
+Solar Cam Pan on its H.264 substream, with sound.
+
+Protect reads the ONVIF settings of a camera only when it adopts it. After you
+turn on the sound of a camera, or update from a version before 5.13.0, remove
+the camera from Protect and add it again.
 
 For more cameras, each one needs an IP address with a MAC address of its own.
 With Docker, that is one bridge container for each camera on a `macvlan`

@@ -348,7 +348,8 @@ position. A `GW_PANOG` gives an error, because the bridge has no reset for it.
 The `GW_DUO` reset is an action, not a setting: it goes over the control
 session as a write with target type 3.
 
-Pan, tilt, waypoints and home over Gwell are not tested on a camera yet.
+Pan, tilt and waypoints work on `GW_DUO` (#222) and `GW_PANOG` (#184), and home
+on `GW_PANOG`. The `GW_DUO` home and reset are not tested on a camera.
 
 `MODEL_OVERRIDES=<MODEL>:gwell_lenses=N` turns the control on for
 another Gwell model, and `gwell_lenses=0` turns it off.
