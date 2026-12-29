@@ -19,6 +19,8 @@ type Lens struct {
 	Stream   string // go2rtc stream name, <cam>_lens<Number>
 	Suffix   string // follows the nickname: " lens <Number>"
 	Nickname string
+	// Heights is the ratio of the heights of the top and the bottom picture.
+	Heights [2]int
 }
 
 // Lenses lists the lenses of cam that have a stream of their own, or none.
@@ -40,6 +42,7 @@ func (m *Manager) Lenses(cam *Camera) []Lens {
 			Stream:   fmt.Sprintf("%s%s%d", cam.Name(), go2rtcmgr.LensSuffix, i+1),
 			Suffix:   suffix,
 			Nickname: info.Nickname + suffix,
+			Heights:  info.LensHeights(),
 		}
 	}
 	return lenses
@@ -73,7 +76,7 @@ func (m *Manager) applyLensesLocked(ctx context.Context, go2rtc *go2rtcmgr.APICl
 	}
 	cam.streams.lenses = nil
 	for _, l := range lenses {
-		if err := go2rtc.AddStream(ctx, l.Stream, go2rtcmgr.LensSource(cam.Name(), l.Number)); err != nil {
+		if err := go2rtc.AddStream(ctx, l.Stream, go2rtcmgr.LensSource(cam.Name(), l.Number, l.Heights)); err != nil {
 			m.log.Warn().Err(err).Str("cam", cam.Name()).Str("stream", l.Stream).Msg("failed to add lens stream to go2rtc")
 		}
 		// Also after an error: go2rtc can have the stream from an earlier add.
@@ -104,9 +107,8 @@ func (l Lens) Crop(b []byte) ([]byte, error) {
 		return nil, fmt.Errorf("cannot crop a %T", img)
 	}
 	r := img.Bounds()
-	height := r.Dy() / go2rtcmgr.StackedLenses
-	r.Min.Y += (l.Number - 1) * height
-	r.Max.Y = r.Min.Y + height
+	from, to := go2rtcmgr.LensRows(l.Number, l.Heights, r.Dy())
+	r.Min.Y, r.Max.Y = r.Min.Y+from, r.Min.Y+to
 	var out bytes.Buffer
 	if err := jpeg.Encode(&out, sub.SubImage(r), &jpeg.Options{Quality: 85}); err != nil {
 		return nil, err

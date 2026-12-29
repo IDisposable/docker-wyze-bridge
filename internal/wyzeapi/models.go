@@ -59,6 +59,9 @@ type ModelSpec struct {
 	// lenses in one picture, from top to bottom. 0 is one picture for each
 	// lens, or one lens.
 	StackedLenses int
+	// LensHeights: the lines of the top and the bottom picture of
+	// StackedLenses. Zero is two pictures of the same height.
+	LensHeights [2]int
 	// IsLake: streams over Agora RTC, which Wyze calls Lake. It has
 	// priority over the other path flags.
 	IsLake bool
@@ -124,8 +127,9 @@ var modelRegistry = map[string]ModelSpec{
 	"GW_BE1":  {Name: "Doorbell Pro", IsGwell: true, IsWebRTCStreamer: true, Battery: true, GwellLenses: 1},
 	"AN_RDB1": {Name: "Doorbell Pro 2", IsGwell: true, IsWebRTCStreamer: true},
 	// The Doorbell Duo connects over WebRTC but sends no media. Gwell gives
-	// the two lenses in one 1600x2280 picture: the street, then the doorstep.
-	"GW_DBD": {Name: "Doorbell Duo", IsGwell: true, IsGwellP2P: true, Battery: true, GwellLenses: 2, StackedLenses: 2},
+	// the two lenses in one 1600x2280 picture: the street, then the doorstep,
+	// which is not as high.
+	"GW_DBD": {Name: "Doorbell Duo", IsGwell: true, IsGwellP2P: true, Battery: true, GwellLenses: 2, StackedLenses: 2, LensHeights: [2]int{1200, 1080}},
 	// OG (FW 1.1.0.123) does not answer a WebRTC offer, and the cloud
 	// relay drops the session: LAN-direct only.
 	"GW_GC1":   {Name: "OG", IsGwell: true, IsGwellP2P: true, NoWebRTC: true, GwellLenses: 1},
@@ -521,6 +525,30 @@ func (c CameraInfo) GwellLenses() int {
 // picture, from top to bottom; 0 when it is one picture.
 func (c CameraInfo) StackedLenses() int {
 	return ModelSpecFor(c.Model).StackedLenses
+}
+
+// LensHeights is the ratio of the heights of the two stacked pictures.
+func (c CameraInfo) LensHeights() [2]int {
+	return ModelSpecFor(c.Model).lensHeights()
+}
+
+func (s ModelSpec) lensHeights() [2]int {
+	if s.LensHeights[0] <= 0 || s.LensHeights[1] <= 0 {
+		return [2]int{1, 1}
+	}
+	return s.LensHeights
+}
+
+// AllLensHeights lists each LensHeights of the registry once. {1, 1} is
+// always in it, for a model that MODEL_OVERRIDES adds.
+func AllLensHeights() [][2]int {
+	all := [][2]int{{1, 1}}
+	for _, spec := range modelRegistry {
+		if h := spec.lensHeights(); !slices.Contains(all, h) {
+			all = append(all, h)
+		}
+	}
+	return all
 }
 
 // IsPanCam returns true if this is a pan/tilt camera.

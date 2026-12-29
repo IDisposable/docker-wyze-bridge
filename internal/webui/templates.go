@@ -41,6 +41,11 @@ func (s *Server) displayHost(r *http.Request) string {
 	return s.cfg.BridgeIP
 }
 
+// lensStyle tells style.css where the full picture is cut for the lens.
+func lensStyle(l camera.Lens) template.CSS {
+	return template.CSS(fmt.Sprintf("--top:%d;--bottom:%d", l.Heights[0], l.Heights[1]))
+}
+
 // renderIndex renders the camera grid page.
 func (s *Server) renderIndex(w http.ResponseWriter, r *http.Request) {
 	layout := s.Layout()
@@ -51,6 +56,7 @@ func (s *Server) renderIndex(w http.ResponseWriter, r *http.Request) {
 		Name        string
 		Tile        string // layout key: the stream of the picture
 		Lens        int    // the tile shows one lens; 0 is the full picture
+		LensStyle   template.CSS
 		Nickname    string
 		Model       string
 		ModelName   string
@@ -98,6 +104,7 @@ func (s *Server) renderIndex(w http.ResponseWriter, r *http.Request) {
 			Name:       name,
 			Tile:       t.key,
 			Lens:       t.lens.Number,
+			LensStyle:  lensStyle(t.lens),
 			Nickname:   nickname,
 			Model:      snap.Info.Model,
 			ModelName:  snap.Info.ModelName(),
@@ -221,11 +228,13 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 	paths := s.settingPaths(cam, snap)
 	lenses := s.camMgr.Lenses(cam)
 	lens, rotation := 0, s.rotationFor(name)
+	var style template.CSS
 	var lensURLs []template.URL
 	for _, l := range lenses {
 		lensURLs = append(lensURLs, template.URL(fmt.Sprintf("rtsp://%s:%d/%s", bridgeIP, s.cfg.Go2RTCRTSPPort, l.Stream)))
 		if r.URL.Query().Get("lens") == strconv.Itoa(l.Number) {
 			lens, rotation = l.Number, s.rotationFor(l.Stream)
+			style = lensStyle(l)
 		}
 	}
 	data := map[string]any{
@@ -242,6 +251,7 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 		"Rotation":   rotation,
 		"Lenses":     lenses,
 		"Lens":       lens,
+		"LensStyle":  style,
 		"LensURLs":   lensURLs,
 		"LastVideo":  formatWhen(snap.LastVideo),
 		"LastError":  formatError(snap),
@@ -570,7 +580,7 @@ const indexHTML = `<!DOCTYPE html>
                 <span class="drag-handle" title="Drag to reorder" aria-label="Drag to reorder">⠿</span>
                 <button type="button" class="rotate-btn" data-cam="{{.Name}}" title="Rotate the picture a quarter turn (this page only)" aria-label="Rotate picture">⟳</button>
                 <div class="camera-preview" data-rot="{{.Rotation}}">
-                    {{if .Lens}}<div class="lens" data-lens="{{.Lens}}">{{end}}
+                    {{if .Lens}}<div class="lens" data-lens="{{.Lens}}" style="{{.LensStyle}}">{{end}}
                     {{if and (eq .State "streaming") (not .Manual)}}
                     <video-rtc{{if .HEVC}} data-hevc{{end}}{{with .H264URL}} data-h264="{{.}}"{{end}} src="{{.Go2RTCURL}}" data-poster="{{.SnapshotURL}}" mode="mse" buffer="2.5" muted></video-rtc>
                     {{else}}
@@ -668,7 +678,7 @@ const cameraHTML = `<!DOCTYPE html>
     <main class="camera-detail">
         <div class="camera-stage">
             <div class="player-container" data-rot="{{.Rotation}}">
-                {{if .Lens}}<div class="lens" data-lens="{{.Lens}}">{{end}}
+                {{if .Lens}}<div class="lens" data-lens="{{.Lens}}" style="{{.LensStyle}}">{{end}}
                 <video-rtc{{if .HEVC}} data-hevc{{end}}{{with .H264URL}} data-h264="{{.}}"{{end}} src="{{.Go2RTCURL}}"></video-rtc>
                 {{if .Lens}}</div>{{end}}
             </div>

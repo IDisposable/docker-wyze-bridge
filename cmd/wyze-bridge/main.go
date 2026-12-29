@@ -1111,7 +1111,7 @@ func setupGo2RTC(ctx context.Context, cfg *config.Config, camMgr *camera.Manager
 	configBuilder.SetSubstreamWidths(cfg.PresetWidths())
 	// All presets: a user can turn on these streams while go2rtc runs.
 	configBuilder.SetFullSubstream(true)
-	configBuilder.SetLensPresets(true)
+	configBuilder.SetLensPresets(wyzeapi.AllLensHeights())
 
 	if cfg.StreamAuth != "" {
 		entries := go2rtcmgr.ParseStreamAuth(cfg.StreamAuth)
