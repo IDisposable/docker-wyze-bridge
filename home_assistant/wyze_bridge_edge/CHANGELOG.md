@@ -6,6 +6,13 @@ Edge builds are numbered `5.12.2-edgeYYYYMMDDHHMM`.
 
 **Changes**
 
+- **Sound of the Gwell cameras** (OG and the other `GW_` models but the Doorbell
+	Pro): the stream now has the sound of the camera (AAC), in the WebUI, RTSP,
+	ONVIF and recordings. `AUDIO_<CAM>` and the audio switch apply to these
+	cameras too. Tested on an OG; not tested on the other models yet. There is no
+	intercom.
+- **Video of the Gwell cameras**: each picture now has the time that the camera
+	gave it, and comes out about 100 ms earlier.
 - **Sound over ONVIF**
 	([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)): the
 	ONVIF server now announces the microphone of a camera that has its audio on,
@@ -18,10 +25,11 @@ Edge builds are numbered `5.12.2-edgeYYYYMMDDHHMM`.
 	doorstep 1600x1080. Not tested on a real camera yet.
 - **Stop with an open player**
 	([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170)): the
-	video continued on an open page, and the camera stayed awake. **Stop** now
-	ends the video in the WebUI, and each viewer of a Gwell or a Lake camera. For
-	the other cameras, a client that plays the RTSP or go2rtc stream itself stays
-	connected until it leaves.
+	video continued on an open page or recorder, and the camera stayed awake.
+	**Stop** now ends each viewer of the camera, for all cameras and protocols.
+	With `GO2RTC_URL`, update your go2rtc to the latest build of our fork too.
+- **Start right after the bridge starts**: a **Start** before go2rtc was up was
+	lost, and the camera stayed at "connecting".
 - **Reconnect of a Gwell camera with MQTT off**: the button did not end the wait
 	between two connection attempts.
 

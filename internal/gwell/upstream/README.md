@@ -119,6 +119,12 @@ the package references nothing across module paths.
     `streamLoop` calls `flushUserData` and `drainKCPRecv` calls
     `logUserData`. When rebasing, keep both calls and the two `Session`
     fields.
+11. **`gwell/mtp.go`, `gwell/session.go`: the media stream has its packet
+    headers.** `DecryptMTPPayload` returns the full payload, and
+    `SessionConfig.MediaWriter` (upstream: `H264Writer`) gets it. Upstream
+    removes a header only from the start of a payload, so the sound and the
+    other headers are in its H.264. `cmd/gwell-proxy/media.go` reads the
+    packets. When rebasing, re-apply both.
 
 ## Updating
 

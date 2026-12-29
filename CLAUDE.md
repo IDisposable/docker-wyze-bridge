@@ -69,7 +69,7 @@ Docker Container
 
 go2rtc handles all TUTK cameras and all WebRTC (doorbell-lineage) cameras.
 For OG-family Gwell cameras (LAN-direct UDP P2P), the `gwell-proxy` sidecar (vendored from
-`github.com/wlatic/hacky-wyze-gwell`) handles the handshake and serves the video as MPEG-TS over loopback HTTP, a source
+`github.com/wlatic/hacky-wyze-gwell`) handles the handshake and serves video and sound as MPEG-TS over loopback HTTP, a source
 go2rtc pulls like any other. Our Go binary orchestrates: Wyze API auth, camera discovery, go2rtc config generation, the
 `/internal/wyze/webrtc/<cam>` shim that feeds go2rtc's `#format=wyze` source, MQTT, WebUI, snapshots, recording config,
 and state persistence.

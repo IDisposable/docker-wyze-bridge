@@ -27,6 +27,9 @@ func TestReconnect(t *testing.T) {
 	if err := c.Reconnect(context.Background(), "AABB"); err != nil || path != "POST /stream/AABB/reconnect" {
 		t.Fatalf("%q %v", path, err)
 	}
+	if err := c.Stop(context.Background(), "AABB"); err != nil || path != "POST /stream/AABB/stop" {
+		t.Fatalf("%q %v", path, err)
+	}
 	status = http.StatusBadRequest
 	if err := c.Reconnect(context.Background(), "AABB"); err == nil {
 		t.Fatal("no error for a 400")

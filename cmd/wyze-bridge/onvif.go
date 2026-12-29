@@ -239,14 +239,17 @@ func onvifRTSPCreds(cfg *config.Config, onvifUser, onvifPass string) (string, st
 }
 
 // onvifAudio is the sound that ONVIF announces for a camera. Until the first
-// connection shows the codec, it is G.711 at 8 kHz. gwell-proxy has no sound.
+// connection shows the codec, it is AAC for a Gwell camera and G.711 for others.
 func onvifAudio(c *camera.Camera) onvif.Audio {
-	if !c.GetAudioOn() || c.UsesGwell() {
+	if !c.GetAudioOn() {
 		return onvif.Audio{}
 	}
 	codec, known := c.AudioCodec()
 	if !known {
 		codec = "PCMU/8000/1"
+		if c.UsesGwell() {
+			codec = "MPEG4-GENERIC/16000"
+		}
 	}
 	return onvif.ParseAudio(codec)
 }

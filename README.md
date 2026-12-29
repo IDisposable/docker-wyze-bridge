@@ -419,7 +419,7 @@ bridge saves a change at once and does not restart:
 |---|---|---|
 | Play by itself | All cameras | `AUTO_WAKE_<CAM>` |
 | Scheduled snapshots | All cameras, when `SNAPSHOT_INTERVAL` is set | A name in `SNAPSHOT_CAMERAS`, but for one camera |
-| Audio | TUTK and Lake cameras | `AUDIO_<CAM>` |
+| Audio | All cameras but the WebRTC ones | `AUDIO_<CAM>` |
 | Record all the time | All cameras | `RECORD_<CAM>` |
 | Substream (off, SD, H.264) | All cameras. No SD for Gwell P2P cameras and the V1 | `SUBSTREAM_<CAM>`, `SUBSTREAM_CODEC_<CAM>` |
 | A camera for each lens | Cam Pan Duo, Video Doorbell Duo | `SPLIT_LENSES_<CAM>` |
@@ -1071,10 +1071,10 @@ v3 and `no` for the other models. It applies to the WebUI arrows, the
 MQTT words `left`, `right`, `up` and `down`, and ONVIF. Positions in
 degrees (`ptz_position`, `goto`, the cruise points) stay the camera's own.
 
-With audio off, a TUTK or Lake camera's stream has no audio track and no
-intercom. The audio switch (WebUI, MQTT) restarts a streaming TUTK or
-Lake camera's stream. The bridge saves the choice, and it wins over
-`AUDIO_<CAM>` and `AUDIO`.
+With audio off, the stream of a TUTK, Gwell or Lake camera has no audio track,
+and a TUTK or Lake camera has no intercom. The audio switch (WebUI, MQTT)
+restarts the camera's stream if it runs. The bridge saves the choice, and it
+wins over `AUDIO_<CAM>` and `AUDIO`.
 
 Quality can also be set per camera at runtime: the **Video quality**
 table on the Settings page, the HD / SD buttons on a camera's page,

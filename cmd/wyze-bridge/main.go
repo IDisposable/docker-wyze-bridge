@@ -614,7 +614,6 @@ func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, 
 	if cfg.GwellEnabled {
 		gwellCtl := gwellctl.New(cfg.GwellProxyPort(), apiClient.GetWaypoints)
 		mqttClient.SetGwellControl(gwellCtl)
-		camMgr.SetGwellReconnect(gwellCtl.Reconnect)
 	}
 	camMgr.OnPowerChange(func(cam *camera.Camera, power string) {
 		if mqttClient.IsConnected() {
@@ -798,6 +797,11 @@ func wireCameraStateChanges(ctx context.Context, cfg *config.Config, camMgr *cam
 			safe.Go("mqtt health", func() { mqttClient.PublishCameraHealth(cam) })
 		}
 	})
+	if cfg.GwellEnabled {
+		gwellCtl := gwellctl.New(cfg.GwellProxyPort(), apiClient.GetWaypoints)
+		camMgr.SetGwellReconnect(gwellCtl.Reconnect)
+		camMgr.SetGwellStop(gwellCtl.Stop)
+	}
 	// A stream was replaced (gone silent, quality changed); players still
 	// on the old one have to reconnect to reach it.
 	camMgr.OnStreamRestart(func(cam *camera.Camera, reason string) {

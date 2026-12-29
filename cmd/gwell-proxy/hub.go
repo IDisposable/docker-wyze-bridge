@@ -17,7 +17,7 @@ import (
 var loopPanicDelay = 5 * time.Second
 
 // sessionLoop runs a camera's P2P sessions until stop closes. Each P2P
-// session writes its H.264 bytes to a new writer from newSink. A value
+// session writes its media bytes to a new writer from newSink. A value
 // on wake ends the wait before the next session.
 type sessionLoop func(cameraID string, newSink func() io.Writer, stop, wake <-chan struct{})
 
@@ -28,7 +28,6 @@ type hub struct {
 	id     string
 	loop   sessionLoop
 	linger time.Duration
-	fps    int
 	now    func() time.Time
 	stats  *camStats
 	wake   chan struct{}
@@ -39,6 +38,7 @@ type hub struct {
 	done    chan struct{} // closes when the last loop returned
 	gen     int           // counts linger timers; a stale one does nothing
 	timer   *time.Timer
+	ending  bool // the camera was stopped: no linger after the last reader
 }
 
 // reader is one HTTP response. frames has a backlog; a reader that
@@ -48,14 +48,14 @@ type reader struct {
 	needKey bool // guarded by hub.mu
 }
 
-const readerBacklog = 90
+// readerBacklog is about 4 s of video and sound.
+const readerBacklog = 150
 
-func newHub(id string, loop sessionLoop, linger time.Duration, fps int) *hub {
+func newHub(id string, loop sessionLoop, linger time.Duration) *hub {
 	return &hub{
 		id:      id,
 		loop:    loop,
 		linger:  linger,
-		fps:     fps,
 		now:     time.Now,
 		stats:   statsFor(id),
 		wake:    make(chan struct{}),
@@ -78,6 +78,7 @@ func (h *hub) attach() *reader {
 	defer h.mu.Unlock()
 	r := &reader{frames: make(chan frame, readerBacklog), needKey: true}
 	h.readers[r] = struct{}{}
+	h.ending = false
 	h.gen++
 	if h.timer != nil {
 		h.timer.Stop()
@@ -89,12 +90,17 @@ func (h *hub) attach() *reader {
 	return r
 }
 
-// detach removes a reader. The last one starts the linger timer.
+// detach removes a reader. The last one starts the linger timer, or ends the
+// session of a stopped camera.
 func (h *hub) detach(r *reader) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	delete(h.readers, r)
 	if len(h.readers) > 0 || h.stop == nil {
+		return
+	}
+	if h.ending {
+		h.endLocked()
 		return
 	}
 	h.gen++
@@ -112,6 +118,25 @@ func (h *hub) expire(gen int) {
 		return
 	}
 	log.Printf("[%s] no reader for %s, stopping the session", h.id, h.linger)
+	h.stopLocked()
+}
+
+// end stops the session with no linger, as soon as the last reader leaves.
+func (h *hub) end() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.ending = true
+	if len(h.readers) == 0 && h.stop != nil {
+		h.endLocked()
+	}
+}
+
+func (h *hub) endLocked() {
+	if h.timer != nil {
+		h.timer.Stop()
+		h.timer = nil
+	}
+	log.Printf("[%s] camera stopped, stopping the session", h.id)
 	h.stopLocked()
 }
 
@@ -137,12 +162,8 @@ func (h *hub) startLocked() {
 	prev, done := h.done, make(chan struct{})
 	h.stop, h.done = stop, done
 	h.stats.setActive(h.now())
-	// One clock for all P2P sessions of this loop, so a reader that
-	// stays across a reconnect sees steady timestamps.
-	clock := newPacer(h.fps)
-	newSink := func() io.Writer {
-		return newNALEscaper(newAUBuilder(clock, h.now, h.publish))
-	}
+	clock := newMediaClock(h.now)
+	newSink := func() io.Writer { return newSessionWriter(h.id, clock, h.publish) }
 	safe.Go(safe.Name{h.id, "hub"}, func() {
 		defer close(done)
 		if prev != nil {
@@ -195,7 +216,6 @@ type proxy struct {
 	loop          sessionLoop
 	linger        time.Duration
 	readerTimeout time.Duration
-	fps           int
 	// ctl serves /control when set, and ptz the moves.
 	ctl *controlBroker
 	ptz *ptzControl
@@ -208,7 +228,7 @@ type cameraLister interface {
 	GetCameraList() ([]string, error)
 }
 
-// tableEvery is how often a waiting reader gets PAT and PMT again:
+// tableEvery is how often a waiting reader gets the tables again:
 // go2rtc ends a read that gets no bytes for 5 s.
 const tableEvery = 500 * time.Millisecond
 
@@ -221,6 +241,7 @@ func (p *proxy) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /stream/{cam}", p.serveStream)
 	mux.HandleFunc("POST /stream/{cam}/reconnect", p.reconnect)
+	mux.HandleFunc("POST /stream/{cam}/stop", p.stop)
 	if p.ctl != nil {
 		p.controlRoutes(mux)
 	}
@@ -232,7 +253,7 @@ func (p *proxy) hub(id string) *hub {
 	defer p.mu.Unlock()
 	h, ok := p.hubs[id]
 	if !ok {
-		h = newHub(id, p.loop, p.linger, p.fps)
+		h = newHub(id, p.loop, p.linger)
 		p.hubs[id] = h
 	}
 	return h
@@ -266,9 +287,20 @@ func (p *proxy) known(id string) (bool, error) {
 	return false, nil
 }
 
-// reconnect serves POST /stream/<cameraID>/reconnect. A camera that has
-// no hub waits for nothing, so that is no error.
+// reconnect serves POST /stream/<cameraID>/reconnect.
 func (p *proxy) reconnect(w http.ResponseWriter, r *http.Request) {
+	p.tell(w, r, (*hub).reconnect)
+}
+
+// stop serves POST /stream/<cameraID>/stop. go2rtc closes the readers itself
+// when the bridge deletes the stream.
+func (p *proxy) stop(w http.ResponseWriter, r *http.Request) {
+	p.tell(w, r, (*hub).end)
+}
+
+// tell calls do on the hub of a request. A camera that has no hub has no
+// session, so that is no error.
+func (p *proxy) tell(w http.ResponseWriter, r *http.Request, do func(*hub)) {
 	id := strings.ToUpper(r.PathValue("cam"))
 	if !cameraIDPattern.MatchString(id) {
 		http.Error(w, "bad camera id", http.StatusBadRequest)
@@ -278,11 +310,14 @@ func (p *proxy) reconnect(w http.ResponseWriter, r *http.Request) {
 	h := p.hubs[id]
 	p.mu.Unlock()
 	if h != nil {
-		h.reconnect()
+		do(h)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// serveStream serves GET /stream/<cameraID>. The PMT comes with the first key
+// frame, because go2rtc reads the list of streams only once and the camera says
+// at the start of a session if it has sound. ?audio=false leaves the sound out.
 func (p *proxy) serveStream(w http.ResponseWriter, r *http.Request) {
 	id := strings.ToUpper(r.PathValue("cam"))
 	if !cameraIDPattern.MatchString(id) {
@@ -318,9 +353,12 @@ func (p *proxy) serveStream(w http.ResponseWriter, r *http.Request) {
 		}
 		return rc.Flush() == nil
 	}
-	if !send(mux.WriteTables) {
+	tables := mux.WritePAT
+	if !send(tables) {
 		return
 	}
+	wantAudio := r.URL.Query().Get("audio") != "false"
+	started := false
 
 	tick := time.NewTicker(tableEvery)
 	defer tick.Stop()
@@ -330,13 +368,22 @@ func (p *proxy) serveStream(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		case f := <-rd.frames:
+			if f.audio {
+				if mux.audio && !send(func() error { return mux.WriteAudio(f.data, f.pts) }) {
+					return
+				}
+				continue
+			}
+			if !started {
+				started, tables, mux.audio = true, mux.WriteTables, wantAudio && f.sound
+			}
 			ok := send(func() error {
 				if f.key {
 					if err := mux.WriteTables(); err != nil {
 						return err
 					}
 				}
-				return mux.WriteFrame(f.au, f.pts, f.key)
+				return mux.WriteFrame(f.data, f.pts, f.key)
 			})
 			if !ok {
 				return
@@ -348,7 +395,7 @@ func (p *proxy) serveStream(w http.ResponseWriter, r *http.Request) {
 				log.Printf("[%s] no video for %s, ending reader %s", id, p.readerTimeout, r.RemoteAddr)
 				return
 			}
-			if idle >= tableEvery && !send(mux.WriteTables) {
+			if idle >= tableEvery && !send(tables) {
 				return
 			}
 		}

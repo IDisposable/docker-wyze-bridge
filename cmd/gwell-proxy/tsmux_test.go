@@ -66,8 +66,11 @@ func TestCRC32MPEG2(t *testing.T) {
 	if got := crc32MPEG2(patSection()); got != 0 {
 		t.Errorf("PAT crc residue = %#x", got)
 	}
-	if got := crc32MPEG2(pmtSection()); got != 0 {
-		t.Errorf("PMT crc residue = %#x", got)
+	for _, audio := range []bool{false, true} {
+		s := pmtSection(audio)
+		if got := crc32MPEG2(s); got != 0 || int(s[2]) != len(s)-3 {
+			t.Errorf("PMT with audio %v: crc residue %#x, length %d of %d bytes", audio, got, s[2], len(s))
+		}
 	}
 }
 
@@ -139,7 +142,7 @@ func TestWriteFrame(t *testing.T) {
 			}
 			pes = append(pes, p.payload...)
 		}
-		if !bytes.Equal(pes[:4], []byte{0, 0, 1, tsStreamID}) {
+		if !bytes.Equal(pes[:4], []byte{0, 0, 1, tsVideoID}) {
 			t.Fatalf("size %d: PES start %x", size, pes[:4])
 		}
 		length := int(pes[4])<<8 | int(pes[5])
@@ -167,5 +170,32 @@ func TestWriteFrameNoKey(t *testing.T) {
 	pk := parseTS(t, buf.Bytes())
 	if pk[0].af[0]&0x40 != 0 {
 		t.Error("random_access_indicator set on a non-key frame")
+	}
+}
+
+func TestWriteAudio(t *testing.T) {
+	var buf bytes.Buffer
+	m := newTSMuxer(&buf)
+	m.audio = true
+	_ = m.WriteTables()
+	pmt := parseTS(t, buf.Bytes())[1].payload[1:]
+	if pmt[17] != tsStreamAAC || uint16(pmt[18]&0x1f)<<8|uint16(pmt[19]) != tsPIDAudio {
+		t.Fatalf("PMT audio entry %x", pmt[17:22])
+	}
+
+	buf.Reset()
+	adts := adtsFrame(170)
+	if err := m.WriteAudio(adts, 5760); err != nil {
+		t.Fatal(err)
+	}
+	var pes []byte
+	for i, p := range parseTS(t, buf.Bytes()) {
+		if p.pid != tsPIDAudio || p.start != (i == 0) || len(p.af) > 0 && p.af[0] != 0 {
+			t.Fatalf("packet %d: %+v", i, p)
+		}
+		pes = append(pes, p.payload...)
+	}
+	if !bytes.Equal(pes[:4], []byte{0, 0, 1, tsAudioID}) || readTimestamp(pes[9:14]) != 5760 || !bytes.Equal(pes[14:], adts) {
+		t.Errorf("PES %x", pes)
 	}
 }

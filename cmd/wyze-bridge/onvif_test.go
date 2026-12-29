@@ -24,8 +24,8 @@ func TestONVIFCamerasLenses(t *testing.T) {
 			t.Errorf("%s: MAC %s is in use", c.Name, c.MAC)
 		}
 		macs[c.MAC] = true
-		if c.Audio != (onvif.Audio{}) {
-			t.Errorf("%s: gwell-proxy has no sound, got %+v", c.Name, c.Audio)
+		if c.Audio != onvif.ParseAudio("MPEG4-GENERIC/16000") {
+			t.Errorf("%s: audio %+v", c.Name, c.Audio)
 		}
 		names[c.Name] = c.Nickname + "/" + c.PTZName
 	}

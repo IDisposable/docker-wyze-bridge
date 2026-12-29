@@ -4,39 +4,52 @@ import (
 	"io"
 )
 
-// MPEG-TS layout for one H.264 program (ISO/IEC 13818-1).
+// MPEG-TS layout for one program with H.264 and optional AAC (ISO/IEC 13818-1).
 const (
 	tsPacketSize = 188
 	tsPIDPAT     = 0x0000
 	tsPIDPMT     = 0x1000
 	tsPIDVideo   = 0x0100
+	tsPIDAudio   = 0x0101
 	tsProgram    = 1
 	tsStreamH264 = 0x1b
-	tsStreamID   = 0xe0 // PES stream_id of the first video stream
+	tsStreamAAC  = 0x0f // AAC with ADTS headers
+	tsVideoID    = 0xe0 // PES stream_id of the first video stream
+	tsAudioID    = 0xc0 // and of the first audio stream
 
 	// tsPCRLead is how far the PTS runs ahead of the PCR, in 90 kHz
 	// ticks: the decoder buffer delay a demuxer expects.
 	tsPCRLead = 9000
 )
 
-// tsMuxer writes H.264 access units as an MPEG-TS stream. Each call
+// tsMuxer writes H.264 access units and AAC frames as an MPEG-TS stream. Each call
 // writes whole 188-byte packets in one Write. One muxer per output:
 // the continuity counters belong to the stream.
 type tsMuxer struct {
-	w   io.Writer
-	cc  map[uint16]byte
-	buf []byte
+	w     io.Writer
+	audio bool // the PMT has an audio stream
+	cc    map[uint16]byte
+	buf   []byte
 }
 
 func newTSMuxer(w io.Writer) *tsMuxer {
 	return &tsMuxer{w: w, cc: map[uint16]byte{}}
 }
 
+// WritePAT writes the PAT alone. A reader that has no PMT yet still waits for
+// one, so this keeps it connected until the streams are known.
+func (m *tsMuxer) WritePAT() error {
+	m.buf = m.buf[:0]
+	m.appendSection(tsPIDPAT, patSection())
+	_, err := m.w.Write(m.buf)
+	return err
+}
+
 // WriteTables writes the PAT and the PMT.
 func (m *tsMuxer) WriteTables() error {
 	m.buf = m.buf[:0]
 	m.appendSection(tsPIDPAT, patSection())
-	m.appendSection(tsPIDPMT, pmtSection())
+	m.appendSection(tsPIDPMT, pmtSection(m.audio))
 	_, err := m.w.Write(m.buf)
 	return err
 }
@@ -44,19 +57,23 @@ func (m *tsMuxer) WriteTables() error {
 // WriteFrame writes one access unit (Annex B) as one PES packet with
 // pts (90 kHz). A key frame also sets random_access_indicator.
 func (m *tsMuxer) WriteFrame(au []byte, pts int64, key bool) error {
-	pes := appendPESHeader(make([]byte, 0, 14+len(au)), pts, len(au))
-	pes = append(pes, au...)
+	return m.writePES(tsPIDVideo, tsVideoID, adaptationPCR(pts-tsPCRLead, key), pts, au)
+}
+
+// WriteAudio writes one ADTS frame as one PES packet with pts (90 kHz).
+func (m *tsMuxer) WriteAudio(adts []byte, pts int64) error {
+	return m.writePES(tsPIDAudio, tsAudioID, nil, pts, adts)
+}
+
+// writePES writes data as one PES packet. af goes in its first TS packet.
+func (m *tsMuxer) writePES(pid uint16, streamID byte, af []byte, pts int64, data []byte) error {
+	pes := appendPESHeader(make([]byte, 0, 14+len(data)), streamID, pts, len(data))
+	pes = append(pes, data...)
 
 	m.buf = m.buf[:0]
-	first := true
-	for len(pes) > 0 {
-		var af []byte
-		if first {
-			af = adaptationPCR(pts-tsPCRLead, key)
-		}
-		n := m.appendPacket(tsPIDVideo, first, af, pes)
-		pes = pes[n:]
-		first = false
+	for first := true; len(pes) > 0; first = false {
+		n := m.appendPacket(pid, first, af, pes)
+		pes, af = pes[n:], nil
 	}
 	_, err := m.w.Write(m.buf)
 	return err
@@ -136,10 +153,10 @@ func patSection() []byte {
 	return appendCRC(s)
 }
 
-func pmtSection() []byte {
+func pmtSection(audio bool) []byte {
 	s := []byte{
 		0x02,       // table_id: PMT
-		0xb0, 0x12, // section_syntax_indicator, section_length 18
+		0xb0, 0x12, // section_syntax_indicator, section_length 18 without audio
 		byte(tsProgram >> 8), byte(tsProgram),
 		0xc1,       // version 0, current_next_indicator
 		0x00, 0x00, // section_number, last_section_number
@@ -149,18 +166,22 @@ func pmtSection() []byte {
 		0xe0 | byte(tsPIDVideo>>8), byte(tsPIDVideo & 0xff),
 		0xf0, 0x00, // ES_info_length 0
 	}
+	if audio {
+		s = append(s, tsStreamAAC, 0xe0|byte(tsPIDAudio>>8), byte(tsPIDAudio&0xff), 0xf0, 0x00)
+		s[2] += 5
+	}
 	return appendCRC(s)
 }
 
-// appendPESHeader appends a video PES header with a PTS. The length
+// appendPESHeader appends a PES header with a PTS. The length
 // field is 0 (unbounded) when the packet is too large for 16 bits.
-func appendPESHeader(b []byte, pts int64, payload int) []byte {
+func appendPESHeader(b []byte, streamID byte, pts int64, payload int) []byte {
 	const optional = 3 + 5 // flags, header length, PTS
 	length := optional + payload
 	if length > 0xffff {
 		length = 0
 	}
-	b = append(b, 0x00, 0x00, 0x01, tsStreamID, byte(length>>8), byte(length))
+	b = append(b, 0x00, 0x00, 0x01, streamID, byte(length>>8), byte(length))
 	b = append(b,
 		0x84, // marker '10', data_alignment_indicator
 		0x80, // PTS only

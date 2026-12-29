@@ -211,7 +211,8 @@ A recording, an NVR or a Home Assistant card that opens the stream always wakes 
 It has an effect on the WebUI arrows, the MQTT words `left`, `right`, `up` and `down`, and ONVIF.
 MQTT positions in degrees stay the camera's own.
 
-With **audio: false**, a TUTK or Lake camera's stream has no audio track and no intercom.
+With **audio: false**, the stream of a TUTK, Gwell or Lake camera has no audio track, and a TUTK or Lake camera has no
+intercom.
 
 Camera names are matched case-insensitively; spaces become underscores.
 Only letters, digits, and underscores are preserved — cameras with other punctuation in their Wyze-account names can't

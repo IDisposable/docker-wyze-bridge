@@ -29,7 +29,7 @@ const edgeAddon = "wyze_bridge_edge"
 var notInAddon = map[string]string{
 	"BRIDGE_PORT":      "ingress_port and watchdog in config.yaml fix it at 5080",
 	"GWELL_BINARY":     "the image sets the binary path",
-	"GWELL_DUMP_DIR":   "developer capture of raw H.264",
+	"GWELL_DUMP_DIR":   "developer capture of the media packets",
 	"SUPERVISOR_TOKEN": "the supervisor sets it",
 }
 

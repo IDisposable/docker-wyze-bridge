@@ -97,6 +97,7 @@ type Manager struct {
 	onStreamError   func(cam *Camera, msg string)
 	onStreamRestart func(cam *Camera, reason string)
 	gwellReconnect  func(ctx context.Context, mac string) error
+	gwellStop       func(ctx context.Context, mac string) error
 	ptzInverter     *wyzectl.Inverter
 }
 
@@ -424,7 +425,7 @@ func (m *Manager) streamSourceFor(cam *Camera) (url, protocol string) {
 	case "tutk", "rtsp":
 		url = withLinger(url, m.cfg.StreamLinger)
 	case "gwell":
-		url = m.gwellSource(cam.GetInfo().MAC)
+		url = m.gwellSource(cam.GetInfo().MAC, cam.GetAudioOn())
 	}
 	return url, protocol
 }
@@ -448,8 +449,12 @@ func (m *Manager) lakeSource(name string) string {
 
 // gwellSource is the go2rtc source of a Gwell P2P camera: gwell-proxy's
 // MPEG-TS stream.
-func (m *Manager) gwellSource(mac string) string {
-	return fmt.Sprintf("http://127.0.0.1:%d/stream/%s", m.cfg.GwellProxyPort(), neturl.PathEscape(mac))
+func (m *Manager) gwellSource(mac string, audio bool) string {
+	src := fmt.Sprintf("http://127.0.0.1:%d/stream/%s", m.cfg.GwellProxyPort(), neturl.PathEscape(mac))
+	if !audio {
+		src += "?audio=false"
+	}
+	return src
 }
 
 // webrtcProfile is the profile go2rtc asks cam for: WEBRTC_PROFILE, else
@@ -704,6 +709,12 @@ func (m *Manager) reconnectErrored(ctx context.Context) {
 // between two connects of the camera with this MAC.
 func (m *Manager) SetGwellReconnect(fn func(ctx context.Context, mac string) error) {
 	m.gwellReconnect = fn
+}
+
+// SetGwellStop attaches the call that ends the P2P session of the camera with
+// this MAC. Without it gwell-proxy lingers.
+func (m *Manager) SetGwellStop(fn func(ctx context.Context, mac string) error) {
+	m.gwellStop = fn
 }
 
 // RestartStream forces a camera reconnect now: it starts every retry

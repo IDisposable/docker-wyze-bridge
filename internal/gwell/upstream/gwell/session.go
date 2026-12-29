@@ -116,7 +116,7 @@ type SessionConfig struct {
 	CameraLanIP string       // camera's LAN IP for direct connection
 	DeviceName  string       // target device name filter
 	Discovery   bool         // list devices only; no target device is required
-	H264Writer  io.Writer    // receives decoded H.264 data (optional)
+	MediaWriter io.Writer    // receives the decrypted media stream (optional)
 	Devices     []DeviceInfo // pre-populated device list (skips initInfo if set)
 
 	// StallTimeout ends the stream loop with ErrStreamStalled when no
@@ -257,7 +257,7 @@ func DiscoverDevices(token *AccessToken) (*DiscoveryResult, error) {
 	}, nil
 }
 
-// SetStreamCallback is kept for compatibility but H264Writer is preferred.
+// SetStreamCallback is kept for compatibility but MediaWriter is preferred.
 func (s *Session) SetStreamCallback(cb func(data []byte, mediaType string)) {}
 
 // Close terminates the session.
@@ -1908,9 +1908,9 @@ func (s *Session) drainKCPRecv() {
 		s.streamDataBytes += len(data)
 		s.lastMediaAt = time.Now()
 		if len(data) > 0 {
-			h264 := DecryptMTPPayload(data, s.mtpRC5Ctx, "DATA")
-			if h264 != nil && s.cfg.H264Writer != nil {
-				s.cfg.H264Writer.Write(h264)
+			media := DecryptMTPPayload(data, s.mtpRC5Ctx, "DATA")
+			if media != nil && s.cfg.MediaWriter != nil {
+				s.cfg.MediaWriter.Write(media)
 			}
 		}
 	}

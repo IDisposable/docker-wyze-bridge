@@ -1,5 +1,5 @@
 // Package gwellctl is the bridge's client for gwell-proxy's control
-// API (/control/<cameraID>/... and /stream/<cameraID>/reconnect).
+// API (/control/<cameraID>/... and the POSTs of /stream/<cameraID>/).
 // gwell-proxy sends a setting over a
 // short Gwell control session and replies when a read from the camera
 // shows the new value.
@@ -50,10 +50,20 @@ func lensMode(m wyzectl.NightVisionMode) (string, error) {
 // Reconnect ends gwell-proxy's wait before it connects to camera mac
 // again. It does nothing when the camera streams or has no viewer.
 func (c *Client) Reconnect(ctx context.Context, mac string) error {
+	return c.stream(ctx, mac, "reconnect")
+}
+
+// Stop ends the P2P session of camera mac when its last viewer leaves, with no
+// linger.
+func (c *Client) Stop(ctx context.Context, mac string) error {
+	return c.stream(ctx, mac, "stop")
+}
+
+func (c *Client) stream(ctx context.Context, mac, op string) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		c.base+"/stream/"+url.PathEscape(mac)+"/reconnect", nil)
+		c.base+"/stream/"+url.PathEscape(mac)+"/"+op, nil)
 	if err != nil {
 		return err
 	}
@@ -63,7 +73,7 @@ func (c *Client) Reconnect(ctx context.Context, mac string) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusNoContent {
-		return fmt.Errorf("gwellctl: reconnect %s: %d", mac, resp.StatusCode)
+		return fmt.Errorf("gwellctl: %s %s: %d", op, mac, resp.StatusCode)
 	}
 	return nil
 }

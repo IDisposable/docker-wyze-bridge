@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"net/http"
@@ -29,6 +30,7 @@ func (c *fakeCamera) loop(_ string, newSink func() io.Writer, stop, _ <-chan str
 	c.running.Add(1)
 	defer c.running.Add(-1)
 	w := newSink()
+	_, _ = w.Write(infoPacket(mediaAudioAAC))
 	select {
 	case <-stop:
 		return
@@ -42,10 +44,11 @@ func (c *fakeCamera) loop(_ string, newSink func() io.Writer, stop, _ <-chan str
 			return
 		case <-t.C:
 		}
+		us := uint64(i+1) * 20000
 		if i%10 == 0 {
-			_, _ = w.Write(annexB(tSPS, tPPS, tIDR))
+			_, _ = w.Write(mediaPacket(us, annexB(tSPS, tPPS, tIDR), us, adtsFrame(100)))
 		} else {
-			_, _ = w.Write(annexB(tP))
+			_, _ = w.Write(mediaPacket(us, annexB(tP), 0))
 		}
 	}
 }
@@ -56,7 +59,6 @@ func newTestProxy(cam *fakeCamera, linger time.Duration) (*proxy, *httptest.Serv
 		loop:          cam.loop,
 		linger:        linger,
 		readerTimeout: time.Minute,
-		fps:           15,
 		hubs:          map[string]*hub{},
 	}
 	return p, httptest.NewServer(p.routes())
@@ -205,7 +207,7 @@ func TestServeStream_UnknownCamera(t *testing.T) {
 }
 
 func TestHubPublish_SlowReaderSkipsToKey(t *testing.T) {
-	h := newHub("SLOW", func(string, func() io.Writer, <-chan struct{}, <-chan struct{}) {}, time.Second, 15)
+	h := newHub("SLOW", func(string, func() io.Writer, <-chan struct{}, <-chan struct{}) {}, time.Second)
 	r := &reader{frames: make(chan frame, 2), needKey: true}
 	h.readers[r] = struct{}{}
 
@@ -229,6 +231,97 @@ func TestHubPublish_SlowReaderSkipsToKey(t *testing.T) {
 	}
 }
 
+// streamTypes reads the PMT entries and counts the audio PES packets up to the
+// nth key frame.
+func streamTypes(t *testing.T, r io.Reader, keys int) (types []byte, audio int) {
+	t.Helper()
+	buf := make([]byte, tsPacketSize)
+	for range 10000 {
+		if _, err := io.ReadFull(r, buf); err != nil {
+			t.Fatalf("read: %v", err)
+		}
+		pk := parseTS(t, buf)[0]
+		switch {
+		case pk.pid == tsPIDPMT:
+			section := pk.payload[1:]
+			types = nil
+			for e := section[12 : int(section[2])+3-4]; len(e) > 0; e = e[5:] {
+				types = append(types, e[0])
+			}
+		case pk.pid == tsPIDAudio && pk.start:
+			audio++
+		case pk.pid == tsPIDVideo && pk.start:
+			if types == nil {
+				t.Fatal("video before the PMT")
+			}
+			if pk.af[0]&0x40 != 0 {
+				if keys--; keys == 0 {
+					return types, audio
+				}
+			}
+		}
+	}
+	t.Fatal("no key frame")
+	return nil, 0
+}
+
+func TestServeStream_Sound(t *testing.T) {
+	p, srv := newTestProxy(&fakeCamera{}, time.Second)
+	defer srv.Close()
+	defer p.shutdown()
+	for query, want := range map[string][]byte{"": {tsStreamH264, tsStreamAAC}, "?audio=false": {tsStreamH264}} {
+		res := openStream(t, t.Context(), srv.URL+"/stream/AABBCCDDEEFF"+query)
+		types, audio := streamTypes(t, res.Body, 3)
+		res.Body.Close()
+		if !bytes.Equal(types, want) || (audio > 0) != (len(want) == 2) {
+			t.Errorf("%q: streams %x, want %x; %d audio frames", query, types, want, audio)
+		}
+	}
+}
+
+// A stop ends the session when the last reader leaves, and a new reader
+// after that lingers again.
+func TestServeStream_Stop(t *testing.T) {
+	cam := &fakeCamera{}
+	p, srv := newTestProxy(cam, time.Hour)
+	defer srv.Close()
+	defer p.shutdown()
+	url := srv.URL + "/stream/AABBCCDDEEFF"
+	stop := func() {
+		t.Helper()
+		res, err := http.Post(url+"/stop", "", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != http.StatusNoContent {
+			t.Fatalf("stop: %d", res.StatusCode)
+		}
+	}
+	idle := func() bool { return cam.running.Load() == 0 }
+
+	stop() // no hub yet
+	res := openStream(t, t.Context(), url)
+	readUntilKey(t, res.Body, 1000)
+	stop()
+	readUntilKey(t, res.Body, 1000)
+	if idle() {
+		t.Error("session stopped with a reader")
+	}
+	res.Body.Close()
+	waitFor(t, "the session to stop", idle)
+
+	res = openStream(t, t.Context(), url)
+	readUntilKey(t, res.Body, 1000)
+	res.Body.Close()
+	time.Sleep(100 * time.Millisecond)
+	if idle() {
+		t.Error("no linger after a new start")
+	}
+	stop()
+	waitFor(t, "the lingering session to stop", idle)
+}
+
 // POST reconnect ends the wait of a loop, and is no error for a camera
 // that has no loop.
 func TestReconnect(t *testing.T) {
@@ -241,7 +334,7 @@ func TestReconnect(t *testing.T) {
 			close(woken)
 			<-stop
 		}
-	}, time.Hour, 15)
+	}, time.Hour)
 	p.hubs[h.id] = h
 	h.attach()
 	defer h.shutdown()
@@ -285,7 +378,7 @@ func TestHub_SessionLoopPanicRunsAgain(t *testing.T) {
 		}
 		close(again)
 		<-stop
-	}, time.Hour, 15)
+	}, time.Hour)
 	h.attach()
 	select {
 	case <-again:

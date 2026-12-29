@@ -280,7 +280,7 @@ func TestSettingsWaitForVideo(t *testing.T) {
 	t.Cleanup(func() { videoGrace, videoWait = grace, wait })
 
 	o := &fakeOpener{conns: []*fakeConn{newFakeConn(2, 0)}}
-	h := newHub("SETTLE", nil, time.Second, 20)
+	h := newHub("SETTLE", nil, time.Second)
 	h.stats.setActive(time.Now())
 	t.Cleanup(func() { h.stats.setActive(time.Time{}) })
 	p := &proxy{ctl: newControlBroker(o.open), hubs: map[string]*hub{"SETTLE": h}}
