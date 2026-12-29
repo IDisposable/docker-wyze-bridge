@@ -145,9 +145,9 @@ property is set from the WebUI's camera controls
 | `{topic}/{cam}/wdr` | `on` / `off` | switch | `ME_WCO3`, `ME_DB1`, `HL_BC2`, `AN_RSCW`, `GW_OG2`, `GW_WBDC`: `camera` `wdr`. `GW_BE1`: a Gwell control session |
 | `{topic}/{cam}/motion_sensitivity` | 1 to 100 | number | `param_info` 23, 1 to 255 on the camera. Devicemgmt models: `sensitivity-motion` |
 | `{topic}/{cam}/sound_sensitivity` | 1 to 100 | number | `param_info` 24, 1 to 255 on the camera. `HL_PAN4`, `HL_BCP`, `ME_WCO3`, `GW_OG2`, `GW_WBDC`: from the devicemgmt service |
-| `{topic}/{cam}/warning_sound` | `on` / `off` | switch | The camera makes a sound at motion. The devicemgmt models but `AN_RSCW`, `GW_GC1B` and `GW_WC`: `motion-warning-switch`. `HL_CAM4`: `P1075` |
-| `{topic}/{cam}/warning_tone` | `voice` / `tone` | select | The same models but `GW_DUO` and `GW_DBD`: `motion-warning-sound`, `0` or `1`. `HL_CAM4`: `P1076`, the same numbers |
-| `{topic}/{cam}/warning_interval` | `10` / `30` / `60` seconds, or `once` | select | The shortest time between two sounds, on the models with `warning_tone`: `motion-warning-interval`, `0` to `3`. `HL_CAM4`: `P1077`, the same numbers |
+| `{topic}/{cam}/warning_sound` | `on` / `off` | switch | The camera makes a sound at motion. The devicemgmt models but `AN_RSCW`, `GW_GC1B` and `GW_WC`: `motion-warning-switch`. `HL_BC`, and `HL_CFL2` from firmware 4.53.6.0736, take the same property. `HL_CAM4`: `P1075` |
+| `{topic}/{cam}/warning_tone` | `voice` / `tone` | select | The same models but `GW_DUO` and `GW_DBD`: `motion-warning-sound`, `0` or `1`. `HL_BC`, and `HL_CFL2` from firmware 4.53.6.0736, take the same property. `HL_CAM4`: `P1076`, the same numbers |
+| `{topic}/{cam}/warning_interval` | `10` / `30` / `60` seconds, or `once` | select | The shortest time between two sounds, on the models with `warning_tone`: `motion-warning-interval`, `0` to `3`. `HL_BC`, and `HL_CFL2` from firmware 4.53.6.0736, take the same property. `HL_CAM4`: `P1077`, the same numbers |
 | `{topic}/{cam}/rotate` | `on` / `off` | switch | Devicemgmt models: `rotate-angle` |
 | `{topic}/{cam}/spotlight_brightness` | 1 to 100 | number | `HL_CAM4`: `P1067`, 0 to 255 in the cloud. `HL_CFL2`, `HL_BC`: K10788. Devicemgmt models: `brightness` |
 | `{topic}/{cam}/siren_light` | `on` / `off` | switch | The light flashes with the siren. K10788, or `flash-at-siren` / `flash-with-siren` |
@@ -211,7 +211,9 @@ A Lake pan camera and `GW_PANOG` have all but `cruise_points`, and `GW_DUO` only
 | `spotlight_brightness` | integer 1 to 100 | `HL_CFL2` and `HL_BC`: local K10790. `HL_CAM4`: cloud `P1067`, 0 to 255; a write also turns the light on |
 | `siren_light` | `on` / `off` | `HL_CFL2` and `HL_BC`: local K10790 |
 | `light_for` | integer 1 to 900 | Cloud, `AN_RSCW`, `HL_PAN4` and `ME_WCO3`: turn the spotlight on for this number of seconds |
-| `warning_sound`, `warning_tone`, `warning_interval`, `motion_light`, `motion_light_time`, `ambient_light`, `ambient_brightness`, `bulb`, `bulb_brightness`, `bulb_temperature`, `bulb_color`, `speaker_volume`, `power_saving` | as on the state topic | Cloud, devicemgmt models only. The first five also `HL_CAM4`, with `P1069`, `P1070` and `P1075` to `P1077` |
+| `warning_sound`, `warning_tone`, `warning_interval`, `motion_light`, `motion_light_time`, `ambient_light`, `ambient_brightness`, `bulb`, `bulb_brightness`, `bulb_temperature`, `bulb_color`, `speaker_volume`, `power_saving` | as on the state topic | Cloud, devicemgmt models only. The three `warning_` settings also `HL_BC` and `HL_CFL2`, and the first five `HL_CAM4`, with `P1069`, `P1070` and `P1075` to `P1077` |
+| `quick_reply` | `help` ("Can I help you?"), `coming` ("Be there shortly"), `package` ("Leave package at door"); `GW_DBD` also `recorded` ("You are currently being recorded") and `tone` | The doorbell says it. Cloud: `WYZEDB3`, `HL_DB2` and `ME_DB1`. `GW_DBD`, and `GW_BE1` from firmware 1.0.64: over the Gwell video session, so only while the stream runs. No state topic, and a retained message is ignored. Not tested |
+| `ring_chime` | integer 1 to 100, the volume | Cloud: the camera rings as a chime. `WYZE_CAKP2JFUS`, `HL_CAM4`, `HL_PAN3`, `HL_PAN4`, `HL_BCP`, `HL_CAM4B`, `ME_BTC`, `ME_DB1`, and each known `GW_` model but `GW_BE1`, `GW_DBD` and `GW_DUO`. No state topic, and a retained message is ignored. Not tested |
 
 `internal/camcmd` sends each setting. Local goes through the go2rtc
 fork's `/api/wyze/*` control endpoints and needs a TUTK camera with a
@@ -237,6 +239,8 @@ and motion detection as in wyzeapy and jfarmer08/wyze-api):
 | `motion_detection` | `toggle-management` `ge.motion_detect_recording` |
 | `power` `restart` | `iot-device` function `restart`. Not tested |
 | `light_for` | `spotlight` function `turn-on-for` with `secs`. Not tested |
+| `ring_chime` | `chime` function `ring` with `volume` and `ringtone` `"1"`, on each model of the set topic. Not tested |
+| `quick_reply` | `ME_DB1`: `doorbell` function `doorbell-quickreply` with `voice_id` 1 to 3. `WYZEDB3` and `HL_DB2` are not devicemgmt models: `run_action` `quick_response_message` with `message_id` 1 to 3. Not tested |
 | `night_vision` | `camera` property `night-shot`: `"auto"`, `"on"` or `"off"`. Not on a `GW_` model. Not tested |
 | `night_trigger` | `camera` property `night-shot-condition`: `"dusk"` or `"dark"`, on `HL_PAN4`, `HL_BCP` and `HL_CAM4B`. Not tested |
 | `irled` | `camera` property `infrared-mode`, a JSON boolean. Not on `LD_CFP` or a `GW_` model. Not tested |
@@ -361,7 +365,8 @@ Such a camera gets no entity for a setting that it has no command for.
 Each other setting of `camcmd.Controls` that the camera takes is a
 `switch` (`on` / `off`), a `select` or a `number`, with the property as the
 entity key and `entity_category: config`. The four `bulb` topics are one
-`light`. `light_for` has no entity.
+`light`. Each `quick_reply` of the doorbell is a `button`, with the entity key
+`quick_reply_<value>`. `light_for` and `ring_chime` have no entity.
 
 ### Pan-cam only (`IsPanCam`)
 

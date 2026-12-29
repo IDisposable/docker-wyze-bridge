@@ -89,6 +89,10 @@ type ModelSpec struct {
 	// LakeLight: the property that switches the light on the live Lake
 	// session, from firmware LakeLightFrom ("" is each firmware).
 	LakeLight, LakeLightFrom string
+	// QuickReplies: how many of quickReplies the doorbell has, from firmware
+	// QuickRepliesFrom ("" is each firmware).
+	QuickReplies     int
+	QuickRepliesFrom string
 	// Battery: the camera can run on a battery and reports its level.
 	Battery bool
 }
@@ -111,7 +115,7 @@ var modelRegistry = map[string]ModelSpec{
 	"HL_PAN4": {Name: "Pan v4", IsLake: true, IsPan: true, LakeLight: "spotlight::on", LakeLightFrom: "4.70.0.920"},
 	"HL_BCP":  {Name: "Bulb Cam Pan", IsLake: true, IsPan: true, LakeResolution: "2.5k", LakeSealed: true, LakeAudioUID: 3, LakeSiren: "0", LakeLight: "floodlight::on"},
 	"ME_WCO3": {Name: "Solar Cam Pan", IsLake: true, IsPan: true, LakeAudioUID: 3, LakeWakeup: true, Battery: true, LakeSiren: "2.0.0.1708", LakeLight: "spotlight::on", LakeLightFrom: "2.0.0.1160"},
-	"ME_DB1":  {Name: "Battery Video Doorbell", IsLake: true, LakeResolution: "hd", LakeCodec: "h264", LakeWakeup: true, Battery: true, LakeSiren: "1.0.0.1708"},
+	"ME_DB1":  {Name: "Battery Video Doorbell", IsLake: true, LakeResolution: "hd", LakeCodec: "h264", LakeWakeup: true, Battery: true, LakeSiren: "1.0.0.1708", QuickReplies: 3},
 	// Not tested on a camera.
 	"ME_BTC":   {Name: "Battery Cam Solar", IsLake: true, LakeSealed: true, LakeWakeup: true, Battery: true, LakeSiren: "0", LakeLight: "spotlight::on"},
 	"HL_CAM4B": {Name: "V4 Lite", IsLake: true, LakeSealed: true, LakeSiren: "0", LakeLight: "spotlight::on"},
@@ -121,19 +125,19 @@ var modelRegistry = map[string]ModelSpec{
 	// get_streams returns a mars-webcsrv URL. It sends 640x360 until a
 	// viewer asks for a higher profile; 2k gives 2304x1296.
 	"HL_BC":   {Name: "Bulb Cam", IsWebRTCStreamer: true, LocalLight: true, HDProfile: "2k"},
-	"WYZEDB3": {Name: "Doorbell"},
-	"HL_DB2":  {Name: "Doorbell V2"},
+	"WYZEDB3": {Name: "Doorbell", QuickReplies: 3},
+	"HL_DB2":  {Name: "Doorbell V2", QuickReplies: 3},
 	// Gwell cameras. ModelSpecFor gives a GW_ code with no row here the
 	// Gwell P2P route.
 	// Both routes work on GW_BE1 (FW 1.0.77). Gwell gives the full
 	// 1440x1440 picture and 16 kHz sound; WebRTC gives 1440x800, cut at the
 	// top and the bottom, and 8 kHz.
-	"GW_BE1":  {Name: "Doorbell Pro", IsGwell: true, IsGwellP2P: true, Battery: true, GwellLenses: 1, LensCurve: [2]float64{-0.7071, 0.5}},
+	"GW_BE1":  {Name: "Doorbell Pro", IsGwell: true, IsGwellP2P: true, Battery: true, GwellLenses: 1, LensCurve: [2]float64{-0.7071, 0.5}, QuickReplies: 3, QuickRepliesFrom: "1.0.64"},
 	"AN_RDB1": {Name: "Doorbell Pro 2", IsGwell: true, IsWebRTCStreamer: true},
 	// The Doorbell Duo connects over WebRTC but sends no media. Gwell gives
 	// the two lenses in one 1600x2280 picture: the street, then the doorstep,
 	// which is not as high.
-	"GW_DBD": {Name: "Doorbell Duo", IsGwell: true, IsGwellP2P: true, Battery: true, GwellLenses: 2, StackedLenses: 2, LensHeights: [2]int{1200, 1080}},
+	"GW_DBD": {Name: "Doorbell Duo", IsGwell: true, IsGwellP2P: true, Battery: true, GwellLenses: 2, StackedLenses: 2, LensHeights: [2]int{1200, 1080}, QuickReplies: 5},
 	// OG (FW 1.1.0.123) does not answer a WebRTC offer, and the cloud
 	// relay drops the session: LAN-direct only.
 	"GW_GC1":   {Name: "OG", IsGwell: true, IsGwellP2P: true, NoWebRTC: true, GwellLenses: 1},
@@ -513,6 +517,9 @@ func (c CameraInfo) HasGwellSetting(name string) bool {
 		return !doorbell
 	case "pan_cruise":
 		return c.IsPanCam()
+	case "quick_reply":
+		// It goes over the video session.
+		return !c.IsWebRTCStreamer() && len(c.QuickReplies()) > 0
 	case "motion_tracking", "pan_speed":
 		return c.Model == "GW_PANOG"
 	}

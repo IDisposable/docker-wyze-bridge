@@ -335,7 +335,9 @@ func (s *Server) handleAPICameraAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.recordCommand(name, body.Property+" = "+body.Value)
-		s.mirrorProperty(name, topic, published)
+		if !camcmd.Press(body.Property) {
+			s.mirrorProperty(name, topic, published)
+		}
 		writeJSON(w, map[string]any{"status": "ok", "property": body.Property, "value": published})
 
 	case action == "reboot" && r.Method == "POST":

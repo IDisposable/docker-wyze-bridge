@@ -79,6 +79,12 @@ func TestPathsHas(t *testing.T) {
 		{"GW_GC1", false, true, true, []string{"rotate", "motion_sensitivity", "record_sound"}, []string{"sound_detection", "fps"}},
 		{"GW_GC1", false, true, false, nil, []string{"rotate", "night_vision"}},
 		{"GW_BE1", false, true, false, []string{"notifications"}, []string{"night_vision", "bulb"}},
+		{"HL_BC", false, true, false, []string{"warning_sound", "warning_tone"}, []string{"ring_chime"}},
+		{"WYZEDB3", true, true, false, []string{"quick_reply"}, []string{"ring_chime"}},
+		{"WYZEDB3", true, false, false, nil, []string{"quick_reply"}},
+		{"ME_DB1", false, true, false, []string{"quick_reply", "ring_chime"}, nil},
+		{"GW_DBD", false, true, true, []string{"quick_reply"}, []string{"ring_chime"}},
+		{"GW_DBD", false, true, false, nil, []string{"quick_reply"}},
 	} {
 		p := Paths{Info: wyzeapi.CameraInfo{Model: c.model}, TUTK: c.tutk, Cloud: c.cloud, Gwell: c.gwel}
 		for _, name := range c.has {
@@ -90,6 +96,23 @@ func TestPathsHas(t *testing.T) {
 			if p.Has(name) {
 				t.Errorf("%s has %s", c.model, name)
 			}
+		}
+	}
+}
+
+func TestPressOptions(t *testing.T) {
+	i := slices.IndexFunc(Controls, func(c Control) bool { return c.Property == "quick_reply" })
+	for model, want := range map[string]int{"WYZEDB3": 3, "GW_DBD": 5, "HL_CAM4": 0} {
+		if got := (Paths{Info: wyzeapi.CameraInfo{Model: model}}).Options(Controls[i]); len(got) != want {
+			t.Errorf("%s has replies %v, want %d", model, got, want)
+		}
+	}
+	if len(Controls[i].Options) != 5 {
+		t.Error("Options changed the catalog")
+	}
+	for name, want := range map[string]bool{"quick_reply": true, "ring_chime": true, "siren": false, "nope": false} {
+		if Press(name) != want {
+			t.Errorf("Press(%s) is not %v", name, want)
 		}
 	}
 }

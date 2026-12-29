@@ -469,6 +469,32 @@ func (f *fakeGwell) SetSetting(_ context.Context, mac string, lenses int, name s
 	return f.fail
 }
 
+func (f *fakeGwell) QuickReply(_ context.Context, mac string, n int) error {
+	f.calls = append(f.calls, fmt.Sprintf("%s reply %d", mac, n))
+	return f.fail
+}
+
+func TestQuickReplyOverGwell(t *testing.T) {
+	g, cl := &fakeGwell{}, &fakeCloud{}
+	s := &Sender{Gwell: g, Cloud: cl, Log: zerolog.Nop()}
+	pro := Target{Name: "pro", Info: wyzeapi.CameraInfo{Model: "GW_BE1", MAC: "AABB", FWVersion: "1.0.77"}}
+	duo := Target{Name: "duo", Info: wyzeapi.CameraInfo{Model: "GW_DBD", MAC: "CCDD"}}
+	for _, tt := range []struct {
+		to    Target
+		reply string
+	}{{pro, "help"}, {duo, "Tone"}} {
+		if _, err := send(t, s, tt.to, "quick_reply", tt.reply); err != nil {
+			t.Errorf("%s %s: %v", tt.to.Name, tt.reply, err)
+		}
+	}
+	if _, err := send(t, s, pro, "quick_reply", "tone"); !errors.Is(err, ErrInvalid) {
+		t.Errorf("a reply that the doorbell does not have: %v", err)
+	}
+	if want := []string{"AABB reply 0", "CCDD reply 4"}; !slices.Equal(g.calls, want) || len(cl.calls) != 0 {
+		t.Errorf("calls %v, want %v; cloud %v", g.calls, want, cl.calls)
+	}
+}
+
 func TestSettingsOverGwell(t *testing.T) {
 	g := &fakeGwell{}
 	s := &Sender{Gwell: g, Cloud: &fakeCloud{}, Log: zerolog.Nop()}

@@ -57,6 +57,7 @@ func (s *Server) settingsTabs(snap camera.Snapshot, paths camcmd.Paths) []settin
 			if ctl.Group != group || !paths.Has(ctl.Property) || s.blockedSetting(ctl.Property) != "" {
 				continue
 			}
+			ctl.Options = paths.Options(ctl)
 			tab.Controls = append(tab.Controls, settingsControl{ctl, ctl.Reported && paths.TUTK})
 		}
 		if len(tab.Controls) > 0 || tab.Device || tab.PTZ {

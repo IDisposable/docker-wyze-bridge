@@ -331,6 +331,7 @@ API (loopback only):
 | `POST /control/<MAC>/ptz` `{"direction":"left","step":3}` | The same reply. One step: 1 to 5 left and right, 1 to 3 up and down |
 | `POST /control/<MAC>/ptz` `{"point":2,"x":1200,"y":300}` | The same reply. Go to a waypoint: its number from 1 and its position |
 | `POST /control/<MAC>/resetposition` | `{}`. A `GW_DUO` turns to its end stops and back; the reply comes before the motor is done |
+| `POST /control/<MAC>/reply` `{"index":0}` | `{}`; 409 when the doorbell does not stream. A quick reply, 0 to 4, over the video session as a move |
 
 **Pan and tilt.** A move is not a setting: it goes over the camera's video
 session, as JSON on the control KCP channel (`gwell/userdata.go`), so it
@@ -532,6 +533,8 @@ They use `readProps`: after a refusal it reads the halves, at most 12 requests, 
 refused by itself.
 If Wyze refuses each part, the property is not the cause, and there is no split for an hour.
 `deviceMgmtModels` has the capability names and ids of each model; the ids are different on each.
+`extraSettings` has the settings on this service of the models whose other commands are not there: the warning sound of
+`HL_BC` and `HL_CFL2`, and the chime of `WYZE_CAKP2JFUS`, `HL_CAM4` and `HL_PAN3`.
 A Lake camera also takes its light, and from some firmware its siren, on the live session (`ModelSpec.LakeLight`,
 `LakeSiren`): `camcmd` sends to the session first and then to the cloud, because the session gives no reply.
 
@@ -1175,7 +1178,7 @@ POST /api/cameras/{name}/audio   body: {"enabled":true|false}; the same as the s
 POST /api/cameras/{name}/option  body: {"option":"auto_wake","value":"on"}; saved bridge option (5.8.3 precedence); "" = back to the configuration; 400 for an unknown option or value
 POST /api/cameras/{name}/record  body: {"action":"start"|"stop"} — toggles ffmpeg recorder
 POST /api/cameras/{name}/snapshot Force capture to SNAPSHOT_PATH
-POST /api/cameras/{name}/property body: {"property":"hor_flip","value":"on"}; camera-side setting through internal/camcmd (local first, then cloud; same as MQTT set topics; "alarm" = "siren", 403 without SIREN_ENABLED; "garage_door" open or close, 403 without GARAGE_ENABLED); mirrored to the MQTT state topic
+POST /api/cameras/{name}/property body: {"property":"hor_flip","value":"on"}; camera-side setting through internal/camcmd (local first, then cloud; same as MQTT set topics; "alarm" = "siren", 403 without SIREN_ENABLED; "garage_door" open or close, 403 without GARAGE_ENABLED); mirrored to the MQTT state topic, but not "quick_reply" and "ring_chime", which have no state
 GET  /api/cameras/{name}/settings {"settings":{"hor_flip":"off","night_vision":"auto","status_light":"on","bitrate":"120",...}}; K10020 read over the live TUTK session, no wake; 409 with no session. A Gwell camera is read through gwell-proxy and a devicemgmt model from the cloud, both mirrored to MQTT; 501 for the others. `notifications` and `motion_detection` come from the cloud
 POST /api/cameras/{name}/stream   body: {"action":"start"|"stop"}; the same as MQTT state/set
 POST /api/cameras/{name}/power    body: {"state":"on"|"off"}; Wyze cloud power_on/power_off, then start/stop the stream; mirrored to MQTT power

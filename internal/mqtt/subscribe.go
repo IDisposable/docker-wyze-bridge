@@ -6,6 +6,7 @@ import (
 
 	paho "github.com/eclipse/paho.mqtt.golang"
 
+	"github.com/IDisposable/docker-wyze-bridge/internal/camcmd"
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 )
@@ -71,9 +72,9 @@ func (c *Client) handleSetCommand(_ paho.Client, msg paho.Message) {
 		Str("property", property).
 		Str("value", value).
 		Msg("MQTT command received")
-	if property == "garage_door" && msg.Retained() {
+	if (property == "garage_door" || camcmd.Press(property)) && msg.Retained() {
 		// The broker sends it again at each connect.
-		c.log.Warn().Str("cam", camName).Msg("a retained set/garage_door does not move the door; send it with no retain flag")
+		c.log.Warn().Str("cam", camName).Str("property", property).Msg("this command is ignored when it is retained; send it with no retain flag")
 		return
 	}
 	c.dispatchSet(camName, property, value)

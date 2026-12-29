@@ -28,6 +28,8 @@ import (
 //	GET /control/{cam}/prowritable  the camera's ProWritable JSON
 //	POST /control/{cam}/resetposition  200 {}
 //	    a GW_DUO turns to its end stops and back
+//	POST /control/{cam}/reply  {"index":0}
+//	    a doorbell that streams says a quick reply, 0 to 4; replies as ptz
 //
 // mode is auto, on or off. name is a key of gwell.Settings, with value 0
 // or 1, 1 to 100 for motion_sensitivity, or 0 to 4 for motion_level.
@@ -49,6 +51,7 @@ func (p *proxy) controlRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /control/{cam}/resetposition", p.postResetPosition)
 	if p.ptz != nil {
 		mux.HandleFunc("POST /control/{cam}/ptz", p.postPTZ)
+		mux.HandleFunc("POST /control/{cam}/reply", p.postReply)
 	}
 }
 

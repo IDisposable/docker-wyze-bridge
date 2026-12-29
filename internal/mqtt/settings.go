@@ -41,6 +41,10 @@ func (c *Client) publishSettings(name, mac string, paths camcmd.Paths, live bool
 		if ctl.Icon == "" {
 			continue
 		}
+		if ctl.Press {
+			c.publishButtons(name, mac, ctl, paths, live, device)
+			continue
+		}
 		kind := component(ctl)
 		topic := fmt.Sprintf("%s/%s/%s_%s/config", c.dtopic, kind, mac, ctl.Property)
 		if !paths.Has(ctl.Property) {
@@ -77,6 +81,36 @@ func (c *Client) publishSettings(name, mac string, paths camcmd.Paths, live bool
 	}
 	if paths.Has("bulb") {
 		c.publishBulb(name, mac, paths.Info.Nickname, live, device)
+	}
+}
+
+func (c *Client) buttonTopic(mac string, ctl camcmd.Control, o camcmd.Option) string {
+	return fmt.Sprintf("%s/button/%s_%s_%s/config", c.dtopic, mac, ctl.Property, o.Value)
+}
+
+// publishButtons registers one button for each option of a control with no
+// state, and removes those that the camera does not have.
+func (c *Client) publishButtons(name, mac string, ctl camcmd.Control, paths camcmd.Paths, live bool, device map[string]any) {
+	var has []camcmd.Option
+	if paths.Has(ctl.Property) {
+		has = paths.Options(ctl)
+	}
+	for _, o := range ctl.Options {
+		topic := c.buttonTopic(mac, ctl, o)
+		if !slices.Contains(has, o) {
+			if !paths.Info.IsTutkStreamer() {
+				c.publish(topic, "", true)
+			}
+			continue
+		}
+		c.publishDiscoveryConfig(topic, c.whenAvailable(name, live, map[string]any{
+			"name":          fmt.Sprintf("%s %s: %s", paths.Info.Nickname, ctl.Label, o.Label),
+			"unique_id":     fmt.Sprintf("wyze_%s_%s_%s", mac, ctl.Property, o.Value),
+			"command_topic": fmt.Sprintf("%s/%s/set/%s", c.topic, name, ctl.Property),
+			"payload_press": o.Value,
+			"icon":          ctl.Icon,
+			"device":        device,
+		}))
 	}
 }
 

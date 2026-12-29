@@ -90,24 +90,11 @@ bridge (2026-12-19).
 | Resolution names | Not done. `res` is the raw camera code; no code table found. |
 | `sc` / `sv` keys | **Document note, no change.** `set_device_Info` sends a key pair that matches no source: the old bridge sends the default pair, wyzeapy sends `9f27...` / `9d74...`. The calls work today. If set_property starts to fail, try those pairs first. |
 
-## Camera settings to add
-
-No code and no test on a camera yet.
-A model can accept a setting that its hardware does not have, so each row needs a test on a camera.
-They are devicemgmt properties, but a V4 has some of them as a P-id (`internal/wyzeapi/propsettings.go`).
-Rows 10 and 12 are on hold.
-
-| Order | Setting | Models | Work |
-|---|---|---|---|
-| 7 | Light on for a number of seconds | `HL_CAM4` | Medium. Three devicemgmt models have it. The command for a V4 is not known |
-| 8 | Warning sound at motion: on or off, tone and interval | `HL_BC`, `HL_CFL2` | Small, but we have no camera to test. Try `P1075` to `P1077` of the V4 first |
-| 10 | Doorbell quick reply and chime ring | `ME_DB1`, `GW_DBD`, `HL_DB2`, `WYZEDB3`; the chime also on other models | Medium. The numbers of the voices and tones are not known |
-| 12 | Motion zone | Lake models, `LD_CFP`, `AN_RSCW`, `GW_OG2`, `WYZEC1-JZ`, `WYZECP1_JEF` | Large. Needs a grid editor in the WebUI |
-
-Left out on purpose:
+## Camera settings left out on purpose
 
 - Commands that can do harm: card format and eject, factory reset, firmware update, bind and share, Wi-Fi off.
 - Settings of the Wyze service: push types, AI detection, event recording mode and schedules.
+- "Light on for a number of seconds" on `HL_CAM4`, and an editor for the motion zone.
 
 ## Architecture
 

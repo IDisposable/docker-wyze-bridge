@@ -163,6 +163,9 @@ func (c *Client) applySetting(camName string, cam *camera.Camera, property, topi
 	}
 	c.runOrdered(camName, func() {
 		err := c.cmd.Set(ctx, target, property, raw, func(publish string) {
+			if camcmd.Press(property) {
+				return
+			}
 			c.noteCloudSet(camName)
 			c.publish(fmt.Sprintf("%s/%s/%s", c.topic, camName, topic), publish, true)
 		})

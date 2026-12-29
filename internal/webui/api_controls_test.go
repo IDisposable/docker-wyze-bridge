@@ -354,6 +354,7 @@ func (nopGwell) SetNightVision(context.Context, string, int, wyzectl.NightVision
 }
 
 func (nopGwell) SetSetting(context.Context, string, int, string, int) error { return nil }
+func (nopGwell) QuickReply(context.Context, string, int) error              { return nil }
 
 func TestRenderCamera_GwellNightVision(t *testing.T) {
 	// A Cam Pan Duo streams over WebRTC and takes night vision through

@@ -826,8 +826,9 @@ const cameraHTML = `<!DOCTYPE html>
                     <span class="control-label">{{.Label}}</span>
                     {{if .Options}}
                     <span class="button-group" role="group" aria-label="{{.Label}}">
-                        {{$c := .}}{{range .Options}}<button type="button" class="prop-btn{{if .Confirm}} danger{{end}}" data-cam="{{$.Name}}" data-property="{{$c.Property}}" data-value="{{.Value}}"{{with .Hint}} title="{{.}}"{{end}}{{with .Confirm}} data-confirm="{{$.Nickname}}: {{.}}"{{end}}>{{.Label}}</button>
-                        {{end}}
+                        {{$c := .}}{{range .Options}}{{if $c.Press}}<button type="button" class="act-btn" data-cam="{{$.Name}}" data-action="property" data-body='{"property":"{{$c.Property}}","value":"{{.Value}}"}'>{{.Label}}</button>
+                        {{else}}<button type="button" class="prop-btn{{if .Confirm}} danger{{end}}" data-cam="{{$.Name}}" data-property="{{$c.Property}}" data-value="{{.Value}}"{{with .Hint}} title="{{.}}"{{end}}{{with .Confirm}} data-confirm="{{$.Nickname}}: {{.}}"{{end}}>{{.Label}}</button>
+                        {{end}}{{end}}
                     </span>
                     {{else}}
                     <form class="prop-num" data-cam="{{$.Name}}" data-property="{{.Property}}" autocomplete="off"><input {{if .Color}}type="color"{{else}}type="number" min="{{.Min}}" max="{{.Max}}"{{if .Step}} step="{{.Step}}"{{end}} placeholder="{{.Min}}-{{.Max}}"{{end}} required aria-label="{{.Label}}{{with .Unit}} in {{.}}{{end}}">{{with .Unit}} <small>{{.}}</small>{{end}} <button type="submit">Set</button></form>

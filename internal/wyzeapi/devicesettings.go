@@ -25,7 +25,7 @@ type cloudSetting struct {
 	form        valueForm
 	words       []string // for formIndex
 	// with is written in the same request, to select the mode that uses the
-	// value.
+	// value. For a function it is the other arguments.
 	with map[string]any
 	// function is run with the value as its argument prop. The service has no
 	// value to read for it.
@@ -46,7 +46,7 @@ func (s cloudSetting) encode(value string) (v any, ok bool) {
 		return "0x" + strings.ToUpper(hex), ok && len(hex) == 6
 	case formIndex:
 		i := slices.Index(s.words, value)
-		return i, i >= 0
+		return i, value != "" && i >= 0
 	}
 	on := value == "on"
 	if !on && value != "off" {
@@ -179,6 +179,13 @@ var (
 	// lightFor turns the spotlight on for a number of seconds.
 	lightFor = settingSet{"light_for": {group: "spotlight", prop: "secs", form: formNumber, function: "turn-on-for"}}
 
+	// chime rings the camera as a chime does. The value is the volume.
+	chime = settingSet{"ring_chime": {group: "chime", prop: "volume", form: formNumber, function: "ring", with: map[string]any{"ringtone": "1"}}}
+
+	// The numbers of the replies start at 1.
+	quickReply = settingSet{"quick_reply": {group: "doorbell", prop: "voice_id", form: formIndex, function: "doorbell-quickreply",
+		words: append([]string{""}, quickReplies[:3]...)}}
+
 	bulb = settingSet{
 		"bulb":             {group: "bulb", prop: "on"},
 		"bulb_brightness":  {group: "bulb", prop: "brightness", form: formNumber},
@@ -223,20 +230,49 @@ func soundSensitivity(group, prop string) settingSet {
 	return settingSet{"sound_sensitivity": {group: group, prop: prop, form: formNumber}}
 }
 
+// extraSettings are the devicemgmt settings of the models whose state and
+// other commands are not on that service, from a firmware ("" is each one).
+var extraSettings = map[string]struct {
+	from     string
+	settings settingSet
+}{
+	"HL_BC":          {settings: warnings},
+	"HL_CFL2":        {from: "4.53.6.736", settings: warnings},
+	"HL_CAM4":        {settings: chime},
+	"HL_PAN3":        {settings: chime},
+	"WYZE_CAKP2JFUS": {settings: chime},
+}
+
+// deviceSettings are the settings of the camera on the devicemgmt service.
+func (c CameraInfo) deviceSettings() settingSet {
+	if spec, ok := deviceMgmtModels[c.Model]; ok {
+		return spec.settings
+	}
+	if extra := extraSettings[c.Model]; c.firmwareFrom(extra.from) {
+		return extra.settings
+	}
+	return nil
+}
+
 // HasCloudSettings says whether GetDeviceSettings reads something for the
 // camera. The settings of PropSettings do not count.
 func (c CameraInfo) HasCloudSettings() bool {
-	return len(deviceMgmtModels[c.Model].settings) > 0
+	for _, set := range c.deviceSettings() {
+		if set.function == "" {
+			return true
+		}
+	}
+	return false
 }
 
 // HasCloudSetting says whether SetDeviceSetting takes the setting for the
 // camera.
 func (c CameraInfo) HasCloudSetting(name string) bool {
-	_, ok := deviceMgmtModels[c.Model].settings[name]
+	_, ok := c.deviceSettings()[name]
 	if !ok {
 		_, ok = propSettings[c.Model][name]
 	}
-	return ok
+	return ok || name == "quick_reply" && c.repliesByAction()
 }
 
 // SetDeviceSetting writes a cloud setting of a camera: "on" or "off", a
@@ -250,7 +286,10 @@ func (c *Client) SetDeviceSetting(cam CameraInfo, name, value string) error {
 		}
 		return c.SetProperty(cam, set.pid, v)
 	}
-	set, ok := deviceMgmtModels[cam.Model].settings[name]
+	if name == "quick_reply" && cam.repliesByAction() {
+		return c.quickReply(cam, value)
+	}
+	set, ok := cam.deviceSettings()[name]
 	if !ok {
 		return ErrNotSupported
 	}
@@ -259,9 +298,11 @@ func (c *Client) SetDeviceSetting(cam CameraInfo, name, value string) error {
 		return errBadSetting(name, value)
 	}
 	if set.function != "" {
+		in := map[string]any{set.prop: v}
+		maps.Copy(in, set.with)
 		return c.deviceMgmtRun(cam, map[string]any{
 			"name":      set.group,
-			"functions": []any{map[string]any{"name": set.function, "in": map[string]any{set.prop: v}}},
+			"functions": []any{map[string]any{"name": set.function, "in": in}},
 		})
 	}
 	props := []any{}
@@ -272,12 +313,13 @@ func (c *Client) SetDeviceSetting(cam CameraInfo, name, value string) error {
 	return c.deviceMgmtRun(cam, map[string]any{"name": set.group, "properties": props})
 }
 
-// GetDeviceSettings reads the settings of a devicemgmt camera. A setting that the camera does not report is absent.
+// GetDeviceSettings reads the settings of a camera on the devicemgmt service.
+// A setting that the camera does not report is absent.
 func (c *Client) GetDeviceSettings(cam CameraInfo) (map[string]string, error) {
-	settings := deviceMgmtModels[cam.Model].settings
-	if len(settings) == 0 {
+	if !cam.HasCloudSettings() {
 		return nil, ErrNotSupported
 	}
+	settings := cam.deviceSettings()
 	var props []deviceProp
 	for _, set := range settings {
 		if set.function == "" {

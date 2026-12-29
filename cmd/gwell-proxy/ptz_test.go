@@ -81,6 +81,27 @@ func TestPTZHTTP(t *testing.T) {
 	}
 }
 
+func TestReplyHTTP(t *testing.T) {
+	p, s := newPTZProxy(), &fakeSender{}
+	post := func(body string) int {
+		w := httptest.NewRecorder()
+		p.routes().ServeHTTP(w, httptest.NewRequest("POST", "/control/cam1/reply", strings.NewReader(body)))
+		return w.Code
+	}
+	if code := post(`{"index":0}`); code != 409 {
+		t.Fatalf("no stream: %d", code)
+	}
+	p.ptz.attach("CAM1", s)
+	for body, want := range map[string]int{`{"index":4}`: 200, `{"index":5}`: 400, `{"index":-1}`: 400, `{}`: 400, `x`: 400} {
+		if code := post(body); code != want {
+			t.Errorf("%s: %d, want %d", body, code, want)
+		}
+	}
+	if got := s.sent(); !slices.Equal(got, []string{`{"cmd":5,"idx":4}`}) {
+		t.Errorf("sent %v", got)
+	}
+}
+
 func TestPTZGoToEndsHold(t *testing.T) {
 	fastPTZ(t, time.Minute, time.Minute)
 	p, s := newPTZProxy(), &fakeSender{}

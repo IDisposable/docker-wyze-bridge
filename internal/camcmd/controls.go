@@ -2,6 +2,7 @@ package camcmd
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"slices"
 	"strconv"
@@ -79,6 +80,22 @@ type Control struct {
 	Icon string
 	// Reported: only a TUTK camera that reports the setting has it.
 	Reported bool
+	// Press: the camera does something once, so there is no state to show.
+	Press bool
+}
+
+// Press says whether property is a command with no state.
+func Press(property string) bool {
+	return slices.ContainsFunc(Controls, func(c Control) bool { return c.Press && c.Property == property })
+}
+
+// Options are the values of ctl that the camera has.
+func (p Paths) Options(ctl Control) []Option {
+	if ctl.Property != "quick_reply" {
+		return ctl.Options
+	}
+	has := p.Info.QuickReplies()
+	return slices.DeleteFunc(slices.Clone(ctl.Options), func(o Option) bool { return !slices.Contains(has, o.Value) })
 }
 
 // Switch says whether the values are on and off.
@@ -96,6 +113,14 @@ var (
 	warningTones     = []Option{{Value: "voice", Label: "Voice"}, {Value: "tone", Label: "Tone"}}
 	warningIntervals = []Option{{Value: "10", Label: "10 s"}, {Value: "30", Label: "30 s"}, {Value: "60", Label: "1 min"},
 		{Value: "once", Label: "Once"}}
+
+	quickReplies = []Option{
+		{Value: "help", Label: "Can I help you?"},
+		{Value: "coming", Label: "Be there shortly"},
+		{Value: "package", Label: "Leave package at door"},
+		{Value: "recorded", Label: "You are being recorded"},
+		{Value: "tone", Label: "Tone"},
+	}
 )
 
 // motionLevels is the highest motion_level. The camera counts from 0, the
@@ -155,6 +180,8 @@ var Controls = []Control{
 	{Property: "record_sound", Label: "Record sound", Group: Device, Options: onOffOptions, Icon: "mdi:microphone"},
 	{Property: "speaker_volume", Label: "Speaker volume", Group: Device, Min: 0, Max: 100, Unit: "%", Icon: "mdi:volume-high"},
 	{Property: "power_saving", Label: "Power saving", Group: Device, Options: onOffOptions, Icon: "mdi:leaf"},
+	{Property: "quick_reply", Label: "Quick reply", Group: Device, Options: quickReplies, Icon: "mdi:message-reply-text", Press: true},
+	{Property: "ring_chime", Label: "Ring as a chime, volume", Group: Device, Min: 1, Max: 100, Unit: "%", Press: true},
 	{Property: "siren", Label: "Siren", Group: Device, Options: []Option{
 		{Value: "on", Label: "On", Confirm: "Sound the siren?"}, {Value: "off", Label: "Off"}}},
 	{Property: "garage_door", Label: "Garage door", Group: Device, Options: []Option{
@@ -227,6 +254,15 @@ func init() {
 		"warning_sound":    {parse: parseWord},
 		"warning_tone":     {parse: parseOption(warningTones)},
 		"warning_interval": {parse: parseOption(warningIntervals)},
+		"ring_chime":       {parse: parseNumber(1, 100)},
+		"quick_reply": {parse: parseOption(quickReplies),
+			gwell: func(ctx context.Context, g Gwell, info wyzeapi.CameraInfo, v value) error {
+				n := slices.Index(info.QuickReplies(), v.publish)
+				if n < 0 {
+					return fmt.Errorf("%w %q for quick_reply", ErrInvalid, v.publish)
+				}
+				return g.QuickReply(ctx, info.MAC, n)
+			}},
 	} {
 		settings[name] = spec
 	}

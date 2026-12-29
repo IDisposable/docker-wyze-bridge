@@ -3,8 +3,9 @@ package wyzeapi
 import "maps"
 
 // GetAlertSwitches reads the notifications and motion_detection switches of a
-// camera from the Wyze cloud, as "on" or "off", and its PropSettings, which
-// are in the same reply. What the cloud does not report is absent.
+// camera from the Wyze cloud, as "on" or "off". A camera with its state in the
+// property list also gives its PropSettings and its devicemgmt settings.
+// What the cloud does not report is absent.
 func (c *Client) GetAlertSwitches(cam CameraInfo) (map[string]string, error) {
 	out := map[string]string{}
 	put := func(name string, on *bool) {
@@ -31,6 +32,11 @@ func (c *Client) GetAlertSwitches(cam CameraInfo) (map[string]string, error) {
 	put("notifications", zeroOne(props["P1"]))
 	put("motion_detection", zeroOne(props[cam.MotionPID()]))
 	maps.Copy(out, cam.PropSettings(props))
+	if cam.HasCloudSettings() {
+		more, err := c.GetDeviceSettings(cam)
+		maps.Copy(out, more)
+		return out, err
+	}
 	return out, nil
 }
 

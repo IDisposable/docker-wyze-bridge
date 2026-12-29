@@ -54,6 +54,15 @@ do:
 - A test of the Pan v3.
 - A relay for a router that does not permit the direct connection.
 
+## Warning sound, quick reply and chime
+
+The controls are in the WebUI and in MQTT. Left to do:
+
+- A test of the warning sound on `HL_BC` and `HL_CFL2`.
+- A test of the quick reply on `GW_BE1`, `GW_DBD`, `ME_DB1`, `WYZEDB3` and
+  `HL_DB2`.
+- A test of `ring_chime`. It is not known if each camera that takes it rings.
+
 ## Later
 
 - **Devicemgmt settings.** The cloud controls of `LD_CFP`, `AN_RSCW`,

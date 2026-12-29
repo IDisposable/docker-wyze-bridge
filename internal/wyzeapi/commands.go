@@ -15,9 +15,13 @@ func (c *Client) RunAction(cam CameraInfo, action string) error {
 		}
 		return nil
 	}
+	return c.runAction(cam, action, map[string]any{})
+}
+
+func (c *Client) runAction(cam CameraInfo, action string, params map[string]any) error {
 	_, err := c.withFreshAuth(func(auth *AuthState) (map[string]any, error) {
 		payload := authenticatedPayload(auth, "run_action")
-		payload["action_params"] = map[string]any{}
+		payload["action_params"] = params
 		payload["action_key"] = action
 		payload["instance_id"] = cam.MAC
 		payload["provider_key"] = cam.Model
