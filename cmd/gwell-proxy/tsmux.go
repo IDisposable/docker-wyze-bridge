@@ -1,10 +1,11 @@
 package main
 
 import (
+	"encoding/binary"
 	"io"
 )
 
-// MPEG-TS layout for one program with H.264 and optional AAC (ISO/IEC 13818-1).
+// MPEG-TS layout for one program with H.264 and optional sound (ISO/IEC 13818-1).
 const (
 	tsPacketSize = 188
 	tsPIDPAT     = 0x0000
@@ -14,6 +15,8 @@ const (
 	tsProgram    = 1
 	tsStreamH264 = 0x1b
 	tsStreamAAC  = 0x0f // AAC with ADTS headers
+	tsStreamPCMA = 0x90 // G.711: the private types that go2rtc reads
+	tsStreamPCMU = 0x91
 	tsVideoID    = 0xe0 // PES stream_id of the first video stream
 	tsAudioID    = 0xc0 // and of the first audio stream
 
@@ -22,12 +25,20 @@ const (
 	tsPCRLead = 9000
 )
 
-// tsMuxer writes H.264 access units and AAC frames as an MPEG-TS stream. Each call
+// tsAudio is the audio stream of the program. The zero value is none.
+type tsAudio struct {
+	streamType byte
+	rate       uint32 // sample rate of G.711; AAC has it in each frame
+}
+
+func (a tsAudio) on() bool { return a.streamType != 0 }
+
+// tsMuxer writes H.264 access units and audio frames as an MPEG-TS stream. Each call
 // writes whole 188-byte packets in one Write. One muxer per output:
 // the continuity counters belong to the stream.
 type tsMuxer struct {
 	w     io.Writer
-	audio bool // the PMT has an audio stream
+	audio tsAudio
 	cc    map[uint16]byte
 	buf   []byte
 }
@@ -60,9 +71,9 @@ func (m *tsMuxer) WriteFrame(au []byte, pts int64, key bool) error {
 	return m.writePES(tsPIDVideo, tsVideoID, adaptationPCR(pts-tsPCRLead, key), pts, au)
 }
 
-// WriteAudio writes one ADTS frame as one PES packet with pts (90 kHz).
-func (m *tsMuxer) WriteAudio(adts []byte, pts int64) error {
-	return m.writePES(tsPIDAudio, tsAudioID, nil, pts, adts)
+// WriteAudio writes one audio frame as one PES packet with pts (90 kHz).
+func (m *tsMuxer) WriteAudio(data []byte, pts int64) error {
+	return m.writePES(tsPIDAudio, tsAudioID, nil, pts, data)
 }
 
 // writePES writes data as one PES packet. af goes in its first TS packet.
@@ -153,7 +164,7 @@ func patSection() []byte {
 	return appendCRC(s)
 }
 
-func pmtSection(audio bool) []byte {
+func pmtSection(audio tsAudio) []byte {
 	s := []byte{
 		0x02,       // table_id: PMT
 		0xb0, 0x12, // section_syntax_indicator, section_length 18 without audio
@@ -166,11 +177,22 @@ func pmtSection(audio bool) []byte {
 		0xe0 | byte(tsPIDVideo>>8), byte(tsPIDVideo & 0xff),
 		0xf0, 0x00, // ES_info_length 0
 	}
-	if audio {
-		s = append(s, tsStreamAAC, 0xe0|byte(tsPIDAudio>>8), byte(tsPIDAudio&0xff), 0xf0, 0x00)
-		s[2] += 5
+	if audio.on() {
+		info := audioDescriptor(audio)
+		s = append(s, audio.streamType, 0xe0|byte(tsPIDAudio>>8), byte(tsPIDAudio&0xff), 0xf0, byte(len(info)))
+		s = append(s, info...)
+		s[2] += 5 + byte(len(info))
 	}
 	return appendCRC(s)
+}
+
+// audioDescriptor is the registration descriptor from which our go2rtc reads
+// the sample rate of G.711.
+func audioDescriptor(a tsAudio) []byte {
+	if a.rate == 0 {
+		return nil
+	}
+	return binary.BigEndian.AppendUint32([]byte{0x05, 8, 'G', '7', '1', '1'}, a.rate)
 }
 
 // appendPESHeader appends a PES header with a PTS. The length

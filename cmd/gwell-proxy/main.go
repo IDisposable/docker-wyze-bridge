@@ -1,6 +1,6 @@
 // Package main is the Wyze Gwell P2P proxy: the bridge-side sidecar
-// that speaks Wyze's Gwell/IoTVideo protocol to the OG-family cameras
-// (GW_GC1, GW_GC2) and serves their video and sound as MPEG-TS over HTTP. go2rtc
+// that speaks Wyze's Gwell/IoTVideo protocol to the Gwell cameras
+// (the GW_ models) and serves their video and sound as MPEG-TS over HTTP. go2rtc
 // pulls GET /stream/<cameraID>; the first reader starts the camera's
 // P2P session and the session stops when the last reader has been gone
 // for --linger. See DOCS/DESIGN.md 4.3.

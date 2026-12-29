@@ -161,7 +161,7 @@ an API call, not a restart.
 
 ### 4.3 gwell-proxy streaming
 
-go2rtc pulls each OG camera from gwell-proxy as MPEG-TS over HTTP:
+go2rtc pulls each Gwell camera from gwell-proxy as MPEG-TS over HTTP:
 `http://127.0.0.1:<GWELL_PORT>/stream/<MAC>`. The first reader starts
 the camera's P2P session, later readers share it, and the session stops
 `GWELL_LINGER` (45 s) after the last reader leaves.
@@ -188,7 +188,11 @@ Annex B:
 
 A packet with the stream information is a header alone, with the codecs, the sample rate, the frame rate and the
 picture size from offset 8. An OG sends H.264 at 20 fps and AAC-LC in ADTS, 16 kHz mono, one frame each 64 ms.
-Other codecs of a Gwell camera are not known: gwell-proxy writes the sound only when it is AAC in ADTS.
+A `GW_BE1` sends 15 fps and G.711 mu-law, 16 kHz mono, 320 bytes each 20 ms.
+The audio codec is 1 for G.711 A-law (not seen on a camera yet), 2 for mu-law and 4 for AAC. gwell-proxy leaves the
+sound of other codecs out.
+MPEG-TS has no standard type for G.711. The PMT uses 0x90 (A-law) and 0x91 (mu-law), and a registration descriptor
+`G711` with the sample rate as a big endian u32. Only the fork reads the descriptor and 0x91.
 After bytes that are no packet, `mediaReader` looks for the next marker.
 
 **Timestamps.** The PTS of each picture and audio frame is the camera's own time, so the sound stays in sync.
@@ -200,7 +204,7 @@ session start, then 0 to 130 ms of jitter): MSE then plays about 2 s, stalls, an
 With steady timestamps in MPEG-TS, MSE and WebRTC are stable.
 
 **Why our own muxer.** `cmd/gwell-proxy/tsmux.go` writes one program: PAT, PMT, one PES for each access unit, with PTS,
-a PCR, and the random access flag on key frames, and one PES for each AAC frame. It is small and has tests.
+a PCR, and the random access flag on key frames, and one PES for each audio frame. It is small and has tests.
 The modules that could replace it:
 
 | Module | What it gives | Why not |
@@ -227,6 +231,12 @@ A PES that fits in 16 bits carries its length, so go2rtc gives the frame out wit
 The muxer still puts one first in each access unit: H.222.0 requires
 it for AVC in a transport stream, other TS readers (ffmpeg, VLC, iOS)
 expect it, and it costs 6 bytes per frame.
+
+**LAN address.** The Wyze cloud reports no LAN IP for a Gwell camera. gwell-proxy gets one from the shim (the LAN
+resolver, a pin, or `GWELL_LAN_IPS`), and a second one from the camera: the reply of the P2P server (`MTP_RES`) holds
+the LAN IP and port that the camera told it. gwell-proxy sends a probe there and uses the address only when the camera
+answers. An OG reports 0.0.0.0, so it needs the resolver. A `GW_BE1` reports its address. The resolver does not find it
+when the traffic goes through the chime of the doorbell: ARP then gives the MAC of the chime.
 
 ### 4.4 Gwell settings control
 

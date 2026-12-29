@@ -2,11 +2,11 @@ package main
 
 // frame is one H.264 access unit or one audio frame, ready for the muxer.
 type frame struct {
-	data  []byte // Annex B, 4-byte start codes, an AUD first; or ADTS
+	data  []byte // Annex B, 4-byte start codes, an AUD first; or ADTS or G.711
 	pts   int64  // 90 kHz
 	key   bool   // IDR with SPS and PPS in the unit: a reader can start here
 	audio bool
-	sound bool // on a video frame: the camera sends sound too
+	sound tsAudio // on a video frame: the sound that the camera sends
 }
 
 // audNAL is an access unit delimiter for any picture type.

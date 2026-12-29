@@ -369,13 +369,16 @@ func (p *proxy) serveStream(w http.ResponseWriter, r *http.Request) {
 			return
 		case f := <-rd.frames:
 			if f.audio {
-				if mux.audio && !send(func() error { return mux.WriteAudio(f.data, f.pts) }) {
+				if mux.audio.on() && !send(func() error { return mux.WriteAudio(f.data, f.pts) }) {
 					return
 				}
 				continue
 			}
 			if !started {
-				started, tables, mux.audio = true, mux.WriteTables, wantAudio && f.sound
+				started, tables = true, mux.WriteTables
+				if wantAudio {
+					mux.audio = f.sound
+				}
 			}
 			ok := send(func() error {
 				if f.key {

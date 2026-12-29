@@ -32,7 +32,9 @@ const (
 	mediaMaxAudioFrames = 64
 	mediaMaxVideo       = 4 << 20
 
-	mediaAudioAAC = 4
+	mediaAudioPCMA = 1
+	mediaAudioPCMU = 2
+	mediaAudioAAC  = 4
 )
 
 var mediaMarker = []byte{0xff, 0xff, 0xff, 0x88}
@@ -171,7 +173,8 @@ type frameSink struct {
 	nals *nalEscaper
 	aus  *auBuilder
 
-	audioStep int64 // 90 kHz ticks for each audio frame, 0 without sound
+	sound     tsAudio
+	audioStep int64 // 90 kHz ticks for each audio frame
 	badAudio  bool  // a frame that is no ADTS was logged
 }
 
@@ -182,7 +185,7 @@ func newSessionWriter(id string, clock *mediaClock, emit func(frame)) io.Writer 
 	clock.resync()
 	s := &frameSink{id: id, clock: clock, emit: emit}
 	s.aus = &auBuilder{emit: func(f frame) {
-		f.sound = s.audioStep > 0
+		f.sound = s.sound
 		emit(f)
 	}}
 	s.nals = newNALEscaper(s.aus)
@@ -192,18 +195,27 @@ func newSessionWriter(id string, clock *mediaClock, emit func(frame)) io.Writer 
 func (s *frameSink) info(i streamInfo) {
 	log.Printf("[%s] stream info: video codec %d, %dx%d, %d fps; audio codec %d, %d Hz, %d samples per frame",
 		s.id, i.videoCodec, i.width, i.height, i.fps, i.audioCodec, i.sampleRate, i.samplesPerFrame)
-	s.audioStep = 0
-	if i.audioCodec == mediaAudioAAC && i.sampleRate > 0 {
-		s.audioStep = int64(i.samplesPerFrame) * 90000 / int64(i.sampleRate)
+	s.sound, s.audioStep = tsAudio{}, 0
+	if i.sampleRate == 0 || i.samplesPerFrame == 0 {
+		return
+	}
+	s.audioStep = int64(i.samplesPerFrame) * 90000 / int64(i.sampleRate)
+	switch i.audioCodec {
+	case mediaAudioAAC:
+		s.sound = tsAudio{streamType: tsStreamAAC}
+	case mediaAudioPCMA:
+		s.sound = tsAudio{streamType: tsStreamPCMA, rate: i.sampleRate}
+	case mediaAudioPCMU:
+		s.sound = tsAudio{streamType: tsStreamPCMU, rate: i.sampleRate}
 	}
 }
 
 func (s *frameSink) audio(us uint64, frames [][]byte) {
-	if s.audioStep == 0 {
+	if !s.sound.on() {
 		return
 	}
 	for i, f := range frames {
-		if len(f) < 7 || f[0] != 0xff || f[1]&0xf6 != 0xf0 { // no ADTS header
+		if s.sound.streamType == tsStreamAAC && (len(f) < 7 || f[0] != 0xff || f[1]&0xf6 != 0xf0) { // no ADTS header
 			if !s.badAudio {
 				log.Printf("[%s] media: audio frame of %d bytes is not ADTS", s.id, len(f))
 				s.badAudio = true

@@ -170,6 +170,7 @@ type Session struct {
 	mtpRC5Ctx        *RC5Key
 	pc               *net.UDPConn
 	lanMTPAddrs      []*net.UDPAddr
+	lanProbeAddr     *net.UDPAddr // LAN address that the server reports; used when the camera answers there
 	relayAddrs       []RelayAddr
 	discoveredRelays sync.Map
 	udpRelayTargets  []UDPRelayTarget
@@ -637,13 +638,14 @@ func (s *Session) calling() error {
 	s.state = StateCalling
 
 	// Collect responses: CALLING ACK + MTP_RES_RESPONSE.
-	// For relay-only cameras (no LAN IP, like GW_BE1), the CALLING ACK typically
+	// With no LAN IP from us, the CALLING ACK typically
 	// returns peer=0.0.0.0:0 — this is NORMAL. The P2P server TCP relay fallback
 	// in startRelayActivation() handles this case. Do NOT fast-fail on 0.0.0.0:0.
 	var callingRelayIP net.IP
 	var callingRelayPort uint16
 	var peerOuterPort, peerSessionPort, peerLanPort uint16
 	var peerOuterIP net.IP
+	var peerLanAddr *net.UDPAddr
 
 	for i := 0; i < 20; i++ {
 		s.conn.SetReadDeadline(time.Now().Add(3 * time.Second))
@@ -692,11 +694,10 @@ func (s *Session) calling() error {
 			peerOuterPort = binary.LittleEndian.Uint16(decrypted[0x58:0x5A])
 			peerOuterIP = net.IPv4(decrypted[0x60], decrypted[0x61], decrypted[0x62], decrypted[0x63])
 			peerSessionPort = binary.LittleEndian.Uint16(decrypted[0x5E:0x60])
-			if n >= 0x68 {
-				peerLanPort = binary.LittleEndian.Uint16(decrypted[0x5A:0x5C])
-			}
-			log.Printf("%s MTP_RES: outer=%s:%d session=%d lan=%d",
-				s.prefix, peerOuterIP, peerOuterPort, peerSessionPort, peerLanPort)
+			peerLanPort = binary.LittleEndian.Uint16(decrypted[0x5A:0x5C])
+			peerLanAddr = mtpLanAddr(decrypted)
+			log.Printf("%s MTP_RES: outer=%s:%d session=%d lan=%d (%v)",
+				s.prefix, peerOuterIP, peerOuterPort, peerSessionPort, peerLanPort, peerLanAddr)
 
 			// Parse relay nodes
 			if n >= 0x7B {
@@ -764,6 +765,10 @@ func (s *Session) calling() error {
 		}
 	}
 
+	if peerLanAddr != nil && peerLanAddr.IP.String() != s.cfg.CameraLanIP {
+		s.lanProbeAddr = peerLanAddr
+	}
+
 	// Send MTP_RES_REQUEST
 	mtpResReq := BuildMTPResRequest(token, s.linkID, s.targetDev.TID,
 		s.routingSessionID, result.SessionKey, s.pwdKey)
@@ -780,7 +785,7 @@ func (s *Session) calling() error {
 	// (PortStatReq, detect probes) that are useless when the camera can only
 	// communicate via TCP relay. The idle time kills the TCP relay connection
 	// (server has ~10s idle timeout) before we even send INITREQ.
-	if len(s.lanMTPAddrs) > 0 || len(s.relayAddrs) > 0 {
+	if len(s.lanMTPAddrs) > 0 || s.lanProbeAddr != nil || len(s.relayAddrs) > 0 {
 		s.probeAndWait(callingRelayIP, callingRelayPort, peerOuterPort, peerOuterIP, tcpRelayChan)
 	} else {
 		log.Printf("%s relay-only camera: skipping probeAndWait (no LAN/relay addrs)", s.prefix)
@@ -995,6 +1000,10 @@ func (s *Session) probeAndWait(callingRelayIP net.IP, callingRelayPort uint16,
 			pc.WriteToUDP(detectReq, addr)
 		}
 	}
+	if s.lanProbeAddr != nil {
+		pc.WriteToUDP(portStatReq, s.lanProbeAddr)
+		pc.WriteToUDP(detectReq, s.lanProbeAddr)
+	}
 	pc.WriteToUDP(portStatReq, s.serverUDPAddr)
 
 	createKCPReceived := false
@@ -1014,6 +1023,9 @@ func (s *Session) probeAndWait(callingRelayIP net.IP, callingRelayPort uint16,
 					s.linkID, s.targetDev.TID, s.pwdKey)
 				for _, addr := range s.lanMTPAddrs {
 					pc.WriteToUDP(portStatReq, addr)
+				}
+				if s.lanProbeAddr != nil {
+					pc.WriteToUDP(portStatReq, s.lanProbeAddr)
 				}
 				pc.WriteToUDP(portStatReq, s.serverUDPAddr)
 				hb := BuildHeartbeat(token, s.routingSessionID, s.nextSqnum(), result.SessionKey, s.pwdKey)
@@ -1134,6 +1146,17 @@ func isCameraLanIP(ip net.IP) bool {
 	}
 	// 172.16.0.0/12 is intentionally excluded (Docker bridge)
 	return false
+}
+
+// mtpLanAddr reads the camera's own LAN address from a decrypted MTP_RES. It
+// is nil when the server has none, as for an OG.
+func mtpLanAddr(mtpRes []byte) *net.UDPAddr {
+	ip := net.IPv4(mtpRes[0x64], mtpRes[0x65], mtpRes[0x66], mtpRes[0x67])
+	port := binary.LittleEndian.Uint16(mtpRes[0x5A:])
+	if port == 0 || !isCameraLanIP(ip) {
+		return nil
+	}
+	return &net.UDPAddr{IP: ip, Port: int(port)}
 }
 
 // addLanMTPAddr adds a new LAN MTP address if not already tracked.

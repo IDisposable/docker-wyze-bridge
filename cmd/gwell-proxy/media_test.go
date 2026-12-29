@@ -21,9 +21,11 @@ func mediaPacket(videoUS uint64, video []byte, audioUS uint64, audio ...[]byte) 
 }
 
 // infoPacket is the first packet of an OG.
-func infoPacket(audioCodec byte) []byte {
+func infoPacket(audioCodec byte) []byte { return infoPacketSamples(audioCodec, 1024) }
+
+func infoPacketSamples(audioCodec byte, samples uint16) []byte {
 	b := append(slices.Clone(mediaMarker), 8, mediaTypeInfo, 0, 0)
-	return append(b, audioCodec, 2, 0, 1, 0x80, 0x3e, 0, 0, 0, 4, 1, 20, 0x80, 7, 0, 0, 0x38, 4, 0, 0)
+	return append(b, audioCodec, 2, 0, 1, 0x80, 0x3e, 0, 0, byte(samples), byte(samples>>8), 1, 20, 0x80, 7, 0, 0, 0x38, 4, 0, 0)
 }
 
 // adtsFrame is an AAC frame of n bytes, 16 kHz mono.
@@ -128,7 +130,7 @@ func TestSessionWriter(t *testing.T) {
 	if len(video) != 3 || len(audio) != 3 {
 		t.Fatalf("%d pictures, %d audio frames", len(video), len(audio))
 	}
-	if !video[0].key || !video[0].sound || video[1].pts-video[0].pts != 4500 {
+	if !video[0].key || video[0].sound != (tsAudio{streamType: tsStreamAAC}) || video[1].pts-video[0].pts != 4500 {
 		t.Errorf("pictures %+v", video)
 	}
 	if d := video[0].pts - audio[0].pts; d != 20*90 {
@@ -146,11 +148,33 @@ func TestSessionWriter(t *testing.T) {
 	_, _ = w.Write(slices.Concat(infoPacket(0), // PCM: not supported
 		mediaPacket(100*ms, annexB(tSPS, tPPS, tIDR), 100*ms, adtsFrame(100)),
 		mediaPacket(150*ms, annexB(tP), 0)))
-	if len(l.frames) != 2 || l.frames[0].audio || l.frames[0].sound {
+	if len(l.frames) != 2 || l.frames[0].audio || l.frames[0].sound.on() {
 		t.Fatalf("frames %+v, want two pictures without sound", l.frames)
 	}
 	if d := l.frames[0].pts - last; d < ticks(20*time.Second) || d > ticks(21*time.Second) {
 		t.Errorf("the clock moved %d ticks over a gap of 20 s", d)
+	}
+}
+
+// A Doorbell Pro sends 20 ms of mu-law at 16 kHz in each audio frame.
+func TestSessionWriter_G711(t *testing.T) {
+	for codec, streamType := range map[byte]byte{mediaAudioPCMA: tsStreamPCMA, mediaAudioPCMU: tsStreamPCMU} {
+		now := time.Unix(1000, 0)
+		l := &frameLog{}
+		w := newSessionWriter("T", newMediaClock(func() time.Time { return now }), l.emit)
+		sound := bytes.Repeat([]byte{0x7e}, 320)
+		_, _ = w.Write(slices.Concat(infoPacketSamples(codec, 320),
+			mediaPacket(500000, annexB(tSPS, tPPS, tIDR), 480000, sound, sound)))
+		if len(l.frames) != 3 {
+			t.Fatalf("codec %d: %d frames, want 3", codec, len(l.frames))
+		}
+		a, b, v := l.frames[0], l.frames[1], l.frames[2]
+		if !a.audio || !bytes.Equal(a.data, sound) || b.pts-a.pts != 1800 {
+			t.Errorf("codec %d: audio frames of %d bytes, %d ticks apart", codec, len(a.data), b.pts-a.pts)
+		}
+		if want := (tsAudio{streamType: streamType, rate: 16000}); v.sound != want {
+			t.Errorf("codec %d: sound %+v, want %+v", codec, v.sound, want)
+		}
 	}
 }
 

@@ -66,10 +66,10 @@ func TestCRC32MPEG2(t *testing.T) {
 	if got := crc32MPEG2(patSection()); got != 0 {
 		t.Errorf("PAT crc residue = %#x", got)
 	}
-	for _, audio := range []bool{false, true} {
+	for _, audio := range []tsAudio{{}, {streamType: tsStreamAAC}, {streamType: tsStreamPCMU, rate: 16000}} {
 		s := pmtSection(audio)
 		if got := crc32MPEG2(s); got != 0 || int(s[2]) != len(s)-3 {
-			t.Errorf("PMT with audio %v: crc residue %#x, length %d of %d bytes", audio, got, s[2], len(s))
+			t.Errorf("PMT with audio %+v: crc residue %#x, length %d of %d bytes", audio, got, s[2], len(s))
 		}
 	}
 }
@@ -176,11 +176,15 @@ func TestWriteFrameNoKey(t *testing.T) {
 func TestWriteAudio(t *testing.T) {
 	var buf bytes.Buffer
 	m := newTSMuxer(&buf)
-	m.audio = true
+	m.audio = tsAudio{streamType: tsStreamAAC}
 	_ = m.WriteTables()
 	pmt := parseTS(t, buf.Bytes())[1].payload[1:]
 	if pmt[17] != tsStreamAAC || uint16(pmt[18]&0x1f)<<8|uint16(pmt[19]) != tsPIDAudio {
 		t.Fatalf("PMT audio entry %x", pmt[17:22])
+	}
+	g711 := pmtSection(tsAudio{streamType: tsStreamPCMU, rate: 16000})
+	if want := []byte{0xf0, 10, 5, 8, 'G', '7', '1', '1', 0, 0, 0x3e, 0x80}; g711[17] != tsStreamPCMU || !bytes.Equal(g711[20:len(g711)-4], want) {
+		t.Errorf("PMT entry of G.711 %x", g711[17:])
 	}
 
 	buf.Reset()
