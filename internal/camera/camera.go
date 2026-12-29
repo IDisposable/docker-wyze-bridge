@@ -94,6 +94,10 @@ type Camera struct {
 	lanSource     string
 	lanVerifiedAt time.Time
 	lanMisses     int
+	// audioCodec is go2rtc's name for the sound of the last connection, and
+	// audioKnown says that there was one.
+	audioCodec string
+	audioKnown bool
 	// pullers counts browsers holding a /ws proxy socket for this
 	// camera's stream. go2rtc doesn't list a consumer it couldn't feed,
 	// so without this a dashboard waiting on a dead camera would read
@@ -553,6 +557,24 @@ func (c *Camera) GetAudioOn() bool {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.AudioOn
+}
+
+// AudioCodec is go2rtc's name for the camera's sound, such as PCMU/8000/1,
+// or "" when the camera sent none. known is false until go2rtc connected
+// with the audio on.
+func (c *Camera) AudioCodec() (codec string, known bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.audioCodec, c.audioKnown
+}
+
+// noteAudio stores the sound track of a connected stream.
+func (c *Camera) noteAudio(codec string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.AudioOn {
+		c.audioCodec, c.audioKnown = codec, true
+	}
 }
 
 // SetAudioOn replaces the audio-on setting atomically.

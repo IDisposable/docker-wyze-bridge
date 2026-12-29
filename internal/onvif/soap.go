@@ -15,6 +15,7 @@ const (
 	nsMedia  = "http://www.onvif.org/ver10/media/wsdl"
 	nsMedia2 = "http://www.onvif.org/ver20/media/wsdl"
 	nsPTZ    = "http://www.onvif.org/ver20/ptz/wsdl"
+	nsIO     = "http://www.onvif.org/ver10/deviceIO/wsdl"
 	nsWSD    = "http://schemas.xmlsoap.org/ws/2005/04/discovery"
 )
 
@@ -146,6 +147,7 @@ const envelopeOpen = `<?xml version="1.0" encoding="UTF-8"?>` +
 	` xmlns:trt="` + nsMedia + `"` +
 	` xmlns:tr2="` + nsMedia2 + `"` +
 	` xmlns:tptz="` + nsPTZ + `"` +
+	` xmlns:tmd="` + nsIO + `"` +
 	` xmlns:ter="http://www.onvif.org/ver10/error">` +
 	`<s:Body>`
 

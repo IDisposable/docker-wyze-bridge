@@ -103,6 +103,8 @@ func (d *device) dispatch(r *http.Request, op *node) (string, *soapFault) {
 		return d.mediaOp(r, op)
 	case nsMedia2:
 		return d.media2Op(r, op)
+	case nsIO:
+		return d.deviceIOOp(op)
 	case nsPTZ:
 		if !d.camera().PTZ {
 			return "", faultNotSupported(op.name.Local)
@@ -165,6 +167,9 @@ func (d *device) scopes() []string {
 	if c.PTZ {
 		s = append(s, "onvif://www.onvif.org/type/ptz")
 	}
+	if c.Audio.on() {
+		s = append(s, "onvif://www.onvif.org/type/audio_encoder")
+	}
 	model := c.ModelName
 	if model == "" {
 		model = c.Model
@@ -216,6 +221,9 @@ func (d *device) deviceOp(r *http.Request, op *node) (string, *soapFault) {
 		if c.PTZ {
 			b.WriteString(`<tt:PTZ><tt:XAddr>` + d.xaddr(host, "ptz_service") + `</tt:XAddr></tt:PTZ>`)
 		}
+		b.WriteString(fmt.Sprintf(`<tt:Extension><tt:DeviceIO><tt:XAddr>%s</tt:XAddr><tt:VideoSources>1</tt:VideoSources>`+
+			`<tt:VideoOutputs>0</tt:VideoOutputs><tt:AudioSources>%d</tt:AudioSources><tt:AudioOutputs>0</tt:AudioOutputs>`+
+			`<tt:RelayOutputs>0</tt:RelayOutputs></tt:DeviceIO></tt:Extension>`, d.xaddr(host, "deviceio_service"), audioSources(c)))
 		b.WriteString(`</tds:Capabilities></tds:GetCapabilitiesResponse>`)
 		return b.String(), nil
 
@@ -234,6 +242,7 @@ func (d *device) deviceOp(r *http.Request, op *node) (string, *soapFault) {
 		service(nsDevice, "device_service", deviceCaps)
 		service(nsMedia, "media_service", mediaCaps)
 		service(nsMedia2, "media2_service", media2Caps)
+		service(nsIO, "deviceio_service", deviceIOCaps(c))
 		if c.PTZ {
 			service(nsPTZ, "ptz_service", ptzCaps)
 		}

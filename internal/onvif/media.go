@@ -73,6 +73,9 @@ func videoSourceConfig(c Camera, tag string) string {
 		tag, vscToken, vsToken, w, h, tag)
 }
 
+const multicastOff = `<tt:Multicast><tt:Address><tt:Type>IPv4</tt:Type><tt:IPv4Address>0.0.0.0</tt:IPv4Address></tt:Address>` +
+	`<tt:Port>0</tt:Port><tt:TTL>0</tt:TTL><tt:AutoStart>false</tt:AutoStart></tt:Multicast>`
+
 // videoEncoderConfig is a ver10 tt:VideoEncoderConfiguration.
 func videoEncoderConfig(c Camera, tag string) string {
 	w, h := c.resolution()
@@ -83,9 +86,7 @@ func videoEncoderConfig(c Camera, tag string) string {
 		`<tt:RateControl><tt:FrameRateLimit>%d</tt:FrameRateLimit><tt:EncodingInterval>1</tt:EncodingInterval>`+
 		`<tt:BitrateLimit>%d</tt:BitrateLimit></tt:RateControl>`+
 		`<tt:H264><tt:GovLength>%d</tt:GovLength><tt:H264Profile>Main</tt:H264Profile></tt:H264>`+
-		`<tt:Multicast><tt:Address><tt:Type>IPv4</tt:Type><tt:IPv4Address>0.0.0.0</tt:IPv4Address></tt:Address>`+
-		`<tt:Port>0</tt:Port><tt:TTL>0</tt:TTL><tt:AutoStart>false</tt:AutoStart></tt:Multicast>`+
-		`<tt:SessionTimeout>PT60S</tt:SessionTimeout></%s>`,
+		multicastOff+`<tt:SessionTimeout>PT60S</tt:SessionTimeout></%s>`,
 		tag, vecToken, w, h, frameRate, bitrateKbps, frameRate*2, tag)
 }
 
@@ -126,7 +127,13 @@ func profile(c Camera, tag string) string {
 	var b strings.Builder
 	b.WriteString(`<` + tag + ` token="` + profileToken + `" fixed="true"><tt:Name>MainStream</tt:Name>`)
 	b.WriteString(videoSourceConfig(c, "tt:VideoSourceConfiguration"))
+	if c.Audio.on() {
+		b.WriteString(audioSourceConfig("tt:AudioSourceConfiguration"))
+	}
 	b.WriteString(videoEncoderConfig(c, "tt:VideoEncoderConfiguration"))
+	if c.Audio.on() {
+		b.WriteString(audioEncoderConfig(c.Audio, "tt:AudioEncoderConfiguration"))
+	}
 	if c.PTZ {
 		b.WriteString(ptzConfiguration("tt:PTZConfiguration"))
 	}
@@ -138,7 +145,13 @@ func profile2(c Camera) string {
 	var b strings.Builder
 	b.WriteString(`<tr2:Profiles token="` + profileToken + `" fixed="true"><tr2:Name>MainStream</tr2:Name><tr2:Configurations>`)
 	b.WriteString(videoSourceConfig(c, "tr2:VideoSource"))
+	if c.Audio.on() {
+		b.WriteString(audioSourceConfig("tr2:AudioSource"))
+	}
 	b.WriteString(videoEncoder2Config(c, "tr2:VideoEncoder"))
+	if c.Audio.on() {
+		b.WriteString(audioEncoder2Config(c.Audio, "tr2:AudioEncoder"))
+	}
 	if c.PTZ {
 		b.WriteString(ptzConfiguration("tr2:PTZ"))
 	}
@@ -152,7 +165,7 @@ const mediaCaps = `<trt:Capabilities SnapshotUri="true" Rotation="false" VideoSo
 	` NonAggregateControl="false" NoRTSPStreaming="false"/></trt:Capabilities>`
 
 const media2Caps = `<tr2:Capabilities SnapshotUri="true" Rotation="false" VideoSourceMode="false" OSD="false">` +
-	`<tr2:ProfileCapabilities MaximumNumberOfProfiles="1" ConfigurationsSupported="VideoSource VideoEncoder PTZ"/>` +
+	`<tr2:ProfileCapabilities MaximumNumberOfProfiles="1" ConfigurationsSupported="VideoSource VideoEncoder AudioSource AudioEncoder PTZ"/>` +
 	`<tr2:StreamingCapabilities RTSPStreaming="true" RTPMulticast="false" RTP_RTSP_TCP="true"` +
 	` NonAggregateControl="false"/></tr2:Capabilities>`
 
@@ -198,13 +211,14 @@ func (d *device) mediaOp(r *http.Request, op *node) (string, *soapFault) {
 		return `<trt:GetSnapshotUriResponse><trt:MediaUri><tt:Uri>` + esc(d.snapshotURI(r)) + `</tt:Uri>` +
 			`<tt:InvalidAfterConnect>false</tt:InvalidAfterConnect><tt:InvalidAfterReboot>false</tt:InvalidAfterReboot>` +
 			`<tt:Timeout>PT0S</tt:Timeout></trt:MediaUri></trt:GetSnapshotUriResponse>`, nil
-	case "GetAudioSources", "GetAudioSourceConfigurations", "GetAudioEncoderConfigurations",
-		"GetAudioOutputs", "GetAudioOutputConfigurations", "GetCompatibleAudioSourceConfigurations",
-		"GetCompatibleAudioEncoderConfigurations", "GetMetadataConfigurations",
+	case "GetAudioOutputs", "GetAudioOutputConfigurations", "GetMetadataConfigurations",
 		"GetCompatibleMetadataConfigurations", "GetVideoAnalyticsConfigurations", "GetOSDs":
 		return `<trt:` + name + `Response/>`, nil
 	case "SetVideoEncoderConfiguration", "SetVideoSourceConfiguration", "SetSynchronizationPoint":
 		return `<trt:` + name + `Response/>`, nil
+	}
+	if body, ok := mediaAudioOp(c.Audio, name); ok {
+		return body, nil
 	}
 	return "", faultNotSupported(name)
 }
@@ -236,11 +250,13 @@ func (d *device) media2Op(r *http.Request, op *node) (string, *soapFault) {
 			return "", f
 		}
 		return `<tr2:GetSnapshotUriResponse><tr2:Uri>` + esc(d.snapshotURI(r)) + `</tr2:Uri></tr2:GetSnapshotUriResponse>`, nil
-	case "GetAudioSourceConfigurations", "GetAudioEncoderConfigurations", "GetAudioOutputConfigurations",
-		"GetAudioDecoderConfigurations", "GetMetadataConfigurations", "GetAnalyticsConfigurations", "GetOSDs":
+	case "GetAudioOutputConfigurations", "GetAudioDecoderConfigurations", "GetMetadataConfigurations", "GetAnalyticsConfigurations", "GetOSDs":
 		return `<tr2:` + name + `Response/>`, nil
 	case "SetVideoEncoderConfiguration", "SetVideoSourceConfiguration", "SetSynchronizationPoint":
 		return `<tr2:` + name + `Response/>`, nil
+	}
+	if body, ok := media2AudioOp(c.Audio, name); ok {
+		return body, nil
 	}
 	return "", faultNotSupported(name)
 }

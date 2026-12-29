@@ -24,6 +24,9 @@ func TestONVIFCamerasLenses(t *testing.T) {
 			t.Errorf("%s: MAC %s is in use", c.Name, c.MAC)
 		}
 		macs[c.MAC] = true
+		if c.Audio != (onvif.Audio{}) {
+			t.Errorf("%s: gwell-proxy has no sound, got %+v", c.Name, c.Audio)
+		}
 		names[c.Name] = c.Nickname + "/" + c.PTZName
 	}
 	want := map[string]string{"yard": "Yard/", "yard_lens1": "Yard lens 1/yard", "yard_lens2": "Yard lens 2/yard"}
@@ -58,6 +61,9 @@ func TestONVIFCamerasSubstream(t *testing.T) {
 		sd := c.Name != "panv3_sub"
 		if sub := c.PTZName != ""; sub && (c.MAC != "A8BBCCDDEEFF" || c.SD != sd || c.Nickname != c.PTZName+" (sub)") {
 			t.Errorf("%+v", c)
+		}
+		if c.Audio != onvif.ParseAudio("PCMU/8000/1") {
+			t.Errorf("%s: audio %+v", c.Name, c.Audio)
 		}
 		if want := map[string]int{"pan3_sub": 854}[c.Name]; c.Width != want {
 			t.Errorf("%s: width %d, want %d", c.Name, c.Width, want)
