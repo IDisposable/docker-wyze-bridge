@@ -1,5 +1,47 @@
 # Changelog
 
+## 5.14.0
+
+The go2rtc fork pin moves from `7f17c42` to `a5348a4`.
+
+**Changes**
+
+- **Quick reply of a doorbell**: a press makes the doorbell say "Can I help you?",
+	"Be there shortly" or "Leave package at door". It is on the **Camera** tab, in
+	Home Assistant as a button for each reply, and on the MQTT topic
+	`set/quick_reply`. For the Doorbell V1 and V2, the Battery Video Doorbell, the
+	Video Doorbell Duo (which has two more replies), and the Doorbell Pro from
+	firmware 1.0.64. The last two take it only while the stream runs. Not tested on
+	a doorbell yet.
+- **Ring as a chime**: the **Camera** tab and the MQTT topic `set/ring_chime` make
+	a camera ring at the volume that you give, from 1 to 100. For the V3, V4, Pan
+	v3, Pan v4, Bulb Cam Pan, V4 Lite, Battery Video Doorbell, Battery Cam Solar,
+	and the `GW_` cameras but the Cam Pan Duo and the doorbells. Not tested yet: it
+	is not known if each of them rings.
+- **Warning sound at motion** on the Bulb Cam, and on the Floodlight v2 from
+	firmware 4.53.6.0736: on or off, voice or tone, and the interval, as on the
+	other cameras. Not tested on these two yet.
+- **Audio, quality and Restart Stream reach every viewer**: a camera page that was
+	already open kept the old stream, with its sound, until a reload, and so did
+	RTSP clients. The bridge now disconnects them, and they connect to the new
+	stream. A recorder starts a new file. Thanks to @racketier for the report
+	(#222).
+- **Full screen on every camera page**: the button was only on the page of the
+	Doorbell Pro. The picture keeps its rotation, and one lens of a two-lens camera
+	stays alone. An iPhone has no button: use the one in the video controls.
+- **Camera starts**, from the log that @kakins sent (#231):
+	- A WebRTC camera gets 60 seconds to connect. The limit was 20 seconds, and a
+		V3 can need 40 for its first answer.
+	- A TUTK camera that sends video, but no complete keyframe yet, gets 12 seconds
+		and not 5.
+	- The end of a TUTK session no longer takes up to 5 seconds, in which a new
+		viewer had to wait. On two V3 the dial and its end now take 0.8 seconds, not
+		5.7.
+	- The bridge now counts a TUTK login or a WebRTC connection that timed out as a
+		failed start, and starts the stream again.
+	- The error of a failed start tells what was missing: no packets, no complete
+		keyframe, no answer from the camera, or no media path.
+
 ## 5.13.0
 
 The go2rtc fork pin moves from `d7c2f78` to `7f17c42`.
