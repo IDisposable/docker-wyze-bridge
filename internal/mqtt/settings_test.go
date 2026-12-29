@@ -105,6 +105,60 @@ func TestSettingsAvailability(t *testing.T) {
 	}
 }
 
+func TestQuickReplyButtons(t *testing.T) {
+	c, got := recordingClient()
+	c.camMgr = camera.NewManager(&config.Config{}, nil, nil, zerolog.Nop())
+	c.gwell = nopGwell{}
+	for name, model := range map[string]string{"old": "WYZEDB3", "duo": "GW_DBD", "og": "GW_GC1"} {
+		c.PublishDiscovery(camera.NewCamera(wyzeapi.CameraInfo{Name: name, MAC: name, Model: model}, "hd", true, false))
+	}
+	for id, want := range map[string]bool{"old_quick_reply_help": true, "old_quick_reply_tone": false, "duo_quick_reply_tone": true, "og_quick_reply_help": false} {
+		if raw := got["homeassistant/button/"+id+"/config"]; (raw != "") != want {
+			t.Errorf("%s: %q, want a button: %v", id, raw, want)
+		}
+	}
+	var m map[string]any
+	if err := json.Unmarshal([]byte(got["homeassistant/button/duo_quick_reply_tone/config"]), &m); err != nil {
+		t.Fatal(err)
+	}
+	if m["command_topic"] != "wyze/duo/set/quick_reply" || m["payload_press"] != "tone" || m["state_topic"] != nil {
+		t.Errorf("button: %v", m)
+	}
+	c.RemoveDiscovery("duo")
+	if raw := got["homeassistant/button/duo_quick_reply_tone/config"]; raw != "" {
+		t.Errorf("the button stays after RemoveDiscovery: %s", raw)
+	}
+}
+
+// replyCloud records the settings that go to the cloud.
+type replyCloud struct {
+	fakePowerCloud
+	set []string
+}
+
+func (f *replyCloud) SetDeviceSetting(_ wyzeapi.CameraInfo, name, value string) error {
+	f.set = append(f.set, name+"="+value)
+	return nil
+}
+
+func TestPressCommands(t *testing.T) {
+	c := testClient(camera.NewCamera(wyzeapi.CameraInfo{Name: "bell", Model: "ME_DB1"}, "hd", true, false), nil, false)
+	api := &replyCloud{}
+	c.cmd.Cloud = api
+	got := capture(c)
+	for _, retained := range []bool{true, false} {
+		c.handleSetCommand(nil, fakeMessage{topic: "wyze/bell/set/quick_reply", payload: "help", retained: retained})
+		c.handleSetCommand(nil, fakeMessage{topic: "wyze/bell/set/ring_chime", payload: "20", retained: retained})
+	}
+	settle(t, c, "bell")
+	if want := []string{"quick_reply=help", "ring_chime=20"}; !slices.Equal(api.set, want) {
+		t.Errorf("sent %v, want %v", api.set, want)
+	}
+	if g := got(); len(g) != 0 {
+		t.Errorf("published %v, want no state", g)
+	}
+}
+
 func TestDispatchSet_CatalogSettings(t *testing.T) {
 	cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "pan", Model: "HL_PAN3"}, "hd", true, false)
 	ctl := &fakeControl{}

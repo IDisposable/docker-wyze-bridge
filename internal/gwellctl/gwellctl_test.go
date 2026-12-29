@@ -100,9 +100,16 @@ func TestMoves(t *testing.T) {
 	if err := c.RotateByAction(ctx, "AABB", 9, 5); err == nil {
 		t.Error("bad direction sent")
 	}
+	if err := c.QuickReply(ctx, "AABB", 2); err != nil || got != `POST /control/AABB/reply {"index":2}` {
+		t.Errorf("reply: %s %v", got, err)
+	}
 	status = http.StatusConflict
-	if err := c.Step(ctx, "AABB", wyzectl.RotationLeft, 5); !errors.Is(err, wyzectl.ErrCameraOffline) {
-		t.Errorf("no stream: %v", err)
+	for name, err := range map[string]error{
+		"step": c.Step(ctx, "AABB", wyzectl.RotationLeft, 5), "reply": c.QuickReply(ctx, "AABB", 0),
+	} {
+		if !errors.Is(err, wyzectl.ErrCameraOffline) {
+			t.Errorf("%s with no stream: %v", name, err)
+		}
 	}
 }
 

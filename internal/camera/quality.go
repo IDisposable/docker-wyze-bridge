@@ -143,7 +143,7 @@ func (m *Manager) SetQuality(ctx context.Context, name, quality string) (string,
 	}
 	if before != effective && cam.GetState() == StateStreaming {
 		if go2rtc := m.go2rtcClient(); go2rtc != nil {
-			m.registerStream(ctx, go2rtc, cam)
+			m.replaceStream(ctx, go2rtc, cam)
 			if cam.GetState() == StateStreaming && m.onStreamRestart != nil {
 				m.onStreamRestart(cam, "quality now "+effective)
 			}

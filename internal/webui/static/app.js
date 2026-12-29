@@ -751,11 +751,12 @@
         });
     }
 
-    // Full screen of the player, with the flat picture. An iPhone has it only
-    // for a <video>.
+    // Full screen of the player box, so the picture keeps its rotation, its
+    // lens and the flat view, which the button of the <video> does not do. An
+    // iPhone has full screen only for a <video>.
     function wireFullButton() {
         const btn = document.querySelector('.full-btn');
-        const player = document.querySelector('video-rtc[data-curve]');
+        const player = document.querySelector('.player-container');
         if (!btn || !player) return;
         btn.hidden = !document.fullscreenEnabled;
         btn.addEventListener('click', function() {

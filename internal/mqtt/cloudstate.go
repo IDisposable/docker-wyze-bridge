@@ -116,7 +116,7 @@ func (c *Client) pollDue(ctx context.Context, reader cloudReader, cams []*camera
 			has  bool
 			poll func(cloudReader, *camera.Camera) error
 		}{
-			{"settings", !cam.UsesTUTK() && cam.GetInfo().HasCloudSettings(), c.pollSettings},
+			{"settings", readsCloudSettings(cam), c.pollSettings},
 			{"hardware", cam.GetInfo().HasHardwareState(), c.pollHardware},
 		} {
 			key := name + "/" + extra.key
@@ -132,6 +132,14 @@ func (c *Client) pollDue(ctx context.Context, reader cloudReader, cams []*camera
 			}
 		}
 	}
+}
+
+// readsCloudSettings says whether the poll reads the devicemgmt settings of
+// cam. The local readback of a TUTK camera is newer, but it does not have the
+// settings of a camera whose state is not on that service.
+func readsCloudSettings(cam *camera.Camera) bool {
+	info := cam.GetInfo()
+	return info.HasCloudSettings() && !(cam.UsesTUTK() && info.UsesDeviceMgmt())
 }
 
 // pollHardware reads and publishes the hardware state of cam.
@@ -160,8 +168,7 @@ func (c *Client) pollHardware(reader cloudReader, cam *camera.Camera) error {
 	return nil
 }
 
-// pollSettings publishes the devicemgmt settings of a camera with no TUTK
-// session, whose local readback would be newer.
+// pollSettings publishes the settings of a camera from the devicemgmt service.
 func (c *Client) pollSettings(reader cloudReader, cam *camera.Camera) error {
 	start := time.Now()
 	settings, err := reader.GetDeviceSettings(cam.GetInfo())

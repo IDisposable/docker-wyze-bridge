@@ -191,6 +191,12 @@ func (c *Client) ptz(ctx context.Context, mac string, body map[string]any) error
 	return c.do(ctx, http.MethodPost, mac, "ptz", data, nil)
 }
 
+// QuickReply makes doorbell mac say its reply n, from 0. The doorbell must
+// stream.
+func (c *Client) QuickReply(ctx context.Context, mac string, n int) error {
+	return c.do(ctx, http.MethodPost, mac, "reply", fmt.Appendf(nil, `{"index":%d}`, n), nil)
+}
+
 // GoToPoint moves camera mac to waypoint n of the Wyze app, from 1. The
 // camera must stream.
 func (c *Client) GoToPoint(ctx context.Context, mac string, info wyzeapi.CameraInfo, n int) error {

@@ -331,6 +331,7 @@ API (loopback only):
 | `POST /control/<MAC>/ptz` `{"direction":"left","step":3}` | The same reply. One step: 1 to 5 left and right, 1 to 3 up and down |
 | `POST /control/<MAC>/ptz` `{"point":2,"x":1200,"y":300}` | The same reply. Go to a waypoint: its number from 1 and its position |
 | `POST /control/<MAC>/resetposition` | `{}`. A `GW_DUO` turns to its end stops and back; the reply comes before the motor is done |
+| `POST /control/<MAC>/reply` `{"index":0}` | `{}`; 409 when the doorbell does not stream. A quick reply, 0 to 4, over the video session as a move |
 
 **Pan and tilt.** A move is not a setting: it goes over the camera's video
 session, as JSON on the control KCP channel (`gwell/userdata.go`), so it
@@ -348,7 +349,8 @@ position. A `GW_PANOG` gives an error, because the bridge has no reset for it.
 The `GW_DUO` reset is an action, not a setting: it goes over the control
 session as a write with target type 3.
 
-Pan, tilt, waypoints and home over Gwell are not tested on a camera yet.
+Pan, tilt and waypoints work on `GW_DUO` (#222) and `GW_PANOG` (#184), and home
+on `GW_PANOG`. The `GW_DUO` home and reset are not tested on a camera.
 
 `MODEL_OVERRIDES=<MODEL>:gwell_lenses=N` turns the control on for
 another Gwell model, and `gwell_lenses=0` turns it off.
@@ -531,6 +533,8 @@ They use `readProps`: after a refusal it reads the halves, at most 12 requests, 
 refused by itself.
 If Wyze refuses each part, the property is not the cause, and there is no split for an hour.
 `deviceMgmtModels` has the capability names and ids of each model; the ids are different on each.
+`extraSettings` has the settings on this service of the models whose other commands are not there: the warning sound of
+`HL_BC` and `HL_CFL2`, and the chime of `WYZE_CAKP2JFUS`, `HL_CAM4` and `HL_PAN3`.
 A Lake camera also takes its light, and from some firmware its siren, on the live session (`ModelSpec.LakeLight`,
 `LakeSiren`): `camcmd` sends to the session first and then to the cloud, because the session gives no reply.
 
@@ -798,7 +802,7 @@ recorded. go2rtc takes a camera dial to serve a frame and can take most of a min
 answer, so `GetSnapshot` has no timeout of its own: the snapshot timer waits up to 90s, and the tile path
 (`handleSnapshot`) answers the browser with a 503 after `snapshotWait` (10s) but lets the one request in flight per
 camera (`snapshotCalls`) run to go2rtc's answer, so the verdict still lands.
-A connect-class error (`ConnectError`: connect failed, discovery timeout, no answer) also counts in `error_count`, which
+A connect-class error (`ConnectError`: connect failed, login or discovery timeout, no answer) also counts in `error_count`, which
 used to count only the bridge's own failed `AddStream` calls and so read 0 for a camera whose every dial timed out; it's
 a separate `dialFailures` added to the state machine's `ErrorCount` for the outside, so failed dials don't stretch the
 reconnect backoff or trip the chronic report, and video arriving resets it.
@@ -902,8 +906,14 @@ through `OnQualityChange` and installed with `SetSavedQualities` before the firs
 the camera falls back to `CamQuality` (`QUALITY_<CAM>`, then `QUALITY`).
 Only TUTK cameras take it (`ErrQualityNotTUTK` otherwise; the `subtype` in the `wyze://` URL is the only knob, and
 go2rtc maps `hd` to the model's best frame size and `sd` to 360p at a low bitrate).
-A change that alters the effective quality of a streaming camera re-registers it (`registerStream`, no delete) and fires
-`OnStreamRestart` with the reason, so its players reconnect to the new stream.
+A change that alters the effective quality of a streaming camera replaces its streams (`replaceStream`) and fires
+`OnStreamRestart` with the reason, so its viewers reconnect to the new stream.
+
+**Replaced streams (`streams.go`):** `registerStream` is a PUT: the name gets a fresh stream, and the viewers of the old
+one stay on it. `replaceStream` deletes the main stream, the substream and the lens streams first, and go2rtc (fork only)
+disconnects the viewers of a deleted stream. That includes RTSP clients and a WebRTC player, which closes its websocket
+when it plays, so `DropStreamSockets` cannot reach it. An audio change, a quality change and **Restart Stream** use
+`replaceStream`. A new LAN address and the automatic retries use `registerStream`.
 
 **Linger (`STREAM_LINGER`, `LAKE_LINGER`):** `withLinger` adds `#linger=N` to the source of a camera's main stream, and
 go2rtc (fork only) keeps the session N seconds after the last viewer.
@@ -1174,7 +1184,7 @@ POST /api/cameras/{name}/audio   body: {"enabled":true|false}; the same as the s
 POST /api/cameras/{name}/option  body: {"option":"auto_wake","value":"on"}; saved bridge option (5.8.3 precedence); "" = back to the configuration; 400 for an unknown option or value
 POST /api/cameras/{name}/record  body: {"action":"start"|"stop"} — toggles ffmpeg recorder
 POST /api/cameras/{name}/snapshot Force capture to SNAPSHOT_PATH
-POST /api/cameras/{name}/property body: {"property":"hor_flip","value":"on"}; camera-side setting through internal/camcmd (local first, then cloud; same as MQTT set topics; "alarm" = "siren", 403 without SIREN_ENABLED; "garage_door" open or close, 403 without GARAGE_ENABLED); mirrored to the MQTT state topic
+POST /api/cameras/{name}/property body: {"property":"hor_flip","value":"on"}; camera-side setting through internal/camcmd (local first, then cloud; same as MQTT set topics; "alarm" = "siren", 403 without SIREN_ENABLED; "garage_door" open or close, 403 without GARAGE_ENABLED); mirrored to the MQTT state topic, but not "quick_reply" and "ring_chime", which have no state
 GET  /api/cameras/{name}/settings {"settings":{"hor_flip":"off","night_vision":"auto","status_light":"on","bitrate":"120",...}}; K10020 read over the live TUTK session, no wake; 409 with no session. A Gwell camera is read through gwell-proxy and a devicemgmt model from the cloud, both mirrored to MQTT; 501 for the others. `notifications` and `motion_detection` come from the cloud
 POST /api/cameras/{name}/stream   body: {"action":"start"|"stop"}; the same as MQTT state/set
 POST /api/cameras/{name}/power    body: {"state":"on"|"off"}; Wyze cloud power_on/power_off, then start/stop the stream; mirrored to MQTT power

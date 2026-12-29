@@ -74,11 +74,13 @@ func TestPollSettings(t *testing.T) {
 		camera.NewCamera(wyzeapi.CameraInfo{Name: "pan", Model: "HL_PAN4"}, "hd", true, false),
 		camera.NewCamera(wyzeapi.CameraInfo{Name: "og", Model: "GW_WC"}, "hd", true, false),    // no settings
 		camera.NewCamera(wyzeapi.CameraInfo{Name: "pro", Model: "AN_RSCW"}, "hd", true, false), // TUTK
+		// TUTK, but its state is not on the devicemgmt service.
+		camera.NewCamera(wyzeapi.CameraInfo{Name: "flood", Model: "HL_CFL2", FWVersion: "4.53.6.0736"}, "hd", true, false),
 	}
 	r, due, now := &fakeCloudReader{}, map[string]time.Time{}, time.Now()
 	c.pollDue(context.Background(), r, cams, due, now)
 	c.pollDue(context.Background(), r, cams, due, now.Add(lightPollInterval))
-	if want := []string{"pan", "pan/settings", "og", "pro", "pan"}; !slices.Equal(r.reads, want) {
+	if want := []string{"pan", "pan/settings", "og", "pro", "flood", "flood/settings", "pan"}; !slices.Equal(r.reads, want) {
 		t.Errorf("reads %v, want %v", r.reads, want)
 	}
 	for topic, want := range map[string]string{"night_vision": "auto", "irled": "1", "status_light": "2"} {

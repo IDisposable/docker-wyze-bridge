@@ -203,6 +203,30 @@ func (p *proxy) postPTZ(w http.ResponseWriter, r *http.Request) {
 	default:
 		err = p.ptz.hold(id, m)
 	}
+	writeSent(w, err)
+}
+
+// maxReplies is how many quick replies the doorbell with the most of them has.
+const maxReplies = 5
+
+// postReply makes a doorbell say a quick reply, over its video session.
+func (p *proxy) postReply(w http.ResponseWriter, r *http.Request) {
+	id, ok := controlCam(w, r)
+	if !ok {
+		return
+	}
+	req := struct {
+		Index int `json:"index"`
+	}{Index: -1}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&req); err != nil || req.Index < 0 || req.Index >= maxReplies {
+		writeJSONError(w, http.StatusBadRequest, "index must be 0 to 4")
+		return
+	}
+	writeSent(w, p.ptz.once(id, fmt.Appendf(nil, `{"cmd":5,"idx":%d}`, req.Index)))
+}
+
+// writeSent replies to a command that went over the video session.
+func writeSent(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, gwell.ErrNotStreaming):
 		writeJSONError(w, http.StatusConflict, err.Error())

@@ -5,62 +5,60 @@ issues, what works now, and what is left. An item leaves this file when
 it ships in a release; the CHANGELOG then has it. The triage of all open
 issues and PRs is in [BACKLOG_ANALYSIS.md](BACKLOG_ANALYSIS.md).
 
-## Next: Lake (Agora) cameras
-
-**Tracks:** [#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141),
-[#147](https://github.com/IDisposable/docker-wyze-bridge/issues/147) (Pan v4),
-[#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161)
-
-The Cam Pan v4 (`HL_PAN4`), Bulb Cam Pan (`HL_BCP`) and Solar Cam Pan
-(`ME_WCO3`) stream only over Lake, which is Wyze's name for Agora RTC. The
-bridge does the Agora signaling, and go2rtc receives the video. The bridge
-runs no FFmpeg for it. The protocol is in
-[DOCS/LAKE_RESEARCH.md](DOCS/LAKE_RESEARCH.md).
-
-**Left to do:**
-
-- A test of the sound: `HL_BCP` with the audio of `uid` 3, and `HL_PAN4` and
-  `ME_WCO3` by ear. Video and pan and tilt work on the three models.
-- A test of the `HL_BCP` siren, which goes over the live session.
-- The live view of `ME_WCO3` with sound, which stays black or stops
-  ([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)). The
-  page now changes to video only. The codec and the packets of that sound
-  are not known.
-- The sound of `ME_DB1`. The video works on two firmware versions.
-
 ## Gwell for the `GW_` cameras
 
 Each `GW_` model streams through gwell-proxy. `GW_BE1`, `GW_DUO`
 ([#177](https://github.com/IDisposable/docker-wyze-bridge/issues/177)),
 `GW_DBD` ([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170)),
-`GW_PANOG` ([#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184))
-and `GW_GC1` work on hardware. Left to do:
+`GW_PANOG` ([#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184)),
+`GW_OG2` ([#80](https://github.com/IDisposable/docker-wyze-bridge/issues/80))
+and `GW_GC1` work on hardware. The sound works on `GW_GC1`, `GW_BE1`, `GW_DBD`
+and `GW_DUO`. Left to do:
 
-- A hardware test of `GW_GC2` and `GW_WC`.
-- A test of the motor speed on a `GW_PANOG`, which goes over the Gwell control
-  session. Pan cruise and motion tracking work.
+- A hardware test of `GW_GC2`, `GW_WC`, `GW_GC1B` and `GW_WBDC`.
 - A test of a `GW_BE1` that runs only on its battery, and of one with no chime.
-- A test of the sound on each model but `GW_GC1` and `GW_BE1`.
-- A test of the camera for each lens on a `GW_DBD`.
-- The motion detection switch of a `GW_DBD`, which has no known state.
+- A test of the sound on the other models.
 
-## Next: full-size H.264 substream
+## Lake (Agora) cameras
+
+`HL_PAN4`, `HL_BCP`
+([#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161)), `ME_WCO3`
+([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)) and
+`ME_DB1` ([#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162))
+stream on hardware. The sound of `HL_BCP` and `ME_WCO3` works. The protocol is
+in [DOCS/LAKE_RESEARCH.md](DOCS/LAKE_RESEARCH.md). Left to do:
+
+- A hardware test of `ME_BTC`, `HL_CAM4B` and `HL_BC2`.
+- A test of the sound of `HL_PAN4` by ear: its track has packets.
+- A test of the sound of `ME_DB1`.
+- A test of home on `HL_PAN4` and `HL_BCP`.
+
+## Full-size H.264 substream
 
 `SUBSTREAM_CODEC=h264` makes `<cam>_sub` an H.264 stream in the full size of
-the camera. Left to do:
+the camera. It works in UniFi Protect with an H.265 camera
+([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)). Left to
+do:
 
-- A test with an H.265 camera and an NVR that needs H.264, such as UniFi
-  Protect ([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)).
 - The CPU load of 2K and 4K on a small ARM host.
 
 ## TUTK cameras on another network
 
-`TUTK_REMOTE` connects to a V3, a V4 and a Pan v2 over the internet. Left to do
-([#216](https://github.com/IDisposable/docker-wyze-bridge/issues/216)):
+`TUTK_REMOTE` connects to a V3, a V4 and a Pan v2 over the internet
+([#216](https://github.com/IDisposable/docker-wyze-bridge/issues/216)). Left to
+do:
 
-- A test of the repeated stop on the Pan v2: a short click can turn it by 90
-  degrees. And a test of the Pan v3.
+- A test of the Pan v3.
 - A relay for a router that does not permit the direct connection.
+
+## Warning sound, quick reply and chime
+
+The controls are in the WebUI and in MQTT. Left to do:
+
+- A test of the warning sound on `HL_BC` and `HL_CFL2`.
+- A test of the quick reply on `GW_BE1`, `GW_DBD`, `ME_DB1`, `WYZEDB3` and
+  `HL_DB2`.
+- A test of `ring_chime`. It is not known if each camera that takes it rings.
 
 ## Later
 

@@ -191,10 +191,15 @@ func TestSetDeviceSettingForms(t *testing.T) {
 		{"warning_tone", "voice", `{"name":"motion-detection","properties":[{"prop":"motion-warning-sound","value":0}]}`},
 		{"warning_interval", "60", `{"name":"motion-detection","properties":[{"prop":"motion-warning-interval","value":2}]}`},
 		{"light_for", "90", `{"functions":[{"in":{"secs":90},"name":"turn-on-for"}],"name":"spotlight"}`},
+		{"ring_chime", "30", `{"functions":[{"in":{"ringtone":"1","volume":30},"name":"ring"}],"name":"chime"}`},
+		{"quick_reply", "package", `{"functions":[{"in":{"voice_id":3},"name":"doorbell-quickreply"}],"name":"doorbell"}`},
 	} {
 		model := "HL_BCP"
-		if tt.name == "light_for" {
+		switch tt.name {
+		case "light_for":
 			model = "HL_PAN4"
+		case "quick_reply":
+			model = "ME_DB1"
 		}
 		if err := c.SetDeviceSetting(CameraInfo{Model: model}, tt.name, tt.value); err != nil {
 			t.Errorf("%s: %v", tt.name, err)
@@ -220,6 +225,11 @@ func TestSetDeviceSettingForms(t *testing.T) {
 	for name, value := range map[string]string{"rotate": "90", "motion_sensitivity": "high", "bulb_color": "red", "warning_interval": "2"} {
 		if err := c.SetDeviceSetting(CameraInfo{Model: "HL_BCP"}, name, value); err == nil {
 			t.Errorf("%s takes %q", name, value)
+		}
+	}
+	for _, reply := range []string{"", "tone"} {
+		if err := c.SetDeviceSetting(CameraInfo{Model: "ME_DB1"}, "quick_reply", reply); err == nil {
+			t.Errorf("quick_reply takes %q", reply)
 		}
 	}
 	if s.calls != calls {
@@ -250,6 +260,8 @@ func TestModelSettings(t *testing.T) {
 		"light_for":            {"AN_RSCW", "HL_PAN4", "ME_WCO3"},
 		"sound_detection":      {"HL_PAN4", "ME_WCO3"},
 		"sound_sensitivity":    {"GW_OG2", "GW_WBDC", "HL_BCP", "HL_PAN4", "ME_WCO3"},
+		"quick_reply":          {"ME_DB1"},
+		"ring_chime":           {"GW_GC1", "GW_GC1B", "GW_GC2", "GW_OG2", "GW_PANOG", "GW_WBDC", "GW_WC", "HL_BCP", "HL_CAM4B", "HL_PAN4", "ME_BTC", "ME_DB1"},
 	} {
 		var got []string
 		for _, model := range slices.Sorted(maps.Keys(deviceMgmtModels)) {

@@ -661,7 +661,11 @@ func (c *Client) RemoveDiscovery(mac string) {
 		{"sensor", "_video"},
 	}
 	for _, ctl := range camcmd.Controls {
-		if ctl.Icon != "" {
+		if ctl.Press {
+			for _, o := range ctl.Options {
+				c.publish(c.buttonTopic(mac, ctl, o), "", true)
+			}
+		} else if ctl.Icon != "" {
 			c.publish(fmt.Sprintf("%s/%s/%s_%s/config", c.dtopic, component(ctl), mac, ctl.Property), "", true)
 		}
 	}

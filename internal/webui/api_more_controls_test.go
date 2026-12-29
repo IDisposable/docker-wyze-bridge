@@ -80,6 +80,33 @@ func TestHandleAPICameraAction_SirenNeedsSirenEnabled(t *testing.T) {
 	}
 }
 
+func TestHandleAPICameraAction_Press(t *testing.T) {
+	srv, _ := testServer(t)
+	srv.cloud = &fakeCloud{}
+	srv.camMgr.InjectCamera("bell", camera.NewCamera(wyzeapi.CameraInfo{Name: "bell", Model: "ME_DB1", MAC: "AABBCCDDEE31"}, "hd", true, false))
+	w := httptest.NewRecorder()
+	srv.handleCameraPage(w, httptest.NewRequest("GET", "/camera/bell", nil))
+	for want, on := range map[string]bool{
+		`data-action="property" data-body='{"property":"quick_reply","value":"help"}'`: true,
+		`"value":"tone"`: false,
+		`data-property="ring_chime" autocomplete`: true,
+		`data-property="quick_reply"`:             false,
+	} {
+		if strings.Contains(w.Body.String(), want) != on {
+			t.Errorf("page has %s = %v, want %v", want, !on, on)
+		}
+	}
+	mirror := watchMirror(srv)
+	for _, body := range []string{`{"property":"quick_reply","value":"help"}`, `{"property":"power_saving","value":"on"}`} {
+		if w := postAction(srv, "bell", "property", body); w.Code != http.StatusOK {
+			t.Errorf("%s: status = %d body=%s", body, w.Code, w.Body.String())
+		}
+	}
+	if got := mirror.wait(t); len(got) != 1 || got[0] != "bell:power_saving=on" {
+		t.Errorf("MQTT mirror got %v", got)
+	}
+}
+
 func TestHandleAPICameraAction_GarageDoor(t *testing.T) {
 	srv, _ := testServer(t)
 	cloud := &fakeCloud{}

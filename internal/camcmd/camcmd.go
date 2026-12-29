@@ -57,6 +57,9 @@ type Gwell interface {
 	// or dusk, 0 is off or dark; motion_sensitivity is 1 to 100,
 	// motion_level 0 (highest) to 4, and pan_speed 1 to 10.
 	SetSetting(ctx context.Context, mac string, lenses int, name string, value int) error
+	// QuickReply says number n of CameraInfo.QuickReplies, from 0. The camera
+	// must stream.
+	QuickReply(ctx context.Context, mac string, n int) error
 }
 
 // Lake is the control of a Lake camera over its live session. *lake.Remote

@@ -710,10 +710,10 @@ const cameraHTML = `<!DOCTYPE html>
                 </span>
                 {{end}}
                 <button type="button" class="drawer-btn" id="drawer-btn" aria-expanded="false" aria-controls="camera-settings" title="Settings on the camera itself">⚙ Camera settings</button>
+                <button type="button" class="full-btn" title="Show the picture on the full screen (Esc to leave)">Full screen</button>
                 <button type="button" class="snap-btn" data-cam="{{.Name}}" title="Take snapshot (saves to SNAPSHOT_PATH)">📷 Snapshot</button>
                 <button type="button" class="record-btn {{if .Recording}}on{{end}}" data-cam="{{.Name}}" data-recording="{{.Recording}}">{{if .Recording}}⏹ Stop Recording{{else}}⏺ Start Recording{{end}}</button>
-                {{if .Curve}}<button type="button" class="straighten-btn{{if .Straighten}} active{{end}}" data-cam="{{.Name}}" aria-pressed="{{.Straighten}}" title="Remove the curve of the wide lens, on this page and in the snapshots"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="10" height="10" rx="1"/><circle cx="17" cy="17" r="5"/><path d="M16 3h2a3 3 0 0 1 3 3v2M8 21H6a3 3 0 0 1-3-3v-2"/></svg> Straighten</button>
-                <button type="button" class="full-btn" title="Show the picture on the full screen (Esc to leave)">Full screen</button>{{end}}
+                {{if .Curve}}<button type="button" class="straighten-btn{{if .Straighten}} active{{end}}" data-cam="{{.Name}}" aria-pressed="{{.Straighten}}" title="Remove the curve of the wide lens, on this page and in the snapshots"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="10" height="10" rx="1"/><circle cx="17" cy="17" r="5"/><path d="M16 3h2a3 3 0 0 1 3 3v2M8 21H6a3 3 0 0 1-3-3v-2"/></svg> Straighten</button>{{end}}
                 {{if .TakesQuality}}<span class="button-group" role="group" aria-label="Video quality">
                     <button onclick="setQuality('{{.Name}}', 'hd')">HD</button>
                     <button onclick="setQuality('{{.Name}}', 'sd')">SD</button>
@@ -826,8 +826,9 @@ const cameraHTML = `<!DOCTYPE html>
                     <span class="control-label">{{.Label}}</span>
                     {{if .Options}}
                     <span class="button-group" role="group" aria-label="{{.Label}}">
-                        {{$c := .}}{{range .Options}}<button type="button" class="prop-btn{{if .Confirm}} danger{{end}}" data-cam="{{$.Name}}" data-property="{{$c.Property}}" data-value="{{.Value}}"{{with .Hint}} title="{{.}}"{{end}}{{with .Confirm}} data-confirm="{{$.Nickname}}: {{.}}"{{end}}>{{.Label}}</button>
-                        {{end}}
+                        {{$c := .}}{{range .Options}}{{if $c.Press}}<button type="button" class="act-btn" data-cam="{{$.Name}}" data-action="property" data-body='{"property":"{{$c.Property}}","value":"{{.Value}}"}'>{{.Label}}</button>
+                        {{else}}<button type="button" class="prop-btn{{if .Confirm}} danger{{end}}" data-cam="{{$.Name}}" data-property="{{$c.Property}}" data-value="{{.Value}}"{{with .Hint}} title="{{.}}"{{end}}{{with .Confirm}} data-confirm="{{$.Nickname}}: {{.}}"{{end}}>{{.Label}}</button>
+                        {{end}}{{end}}
                     </span>
                     {{else}}
                     <form class="prop-num" data-cam="{{$.Name}}" data-property="{{.Property}}" autocomplete="off"><input {{if .Color}}type="color"{{else}}type="number" min="{{.Min}}" max="{{.Max}}"{{if .Step}} step="{{.Step}}"{{end}} placeholder="{{.Min}}-{{.Max}}"{{end}} required aria-label="{{.Label}}{{with .Unit}} in {{.}}{{end}}">{{with .Unit}} <small>{{.}}</small>{{end}} <button type="submit">Set</button></form>

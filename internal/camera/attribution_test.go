@@ -65,6 +65,10 @@ func TestConnectError(t *testing.T) {
 	dialErrors := []string{
 		"wyze: connect failed: discovery timeout",
 		"wyze: K10001 failed: timeout waiting for response",
+		"wyze: K10002 failed: context deadline exceeded",
+		"wyze: av login failed: context deadline exceeded",
+		"wyze: probe: no packets from the camera: i/o timeout",
+		"webrtc: no connection before the timeout: the camera did not answer the offer",
 		"webrtc: no answer",
 		"dial tcp 127.0.0.1:5080: connection refused",
 		"read udp 192.168.2.110:32761: i/o timeout",

@@ -114,7 +114,7 @@ configure the path, the bridge routes based on the model.
 | Wyze Cam Floodlight V2 (2K) | `HL_CFL2` | TUTK / WebRTC | Confirmed over WebRTC; TUTK finds the camera's port by a sweep (see [Floodlight V2](#floodlight-v2-hl_cfl2)) |
 | Wyze Bulb Cam | `HL_BC` | WebRTC | Confirmed on FW 21.1.7.1256, 2K at quality `hd` (see [Bulb Cam](#bulb-cam-hl_bc)) |
 | Wyze Cam Pan | `WYZECP1_JEF` | TUTK (no DTLS) | Confirmed, also with TUTK SDK 3.1.10 firmware ([#203](https://github.com/IDisposable/docker-wyze-bridge/issues/203)) |
-| Wyze Cam Pan V2 | `HL_PAN2` | TUTK / WebRTC | Confirmed over TUTK, from another network ([#216](https://github.com/IDisposable/docker-wyze-bridge/issues/216)); pan and tilt not confirmed yet |
+| Wyze Cam Pan V2 | `HL_PAN2` | TUTK / WebRTC | Confirmed over TUTK with pan and tilt, from another network ([#216](https://github.com/IDisposable/docker-wyze-bridge/issues/216)) |
 | Wyze Cam Pan V3 | `HL_PAN3` | TUTK | Mostly working |
 | Wyze Cam Pan Pro (2K) | `HL_PANP` | TUTK | Should work |
 | Wyze Cam Pan v4 | `HL_PAN4` | Lake (Agora) | Confirmed, 4K HEVC ([#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161), see [Lake cameras](#lake-cameras-hl_pan4-hl_bcp-me_wco3)) |
@@ -276,7 +276,8 @@ picture can take 20 s or more.
   live session, so open the live view first. The camera does not report
   its position: a step is a short turn, and the cruise points are the
   waypoints saved in the Wyze app. **Home** goes to the home waypoint. If
-  none is saved, the camera resets its position. Home is not tested yet.
+  none is saved, the camera resets its position. Home is confirmed on the
+  Solar Cam Pan only.
 - **4K packet loss.** If a 4K stream breaks up, make the UDP receive
   buffer of the Docker host larger:
   `sysctl -w net.core.rmem_default=2097152 net.core.rmem_max=2097152`.
@@ -457,6 +458,7 @@ entities:
 | Control | Shows for | Sent through |
 |---|---|---|
 | Stop / Start (stream), Restart Stream | All cameras | go2rtc |
+| Full screen | All cameras. An iPhone has it in the video controls only | your browser |
 | HD / SD | TUTK cameras. The others set their own quality | go2rtc |
 | Straighten | The Doorbell Pro. See [Doorbell Pro](#doorbell-pro-gw_be1) | your browser, and the bridge for the snapshots |
 | Audio on / off | All cameras | go2rtc |
@@ -468,7 +470,7 @@ entities:
 | Date and time, logo, record sound, motion sensitivity | The same cameras as the status light, and the Doorbell Pro (sensitivity 1 to 5). No motion sensitivity on the V1, Outdoor Cam, Outdoor Cam v2 and Doorbell V1 | the camera's TUTK session, the Wyze cloud, or a Gwell control session |
 | Wide dynamic range | The Doorbell Pro, Solar Cam Pan, Battery Video Doorbell, Bulb Cam 2, OG v2, Window Bird Cam and Battery Cam Pro | the Wyze cloud, or a Gwell control session |
 | Sound detection, sound sensitivity | TUTK cameras but the V1, Outdoor Cam, Outdoor Cam v2 and Doorbell V1. Also the Pan v4 and Solar Cam Pan, and the Bulb Cam Pan, OG v2 and Window Bird Cam with only the sensitivity | the camera's TUTK session, or the Wyze cloud |
-| Warning sound at motion, its type (voice or tone) and interval | V4, Lake cameras, Floodlight Pro, OG, OG 3X, OG v2, Window Bird Cam and Cam Pan Lite. The Cam Pan Duo and Doorbell Duo with only the switch | Wyze cloud |
+| Warning sound at motion, its type (voice or tone) and interval | V4, Bulb Cam, Floodlight v2 from firmware 4.53.6.0736, Lake cameras, Floodlight Pro, OG, OG 3X, OG v2, Window Bird Cam and Cam Pan Lite. The Cam Pan Duo and Doorbell Duo with only the switch | Wyze cloud |
 | Rotate 180 degrees | Lake cameras but the Battery Video Doorbell, the Floodlight Pro, and the `GW_` cameras but the Doorbell Pro | the Wyze cloud or a Gwell control session |
 | Motion detection | TUTK cameras, and all cameras through the cloud | TUTK first, then the Wyze cloud |
 | Notifications | All cameras | Wyze cloud |
@@ -481,6 +483,8 @@ entities:
 | Bulb, with brightness, white and color | Bulb Cam Pan and Bulb Cam 2 | Wyze cloud |
 | Speaker volume | Battery Video Doorbell, Bulb Cam 2, Window Bird Cam | Wyze cloud |
 | Power saving | Battery Video Doorbell, Solar Cam Pan | Wyze cloud |
+| Quick reply: the doorbell says a sentence | Doorbell V1 and V2, Battery Video Doorbell, Video Doorbell Duo (with two more replies), and the Doorbell Pro from firmware 1.0.64. The last two only while the stream runs | the Wyze cloud, or the Gwell video session |
+| Ring as a chime, with the volume | V3, V4, Pan v3, Pan v4, Bulb Cam Pan, V4 Lite, Battery Video Doorbell, Battery Cam Solar, and the `GW_` cameras but the Cam Pan Duo and the doorbells | Wyze cloud |
 | Siren | TUTK cameras, and the devicemgmt models with a siren, with `SIREN_ENABLED=true`. The Bulb Cam Pan, V4 Lite, Bulb Cam 2 and Battery Cam Solar only while the stream runs | TUTK or the Lake session first, then the Wyze cloud |
 | Garage door (open / close) | A V3, V3 Pro or V4 with the garage door controller, with `GARAGE_ENABLED=true` | Wyze cloud |
 | Power on / off | All cameras | Wyze cloud |
@@ -561,8 +565,9 @@ camera's connection is up but has gone silent while something is
 pulling it (a V3 that drops off Wi-Fi mid-stream leaves go2rtc holding
 a dead session, and every new viewer joins it), the bridge restarts
 the stream on its own, at most once every two minutes, and sends the
-dashboard's players to reconnect; that's what the Restart Stream
-button does by hand. The same goes for a camera whose dial failed and
+dashboard's players to reconnect. The Restart Stream button does the
+same by hand, and also disconnects every other viewer, such as an RTSP
+client. The same goes for a camera whose dial failed and
 has sent no video since, and for one that something has been pulling
 for a couple of minutes with nothing coming back: the bridge puts the
 stream back, waiting twice as long after each try that doesn't help
@@ -851,7 +856,12 @@ Protect shows "Invalid credentials" for port 8600 also when the user is
 correct: that port needs the camera's path, which Protect does not take.
 Do not add port 1984: that is go2rtc's ONVIF server, which gives all streams in
 one device, and Protect then changes between the streams. Confirmed with
-Protect 7.4 and a Cam V3, on the main stream and on the substream.
+Protect 7.4 and a Cam V3, on the main stream and on the substream, and with a
+Solar Cam Pan on its H.264 substream, with sound.
+
+Protect reads the ONVIF settings of a camera only when it adopts it. After you
+turn on the sound of a camera, or update from a version before 5.13.0, remove
+the camera from Protect and add it again.
 
 For more cameras, each one needs an IP address with a MAC address of its own.
 With Docker, that is one bridge container for each camera on a `macvlan`

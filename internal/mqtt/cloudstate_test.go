@@ -199,3 +199,4 @@ func (nopGwell) SetNightVision(context.Context, string, int, wyzectl.NightVision
 	return nil
 }
 func (nopGwell) SetSetting(context.Context, string, int, string, int) error { return nil }
+func (nopGwell) QuickReply(context.Context, string, int) error              { return nil }

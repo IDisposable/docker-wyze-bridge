@@ -288,9 +288,8 @@ func (c *Camera) freshConnectError(now time.Time) bool {
 }
 
 // dialGrace is the time that a dial can take before it gives video or an
-// error. The steps of a TUTK dial have a limit of 5 s each, and the search
-// for a camera on another network 11 s.
-const dialGrace = 30 * time.Second
+// error. go2rtc waits up to 60 s for a WebRTC (KVS) camera.
+const dialGrace = 65 * time.Second
 
 // dialing reports a player that connected after the last error, so go2rtc
 // can still be in its dial. Caller holds the lock.
@@ -489,6 +488,8 @@ func ConnectError(msg string) bool {
 		strings.Contains(lower, "discovery timeout") ||
 		strings.Contains(lower, "no answer") ||
 		strings.Contains(lower, "timeout waiting for response") ||
+		strings.Contains(lower, "failed: context deadline exceeded") ||
+		strings.Contains(lower, "no connection before the timeout") ||
 		strings.Contains(lower, "i/o timeout") ||
 		strings.Contains(lower, "connection refused") ||
 		strings.Contains(lower, "no route to host") ||
