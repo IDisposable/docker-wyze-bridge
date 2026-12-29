@@ -169,6 +169,11 @@ the camera's P2P session, later readers share it, and the session stops
 (10 s, doubled to 1 minute at most when the handshake fails). It always
 replies 204 for a valid MAC.
 
+go2rtc keeps the viewers of a stream that it deleted, and connects again for them. So each stop raises
+`Manager.gwellRun`, which is in the source (`?run=N`), and `POST /stream/<MAC>/stop?run=N` ends each reader of an
+older run and replies 410 to it from then on. The P2P session stops at once, with no linger.
+A start needs no call: its source has the new run.
+
 **Why MPEG-TS, not raw H.264.** Gwell frames carry no timestamps. go2rtc stamps a raw Annex B source with its arrival
 time, and the OG sends in bursts (a backlog of about 27 frames at session start, then 0 to 130 ms of jitter).
 On arrival-time stamps MSE plays about 2 s, stalls, and restarts in a loop.
@@ -933,15 +938,22 @@ the last picture that the bridge took, which never dials the camera.
 The bridge takes one picture each time the video of such a camera becomes live.
 Interval snapshots skip the camera unless it is live, `SNAPSHOT_CAMERAS` names it, or its saved `snapshot` option is on.
 
+**Viewers after a stop (`endViewersLocked`):** go2rtc has no call to end the viewers of a stream that it deleted, so the
+bridge ends the ones that it can reach. `OnStreamGone` closes the player sockets of the WebUI and the signaling websocket
+of a Lake camera, whose shim refuses a stopped camera. gwell-proxy ends its own readers (4.3).
+A direct RTSP or go2rtc client of a TUTK or WebRTC camera stays until it leaves.
+
 **Lens streams (`lens.go`):** a camera with `ModelSpec.StackedLenses` (`GW_DUO`, `GW_DBD`) sends its two pictures one
 above the other over Gwell. `Manager.Lenses` lists `<cam>_lens1` (top) and `<cam>_lens2`, and `applyLensesLocked` adds them as
 `ffmpeg:<cam>#video=h264/lens<N>of2#audio=copy`.
+When the two pictures do not have the same height (`ModelSpec.LensHeights`: 1200 and 1080 lines on `GW_DBD`), the preset
+is `h264/lens<N>of1200x1080`.
 The preset crops with ffmpeg in full size: the camera sends one slice for the full picture, so there is no cut without a
 transcode. ffmpeg runs only for a viewer and pulls `<cam>`, so the camera has one session.
 Over WebRTC one lens is a small picture in the other, so there are no lens streams, and `applyLensesLocked` deletes the
 ones left from Gwell. `LensStream` finds the camera of a stream; the WebUI proxies and the ONVIF device list use it.
 The state, the settings and the recordings belong to the camera.
-Snapshots of a lens are cut from the camera's JPEG (`Lens.Crop`), and the WebUI plays `<cam>` and shows one half of it
+Snapshots of a lens are cut from the camera's JPEG (`Lens.Crop`), and the WebUI plays `<cam>` and shows one part of it
 (`.lens` in `style.css`), so neither needs a transcode.
 A lens has the ID `<MAC>_lens<N>` in MQTT discovery and in the HA stream cameras.
 External go2rtc mode has no presets, so it has no lens streams.
@@ -1628,8 +1640,9 @@ client that takes one camera per device sees every camera. `cmd/wyze-bridge/onvi
 | Substream | A camera with a substream has a second device, `<cam>_sub`, with the same rules (`ONVIF_PORT_<CAM>_SUB`). A profile on the main device is not enough: UniFi Protect takes any profile of a device. It has its own UUID, serial number and MAC: `SubMAC` flips the locally administered bit. Pan/tilt goes to the camera, and is off when the substream is the SD channel of a TUTK camera, which does not open the main session. |
 | Lens | Each lens stream is a device, `<cam>_lens1` and `<cam>_lens2`, with its own UUID, serial number and MAC (`LensMAC`). Pan/tilt goes to the camera. |
 | UniFi Protect | It knows a camera by the network (ARP) MAC of its IP address and ignores the MAC of `GetNetworkInterfaces`. One bridge address is one camera there: a second device, also on another port, replaces the first. A camera adopted from its list of found cameras changes between our devices, so the docs tell users to add the camera by its port. More cameras need an IP address and a MAC each (macvlan). |
-| Services | Device (ver10), Media (ver10), Media2 (ver20), PTZ (ver20, pan cameras on TUTK, Lake or Gwell). Dispatch is by the namespace of the body element, so any service path works. |
+| Services | Device (ver10), Media (ver10), Media2 (ver20), DeviceIO (ver10), PTZ (ver20, pan cameras on TUTK, Lake or Gwell). Dispatch is by the namespace of the body element, so any service path works. |
 | Identity | UUID v5 of the MAC; serial number and `GetNetworkInterfaces` HwAddress are the MAC. |
+| Audio | With the audio on, the profile has an audio source and encoder, and DeviceIO (ver10) lists the microphone. `Camera.AudioCodec` is the sound track that the health poll saw at the last connection; before that it is G.711. `ParseAudio` gives none for Opus and PCM. gwell-proxy does not serve the sound of a Gwell camera, so none is announced. |
 | Profile | One profile, `main`. Stream URI is go2rtc RTSP; snapshot URI is go2rtc `/api/frame.jpeg`. Resolution is nominal: 1920x1080 HD, 640x360 SD. |
 | Host in URIs | The host the client dialed; in a ProbeMatch, the local address on the route to the client. Not `BRIDGE_IP`: it can be a public name for remote WebRTC viewers, and ONVIF is for the LAN |
 | Stream URI user | `go2rtcmgr.RTSPCreds` gives the RTSP user (one `STREAM_AUTH` entry, no camera list). When it is also the ONVIF user, the URI carries it (`rtsp://user:pass@host`), for clients such as UniFi Protect that do not send it to RTSP. The caller already authenticated with it. Never with an external go2rtc. |

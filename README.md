@@ -296,6 +296,9 @@ the camera.
 
 **Stop** on the camera's page (also MQTT and the API) takes a camera
 offline until **Start** or **Restart**, also after a restart of the bridge.
+It also ends the video that plays in the WebUI, and each viewer of a Gwell or
+a Lake camera. For the other cameras, a client that already plays the RTSP or
+go2rtc stream itself keeps the camera awake until it disconnects.
 
 ### Cameras whose LAN IP changed (`discovery timeout`)
 
@@ -839,7 +842,10 @@ Protect one camera.
 
 WS-Discovery needs host networking (`network_mode: host`). The profile
 reports the nominal size of the quality (1920x1080 for HD, 640x360 for
-SD); the bridge does not probe the stream. There are no presets and no
+SD); the bridge does not probe the stream. A camera with its audio on
+announces its microphone. The codec is that of the last connection to the
+camera, and G.711 before the first one. ONVIF has no name for Opus and PCM, so
+a camera with one of these announces no microphone. There are no presets and no
 events yet. A camera renamed in the Wyze app gets a new path; its UUID
 stays the same.
 
@@ -1259,8 +1265,8 @@ one above the other. The bridge also serves each lens as a camera:
 | Stream | Cam Pan Duo | Video Doorbell Duo |
 |---|---|---|
 | `<cam>` | The two lenses, 2304x2592 | The two lenses, 1600x2280 |
-| `<cam>_lens1` | The top lens, 2304x1296 | The top lens, 1600x1140: the street |
-| `<cam>_lens2` | The bottom lens, 2304x1296: the one that pans and tilts | The bottom lens, 1600x1140: the doorstep |
+| `<cam>_lens1` | The top lens, 2304x1296 | The top lens, 1600x1200: the street |
+| `<cam>_lens2` | The bottom lens, 2304x1296: the one that pans and tilts | The bottom lens, 1600x1080: the doorstep |
 
 Each lens has its own dashboard tile, RTSP, HLS and WebRTC stream,
 snapshot (`/api/snapshot/<cam>_lens1`), MQTT thumbnail, Home Assistant

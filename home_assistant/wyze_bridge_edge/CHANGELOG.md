@@ -1,5 +1,30 @@
 # Changelog
 
+## 5.12.2-edge
+
+Edge builds are numbered `5.12.2-edgeYYYYMMDDHHMM`.
+
+**Changes**
+
+- **Sound over ONVIF**
+	([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)): the
+	ONVIF server now announces the microphone of a camera that has its audio on,
+	so a recorder such as UniFi Protect can ask for the sound. Not tested in
+	UniFi Protect yet.
+- **Lens pictures of the Video Doorbell Duo**
+	([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170)): the
+	cut between the two lenses was 60 lines too high, so the doorstep picture
+	started with a strip of the street. The street is now 1600x1200 and the
+	doorstep 1600x1080. Not tested on a real camera yet.
+- **Stop with an open player**
+	([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170)): the
+	video continued on an open page, and the camera stayed awake. **Stop** now
+	ends the video in the WebUI, and each viewer of a Gwell or a Lake camera. For
+	the other cameras, a client that plays the RTSP or go2rtc stream itself stays
+	connected until it leaves.
+- **Reconnect of a Gwell camera with MQTT off**: the button did not end the wait
+	between two connection attempts.
+
 ## 5.12.1-edge
 
 Edge builds are numbered `5.12.1-edgeYYYYMMDDHHMM`.
