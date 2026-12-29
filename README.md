@@ -564,8 +564,9 @@ camera's connection is up but has gone silent while something is
 pulling it (a V3 that drops off Wi-Fi mid-stream leaves go2rtc holding
 a dead session, and every new viewer joins it), the bridge restarts
 the stream on its own, at most once every two minutes, and sends the
-dashboard's players to reconnect; that's what the Restart Stream
-button does by hand. The same goes for a camera whose dial failed and
+dashboard's players to reconnect. The Restart Stream button does the
+same by hand, and also disconnects every other viewer, such as an RTSP
+client. The same goes for a camera whose dial failed and
 has sent no video since, and for one that something has been pulling
 for a couple of minutes with nothing coming back: the bridge puts the
 stream back, waiting twice as long after each try that doesn't help

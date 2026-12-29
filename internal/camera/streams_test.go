@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -48,6 +49,42 @@ func TestRegisterStream_LastChangeWins(t *testing.T) {
 	defer rec.mu.Unlock()
 	if got, want := rec.put["pet_cam"], cam.StreamURL(); got != want {
 		t.Errorf("go2rtc has %q, want %q", got, want)
+	}
+}
+
+func TestReplaceStream_DisconnectsEveryViewer(t *testing.T) {
+	// An audio or quality change must also reach the viewers of the
+	// substream. A plain register must leave all viewers alone.
+	r := &scriptedResolver{result: lanresolve.Result{Verified: true, Source: "cloud"}, checkOK: true}
+	mgr, _ := newLanIPTestManager(t, r)
+	mgr.cfg.SubstreamWidth = 1280
+	cam := streamingV3(t, mgr, "pet_cam", "192.168.4.140")
+	cam.SetAudioOn(true)
+	rec, client := newStreamRecorder(t)
+	mgr.SetGo2RTCAPI(client)
+	deleted := func() []string {
+		rec.mu.Lock()
+		defer rec.mu.Unlock()
+		out := rec.deleted
+		rec.deleted = nil
+		return out
+	}
+
+	mgr.registerStream(context.Background(), client, cam)
+	if d := deleted(); len(d) != 0 {
+		t.Errorf("register deleted %v", d)
+	}
+
+	want := []string{"pet_cam", "pet_cam_sub"}
+	_ = mgr.SetAudio(context.Background(), "pet_cam", false)
+	if d := deleted(); !slices.Equal(d, want) {
+		t.Errorf("audio change deleted %v, want %v", d, want)
+	}
+	if _, err := mgr.SetQuality(context.Background(), "pet_cam", "sd"); err != nil {
+		t.Fatal(err)
+	}
+	if d := deleted(); !slices.Equal(d, want) {
+		t.Errorf("quality change deleted %v, want %v", d, want)
 	}
 }
 

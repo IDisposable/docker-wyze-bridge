@@ -21,6 +21,11 @@ Edge builds are numbered `5.14.0-edgeYYYYMMDDHHMM`.
 - **Warning sound at motion** on the Bulb Cam, and on the Floodlight v2 from
 	firmware 4.53.6.0736: on or off, voice or tone, and the interval, as on the
 	other cameras. Not tested on these two yet.
+- **Audio, quality and Restart Stream reach every viewer**: a camera page that was
+	already open kept the old stream, with its sound, until a reload, and so did
+	RTSP clients. The bridge now disconnects them, and they connect to the new
+	stream. A recorder starts a new file. Thanks to @racketier for the report
+	(#222).
 
 ## 5.13.0-edge
 

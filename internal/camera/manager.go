@@ -359,8 +359,9 @@ func (m *Manager) connectCamera(ctx context.Context, cam *Camera) {
 	m.connect(ctx, cam, false)
 }
 
-// connect is connectCamera; now skips the backoff of the LAN sweep.
-func (m *Manager) connect(ctx context.Context, cam *Camera, now bool) {
+// connect is connectCamera. restart skips the backoff of the LAN sweep and
+// disconnects the viewers.
+func (m *Manager) connect(ctx context.Context, cam *Camera, restart bool) {
 	if cam.streams.stopped.Load() {
 		return
 	}
@@ -377,9 +378,13 @@ func (m *Manager) connect(ctx context.Context, cam *Camera, now bool) {
 	// dials TUTK cameras, and gwell-proxy reads a Gwell P2P camera's
 	// address from the shim. WebRTC goes through Wyze's cloud.
 	if _, protocol := m.streamSourceFor(cam); lanDialed(protocol) {
-		m.resolveLan(ctx, cam, now)
+		m.resolveLan(ctx, cam, restart)
 	}
 
+	if restart {
+		m.replaceStream(ctx, go2rtc, cam)
+		return
+	}
 	m.registerStream(ctx, go2rtc, cam)
 }
 
@@ -718,10 +723,9 @@ func (m *Manager) SetGwellStop(fn func(ctx context.Context, mac string) error) {
 }
 
 // RestartStream forces a camera reconnect now: it starts every retry
-// wait of the camera from the beginning. Replaces the stream in
-// go2rtc via PUT (skipping DeleteStream to avoid go2rtc's unlocked
-// DELETE map race; see registerStream) and notifies OnStreamRestart
-// listeners so active player sockets reconnect to the new stream.
+// wait of the camera from the beginning. Replaces the stream in go2rtc,
+// disconnects its viewers, and notifies OnStreamRestart listeners so
+// players that wait on a dial connect to the new stream.
 func (m *Manager) RestartStream(ctx context.Context, name string) {
 	cam := m.GetCamera(name)
 	if cam == nil {

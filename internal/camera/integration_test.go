@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
@@ -242,10 +243,9 @@ func TestManager_RestartStream(t *testing.T) {
 	}
 }
 
-func TestManager_RestartStream_UsesPUTAndNotifiesOnStreamRestart(t *testing.T) {
-	// RestartStream must replace the go2rtc stream via PUT (never
-	// calling DELETE, which races go2rtc's unlocked stream map) and
-	// fire OnStreamRestart so open player sockets reconnect promptly.
+func TestManager_RestartStream_DisconnectsViewersAndNotifiesOnStreamRestart(t *testing.T) {
+	// The DELETE makes go2rtc disconnect the viewers of the old stream.
+	// OnStreamRestart covers the sockets that still wait on a dial.
 	var methods []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		methods = append(methods, r.Method)
@@ -275,8 +275,8 @@ func TestManager_RestartStream_UsesPUTAndNotifiesOnStreamRestart(t *testing.T) {
 
 	mgr.RestartStream(context.Background(), "restart_cam")
 
-	if len(methods) != 1 || methods[0] != http.MethodPut {
-		t.Errorf("go2rtc HTTP methods = %v, want [PUT]", methods)
+	if !slices.Equal(methods, []string{http.MethodDelete, http.MethodPut}) {
+		t.Errorf("go2rtc HTTP methods = %v, want [DELETE PUT]", methods)
 	}
 	if len(restarted) != 1 || restarted[0] != "restart_cam:manual restart" {
 		t.Errorf("OnStreamRestart calls = %v, want [restart_cam:manual restart]", restarted)
@@ -285,7 +285,7 @@ func TestManager_RestartStream_UsesPUTAndNotifiesOnStreamRestart(t *testing.T) {
 
 func TestManager_RestartStream_FailedPUTDoesNotNotifyOnStreamRestart(t *testing.T) {
 	// If go2rtc rejects the PUT, the camera moves to StateError and
-	// OnStreamRestart must not fire (and DELETE must never be called).
+	// OnStreamRestart must not fire.
 	var methods []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		methods = append(methods, r.Method)
@@ -316,8 +316,8 @@ func TestManager_RestartStream_FailedPUTDoesNotNotifyOnStreamRestart(t *testing.
 	if cam.GetState() != StateError {
 		t.Errorf("state after failed PUT = %v, want StateError", cam.GetState())
 	}
-	if len(methods) != 1 || methods[0] != http.MethodPut {
-		t.Errorf("go2rtc HTTP methods = %v, want [PUT]", methods)
+	if !slices.Equal(methods, []string{http.MethodDelete, http.MethodPut}) {
+		t.Errorf("go2rtc HTTP methods = %v, want [DELETE PUT]", methods)
 	}
 	if called {
 		t.Error("OnStreamRestart fired even though PUT failed")

@@ -906,8 +906,14 @@ through `OnQualityChange` and installed with `SetSavedQualities` before the firs
 the camera falls back to `CamQuality` (`QUALITY_<CAM>`, then `QUALITY`).
 Only TUTK cameras take it (`ErrQualityNotTUTK` otherwise; the `subtype` in the `wyze://` URL is the only knob, and
 go2rtc maps `hd` to the model's best frame size and `sd` to 360p at a low bitrate).
-A change that alters the effective quality of a streaming camera re-registers it (`registerStream`, no delete) and fires
-`OnStreamRestart` with the reason, so its players reconnect to the new stream.
+A change that alters the effective quality of a streaming camera replaces its streams (`replaceStream`) and fires
+`OnStreamRestart` with the reason, so its viewers reconnect to the new stream.
+
+**Replaced streams (`streams.go`):** `registerStream` is a PUT: the name gets a fresh stream, and the viewers of the old
+one stay on it. `replaceStream` deletes the main stream, the substream and the lens streams first, and go2rtc (fork only)
+disconnects the viewers of a deleted stream. That includes RTSP clients and a WebRTC player, which closes its websocket
+when it plays, so `DropStreamSockets` cannot reach it. An audio change, a quality change and **Restart Stream** use
+`replaceStream`. A new LAN address and the automatic retries use `registerStream`.
 
 **Linger (`STREAM_LINGER`, `LAKE_LINGER`):** `withLinger` adds `#linger=N` to the source of a camera's main stream, and
 go2rtc (fork only) keeps the session N seconds after the last viewer.

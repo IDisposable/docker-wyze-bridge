@@ -31,7 +31,7 @@ func (m *Manager) applyAudio(ctx context.Context, cam *Camera, on bool) {
 	if go2rtc == nil {
 		return
 	}
-	m.registerStream(ctx, go2rtc, cam)
+	m.replaceStream(ctx, go2rtc, cam)
 	if cam.GetState() == StateStreaming && m.onStreamRestart != nil {
 		reason := "audio off"
 		if on {

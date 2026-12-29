@@ -32,9 +32,27 @@ type streamSet struct {
 // sources to go2rtc and move the camera to Streaming (or Error). Split
 // out so the LAN IP recheck can re-register a camera whose address
 // moved without re-running the resolver it just ran.
+//
+// A PUT gives the name a fresh stream. Viewers of the old one stay on it.
 func (m *Manager) registerStream(ctx context.Context, go2rtc *go2rtcmgr.APIClient, cam *Camera) {
 	cam.streams.mu.Lock()
 	defer cam.streams.mu.Unlock()
+	m.registerStreamLocked(ctx, go2rtc, cam)
+}
+
+// replaceStream is registerStream for a change that every viewer must get.
+// The delete makes go2rtc disconnect the viewers, also the RTSP clients and
+// the WebRTC players with no websocket, which DropStreamSockets cannot reach.
+func (m *Manager) replaceStream(ctx context.Context, go2rtc *go2rtcmgr.APIClient, cam *Camera) {
+	cam.streams.mu.Lock()
+	defer cam.streams.mu.Unlock()
+	if !cam.streams.removed && !cam.streams.stopped.Load() {
+		m.deleteVideoLocked(ctx, go2rtc, cam)
+	}
+	m.registerStreamLocked(ctx, go2rtc, cam)
+}
+
+func (m *Manager) registerStreamLocked(ctx context.Context, go2rtc *go2rtcmgr.APIClient, cam *Camera) {
 	if cam.streams.removed {
 		return
 	}
@@ -57,10 +75,6 @@ func (m *Manager) registerStream(ctx context.Context, go2rtc *go2rtcmgr.APIClien
 		Bool("dtls", snap.Info.DTLS).
 		Msg("connecting camera to go2rtc")
 
-	// No DeleteStream first: go2rtc's PUT builds a fresh stream and
-	// swaps it into its table, so the old (dead) source pool is already
-	// gone from the name. go2rtc's DELETE handler writes its table
-	// without the lock its readers take.
 	if err := go2rtc.AddStream(ctx, cam.Name(), streamURL); err != nil {
 		backoff := cam.IncrementError()
 		errors := cam.GetErrorCount()
@@ -131,7 +145,9 @@ func (m *Manager) removeStreams(ctx context.Context, go2rtc *go2rtcmgr.APIClient
 	}
 }
 
-func (m *Manager) deleteStreamsLocked(ctx context.Context, go2rtc *go2rtcmgr.APIClient, cam *Camera) {
+// deleteVideoLocked removes the streams with video: the main stream, the
+// substream and the lenses.
+func (m *Manager) deleteVideoLocked(ctx context.Context, go2rtc *go2rtcmgr.APIClient, cam *Camera) {
 	name := cam.Name()
 	m.deleteStream(ctx, go2rtc, name, name)
 	// A substream may also come from a go2rtc that ran before this bridge
@@ -141,12 +157,17 @@ func (m *Manager) deleteStreamsLocked(ctx context.Context, go2rtc *go2rtcmgr.API
 			cam.streams.sub.Store(true)
 		}
 	}
+	m.deleteLensesLocked(ctx, go2rtc, cam)
+}
+
+func (m *Manager) deleteStreamsLocked(ctx context.Context, go2rtc *go2rtcmgr.APIClient, cam *Camera) {
+	name := cam.Name()
+	m.deleteVideoLocked(ctx, go2rtc, cam)
 	if cam.streams.light.Swap(false) {
 		if !m.deleteStream(ctx, go2rtc, name, name+go2rtcmgr.LightSuffix) {
 			cam.streams.light.Store(true)
 		}
 	}
-	m.deleteLensesLocked(ctx, go2rtc, cam)
 	if cam.UsesGwell() && m.gwellStop != nil {
 		if err := m.gwellStop(ctx, cam.GetInfo().MAC); err != nil {
 			m.log.Debug().Err(err).Str("cam", name).Msg("gwell-proxy stop failed")
