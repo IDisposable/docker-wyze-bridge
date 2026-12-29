@@ -363,13 +363,14 @@ func (m *Manager) connect(ctx context.Context, cam *Camera, now bool) {
 	if cam.streams.stopped.Load() {
 		return
 	}
-	m.changeState(cam, StateConnecting)
 
+	// Without go2rtc the state stays, so that ConnectAll takes the camera.
 	go2rtc := m.go2rtcClient()
 	if go2rtc == nil {
-		m.log.Debug().Str("cam", cam.Name()).Msg("skipping connect — go2rtc API not yet attached")
+		m.log.Debug().Str("cam", cam.Name()).Msg("skipping connect: go2rtc API not yet attached")
 		return
 	}
+	m.changeState(cam, StateConnecting)
 
 	// Check where the camera actually is before it is dialed: go2rtc
 	// dials TUTK cameras, and gwell-proxy reads a Gwell P2P camera's
