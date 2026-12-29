@@ -14,6 +14,14 @@ Edge builds are numbered `5.12.2-edgeYYYYMMDDHHMM`.
 	doorbell to WebRTC. To stay on WebRTC, add `GW_BE1` with `is_webrtc` on in
 	**Model Overrides**. Tested on a doorbell on wires, with its chime; not tested
 	on one that runs only on its battery.
+- **Straight picture of the Doorbell Pro**: its wide lens bends the picture. The
+	camera page, the dashboard and the snapshots now show it flat. The new
+	**Straighten** button on the camera page turns this off and on, and **Full
+	screen** shows the picture on the full screen. The flat picture loses its
+	edges, and with them the date and time. The RTSP, HLS and WebRTC streams, the
+	recordings and the ONVIF snapshot stay as the camera sends them.
+- **HD and SD buttons**: the camera page shows them only for a camera that takes
+	them. For the others they gave an error.
 - **Sound of the Gwell cameras** (OG and the other `GW_` models): the stream now
 	has the sound of the camera, in the WebUI, RTSP, ONVIF and recordings.
 	`AUDIO_<CAM>` and the audio switch apply to these cameras too. Tested on an
