@@ -64,7 +64,7 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 
 | Issue | Next step |
 |---|---|
-| [#231](https://github.com/IDisposable/docker-wyze-bridge/issues/231) | Slow and failed starts on 5.9.0 with two V3, two V2 and a Doorbell V2, against 4.5.0. The starts are also slow on 5.13.0: both V3 (WebRTC) time out, and the doorbell and one V2 need about 2 minutes. Next: read the debug log that the reporter sent. |
+| [#231](https://github.com/IDisposable/docker-wyze-bridge/issues/231) | Slow and failed starts with two V3 (WebRTC), two V2 and a Doorbell V2 on 5.9.0 and 5.13.0; 4.5.0 is better. 5.14.0-edge has longer limits, a faster close and clearer errors. The cause at the reporter is not proven: WebRTC and TUTK dials of the V3 here all pass, and no V2 is available. Next: a log from the new edge build. |
 | ONVIF `RelativeMove` on Gwell and Lake pan cameras | These cameras have no position, so `RelativeMove` and `AbsoluteMove` give an error, but the device announces both. `RelativeMove` is the default of the `onvif.ptz` action of Home Assistant; `ContinuousMove` has no such limit. Possible fix: send a step. |
 | Sound of Gwell cameras | Works on an OG, a Doorbell Duo and a Pan Duo (AAC), and on a Doorbell Pro (G.711). Left: a test on the OG v2, the Window Cam and the Cam Pan Lite. The intercom is not built. |
 | Doorbell Pro over Gwell | The default in 5.13.0, tested on a doorbell on wires. Left: a test of one on its battery, and of one with no chime. |

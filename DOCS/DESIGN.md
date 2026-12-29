@@ -802,7 +802,7 @@ recorded. go2rtc takes a camera dial to serve a frame and can take most of a min
 answer, so `GetSnapshot` has no timeout of its own: the snapshot timer waits up to 90s, and the tile path
 (`handleSnapshot`) answers the browser with a 503 after `snapshotWait` (10s) but lets the one request in flight per
 camera (`snapshotCalls`) run to go2rtc's answer, so the verdict still lands.
-A connect-class error (`ConnectError`: connect failed, discovery timeout, no answer) also counts in `error_count`, which
+A connect-class error (`ConnectError`: connect failed, login or discovery timeout, no answer) also counts in `error_count`, which
 used to count only the bridge's own failed `AddStream` calls and so read 0 for a camera whose every dial timed out; it's
 a separate `dialFailures` added to the state machine's `ErrorCount` for the outside, so failed dials don't stretch the
 reconnect backoff or trip the chronic report, and video arriving resets it.
