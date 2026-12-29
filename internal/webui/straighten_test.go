@@ -44,3 +44,14 @@ func TestQualityButtonsOnlyWhereTheyWork(t *testing.T) {
 		}
 	}
 }
+
+func TestFullScreenButtonOnEveryCamera(t *testing.T) {
+	srv, _ := ptzServer(t, false)
+	for _, model := range []string{"WYZE_CAKP2JFUS", "GW_BE1", "HL_BC", "HL_PAN4", "GW_DUO"} {
+		name := strings.ToLower(model)
+		injectCam(srv, name, model)
+		if n := strings.Count(get(srv.handleCameraPage, "/camera/"+name).Body.String(), `class="full-btn"`); n != 1 {
+			t.Errorf("%s: %d Full screen buttons, want 1", model, n)
+		}
+	}
+}

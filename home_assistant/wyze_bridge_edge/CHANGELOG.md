@@ -26,6 +26,9 @@ Edge builds are numbered `5.14.0-edgeYYYYMMDDHHMM`.
 	RTSP clients. The bridge now disconnects them, and they connect to the new
 	stream. A recorder starts a new file. Thanks to @racketier for the report
 	(#222).
+- **Full screen on every camera page**: the button was only on the page of the
+	Doorbell Pro. The picture keeps its rotation, and one lens of a two-lens camera
+	stays alone. An iPhone has no button: use the one in the video controls.
 - **Camera starts**, from the log that @kakins sent (#231):
 	- A WebRTC camera gets 60 seconds to connect. The limit was 20 seconds, and a
 		V3 can need 40 for its first answer.

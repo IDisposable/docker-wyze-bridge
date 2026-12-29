@@ -458,6 +458,7 @@ entities:
 | Control | Shows for | Sent through |
 |---|---|---|
 | Stop / Start (stream), Restart Stream | All cameras | go2rtc |
+| Full screen | All cameras. An iPhone has it in the video controls only | your browser |
 | HD / SD | TUTK cameras. The others set their own quality | go2rtc |
 | Straighten | The Doorbell Pro. See [Doorbell Pro](#doorbell-pro-gw_be1) | your browser, and the bridge for the snapshots |
 | Audio on / off | All cameras | go2rtc |
