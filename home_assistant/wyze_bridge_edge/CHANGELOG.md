@@ -1,5 +1,27 @@
 # Changelog
 
+## 5.14.0-edge
+
+Edge builds are numbered `5.14.0-edgeYYYYMMDDHHMM`.
+
+**Changes**
+
+- **Quick reply of a doorbell**: a press makes the doorbell say "Can I help you?",
+	"Be there shortly" or "Leave package at door". It is on the **Camera** tab, in
+	Home Assistant as a button for each reply, and on the MQTT topic
+	`set/quick_reply`. For the Doorbell V1 and V2, the Battery Video Doorbell, the
+	Video Doorbell Duo (which has two more replies), and the Doorbell Pro from
+	firmware 1.0.64. The last two take it only while the stream runs. Not tested on
+	a doorbell yet.
+- **Ring as a chime**: the **Camera** tab and the MQTT topic `set/ring_chime` make
+	a camera ring at the volume that you give, from 1 to 100. For the V3, V4, Pan
+	v3, Pan v4, Bulb Cam Pan, V4 Lite, Battery Video Doorbell, Battery Cam Solar,
+	and the `GW_` cameras but the Cam Pan Duo and the doorbells. Not tested yet: it
+	is not known if each of them rings.
+- **Warning sound at motion** on the Bulb Cam, and on the Floodlight v2 from
+	firmware 4.53.6.0736: on or off, voice or tone, and the interval, as on the
+	other cameras. Not tested on these two yet.
+
 ## 5.13.0-edge
 
 Edge builds are numbered `5.13.0-edgeYYYYMMDDHHMM`.
