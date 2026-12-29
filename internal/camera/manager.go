@@ -346,14 +346,14 @@ func (m *Manager) ConnectAll(ctx context.Context) {
 //   - TUTK: wyze:// source — go2rtc dials the camera directly.
 //   - RTSP (RTSP_URL_<CAM>): the camera's own RTSP server. Commands go
 //     over <cam>_tutk.
-//   - WebRTC (GW_BE1, AN_RDB1, HL_BC, LD_CFP, and promoted cameras):
+//   - WebRTC (AN_RDB1, HL_BC, LD_CFP, and promoted cameras):
 //     webrtc:http://loopback/internal/wyze/webrtc/<cam>#format=wyze —
 //     go2rtc's native handler fetches the Wyze KVS signaling URL from
 //     our shim and dials Wyze's mars-webcsrv itself.
 //   - Lake (Pan v4, Bulb Cam Pan, Solar Cam Pan, Battery Video Doorbell):
 //     webrtc:ws://loopback/internal/wyze/lake/<cam>#format=lake, where
 //     our shim does the Agora signaling.
-//   - Gwell P2P (the GW_ models but GW_BE1): http://loopback/stream/<MAC>
+//   - Gwell P2P (the GW_ models): http://loopback/stream/<MAC>
 //     on gwell-proxy, which serves the camera as MPEG-TS.
 func (m *Manager) connectCamera(ctx context.Context, cam *Camera) {
 	m.connect(ctx, cam, false)

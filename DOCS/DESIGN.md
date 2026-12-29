@@ -18,8 +18,8 @@ Four streaming paths, chosen per-camera from the model ID:
 | Path | Used for | How |
 | ---- | -------- | --- |
 | **TUTK** | Most models (V1, V2, V3, V3 Pro, V4, Doorbell v2, Pan V1/V2/V3/Pro, Floodlight v1/v2, Outdoor v1/v2) | go2rtc's built-in `wyze://` source speaks Wyze's pure-Go TUTK P2P. LAN-direct UDP; no binary SDK. |
-| **Gwell P2P** | Each `GW_` code but `GW_BE1`, also one that is not registered | `gwell-proxy` sidecar handles the Gwell/IoTVideo handshake and serves H.264 as MPEG-TS that go2rtc pulls (4.3). |
-| **WebRTC (KVS)** | Doorbell Pro (`GW_BE1`), Doorbell Pro 2 (`AN_RDB1`), Bulb Cam (`HL_BC`), Floodlight Pro (`LD_CFP`) | go2rtc's native `#format=wyze` source fetches the signaling URL + ICE servers from our loopback shim (`/internal/wyze/webrtc/<cam>`, which calls Wyze's `/v4/camera/get_streams`) and dials `wyze-mars-webcsrv.wyzecam.com` itself. No sidecar. The shim serves any camera with a MAC and a model, so a temporary go2rtc stream can try WebRTC on a TUTK camera; its errors are JSON `{"result": ...}`, because go2rtc decodes the body before the status. |
+| **Gwell P2P** | Each `GW_` code, also one that is not registered | `gwell-proxy` sidecar handles the Gwell/IoTVideo handshake and serves the video and the sound as MPEG-TS that go2rtc pulls (4.3). |
+| **WebRTC (KVS)** | Doorbell Pro 2 (`AN_RDB1`), Bulb Cam (`HL_BC`), Floodlight Pro (`LD_CFP`) | go2rtc's native `#format=wyze` source fetches the signaling URL + ICE servers from our loopback shim (`/internal/wyze/webrtc/<cam>`, which calls Wyze's `/v4/camera/get_streams`) and dials `wyze-mars-webcsrv.wyzecam.com` itself. No sidecar. The shim serves any camera with a MAC and a model, so a temporary go2rtc stream can try WebRTC on a TUTK camera; its errors are JSON `{"result": ...}`, because go2rtc decodes the body before the status. |
 | **Lake (Agora)** | Pan v4 (`HL_PAN4`), Bulb Cam Pan (`HL_BCP`), Solar Cam Pan (`ME_WCO3`), Battery Video Doorbell (`ME_DB1`); not tested: Battery Cam Solar (`ME_BTC`), Cam v4 Lite (`HL_CAM4B`), Bulb Cam 2 (`HL_BC2`) | The bridge holds the Agora gateway session (`internal/lake`), and go2rtc's `#format=lake` source receives the video from the gateway (4.5). No sidecar. |
 
 The bridge orchestrates: Wyze API auth, camera discovery, go2rtc
@@ -243,8 +243,7 @@ when the traffic goes through the chime of the doorbell: ARP then gives the MAC 
 gwell-proxy writes the settings of a camera with
 `ModelSpec.GwellLenses`: 2 on `GW_DUO` and `GW_DBD`, 1 on the other known `GW_`
 models. `GW_DUO`, `GW_DBD`, `GW_PANOG` and `GW_GC1` are tested.
-`GW_BE1` streams over WebRTC, so its settings session is its only Gwell
-session. The bridge
+The bridge
 sends `night_vision` for such a camera (MQTT `set`, the detail page) to
 `PUT /control/<MAC>/nightvision` on gwell-proxy's loopback port, and
 the other settings in the table below to
@@ -909,12 +908,13 @@ A change that alters the effective quality of a streaming camera re-registers it
 **Linger (`STREAM_LINGER`, `LAKE_LINGER`):** `withLinger` adds `#linger=N` to the source of a camera's main stream, and
 go2rtc (fork only) keeps the session N seconds after the last viewer.
 A move from the dashboard to a camera page takes about 1 s; without the linger it closes the session and dials again,
-which took 3 to 8 s on a V3 or a V4 and 5 s on a Doorbell Pro, against up to 2 s and 3 s to join a running stream.
+which took 3 to 8 s on a V3 or a V4 and 5 s on a Doorbell Pro over WebRTC, against up to 2 s and 3 s to join a running
+stream.
 The default of `STREAM_LINGER` is 30 s because a V3 can fail to answer a dial that comes a few seconds after its last
 session closed, and then stays without video for up to a minute. go2rtc ends the linger when no video arrives for 2 s,
 so a page refresh still dials a frozen camera again, and when the bridge deletes or replaces the stream.
 `_sub` and `_tutk` have no linger: each is a second session to the camera, which can take the main stream to SD.
-An OG camera lingers in gwell-proxy (4.3).
+A Gwell camera lingers in gwell-proxy (4.3).
 
 **Substreams (`SUBSTREAM_WIDTH`, `SUBSTREAM_CODEC`, `SUBSTREAM`):** `Manager.substreamSource` picks the `<cam>_sub`
 source. A camera with a width (`CamSubstreamWidth`: `SUBSTREAM_WIDTH_<CAM>`, then `SUBSTREAM_WIDTH`, rounded down to
@@ -925,8 +925,8 @@ over the global width. The `h264/full` preset sets no level, so x264 finds the o
 go2rtc's own `h264` template says 4.1. Else a TUTK camera with `CamSubstream` (`SUBSTREAM_<CAM>`, then `SUBSTREAM`) gets
 its own `wyze://` URL with `subtype=sd`: a second camera session on the SD channel, with no transcode.
 A WebRTC camera with `CamSubstream` never gets a second KVS session: two sessions from the same shim path break each
-other (seen on `GW_BE1`). It gets `ffmpeg:<cam>#video=copy#audio=copy`, a copy of its main stream, when the main stream
-asks for no profile. When it asks for one, it gets the `WebRTCSubstreamWidth` (640) transcode.
+other (seen on `GW_BE1` over WebRTC). It gets `ffmpeg:<cam>#video=copy#audio=copy`, a copy of its main stream, when the
+main stream asks for no profile. When it asks for one, it gets the `WebRTCSubstreamWidth` (640) transcode.
 In external go2rtc mode, `DisableSubstreams` clears the widths and `SubstreamPresets` is false, so a WebRTC substream is
 always the copy. A camera with `HasLocalLight` (`HL_CFL2`, `HL_BC`) that streams over WebRTC also gets `<cam>_tutk`
 (`applyLightStreamLocked`), its TUTK URL: the spotlight command goes there with `wake=control`, and the fork dials a

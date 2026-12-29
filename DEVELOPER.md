@@ -282,10 +282,10 @@ row. That's it.
    ```
    Pick the protocol flags from this matrix:
    - Plain TUTK camera (most models): no flags set.
-   - LAN-direct Gwell P2P (OG-class): `IsGwell: true` and *do not*
-     set `IsWebRTCStreamer`.
-   - Doorbell-lineage WebRTC: `IsGwell: true` *and*
-     `IsWebRTCStreamer: true`.
+   - Gwell P2P: `IsGwell: true` and `IsGwellP2P: true`. *Do not* set
+     `IsWebRTCStreamer`.
+   - WebRTC: `IsWebRTCStreamer: true`, and also `IsGwell: true` for a
+     Gwell camera.
    - Pan/tilt firmware (PTZ-capable): also set `IsPan: true`.
 3. **Add a row to the camera-support table in `README.md`** under
    `## Camera Support`, with status `Should work` (untested) or

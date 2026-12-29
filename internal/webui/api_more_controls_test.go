@@ -175,7 +175,7 @@ func TestHandleAPICameraAction_Photo(t *testing.T) {
 		t.Errorf("calls = %+v", *calls)
 	}
 
-	door := camera.NewCamera(wyzeapi.CameraInfo{Name: "door", Model: "GW_BE1", MAC: "AABBCCDDEE20"}, "hd", true, false)
+	door := camera.NewCamera(wyzeapi.CameraInfo{Name: "door", Model: "AN_RDB1", MAC: "AABBCCDDEE20"}, "hd", true, false)
 	srv.camMgr.InjectCamera("door", door)
 	if w := postAction(srv, "door", "photo", ""); w.Code != http.StatusNotImplemented {
 		t.Errorf("WebRTC camera: status = %d, want 501", w.Code)

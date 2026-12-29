@@ -236,7 +236,7 @@ func TestHandleGetCommand(t *testing.T) {
 		t.Error("a property with no readback read the camera")
 	}
 
-	webrtc := camera.NewCamera(wyzeapi.CameraInfo{Name: "door", Model: "GW_BE1"}, "hd", true, false)
+	webrtc := camera.NewCamera(wyzeapi.CameraInfo{Name: "door", Model: "AN_RDB1"}, "hd", true, false)
 	c.camMgr.InjectCamera("door", webrtc)
 	c.handleGetCommand("door", "status_light")
 	settle(t, c, "door")

@@ -131,7 +131,7 @@ func TestPinLanIP_OnlyForLANCameras(t *testing.T) {
 	// A pin only means something for cameras go2rtc dials on the LAN, so
 	// a WebRTC doorbell is refused and keeps no pin.
 	mgr, _ := newLanIPTestManager(t, nil)
-	doorbell := NewCamera(wyzeapi.CameraInfo{Name: "front_door", Model: "GW_BE1", MAC: "GW_BE1_80482C0D6B01", LanIP: "192.168.4.9"}, "hd", true, false)
+	doorbell := NewCamera(wyzeapi.CameraInfo{Name: "front_door", Model: "AN_RDB1", MAC: "AN_RDB1_80482C0D6B01", LanIP: "192.168.4.9"}, "hd", true, false)
 	mgr.cameras["front_door"] = doorbell
 	if _, err := mgr.PinLanIP(context.Background(), "front_door", "192.168.4.10"); !errors.Is(err, ErrNotLANCamera) {
 		t.Errorf("doorbell pin err = %v, want ErrNotLANCamera", err)

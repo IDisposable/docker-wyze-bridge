@@ -222,7 +222,7 @@ func TestHandleShimKVSSignaling_HappyPath(t *testing.T) {
 	srv, _ := testServer(t)
 	cam := camera.NewCamera(wyzeapi.CameraInfo{
 		Name:  "front_door",
-		Model: "GW_BE1", // WebRTC streamer
+		Model: "AN_RDB1", // WebRTC streamer
 		MAC:   "BEBEBEBEBEBE",
 	}, "hd", true, false)
 	srv.camMgr.InjectCamera("front_door", cam)

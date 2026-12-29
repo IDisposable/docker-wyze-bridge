@@ -414,15 +414,15 @@ configuration:
   gwell:
     name: Gwell Protocol Cameras
     description: >-
-      Wyze cameras on the Gwell (IoTVideo) protocol. The OG and the Window
-      Cam stream through the gwell-proxy sidecar. The doorbells stream over
-      WebRTC and need no sidecar.
+      Wyze cameras on the Gwell (IoTVideo) protocol, such as the OG, the
+      Window Cam and the Doorbell Pro. They stream through the gwell-proxy
+      sidecar.
     fields:
       enabled:
         name: Enable Gwell Cameras
         description: >-
-          Include Gwell cameras. gwell-proxy connects to an OG or a Window
-          Cam only while it has a viewer. Default on.
+          Include Gwell cameras. gwell-proxy connects to a camera only
+          while it has a viewer. Default on.
       deadman_timeout:
         name: Gwell Stall Timeout
         description: >-

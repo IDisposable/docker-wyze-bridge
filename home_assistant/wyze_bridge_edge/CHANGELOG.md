@@ -6,11 +6,22 @@ Edge builds are numbered `5.12.2-edgeYYYYMMDDHHMM`.
 
 **Changes**
 
-- **Sound of the Gwell cameras** (OG and the other `GW_` models but the Doorbell
-	Pro): the stream now has the sound of the camera (AAC), in the WebUI, RTSP,
-	ONVIF and recordings. `AUDIO_<CAM>` and the audio switch apply to these
-	cameras too. Tested on an OG; not tested on the other models yet. There is no
-	intercom.
+- **The Doorbell Pro streams over your LAN**: it now uses Gwell P2P, as the other
+	`GW_` cameras do, and no longer WebRTC. The picture is the full 1440x1440;
+	WebRTC cuts it to 1440x800. The sound is 16 kHz, not 8 kHz. The first picture
+	takes about 7 seconds, as before, but up to about 35 seconds on the first start
+	of the bridge or just after another Gwell camera connects. When Gwell fails again and again, the bridge moves the
+	doorbell to WebRTC. To stay on WebRTC, add `GW_BE1` with `is_webrtc` on in
+	**Model Overrides**. Tested on a doorbell on wires, with its chime; not tested
+	on one that runs only on its battery.
+- **Sound of the Gwell cameras** (OG and the other `GW_` models): the stream now
+	has the sound of the camera, in the WebUI, RTSP, ONVIF and recordings.
+	`AUDIO_<CAM>` and the audio switch apply to these cameras too. Tested on an
+	OG (AAC) and a Doorbell Pro (G.711); not tested on the other models yet. There
+	is no intercom.
+- **LAN address of a Gwell camera**: the bridge now also uses the address that the
+	camera itself reports, so a camera that the LAN search cannot find can stream
+	directly with no pinned address. An OG does not report one.
 - **Video of the Gwell cameras**: each picture now has the time that the camera
 	gave it, and comes out about 100 ms earlier.
 - **Sound over ONVIF**

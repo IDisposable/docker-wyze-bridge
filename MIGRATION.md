@@ -243,21 +243,14 @@ Old pickle files are not migrated. The bridge will re-authenticate and re-discov
 
 ### New: Gwell Cameras Now Supported
 
-Previously unsupported in the Python bridge, now handled in two ways:
-
-- **Each camera with a `GW_` ID except the Doorbell Pro** (OG, OG 3X,
-  Window Cam, Pan Duo, Doorbell Duo) streams over the gwell-proxy
-  sidecar, LAN-direct. The bridge finds the camera's LAN IP by MAC.
-- **Doorbell Pro** (`GW_BE1`)
-  — go2rtc's native `#format=wyze` source dials Wyze's
-  `wyze-mars-webcsrv.wyzecam.com` WebRTC signaling server itself; our
-  shim provides the per-camera signaling URL and ICE servers. No
-  sidecar.
+The Python bridge does not support them. Each camera with a `GW_` ID (OG,
+OG 3X, Window Cam, Pan Duo, Doorbell Pro, Doorbell Duo) streams over the
+gwell-proxy sidecar, LAN-direct.
 
 ### Not Supported
 
 Battery Cam Pro (`AN_RSCW`). Floodlight Pro (`LD_CFP`) streams over
-WebRTC, same path as the doorbells.
+WebRTC.
 
 ## Known Issues
 
@@ -270,7 +263,7 @@ units — cameras that previously worked stop connecting with
 **4.5+ handles this automatically.** After
 `TUTK_FALLBACK_THRESHOLD` consecutive TUTK failures (default `5`)
 the bridge auto-promotes the camera to the WebRTC path (Wyze's
-mars-webcsrv backend, same one the doorbells use). No config
+mars-webcsrv backend). No config
 changes required. The promotion is per-camera. If the promoted
 camera fails twice on WebRTC before it shows any video, the bridge
 moves it back to TUTK. Once WebRTC shows video, the camera stays on

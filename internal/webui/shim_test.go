@@ -64,7 +64,7 @@ func TestShim_CameraList_ExcludesWebRTCStreamers(t *testing.T) {
 	// ones land in a permanent Gwell P2P retry loop.
 	srv, _ := testServer(t)
 	webrtcByModel := camera.NewCamera(wyzeapi.CameraInfo{
-		Name: "front_door", Model: "GW_BE1", MAC: "AABBCC001122", LanIP: "",
+		Name: "front_door", Model: "AN_RDB1", MAC: "AABBCC001122", LanIP: "",
 	}, "hd", true, false)
 	srv.camMgr.InjectCamera("front_door", webrtcByModel)
 

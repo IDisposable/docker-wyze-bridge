@@ -133,7 +133,7 @@ func TestRenderCamera_NetworkBox(t *testing.T) {
 
 	// A camera that isn't dialed on the LAN (WebRTC doorbell) gets no
 	// cloud/verified rows, just a note.
-	srv.camMgr.InjectCamera("doorbell", camera.NewCamera(wyzeapi.CameraInfo{Name: "doorbell", Model: "GW_BE1", MAC: "AABBCCDD001122", LanIP: "10.0.0.9"}, "hd", true, false))
+	srv.camMgr.InjectCamera("doorbell", camera.NewCamera(wyzeapi.CameraInfo{Name: "doorbell", Model: "AN_RDB1", MAC: "AABBCCDD001122", LanIP: "10.0.0.9"}, "hd", true, false))
 	w = httptest.NewRecorder()
 	srv.handleCameraPage(w, httptest.NewRequest("GET", "/camera/doorbell", nil))
 	body = w.Body.String()
@@ -269,7 +269,7 @@ func TestHandleAPICameraAction_Pin(t *testing.T) {
 	}
 
 	// Not a LAN camera: refused.
-	srv.camMgr.InjectCamera("doorbell", camera.NewCamera(wyzeapi.CameraInfo{Name: "doorbell", Model: "GW_BE1", MAC: "AABBCCDD001122", LanIP: "10.0.0.9"}, "hd", true, false))
+	srv.camMgr.InjectCamera("doorbell", camera.NewCamera(wyzeapi.CameraInfo{Name: "doorbell", Model: "AN_RDB1", MAC: "AABBCCDD001122", LanIP: "10.0.0.9"}, "hd", true, false))
 	w = httptest.NewRecorder()
 	srv.handleAPICameraAction(w, httptest.NewRequest("POST", "/api/cameras/doorbell/pin", strings.NewReader(`{"ip":"10.0.0.10"}`)))
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "TUTK") {

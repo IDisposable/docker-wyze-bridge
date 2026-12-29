@@ -35,7 +35,7 @@ func TestPublishCloudProps(t *testing.T) {
 		{"TUTK keeps local motion", wyzeapi.CameraInfo{Name: "v3", Model: "WYZE_CAKP2JFUS"}, map[string]string{
 			"wyze/v3/notifications": "2", "wyze/v3/alarm": "off", "wyze/v3/spotlight": "on",
 		}},
-		{"WebRTC takes cloud motion", wyzeapi.CameraInfo{Name: "door", Model: "GW_BE1"}, map[string]string{
+		{"WebRTC takes cloud motion", wyzeapi.CameraInfo{Name: "door", Model: "AN_RDB1"}, map[string]string{
 			"wyze/door/notifications": "2", "wyze/door/motion_detection": "1", "wyze/door/alarm": "off", "wyze/door/spotlight": "on",
 		}},
 		{"Outdoor Cam motion is P1029", wyzeapi.CameraInfo{Name: "yard", Model: "WVOD1"}, map[string]string{
