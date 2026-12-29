@@ -41,6 +41,11 @@ func (s *Server) displayHost(r *http.Request) string {
 	return s.cfg.BridgeIP
 }
 
+// lensStyle tells style.css where the full picture is cut for the lens.
+func lensStyle(l camera.Lens) template.CSS {
+	return template.CSS(fmt.Sprintf("--top:%d;--bottom:%d", l.Heights[0], l.Heights[1]))
+}
+
 // renderIndex renders the camera grid page.
 func (s *Server) renderIndex(w http.ResponseWriter, r *http.Request) {
 	layout := s.Layout()
@@ -51,6 +56,7 @@ func (s *Server) renderIndex(w http.ResponseWriter, r *http.Request) {
 		Name        string
 		Tile        string // layout key: the stream of the picture
 		Lens        int    // the tile shows one lens; 0 is the full picture
+		LensStyle   template.CSS
 		Nickname    string
 		Model       string
 		ModelName   string
@@ -72,6 +78,8 @@ func (s *Server) renderIndex(w http.ResponseWriter, r *http.Request) {
 		Go2RTCURL   string
 		HEVC        bool   // the stream is H.265, which not all browsers play
 		H264URL     string // the substream's Go2RTCURL for such a browser, or empty
+		Curve       string // the data-curve of the player, or empty
+		Straighten  bool   // the player shows the picture flat
 	}
 
 	var cams []camData
@@ -94,10 +102,14 @@ func (s *Server) renderIndex(w http.ResponseWriter, r *http.Request) {
 		case camera.VideoNoVideo:
 			noVideoCount++
 		}
+		curve, straighten := s.curveOf(cam)
 		cams = append(cams, camData{
+			Curve:      curve,
+			Straighten: straighten,
 			Name:       name,
 			Tile:       t.key,
 			Lens:       t.lens.Number,
+			LensStyle:  lensStyle(t.lens),
 			Nickname:   nickname,
 			Model:      snap.Info.Model,
 			ModelName:  snap.Info.ModelName(),
@@ -174,6 +186,16 @@ func (s *Server) renderIndex(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// curveOf gives the data-curve attribute of the camera's players, empty for a
+// camera with no lens correction, and whether the correction is on.
+func (s *Server) curveOf(cam *camera.Camera) (curve string, on bool) {
+	k, on := s.camMgr.Straighten(cam)
+	if k == [2]float64{} {
+		return "", false
+	}
+	return fmt.Sprintf("%g,%g", k[0], k[1]), on
+}
+
 // h264URL is the player URL of an H.264 substream of a camera whose own
 // stream is H.265 (Lake), or empty. In external go2rtc mode that substream is
 // a copy, so it is H.265 too.
@@ -221,46 +243,53 @@ func (s *Server) renderCamera(w http.ResponseWriter, r *http.Request, cam *camer
 	paths := s.settingPaths(cam, snap)
 	lenses := s.camMgr.Lenses(cam)
 	lens, rotation := 0, s.rotationFor(name)
+	var style template.CSS
 	var lensURLs []template.URL
 	for _, l := range lenses {
 		lensURLs = append(lensURLs, template.URL(fmt.Sprintf("rtsp://%s:%d/%s", bridgeIP, s.cfg.Go2RTCRTSPPort, l.Stream)))
 		if r.URL.Query().Get("lens") == strconv.Itoa(l.Number) {
 			lens, rotation = l.Number, s.rotationFor(l.Stream)
+			style = lensStyle(l)
 		}
 	}
+	curve, straighten := s.curveOf(cam)
 	data := map[string]any{
-		"Version":    s.version,
-		"BasePath":   basePath,
-		"Name":       name,
-		"Nickname":   snap.Info.Nickname,
-		"Model":      snap.Info.Model,
-		"ModelName":  snap.Info.ModelName(),
-		"State":      snap.State.String(),
-		"StateClass": stateClass(snap),
-		"Video":      snap.Video.String(),
-		"VideoTitle": videoTitle(snap),
-		"Rotation":   rotation,
-		"Lenses":     lenses,
-		"Lens":       lens,
-		"LensURLs":   lensURLs,
-		"LastVideo":  formatWhen(snap.LastVideo),
-		"LastError":  formatError(snap),
-		"Quality":    snap.Quality,
-		"Audio":      snap.AudioOn,
-		"Recording":  recording,
-		"IP":         snap.Info.LanIP,
-		"MAC":        snap.Info.MAC,
-		"FWVersion":  snap.Info.FWVersion,
-		"RTSPURL":    template.URL(fmt.Sprintf("rtsp://%s:%d/%s", bridgeIP, s.cfg.Go2RTCRTSPPort, name)),
-		"HLSURL":     fmt.Sprintf("http://%s:%d/hls/%s.m3u8", bridgeIP, s.cfg.BridgePort, name),
-		"RTSPSubURL": rtspSubURL(s.camMgr.HasSubstream(name), bridgeIP, s.cfg.Go2RTCRTSPPort, name),
-		"ONVIFURLs":  s.onvifURLs(bridgeIP, cam),
-		"Go2RTCURL":  fmt.Sprintf("%s/ws?src=%s", basePath, name),
-		"HEVC":       snap.Info.SendsHEVC(),
-		"H264URL":    s.h264URL(snap.Info, name, basePath),
-		"Battery":    batteryLabel(snap.Info),
-		"SDCard":     cardLabel(snap.Info),
-		"BridgeIP":   bridgeIP,
+		"Curve":        curve,
+		"Straighten":   straighten,
+		"TakesQuality": s.camMgr.TakesQuality(cam),
+		"Version":      s.version,
+		"BasePath":     basePath,
+		"Name":         name,
+		"Nickname":     snap.Info.Nickname,
+		"Model":        snap.Info.Model,
+		"ModelName":    snap.Info.ModelName(),
+		"State":        snap.State.String(),
+		"StateClass":   stateClass(snap),
+		"Video":        snap.Video.String(),
+		"VideoTitle":   videoTitle(snap),
+		"Rotation":     rotation,
+		"Lenses":       lenses,
+		"Lens":         lens,
+		"LensStyle":    style,
+		"LensURLs":     lensURLs,
+		"LastVideo":    formatWhen(snap.LastVideo),
+		"LastError":    formatError(snap),
+		"Quality":      snap.Quality,
+		"Audio":        snap.AudioOn,
+		"Recording":    recording,
+		"IP":           snap.Info.LanIP,
+		"MAC":          snap.Info.MAC,
+		"FWVersion":    snap.Info.FWVersion,
+		"RTSPURL":      template.URL(fmt.Sprintf("rtsp://%s:%d/%s", bridgeIP, s.cfg.Go2RTCRTSPPort, name)),
+		"HLSURL":       fmt.Sprintf("http://%s:%d/hls/%s.m3u8", bridgeIP, s.cfg.BridgePort, name),
+		"RTSPSubURL":   rtspSubURL(s.camMgr.HasSubstream(name), bridgeIP, s.cfg.Go2RTCRTSPPort, name),
+		"ONVIFURLs":    s.onvifURLs(bridgeIP, cam),
+		"Go2RTCURL":    fmt.Sprintf("%s/ws?src=%s", basePath, name),
+		"HEVC":         snap.Info.SendsHEVC(),
+		"H264URL":      s.h264URL(snap.Info, name, basePath),
+		"Battery":      batteryLabel(snap.Info),
+		"SDCard":       cardLabel(snap.Info),
+		"BridgeIP":     bridgeIP,
 		// Network box: how the LAN resolver found (or didn't find) the
 		// camera. Only TUTK cameras are dialed on the LAN; the others
 		// stream through Wyze's servers or the gwell sidecar.
@@ -570,13 +599,13 @@ const indexHTML = `<!DOCTYPE html>
                 <span class="drag-handle" title="Drag to reorder" aria-label="Drag to reorder">⠿</span>
                 <button type="button" class="rotate-btn" data-cam="{{.Name}}" title="Rotate the picture a quarter turn (this page only)" aria-label="Rotate picture">⟳</button>
                 <div class="camera-preview" data-rot="{{.Rotation}}">
-                    {{if .Lens}}<div class="lens" data-lens="{{.Lens}}">{{end}}
+                    {{if .Lens}}<div class="lens" data-lens="{{.Lens}}" style="{{.LensStyle}}">{{end}}
                     {{if and (eq .State "streaming") (not .Manual)}}
-                    <video-rtc{{if .HEVC}} data-hevc{{end}}{{with .H264URL}} data-h264="{{.}}"{{end}} src="{{.Go2RTCURL}}" data-poster="{{.SnapshotURL}}" mode="mse" buffer="2.5" muted></video-rtc>
+                    <video-rtc{{if .HEVC}} data-hevc{{end}}{{with .H264URL}} data-h264="{{.}}"{{end}}{{with .Curve}} data-curve="{{.}}"{{end}}{{if .Straighten}} straighten{{end}} src="{{.Go2RTCURL}}" data-poster="{{.SnapshotURL}}" mode="mse" buffer="2.5" muted></video-rtc>
                     {{else}}
                     <img src="{{.SnapshotURL}}{{if .Manual}}?cached=1{{end}}" alt="{{.Nickname}}" loading="lazy"
                          onerror="this.style.display='none'">
-                    <template class="player"><video-rtc{{if .HEVC}} data-hevc{{end}}{{with .H264URL}} data-h264="{{.}}"{{end}} src="{{.Go2RTCURL}}" data-poster="{{.SnapshotURL}}" mode="mse" buffer="2.5" muted></video-rtc></template>
+                    <template class="player"><video-rtc{{if .HEVC}} data-hevc{{end}}{{with .H264URL}} data-h264="{{.}}"{{end}}{{with .Curve}} data-curve="{{.}}"{{end}}{{if .Straighten}} straighten{{end}} src="{{.Go2RTCURL}}" data-poster="{{.SnapshotURL}}" mode="mse" buffer="2.5" muted></video-rtc></template>
                     {{end}}
                     {{if .Lens}}</div>{{end}}
                     <span class="state-badge {{.StateClass}}" data-cam="{{.Name}}" title="{{.VideoTitle}}">{{.State}}</span>
@@ -668,8 +697,8 @@ const cameraHTML = `<!DOCTYPE html>
     <main class="camera-detail">
         <div class="camera-stage">
             <div class="player-container" data-rot="{{.Rotation}}">
-                {{if .Lens}}<div class="lens" data-lens="{{.Lens}}">{{end}}
-                <video-rtc{{if .HEVC}} data-hevc{{end}}{{with .H264URL}} data-h264="{{.}}"{{end}} src="{{.Go2RTCURL}}"></video-rtc>
+                {{if .Lens}}<div class="lens" data-lens="{{.Lens}}" style="{{.LensStyle}}">{{end}}
+                <video-rtc{{if .HEVC}} data-hevc{{end}}{{with .H264URL}} data-h264="{{.}}"{{end}}{{with .Curve}} data-curve="{{.}}"{{end}}{{if .Straighten}} straighten{{end}} src="{{.Go2RTCURL}}"></video-rtc>
                 {{if .Lens}}</div>{{end}}
             </div>
             <div class="actions camera-toolbar">
@@ -683,10 +712,12 @@ const cameraHTML = `<!DOCTYPE html>
                 <button type="button" class="drawer-btn" id="drawer-btn" aria-expanded="false" aria-controls="camera-settings" title="Settings on the camera itself">⚙ Camera settings</button>
                 <button type="button" class="snap-btn" data-cam="{{.Name}}" title="Take snapshot (saves to SNAPSHOT_PATH)">📷 Snapshot</button>
                 <button type="button" class="record-btn {{if .Recording}}on{{end}}" data-cam="{{.Name}}" data-recording="{{.Recording}}">{{if .Recording}}⏹ Stop Recording{{else}}⏺ Start Recording{{end}}</button>
-                <span class="button-group" role="group" aria-label="Video quality">
+                {{if .Curve}}<button type="button" class="straighten-btn{{if .Straighten}} active{{end}}" data-cam="{{.Name}}" aria-pressed="{{.Straighten}}" title="Remove the curve of the wide lens, on this page and in the snapshots"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="10" height="10" rx="1"/><circle cx="17" cy="17" r="5"/><path d="M16 3h2a3 3 0 0 1 3 3v2M8 21H6a3 3 0 0 1-3-3v-2"/></svg> Straighten</button>
+                <button type="button" class="full-btn" title="Show the picture on the full screen (Esc to leave)">Full screen</button>{{end}}
+                {{if .TakesQuality}}<span class="button-group" role="group" aria-label="Video quality">
                     <button onclick="setQuality('{{.Name}}', 'hd')">HD</button>
                     <button onclick="setQuality('{{.Name}}', 'sd')">SD</button>
-                </span>
+                </span>{{end}}
                 <span class="button-group" role="group" aria-label="Audio">
                     <button type="button" class="act-btn{{if .Audio}} active{{end}}" data-cam="{{.Name}}" data-action="audio" data-body='{"enabled":true}' data-property="audio" data-value="on">Audio on</button>
                     <button type="button" class="act-btn{{if not .Audio}} active{{end}}" data-cam="{{.Name}}" data-action="audio" data-body='{"enabled":false}' data-property="audio" data-value="off">Audio off</button>

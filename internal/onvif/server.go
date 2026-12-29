@@ -37,6 +37,7 @@ type Camera struct {
 	PTZName   string // camera that takes the pan/tilt; empty is Name
 	SD        bool   // the stream is in SD
 	Width     int    // nominal width of the stream; 0 is that of SD or HD
+	Audio     Audio  // sound of the stream
 }
 
 // PTZ moves pan/tilt cameras. wyzectl.Client implements it.

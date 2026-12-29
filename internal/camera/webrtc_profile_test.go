@@ -72,8 +72,8 @@ func TestStreamSourceFor_HDProfileDefault(t *testing.T) {
 		t.Errorf("Bulb Cam at sd: got %q", u)
 	}
 
-	pro := NewCamera(wyzeapi.CameraInfo{Name: "front", Model: "GW_BE1", MAC: "AABBCCDDFF01"}, "hd", true, false)
+	pro := NewCamera(wyzeapi.CameraInfo{Name: "front", Model: "AN_RDB1", MAC: "AABBCCDDFF01"}, "hd", true, false)
 	if u, _ := mgr.streamSourceFor(pro); strings.Contains(u, "profile=") {
-		t.Errorf("Doorbell Pro at hd: got %q", u)
+		t.Errorf("Doorbell Pro 2 at hd: got %q", u)
 	}
 }

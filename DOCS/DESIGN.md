@@ -18,8 +18,8 @@ Four streaming paths, chosen per-camera from the model ID:
 | Path | Used for | How |
 | ---- | -------- | --- |
 | **TUTK** | Most models (V1, V2, V3, V3 Pro, V4, Doorbell v2, Pan V1/V2/V3/Pro, Floodlight v1/v2, Outdoor v1/v2) | go2rtc's built-in `wyze://` source speaks Wyze's pure-Go TUTK P2P. LAN-direct UDP; no binary SDK. |
-| **Gwell P2P** | Each `GW_` code but `GW_BE1`, also one that is not registered | `gwell-proxy` sidecar handles the Gwell/IoTVideo handshake and serves H.264 as MPEG-TS that go2rtc pulls (4.3). |
-| **WebRTC (KVS)** | Doorbell Pro (`GW_BE1`), Doorbell Pro 2 (`AN_RDB1`), Bulb Cam (`HL_BC`), Floodlight Pro (`LD_CFP`) | go2rtc's native `#format=wyze` source fetches the signaling URL + ICE servers from our loopback shim (`/internal/wyze/webrtc/<cam>`, which calls Wyze's `/v4/camera/get_streams`) and dials `wyze-mars-webcsrv.wyzecam.com` itself. No sidecar. The shim serves any camera with a MAC and a model, so a temporary go2rtc stream can try WebRTC on a TUTK camera; its errors are JSON `{"result": ...}`, because go2rtc decodes the body before the status. |
+| **Gwell P2P** | Each `GW_` code, also one that is not registered | `gwell-proxy` sidecar handles the Gwell/IoTVideo handshake and serves the video and the sound as MPEG-TS that go2rtc pulls (4.3). |
+| **WebRTC (KVS)** | Doorbell Pro 2 (`AN_RDB1`), Bulb Cam (`HL_BC`), Floodlight Pro (`LD_CFP`) | go2rtc's native `#format=wyze` source fetches the signaling URL + ICE servers from our loopback shim (`/internal/wyze/webrtc/<cam>`, which calls Wyze's `/v4/camera/get_streams`) and dials `wyze-mars-webcsrv.wyzecam.com` itself. No sidecar. The shim serves any camera with a MAC and a model, so a temporary go2rtc stream can try WebRTC on a TUTK camera; its errors are JSON `{"result": ...}`, because go2rtc decodes the body before the status. |
 | **Lake (Agora)** | Pan v4 (`HL_PAN4`), Bulb Cam Pan (`HL_BCP`), Solar Cam Pan (`ME_WCO3`), Battery Video Doorbell (`ME_DB1`); not tested: Battery Cam Solar (`ME_BTC`), Cam v4 Lite (`HL_CAM4B`), Bulb Cam 2 (`HL_BC2`) | The bridge holds the Agora gateway session (`internal/lake`), and go2rtc's `#format=lake` source receives the video from the gateway (4.5). No sidecar. |
 
 The bridge orchestrates: Wyze API auth, camera discovery, go2rtc
@@ -40,7 +40,7 @@ segment writing.
 | Port 1984 | Exposed, not user-facing | Power users get go2rtc's native UI; the bridge's own UI stays on 5080 |
 | Recording | `ffmpeg -c copy -f segment` per camera pulling from our own RTSP endpoint | go2rtc v1.9.x doesn't expose per-stream recording via YAML or API |
 | P2P mode | LAN first, then direct over the internet (TUTK, `TUTK_REMOTE`) | No relay: a router that blocks the direct path needs WebRTC or a VPN; see 5.3.1 |
-| gwell-proxy output | MPEG-TS over HTTP, own muxer, go2rtc pulls | Gwell frames have no timestamps; see 4.3 |
+| gwell-proxy output | MPEG-TS over HTTP, own muxer, go2rtc pulls | It carries the camera's own timestamps, and the sound; see 4.3 |
 | Gwell settings | A short control session of their own, in gwell-proxy | The server answers settings only on the account's newest session; see 4.4 |
 | Repo strategy | Replaced the Python bridge in-place on branch `go-rewrite` | Preserves stars, issue history, CI setup |
 
@@ -161,7 +161,7 @@ an API call, not a restart.
 
 ### 4.3 gwell-proxy streaming
 
-go2rtc pulls each OG camera from gwell-proxy as MPEG-TS over HTTP:
+go2rtc pulls each Gwell camera from gwell-proxy as MPEG-TS over HTTP:
 `http://127.0.0.1:<GWELL_PORT>/stream/<MAC>`. The first reader starts
 the camera's P2P session, later readers share it, and the session stops
 `GWELL_LINGER` (45 s) after the last reader leaves.
@@ -169,17 +169,43 @@ the camera's P2P session, later readers share it, and the session stops
 (10 s, doubled to 1 minute at most when the handshake fails). It always
 replies 204 for a valid MAC.
 
-**Why MPEG-TS, not raw H.264.** Gwell frames carry no timestamps. go2rtc stamps a raw Annex B source with its arrival
-time, and the OG sends in bursts (a backlog of about 27 frames at session start, then 0 to 130 ms of jitter).
-On arrival-time stamps MSE plays about 2 s, stalls, and restarts in a loop.
-With steady timestamps in MPEG-TS, MSE and WebRTC are stable. gwell-proxy therefore stamps the frames itself (`pacer` in
-`cmd/gwell-proxy/frames.go`): it steps by the measured frame interval, it does not count the start-up backlog, and it
-keeps a fixed lead over real time, so a small rate error does not add latency.
+go2rtc ends each viewer of a stream that it deletes (5.3), so gwell-proxy loses its reader at a Stop.
+`POST /stream/<MAC>/stop` tells it that no reader comes back: the P2P session ends with the last reader, with no linger.
 
-**Why our own muxer.** `cmd/gwell-proxy/tsmux.go` writes one H.264
-program: PAT, PMT, and one PES for each access unit, with PTS, a PCR,
-and the random access flag on key frames, in about 230 lines with
-tests. The modules that could replace it:
+**Media packets (`media.go`).** The decrypted media payloads of a session are one byte stream of packets.
+Each packet has a header of 28 bytes, little endian, the audio frames with their lengths, and one video picture in
+Annex B:
+
+| Offset | Size | Value |
+| ------ | ---- | ----- |
+| 0 | 4 | `FF FF FF 88` |
+| 4 | 1 | `08` |
+| 5 | 1 | 0 for media, 1 for the stream information |
+| 6 | 2 | Number of audio frames |
+| 8 | 4 | Length of the video, 0 for a packet with sound only |
+| 12 | 8 | Time of the picture in microseconds, 0 with no video |
+| 20 | 8 | Time of the first audio frame, on the same clock |
+
+A packet with the stream information is a header alone, with the codecs, the sample rate, the frame rate and the
+picture size from offset 8. An OG sends H.264 at 20 fps and AAC-LC in ADTS, 16 kHz mono, one frame each 64 ms.
+A `GW_BE1` sends 15 fps and G.711 mu-law, 16 kHz mono, 320 bytes each 20 ms.
+The audio codec is 1 for G.711 A-law (not seen on a camera yet), 2 for mu-law and 4 for AAC. gwell-proxy leaves the
+sound of other codecs out.
+MPEG-TS has no standard type for G.711. The PMT uses 0x90 (A-law) and 0x91 (mu-law), and a registration descriptor
+`G711` with the sample rate as a big endian u32. Only the fork reads the descriptor and 0x91.
+After bytes that are no packet, `mediaReader` looks for the next marker.
+
+**Timestamps.** The PTS of each picture and audio frame is the camera's own time, so the sound stays in sync.
+`mediaClock` holds the offset between the camera's clock and the proxy's. It sets a new offset for a new session and
+after a difference of more than 5 s, and never steps back.
+The times of the audio frames jitter by about 16 ms, so it follows their mean.
+go2rtc stamps a raw Annex B source with its arrival time, and the OG sends in bursts (a backlog of about 27 frames at
+session start, then 0 to 130 ms of jitter): MSE then plays about 2 s, stalls, and restarts in a loop.
+With steady timestamps in MPEG-TS, MSE and WebRTC are stable.
+
+**Why our own muxer.** `cmd/gwell-proxy/tsmux.go` writes one program: PAT, PMT, one PES for each access unit, with PTS,
+a PCR, and the random access flag on key frames, and one PES for each audio frame. It is small and has tests.
+The modules that could replace it:
 
 | Module | What it gives | Why not |
 | ------ | ------------- | ------- |
@@ -191,28 +217,33 @@ None of them does the hard parts: grouping the NAL bytes into access
 units, copying the last SPS and PPS into an IDR without them, the
 timestamps, and keeping go2rtc connected until the first IDR.
 
-**go2rtc limits the proxy must meet.** go2rtc waits 5 s for the
-response headers and 5 s for each read, and its TS probe ends at the
-first H.264 PES, which must hold SPS and PPS
-(`h264.AVCCToCodec`). The P2P handshake takes longer than 5 s.
-gwell-proxy sends the headers and PAT/PMT at once, sends PAT/PMT again
-every 500 ms until the reader's first IDR, and starts each reader at an
-IDR. PAT and PMT packets do not end the probe's read, so the probe
-waits for the IDR. A PES that fits in 16 bits carries its length, so
-go2rtc gives the frame out without waiting for the next one.
+**go2rtc limits the proxy must meet.** go2rtc waits 5 s for the response headers and 5 s for each read, and the P2P
+handshake takes longer. go2rtc also reads the tracks from the first PMT only, and a PMT cannot tell of the sound before
+the camera sends it.
+gwell-proxy therefore sends the headers and a PAT at once, sends the PAT again every 500 ms, and sends the PMT with the
+reader's first IDR, which must hold SPS and PPS (`h264.AVCCToCodec`).
+The TS probe of go2rtc has a time limit of 5 s to find each track. In the fork the time starts with the first
+packet; in upstream go2rtc it starts at the connection, and a camera that connects slowly can lose its sound.
+With `?audio=false` in the source (audio off for the camera), the PMT has the video only.
+A PES that fits in 16 bits carries its length, so go2rtc gives the frame out without waiting for the next one.
 
 **AUD.** go2rtc drops access unit delimiters (`annexb.EncodeToAVCC`).
 The muxer still puts one first in each access unit: H.222.0 requires
 it for AVC in a transport stream, other TS readers (ffmpeg, VLC, iOS)
 expect it, and it costs 6 bytes per frame.
 
+**LAN address.** The Wyze cloud reports no LAN IP for a Gwell camera. gwell-proxy gets one from the shim (the LAN
+resolver, a pin, or `GWELL_LAN_IPS`), and a second one from the camera: the reply of the P2P server (`MTP_RES`) holds
+the LAN IP and port that the camera told it. gwell-proxy sends a probe there and uses the address only when the camera
+answers. An OG reports 0.0.0.0, so it needs the resolver. A `GW_BE1` reports its address. The resolver does not find it
+when the traffic goes through the chime of the doorbell: ARP then gives the MAC of the chime.
+
 ### 4.4 Gwell settings control
 
 gwell-proxy writes the settings of a camera with
 `ModelSpec.GwellLenses`: 2 on `GW_DUO` and `GW_DBD`, 1 on the other known `GW_`
 models. `GW_DUO`, `GW_DBD`, `GW_PANOG` and `GW_GC1` are tested.
-`GW_BE1` streams over WebRTC, so its settings session is its only Gwell
-session. The bridge
+The bridge
 sends `night_vision` for such a camera (MQTT `set`, the detail page) to
 `PUT /control/<MAC>/nightvision` on gwell-proxy's loopback port, and
 the other settings in the table below to
@@ -877,12 +908,13 @@ A change that alters the effective quality of a streaming camera re-registers it
 **Linger (`STREAM_LINGER`, `LAKE_LINGER`):** `withLinger` adds `#linger=N` to the source of a camera's main stream, and
 go2rtc (fork only) keeps the session N seconds after the last viewer.
 A move from the dashboard to a camera page takes about 1 s; without the linger it closes the session and dials again,
-which took 3 to 8 s on a V3 or a V4 and 5 s on a Doorbell Pro, against up to 2 s and 3 s to join a running stream.
+which took 3 to 8 s on a V3 or a V4 and 5 s on a Doorbell Pro over WebRTC, against up to 2 s and 3 s to join a running
+stream.
 The default of `STREAM_LINGER` is 30 s because a V3 can fail to answer a dial that comes a few seconds after its last
 session closed, and then stays without video for up to a minute. go2rtc ends the linger when no video arrives for 2 s,
 so a page refresh still dials a frozen camera again, and when the bridge deletes or replaces the stream.
 `_sub` and `_tutk` have no linger: each is a second session to the camera, which can take the main stream to SD.
-An OG camera lingers in gwell-proxy (4.3).
+A Gwell camera lingers in gwell-proxy (4.3).
 
 **Substreams (`SUBSTREAM_WIDTH`, `SUBSTREAM_CODEC`, `SUBSTREAM`):** `Manager.substreamSource` picks the `<cam>_sub`
 source. A camera with a width (`CamSubstreamWidth`: `SUBSTREAM_WIDTH_<CAM>`, then `SUBSTREAM_WIDTH`, rounded down to
@@ -893,8 +925,8 @@ over the global width. The `h264/full` preset sets no level, so x264 finds the o
 go2rtc's own `h264` template says 4.1. Else a TUTK camera with `CamSubstream` (`SUBSTREAM_<CAM>`, then `SUBSTREAM`) gets
 its own `wyze://` URL with `subtype=sd`: a second camera session on the SD channel, with no transcode.
 A WebRTC camera with `CamSubstream` never gets a second KVS session: two sessions from the same shim path break each
-other (seen on `GW_BE1`). It gets `ffmpeg:<cam>#video=copy#audio=copy`, a copy of its main stream, when the main stream
-asks for no profile. When it asks for one, it gets the `WebRTCSubstreamWidth` (640) transcode.
+other (seen on `GW_BE1` over WebRTC). It gets `ffmpeg:<cam>#video=copy#audio=copy`, a copy of its main stream, when the
+main stream asks for no profile. When it asks for one, it gets the `WebRTCSubstreamWidth` (640) transcode.
 In external go2rtc mode, `DisableSubstreams` clears the widths and `SubstreamPresets` is false, so a WebRTC substream is
 always the copy. A camera with `HasLocalLight` (`HL_CFL2`, `HL_BC`) that streams over WebRTC also gets `<cam>_tutk`
 (`applyLightStreamLocked`), its TUTK URL: the spotlight command goes there with `wake=control`, and the fork dials a
@@ -917,10 +949,19 @@ reader gets the change at once. `Discover` installs them before it makes the cam
 `Config.Defaults` is a view without them; the tab uses it to name the value of each Default.
 The options are `auto_wake`, `snapshot` (`CamSnapshot`: wins over `SNAPSHOT_CAMERAS`, has no environment variable),
 `audio` (`SetAudio` from the page buttons and MQTT saves it too), `record`, `substream` (`h264`, `sd`, `off`; replaces
-all three substream settings of the camera), `ptz_invert` and `split_lenses`.
+all three substream settings of the camera), `ptz_invert`, `split_lenses` and `straighten`.
 A substream or lens change adds or deletes only the extra streams; the main stream and its viewers stay.
 The bridge always gives the embedded go2rtc the `h264/full` and `WebRTCSubstreamWidth` presets, because go2rtc reads its
 presets only at its start.
+
+**Straight picture (`straighten.go`):** `ModelSpec.LensCurve` has the two factors of a very wide lens (`GW_BE1`).
+A point at the distance r from the center of the flat picture comes from `r * (1 + k0*r^2 + k1*r^4)`, with r in picture
+widths. The option `straighten` is on by default for such a camera.
+`video-stream.js` draws the live picture with WebGL on a canvas behind the `<video>`, whose own picture moves out of its
+box, so the browser's controls stay in use and the bridge does no work.
+`Manager.StraightenJPEG` does the same for the snapshots: the files, MQTT and `/api/snapshot/<cam>`.
+The streams, the recordings and the ONVIF snapshot (a direct go2rtc URL) keep the picture of the camera, because a change
+needs a transcode.
 
 **Stop and wake (`stopped.go`):** `StopStream` saves the camera's MAC (`OnStoppedChange`, `stopped` in the state file),
 and `StartStream` and `RestartStream` remove it.
@@ -933,15 +974,22 @@ the last picture that the bridge took, which never dials the camera.
 The bridge takes one picture each time the video of such a camera becomes live.
 Interval snapshots skip the camera unless it is live, `SNAPSHOT_CAMERAS` names it, or its saved `snapshot` option is on.
 
+**Viewers after a stop:** `DELETE /api/streams` in the fork ends each viewer of the stream (RTSP, WebRTC, HLS, MP4, the
+websocket players), and refuses a new one that had the stream already. Upstream go2rtc keeps them, and connects to the
+camera again for them. An alias of the stream, and a `PUT` with another source, keep the viewers.
+For a Gwell camera, `deleteStreamsLocked` then calls `SetGwellStop`, which ends the P2P session with no linger (4.3).
+
 **Lens streams (`lens.go`):** a camera with `ModelSpec.StackedLenses` (`GW_DUO`, `GW_DBD`) sends its two pictures one
 above the other over Gwell. `Manager.Lenses` lists `<cam>_lens1` (top) and `<cam>_lens2`, and `applyLensesLocked` adds them as
 `ffmpeg:<cam>#video=h264/lens<N>of2#audio=copy`.
+When the two pictures do not have the same height (`ModelSpec.LensHeights`: 1200 and 1080 lines on `GW_DBD`), the preset
+is `h264/lens<N>of1200x1080`.
 The preset crops with ffmpeg in full size: the camera sends one slice for the full picture, so there is no cut without a
 transcode. ffmpeg runs only for a viewer and pulls `<cam>`, so the camera has one session.
 Over WebRTC one lens is a small picture in the other, so there are no lens streams, and `applyLensesLocked` deletes the
 ones left from Gwell. `LensStream` finds the camera of a stream; the WebUI proxies and the ONVIF device list use it.
 The state, the settings and the recordings belong to the camera.
-Snapshots of a lens are cut from the camera's JPEG (`Lens.Crop`), and the WebUI plays `<cam>` and shows one half of it
+Snapshots of a lens are cut from the camera's JPEG (`Lens.Crop`), and the WebUI plays `<cam>` and shows one part of it
 (`.lens` in `style.css`), so neither needs a transcode.
 A lens has the ID `<MAC>_lens<N>` in MQTT discovery and in the HA stream cameras.
 External go2rtc mode has no presets, so it has no lens streams.
@@ -1520,7 +1568,7 @@ FILTER_BLOCKS       bool     invert: listed cameras are excluded
 
 # ── Camera Defaults ───────────────────────────────────────────────────────────
 QUALITY             string   "hd" | "sd", default "hd"
-AUDIO               bool     default true; false adds audio=false to a TUTK camera's wyze:// URL, and a Lake session does not subscribe to audio
+AUDIO               bool     default true; false adds audio=false to a TUTK camera's wyze:// URL and to a Gwell camera's source, and a Lake session does not subscribe to audio
 SIREN_ENABLED       bool     allow the siren over REST, MQTT and the WebUI, default false
 GARAGE_ENABLED      bool     allow the garage door controller (HL_CGDC) over REST, MQTT and the WebUI, default false
 HA_STREAM_CAMERAS   bool     add-on only: a Generic Camera in HA per camera, with its RTSP stream, default false
@@ -1628,8 +1676,9 @@ client that takes one camera per device sees every camera. `cmd/wyze-bridge/onvi
 | Substream | A camera with a substream has a second device, `<cam>_sub`, with the same rules (`ONVIF_PORT_<CAM>_SUB`). A profile on the main device is not enough: UniFi Protect takes any profile of a device. It has its own UUID, serial number and MAC: `SubMAC` flips the locally administered bit. Pan/tilt goes to the camera, and is off when the substream is the SD channel of a TUTK camera, which does not open the main session. |
 | Lens | Each lens stream is a device, `<cam>_lens1` and `<cam>_lens2`, with its own UUID, serial number and MAC (`LensMAC`). Pan/tilt goes to the camera. |
 | UniFi Protect | It knows a camera by the network (ARP) MAC of its IP address and ignores the MAC of `GetNetworkInterfaces`. One bridge address is one camera there: a second device, also on another port, replaces the first. A camera adopted from its list of found cameras changes between our devices, so the docs tell users to add the camera by its port. More cameras need an IP address and a MAC each (macvlan). |
-| Services | Device (ver10), Media (ver10), Media2 (ver20), PTZ (ver20, pan cameras on TUTK, Lake or Gwell). Dispatch is by the namespace of the body element, so any service path works. |
+| Services | Device (ver10), Media (ver10), Media2 (ver20), DeviceIO (ver10), PTZ (ver20, pan cameras on TUTK, Lake or Gwell). Dispatch is by the namespace of the body element, so any service path works. |
 | Identity | UUID v5 of the MAC; serial number and `GetNetworkInterfaces` HwAddress are the MAC. |
+| Audio | With the audio on, the profile has an audio source and encoder, and DeviceIO (ver10) lists the microphone. `Camera.AudioCodec` is the sound track that the health poll saw at the last connection; before that it is G.711. `ParseAudio` gives none for Opus and PCM. Before the first connection of a Gwell camera it is AAC at 16 kHz. |
 | Profile | One profile, `main`. Stream URI is go2rtc RTSP; snapshot URI is go2rtc `/api/frame.jpeg`. Resolution is nominal: 1920x1080 HD, 640x360 SD. |
 | Host in URIs | The host the client dialed; in a ProbeMatch, the local address on the route to the client. Not `BRIDGE_IP`: it can be a public name for remote WebRTC viewers, and ONVIF is for the LAN |
 | Stream URI user | `go2rtcmgr.RTSPCreds` gives the RTSP user (one `STREAM_AUTH` entry, no camera list). When it is also the ONVIF user, the URI carries it (`rtsp://user:pass@host`), for clients such as UniFi Protect that do not send it to RTSP. The caller already authenticated with it. Never with an external go2rtc. |

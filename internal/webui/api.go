@@ -801,6 +801,11 @@ func (s *Server) snapshot(go2rtc *go2rtcmgr.APIClient, name string) *snapshotCal
 			}
 			return
 		}
+		if s.camMgr != nil {
+			if cam := s.camMgr.GetCamera(name); cam != nil {
+				c.jpeg = s.camMgr.StraightenJPEG(cam, c.jpeg)
+			}
+		}
 		s.KeepSnapshot(name, c.jpeg)
 	})
 	return c

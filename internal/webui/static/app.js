@@ -720,6 +720,49 @@
         document.body.removeChild(ta);
     }
 
+    // Straighten: saves the choice for the camera and changes the picture of
+    // the open page. An empty value is the default, which is on.
+    function wireStraightenButton() {
+        document.querySelectorAll('.straighten-btn').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                if (btn.disabled) return;
+                const on = btn.getAttribute('aria-pressed') !== 'true';
+                btn.disabled = true;
+                fetch(B + '/api/cameras/' + btn.getAttribute('data-cam') + '/option', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ option: 'straighten', value: on ? '' : 'off' })
+                })
+                    .then(function(resp) {
+                        if (!resp.ok) throw new Error(resp.status + ' ' + resp.statusText);
+                        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+                        btn.classList.toggle('active', on);
+                        document.querySelectorAll('video-rtc[data-curve]').forEach(function(el) {
+                            el.toggleAttribute('straighten', on);
+                        });
+                    })
+                    .catch(function(err) {
+                        console.error('Straighten failed:', err);
+                        btn.classList.add('failed');
+                        setTimeout(function() { btn.classList.remove('failed'); }, 1500);
+                    })
+                    .finally(function() { btn.disabled = false; });
+            });
+        });
+    }
+
+    // Full screen of the player, with the flat picture. An iPhone has it only
+    // for a <video>.
+    function wireFullButton() {
+        const btn = document.querySelector('.full-btn');
+        const player = document.querySelector('video-rtc[data-curve]');
+        if (!btn || !player) return;
+        btn.hidden = !document.fullscreenEnabled;
+        btn.addEventListener('click', function() {
+            player.requestFullscreen().catch(function(err) { console.error('Full screen failed:', err); });
+        });
+    }
+
     // Snapshot button: POST to /api/cameras/{name}/snapshot, flash "Saved!"
     // on the button. Capture is async on the server side — the 200 just
     // acknowledges the request was accepted, not that the file is on disk
@@ -1119,6 +1162,8 @@
         wirePlayButtons();
         wireRestoreButtons();
         wirePropertyButtons();
+        wireStraightenButton();
+        wireFullButton();
         wireSettingsDrawer();
         wireRebootButtons();
         wirePinForms();

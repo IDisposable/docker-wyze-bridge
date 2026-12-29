@@ -48,9 +48,8 @@ func (s *Server) handleShimCameraList(w http.ResponseWriter, r *http.Request) {
 	all := s.camMgr.Cameras()
 	for _, cam := range all {
 		// gwell-proxy handles only Gwell cameras that use Gwell P2P for
-		// media. The Doorbell Pro streams over WebRTC and is hidden from
-		// gwell-proxy, so it does not retry a Gwell P2P session that
-		// never produces video.
+		// media, not one that streams over WebRTC (AN_RDB1, or is_webrtc in
+		// MODEL_OVERRIDES).
 		info := cam.GetInfo()
 		if info.IsGwell() && !info.IsWebRTCStreamer() {
 			ids = append(ids, info.MAC)

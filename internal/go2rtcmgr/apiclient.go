@@ -166,6 +166,22 @@ func (s *StreamInfo) VideoBytes() (bytes int, known bool) {
 	return bytes, known
 }
 
+// AudioCodec is go2rtc's name for the first sound track that a producer
+// sends, such as PCMU/8000/1, or "" for none.
+func (s *StreamInfo) AudioCodec() string {
+	for _, p := range s.Producers {
+		for _, m := range p.Medias {
+			// "audio, recvonly, PCMU/8000/1"
+			str, _ := m.(string)
+			parts := strings.Split(str, ", ")
+			if len(parts) >= 3 && parts[0] == "audio" && parts[1] == "recvonly" {
+				return parts[2]
+			}
+		}
+	}
+	return ""
+}
+
 // HasVideoReceiver reports whether any producer has a video track at
 // all. False for the bare {"url": ...} go2rtc leaves for a stream it
 // hasn't managed to dial.

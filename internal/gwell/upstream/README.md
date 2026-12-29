@@ -38,8 +38,8 @@ the package references nothing across module paths.
    onto a newer upstream SHA that fixes this, delete the `t.Skip` line.
 
 2. **`gwell/session.go`: CALLING ACK `0.0.0.0:0` — NO fast-fail (reverted).**
-   For relay-only cameras (GW_BE1 Doorbell Pro), the CALLING ACK always
-   returns `peer=0.0.0.0:0` because the camera has no direct peer address.
+   When we give no LAN IP, the CALLING ACK
+   returns `peer=0.0.0.0:0`.
    This is normal. The upstream code continues into `startRelayActivation()`
    which dials TCP to the P2P server as a relay fallback. We previously
    had a fast-fail that short-circuited this flow — that was incorrect.
@@ -119,6 +119,17 @@ the package references nothing across module paths.
     `streamLoop` calls `flushUserData` and `drainKCPRecv` calls
     `logUserData`. When rebasing, keep both calls and the two `Session`
     fields.
+11. **`gwell/mtp.go`, `gwell/session.go`: the media stream has its packet
+    headers.** `DecryptMTPPayload` returns the full payload, and
+    `SessionConfig.MediaWriter` (upstream: `H264Writer`) gets it. Upstream
+    removes a header only from the start of a payload, so the sound and the
+    other headers are in its H.264. `cmd/gwell-proxy/media.go` reads the
+    packets. When rebasing, re-apply both.
+12. **`gwell/session.go`: the LAN address in `MTP_RES`.** The reply holds the
+    LAN IP of the camera at 0x64, next to its port at 0x5A (0.0.0.0 on an
+    OG). `calling` keeps it in `lanProbeAddr`, and `probeAndWait` sends a
+    probe there. The session uses the address only when the camera answers.
+    When rebasing, re-apply `mtpLanAddr` and the two uses of the field.
 
 ## Updating
 

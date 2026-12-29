@@ -6,9 +6,9 @@
 [![Home Assistant Add-on](https://img.shields.io/badge/home_assistant-add--on-blue.svg?logo=homeassistant&logoColor=white)](./docs/user_guide/install_ha.md)
 
 Local WebRTC / RTSP / HLS bridge for Wyze cameras. No modifications, no
-special firmware, no cloud dependency for streaming (TUTK + OG cameras
-stay entirely on-LAN; doorbell-lineage cameras use Wyze's own WebRTC
-signaling but the media still flows directly to you).
+special firmware, no cloud dependency for the video of most cameras
+(TUTK and Gwell cameras stay on your LAN; the WebRTC cameras use Wyze's own
+signaling, but the media still flows directly to you).
 
 Built in **pure Go** on top of [go2rtc](https://github.com/IDisposable/go2rtc) (our fork of AlexxIT/go2rtc).
 No Python, no binary SDKs, no C code beyond the `ffmpeg` used for
@@ -78,25 +78,25 @@ configure the path, the bridge routes based on the model.
   for a camera that is not on the bridge's LAN.
 - **Gwell P2P** — `gwell-proxy` sidecar handles Wyze's newer
   Gwell/IoTVideo LAN-direct UDP protocol. Used by each camera with a
-  `GW_` ID except the Doorbell Pro, also when its ID is not in the
-  table. If a camera fails here again and again and Wyze has WebRTC for
-  it, the bridge moves it to WebRTC. Enabled by default; with
+  `GW_` ID, also when its ID is not in the table. If a camera fails here
+  again and again and Wyze has WebRTC for it, the bridge moves it to WebRTC. Enabled by default; with
   `GWELL_ENABLED=false` these cameras use WebRTC, and the OG is
   skipped. go2rtc pulls each camera from
   gwell-proxy as MPEG-TS on loopback port 5081 (`GWELL_PORT`). The
   camera session starts with the first viewer and stops 45 s after
   the last one leaves (`GWELL_LINGER`), so the first picture takes some
   seconds. The
-  Wyze cloud does not report their LAN IP, so the bridge finds it by
-  MAC with the LAN resolver and gives it to gwell-proxy. Without a LAN IP, gwell-proxy falls
+  Wyze cloud does not report their LAN IP. The bridge finds it by MAC
+  with the LAN resolver, and some cameras, such as the Doorbell Pro, give
+  it themselves when the session starts. Without a LAN IP, gwell-proxy falls
   back to the cloud relay, which does not keep a stream up. For a
-  camera ARP can't reach, pin it in the WebUI or set
+  camera that it cannot find, pin the address in the WebUI or set
   `GWELL_LAN_IPS=ID=IP,ID=IP`. ID is the full device id
   (`GW_GC1_80482C8E1563`) or the bare 12-hex MAC (`80482C8E1563`).
 - **WebRTC (KVS)** — go2rtc's native `#format=wyze` handler dials
   Wyze's `wyze-mars-webcsrv.wyzecam.com` signaling server itself and
-  speaks AWS-KVS WebRTC. Used by the Doorbell Pro and Pro 2, the Bulb
-  Cam, and Floodlight Pro.
+  speaks AWS-KVS WebRTC. Used by the Doorbell Pro 2, the Bulb Cam, and
+  Floodlight Pro.
 - **Lake (Agora)**: the bridge does the Agora signaling, and go2rtc's
   `#format=lake` handler receives the video from the Agora gateway. Used
   by the Pan v4, the Bulb Cam Pan, the Solar Cam Pan and the Battery
@@ -126,8 +126,8 @@ configure the path, the bridge routes based on the model.
 | Wyze Cam Outdoor V2 | `HL_WCO2` | TUTK | Should work |
 | Wyze Cam Doorbell V1 | `WYZEDB3` | TUTK | Confirmed, 1728x1296 at quality `hd` ([#101](https://github.com/IDisposable/docker-wyze-bridge/issues/101)) |
 | Wyze Cam Doorbell V2 (2K) | `HL_DB2` | TUTK | Confirmed |
-| Wyze Video Doorbell Pro | `GW_BE1` | WebRTC | **Confirmed 2026-04-20** |
-| Wyze Video Doorbell Pro 2 | `AN_RDB1` | WebRTC | Expected (same lineage) |
+| Wyze Video Doorbell Pro | `GW_BE1` | Gwell P2P / WebRTC | Confirmed on firmware 1.0.77, on wires with its chime. `MODEL_OVERRIDES=GW_BE1:is_webrtc=true` selects WebRTC, see [Doorbell Pro](#doorbell-pro-gw_be1) |
+| Wyze Video Doorbell Pro 2 | `AN_RDB1` | WebRTC | Expected |
 | Wyze Video Doorbell Duo | `GW_DBD` | Gwell P2P | Confirmed on firmware 1.0.24.21 ([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170)): both lenses in one 1600x2280 picture, and a [stream for each lens](#cameras-with-two-lenses). WebRTC connects but gives no video |
 | Wyze Battery Video Doorbell | `ME_DB1` | Lake (Agora) | Confirmed on firmware 1.0.0.1689 ([#80](https://github.com/IDisposable/docker-wyze-bridge/issues/80)) and 1.0.1.2388 ([#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162)), H.264 |
 | Wyze Battery Cam Solar | `ME_BTC` | Lake (Agora) | Not tested yet |
@@ -151,7 +151,7 @@ Wyze pushed a firmware update in early 2025 that disabled the TUTK
 protocol on newer V4 units — cameras that used to work stop
 connecting with `IOTC_ER_TIMEOUT` even though the Wyze app still
 plays them. The stream is still available via Wyze's WebRTC backend
-(same one the doorbells use).
+(same one the Bulb Cam uses).
 
 **4.5+ recovers these cameras automatically.** After
 `TUTK_FALLBACK_THRESHOLD` (default `5`) consecutive TUTK failures the
@@ -222,9 +222,28 @@ In the HA add-on, it is `rtsp_url` in `camera.options`.
 - The URL also works for another RTSP server of the camera, such as the old
   RTSP firmware.
 
+### Doorbell Pro (`GW_BE1`)
+
+The Doorbell Pro streams over Gwell P2P, on your LAN. The two paths differ:
+
+| | Gwell P2P (default) | WebRTC |
+| --- | --- | --- |
+| Picture | 1440x1440, all of it | 1440x800, cut at the top and the bottom |
+| Sound | G.711, 16 kHz | G.711, 8 kHz |
+| First picture | About 7 s. Up to about 35 s on the first start of the bridge, or when another Gwell camera has just connected | About 7 s |
+
+To go back to WebRTC, set `MODEL_OVERRIDES=GW_BE1:is_webrtc=true` (add-on: **Model Overrides**). The bridge also
+moves the doorbell to WebRTC by itself when Gwell fails again and again. Tested on a doorbell on wires; one that runs
+only on its battery is not tested, and one with no chime is not tested.
+
+The wide lens of the doorbell bends the picture. The camera page, the dashboard and the snapshots show it flat; the
+**Straighten** button on the camera page turns this off and on, and **Full screen** shows the picture on the full
+screen. The flat picture loses its edges, and with them the date and time.
+The streams, the recordings and the ONVIF snapshot stay as the camera sends them.
+
 ### Bulb Cam (`HL_BC`)
 
-The Bulb Cam streams over WebRTC, like the Doorbell Pro. TUTK
+The Bulb Cam streams over WebRTC. TUTK
 discovery times out on current firmware. Over WebRTC the camera sends
 only 640x360 until a viewer asks for a higher profile. At quality
 `hd` (the default) go2rtc asks it for the `2k` profile, 2304x1296; at
@@ -296,6 +315,9 @@ the camera.
 
 **Stop** on the camera's page (also MQTT and the API) takes a camera
 offline until **Start** or **Restart**, also after a restart of the bridge.
+It also ends the video that plays in the WebUI, and each viewer of a Gwell or
+a Lake camera. For the other cameras, a client that already plays the RTSP or
+go2rtc stream itself keeps the camera awake until it disconnects.
 
 ### Cameras whose LAN IP changed (`discovery timeout`)
 
@@ -416,7 +438,7 @@ bridge saves a change at once and does not restart:
 |---|---|---|
 | Play by itself | All cameras | `AUTO_WAKE_<CAM>` |
 | Scheduled snapshots | All cameras, when `SNAPSHOT_INTERVAL` is set | A name in `SNAPSHOT_CAMERAS`, but for one camera |
-| Audio | TUTK and Lake cameras | `AUDIO_<CAM>` |
+| Audio | All cameras but the WebRTC ones | `AUDIO_<CAM>` |
 | Record all the time | All cameras | `RECORD_<CAM>` |
 | Substream (off, SD, H.264) | All cameras. No SD for Gwell P2P cameras and the V1 | `SUBSTREAM_<CAM>`, `SUBSTREAM_CODEC_<CAM>` |
 | A camera for each lens | Cam Pan Duo, Video Doorbell Duo | `SPLIT_LENSES_<CAM>` |
@@ -435,7 +457,9 @@ entities:
 | Control | Shows for | Sent through |
 |---|---|---|
 | Stop / Start (stream), Restart Stream | All cameras | go2rtc |
-| HD / SD, Audio on / off | All cameras | go2rtc |
+| HD / SD | TUTK cameras. The others set their own quality | go2rtc |
+| Straighten | The Doorbell Pro. See [Doorbell Pro](#doorbell-pro-gw_be1) | your browser, and the bridge for the snapshots |
+| Audio on / off | All cameras | go2rtc |
 | Flip horizontal, flip vertical, bitrate, FPS, Take photo | TUTK cameras | the camera's TUTK session |
 | Status light, IR LED, motion tagging | TUTK cameras, the devicemgmt models. No IR LED on Floodlight Pro | the camera's TUTK session, the Wyze cloud for a devicemgmt model, or a Gwell control session |
 | Auto night vision turns on at dusk / dark | A TUTK camera that reports the setting (V3, V4), when the live view is open. Also the Pan v4, Bulb Cam Pan, Solar Cam Pan, Bulb Cam 2, V4 Lite, and the `GW_` cameras but the Doorbell Pro | the camera's TUTK session, the Wyze cloud, or a Gwell control session |
@@ -510,7 +534,7 @@ REST, all `POST /api/cameras/{name}/...`:
 | `photo` | none |
 | `ptz` | `{"action":"cruise","on":true}`, `{"action":"tracking","on":false}`, `{"action":"point","point":2}`, and the pan/tilt actions. A Lake or Gwell camera takes `move`, `step`, `point` and `home`, and `cruise` and `tracking` when it has them |
 | `reboot` | none |
-| `option` | `{"option":"auto_wake","value":"on"}`: `auto_wake`, `snapshot`, `audio`, `record` and `split_lenses` take `on` or `off`, `substream` takes `h264`, `sd` or `off`, `ptz_invert` takes `yes`, `no` or `follow`. An empty value is the default |
+| `option` | `{"option":"auto_wake","value":"on"}`: `auto_wake`, `snapshot`, `audio`, `record`, `split_lenses` and `straighten` take `on` or `off`, `substream` takes `h264`, `sd` or `off`, `ptz_invert` takes `yes`, `no` or `follow`. An empty value is the default |
 
 `GET /api/cameras/{name}/settings` reads the TUTK settings (live
 session only, no wake), or the cloud settings of a devicemgmt model. `POST /api/sidecars/{go2rtc|gwell_proxy}/restart`
@@ -839,7 +863,10 @@ Protect one camera.
 
 WS-Discovery needs host networking (`network_mode: host`). The profile
 reports the nominal size of the quality (1920x1080 for HD, 640x360 for
-SD); the bridge does not probe the stream. There are no presets and no
+SD); the bridge does not probe the stream. A camera with its audio on
+announces its microphone. The codec is that of the last connection to the
+camera, and G.711 before the first one. ONVIF has no name for Opus and PCM, so
+a camera with one of these announces no microphone. There are no presets and no
 events yet. A camera renamed in the Wyze app gets a new path; its UUID
 stays the same.
 
@@ -1014,6 +1041,7 @@ add-on entry.
 | `SUBSTREAM_CODEC_<CAM>` | `substream_codec` | Bridge tab, **Substream**, H.264 | `h264`, `none` | `SUBSTREAM_CODEC`, off |
 | `SUBSTREAM_WIDTH_<CAM>` | `substream_width` | No | Pixels, at most 1280; `0` is off | `SUBSTREAM_WIDTH`, off |
 | `SPLIT_LENSES_<CAM>` | `split_lenses` | Bridge tab, **A camera for each lens** | `true`, `false`. See [Cameras with two lenses](#cameras-with-two-lenses) | `SPLIT_LENSES`, on |
+| No | No | **Straighten** button | On, Off. Doorbell Pro only | On |
 | `PTZ_INVERT_<CAM>` | `ptz_invert` | Bridge tab, **Invert pan and tilt** | `yes`, `no`, `follow` | `follow` for the Pan v3, `no` for the others |
 | `RTSP_URL_<CAM>` | `rtsp_url` | No, it has a login | The address of the camera's [own RTSP server](#rtsp-server-of-the-camera-v3-pan-v3-v4) | The normal connection |
 | `WEBRTC_PROFILE_<CAM>` | `webrtc_profile` | No | For example `2k`; `none` asks for nothing. WebRTC cameras only | `WEBRTC_PROFILE` |
@@ -1065,10 +1093,10 @@ v3 and `no` for the other models. It applies to the WebUI arrows, the
 MQTT words `left`, `right`, `up` and `down`, and ONVIF. Positions in
 degrees (`ptz_position`, `goto`, the cruise points) stay the camera's own.
 
-With audio off, a TUTK or Lake camera's stream has no audio track and no
-intercom. The audio switch (WebUI, MQTT) restarts a streaming TUTK or
-Lake camera's stream. The bridge saves the choice, and it wins over
-`AUDIO_<CAM>` and `AUDIO`.
+With audio off, the stream of a TUTK, Gwell or Lake camera has no audio track,
+and a TUTK or Lake camera has no intercom. The audio switch (WebUI, MQTT)
+restarts the camera's stream if it runs. The bridge saves the choice, and it
+wins over `AUDIO_<CAM>` and `AUDIO`.
 
 Quality can also be set per camera at runtime: the **Video quality**
 table on the Settings page, the HD / SD buttons on a camera's page,
@@ -1240,14 +1268,14 @@ for that camera and use `SUBSTREAM_WIDTH_<CAM>`. For Frigate detect,
 which watches all the time, `SUBSTREAM` costs the host nothing. A
 WebRTC substream is lower than the main stream only when the main
 stream asks for a profile, such as `2k` on the Bulb Cam. Gwell
-P2P cameras (each `GW_` ID except `GW_BE1`) have no `SUBSTREAM`. The V1
+P2P cameras (each `GW_` ID) have no `SUBSTREAM`. The V1
 (`WYZEC1`) streams only 1080p, so it has no `SUBSTREAM` either; use
 `SUBSTREAM_WIDTH_<CAM>`.
 
 ```bash
 SUBSTREAM=true             # SD channel for each TUTK and WebRTC camera
 SUBSTREAM_GARAGE=false
-SUBSTREAM_WIDTH_DOORBELL=480  # a transcode for a WebRTC doorbell
+SUBSTREAM_WIDTH_DOORBELL=480  # a transcode for a Gwell doorbell
 SUBSTREAM_CODEC_PAN_V4=h264   # full-size H.264 for an H.265 camera
 ```
 
@@ -1259,8 +1287,8 @@ one above the other. The bridge also serves each lens as a camera:
 | Stream | Cam Pan Duo | Video Doorbell Duo |
 |---|---|---|
 | `<cam>` | The two lenses, 2304x2592 | The two lenses, 1600x2280 |
-| `<cam>_lens1` | The top lens, 2304x1296 | The top lens, 1600x1140: the street |
-| `<cam>_lens2` | The bottom lens, 2304x1296: the one that pans and tilts | The bottom lens, 1600x1140: the doorstep |
+| `<cam>_lens1` | The top lens, 2304x1296 | The top lens, 1600x1200: the street |
+| `<cam>_lens2` | The bottom lens, 2304x1296: the one that pans and tilts | The bottom lens, 1600x1080: the doorstep |
 
 Each lens has its own dashboard tile, RTSP, HLS and WebRTC stream,
 snapshot (`/api/snapshot/<cam>_lens1`), MQTT thumbnail, Home Assistant
@@ -1469,8 +1497,8 @@ view.
 
 **How does this work?**
 For TUTK cameras, go2rtc speaks Wyze's P2P protocol directly (no SDK).
-For Gwell cameras (OG, Pan Duo, Doorbell Duo), a small `gwell-proxy`
-sidecar handles the Gwell/IoTVideo handshake. For the Doorbell Pro,
+For Gwell cameras (OG, Pan Duo, Doorbell Pro), a small `gwell-proxy`
+sidecar handles the Gwell/IoTVideo handshake. For the Bulb Cam,
 go2rtc's built-in Wyze WebRTC handler calls our internal shim for the
 KVS signaling URL and dials Wyze's server itself. The bridge
 orchestrates auth, discovery, MQTT, and the WebUI.
@@ -1478,7 +1506,7 @@ orchestrates auth, discovery, MQTT, and the WebUI.
 **Does it use internet bandwidth when streaming?**
 For TUTK and Gwell cameras on the same LAN: effectively zero — media
 flows directly between the camera and the bridge over UDP. For WebRTC
-cameras (Doorbell Pro): the signaling goes through Wyze's cloud,
+cameras (Bulb Cam): the signaling goes through Wyze's cloud,
 and media may route through Wyze's AWS TURN servers if the direct path
 can't be negotiated.
 
@@ -1489,9 +1517,8 @@ WebRTC cameras need the internet every session to fetch the signaling
 URL from Wyze.
 
 **Why isn't `GW_BE1` / `GW_DBD` "supported" on upstream mrlt8?**
-Upstream is TUTK-only, and these cameras do not stream over TUTK. We use
-Wyze's cloud WebRTC path for the Doorbell Pro and Gwell P2P for the
-Doorbell Duo; upstream has neither.
+Upstream is TUTK-only. We stream these cameras over Gwell P2P, which
+upstream does not have.
 
 **What about Battery Cam Pro?**
 Not yet. Uses a different protocol than any of the three we handle.

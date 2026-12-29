@@ -113,6 +113,18 @@ func (e *nalEscaper) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 
+// flush writes the open NAL unit, for a caller that knows that it is complete.
+func (e *nalEscaper) flush() {
+	if e.start < 0 {
+		return
+	}
+	out := e.appendNAL(nil, e.pending[e.start:])
+	e.pending, e.start, e.scan = e.pending[:0], -1, 0
+	if len(out) > 0 {
+		_, _ = e.out.Write(out)
+	}
+}
+
 // findStartCode returns the index of the next Annex B start code at or
 // after from, and its length (3 for 00 00 01, 4 for 00 00 00 01), or -1.
 func findStartCode(b []byte, from int) (int, int) {

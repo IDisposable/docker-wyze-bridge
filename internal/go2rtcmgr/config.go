@@ -77,7 +77,7 @@ type ConfigBuilder struct {
 	webrtcLogLevel  string
 	substreamWidths []int
 	fullSubstream   bool
-	lensPresets     bool
+	lensHeights     [][2]int
 	stunServer      string
 	wbIP            string
 	streamAuth      []StreamAuthEntry
@@ -241,9 +241,10 @@ func (b *ConfigBuilder) SetFullSubstream(on bool) {
 	b.fullSubstream = on
 }
 
-// SetLensPresets adds the go2rtc ffmpeg presets of LensSource.
-func (b *ConfigBuilder) SetLensPresets(on bool) {
-	b.lensPresets = on
+// SetLensPresets adds the go2rtc ffmpeg presets of LensSource for each pair
+// of picture heights.
+func (b *ConfigBuilder) SetLensPresets(heights [][2]int) {
+	b.lensHeights = heights
 }
 
 // SubstreamSuffix is added to a camera name for its substream.
@@ -295,20 +296,34 @@ const LensSuffix = "_lens"
 // picture into.
 const StackedLenses = 2
 
-func lensPreset(lens int) string {
-	return fmt.Sprintf("h264/lens%dof%d", lens, StackedLenses)
+func lensPreset(lens int, heights [2]int) string {
+	if heights[0] == heights[1] {
+		return fmt.Sprintf("h264/lens%dof%d", lens, StackedLenses)
+	}
+	return fmt.Sprintf("h264/lens%dof%dx%d", lens, heights[0], heights[1])
 }
 
 // lensArgs cuts the picture of one lens out of a stacked picture. The
 // camera sends one slice for the full picture, so this needs a transcode.
-func lensArgs(lens int) string {
-	return fullSubstreamArgs + fmt.Sprintf(" -vf crop=iw:ih/%d:0:ih*%d/%d", StackedLenses, lens-1, StackedLenses)
+func lensArgs(lens int, heights [2]int) string {
+	from, to := LensRows(lens, heights, heights[0]+heights[1])
+	return fullSubstreamArgs + fmt.Sprintf(" -vf crop=iw:ih*%d/%d:0:ih*%d/%d", to-from, heights[0]+heights[1], from, heights[0]+heights[1])
+}
+
+// LensRows gives the lines [from, to) of one lens in a stacked picture of
+// height lines. heights is the ratio of the top and the bottom picture.
+func LensRows(lens int, heights [2]int, height int) (from, to int) {
+	cut := height * heights[0] / (heights[0] + heights[1])
+	if lens == 1 {
+		return 0, cut
+	}
+	return cut, height
 }
 
 // LensSource is the go2rtc source of one lens of cam; lens 1 is the top of
 // the picture. As with SubstreamSource, ffmpeg runs only for a viewer.
-func LensSource(cam string, lens int) string {
-	return "ffmpeg:" + cam + "#video=" + lensPreset(lens) + "#audio=copy"
+func LensSource(cam string, lens int, heights [2]int) string {
+	return "ffmpeg:" + cam + "#video=" + lensPreset(lens, heights) + "#audio=copy"
 }
 
 // CopySubstreamSource is a substream that re-serves cam's own stream
@@ -416,9 +431,9 @@ func (b *ConfigBuilder) Build() *Go2RTCConfig {
 	if b.fullSubstream {
 		presets[fullSubstreamPreset] = fullSubstreamArgs
 	}
-	if b.lensPresets {
+	for _, heights := range b.lensHeights {
 		for lens := 1; lens <= StackedLenses; lens++ {
-			presets[lensPreset(lens)] = lensArgs(lens)
+			presets[lensPreset(lens, heights)] = lensArgs(lens, heights)
 		}
 	}
 	if len(presets) > 0 {

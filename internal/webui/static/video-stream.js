@@ -83,6 +83,12 @@
 // is SOUND_LAG seconds behind the video in the first SOUND_CHECK seconds of
 // a connection, the player connects again with video only.
 //
+// Straight picture. A player with data-curve="k0,k1" has the picture of a
+// very wide lens. With the straighten attribute it draws the flat picture
+// on a canvas behind the <video>, whose own picture moves out of its box:
+// the controls of the browser stay in use. Without WebGL the picture stays
+// curved.
+//
 // NOTE: docker/Dockerfile overwrites video-rtc.js with upstream go2rtc's
 // vanilla copy at build time, so video-stream.js must only import VideoRTC
 // from ./video-rtc.js and keep all bridge-side fixes in this subclass.
@@ -250,6 +256,81 @@ export function keepBuffer(video, target) {
     });
 }
 
+// Straightener draws the flat picture of a <video> on its canvas. A point
+// at the distance r from the center comes from r * (1 + k0*r^2 + k1*r^4);
+// distances are in picture widths. internal/camera/straighten.go does the
+// same for the snapshots.
+const FLAT_VERTEX = `
+attribute vec2 p;
+varying vec2 at;
+void main() { at = p; gl_Position = vec4(p * 2.0, 0.0, 1.0); }`;
+const FLAT_FRAGMENT = `
+precision highp float;
+varying vec2 at;
+uniform sampler2D picture;
+uniform vec2 k;
+uniform float ratio;
+void main() {
+    vec2 d = at * vec2(1.0, ratio);
+    float r2 = dot(d, d);
+    gl_FragColor = texture2D(picture, 0.5 + at * (1.0 + r2 * (k.x + r2 * k.y)));
+}`;
+
+class Straightener {
+    constructor(curve) {
+        this.canvas = document.createElement('canvas');
+        this.canvas.className = 'flat';
+        const gl = this.canvas.getContext('webgl', { alpha: false, antialias: false });
+        if (!gl) throw new Error('no WebGL');
+        this.gl = gl;
+        const program = gl.createProgram();
+        [[gl.VERTEX_SHADER, FLAT_VERTEX], [gl.FRAGMENT_SHADER, FLAT_FRAGMENT]].forEach(([type, source]) => {
+            const shader = gl.createShader(type);
+            gl.shaderSource(shader, source);
+            gl.compileShader(shader);
+            gl.attachShader(program, shader);
+        });
+        gl.linkProgram(program);
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+        gl.useProgram(program);
+        gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-0.5, -0.5, 0.5, -0.5, -0.5, 0.5, 0.5, 0.5]), gl.STATIC_DRAW);
+        const p = gl.getAttribLocation(program, 'p');
+        gl.enableVertexAttribArray(p);
+        gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
+        gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.uniform2f(gl.getUniformLocation(program, 'k'), curve[0], curve[1]);
+        this.ratio = gl.getUniformLocation(program, 'ratio');
+    }
+
+    // draw shows the current picture of video. false is no picture.
+    draw(video) {
+        const gl = this.gl;
+        const w = video.videoWidth;
+        const h = video.videoHeight;
+        if (!w || !h || video.readyState < 2 || gl.isContextLost()) return false;
+        if (this.canvas.width !== w || this.canvas.height !== h) {
+            this.canvas.width = w;
+            this.canvas.height = h;
+            gl.viewport(0, 0, w, h);
+            gl.uniform1f(this.ratio, h / w);
+        }
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        return true;
+    }
+
+    close() {
+        this.canvas.remove();
+        const lose = this.gl.getExtension('WEBGL_lose_context');
+        if (lose) lose.loseContext();
+    }
+}
+
 let nextStart = 0;             // earliest time the next player may start
 let restartQueue = [];
 let restartTimer = 0;
@@ -282,7 +363,7 @@ function queueRestart(el, soft = false) {
 
 if (typeof customElements !== 'undefined' && !customElements.get('video-rtc')) {
     customElements.define('video-rtc', class extends VideoRTC {
-        static get observedAttributes() { return ['src']; }
+        static get observedAttributes() { return ['src', 'straighten']; }
 
         applyEffectiveMode() {
             const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
@@ -291,6 +372,10 @@ if (typeof customElements !== 'undefined' && !customElements.get('video-rtc')) {
         }
 
         attributeChangedCallback(name, oldValue, newValue) {
+            if (name === 'straighten') {
+                this.applyStraighten();
+                return;
+            }
             if (name !== 'src' || !newValue || newValue === oldValue) return;
             const wait = startSlot();
             const apply = () => {
@@ -315,6 +400,43 @@ if (typeof customElements !== 'undefined' && !customElements.get('video-rtc')) {
             const hint = document.getElementById('hevc-hint');
             if (hint) hint.hidden = false;
             return src;
+        }
+
+        // applyStraighten starts or stops the flat picture. The <video>
+        // keeps its own picture until the first flat one is there.
+        applyStraighten() {
+            if (!this.video) return; // oninit calls again
+            const curve = (this.getAttribute('data-curve') || '').split(',').map(Number);
+            const on = this.hasAttribute('straighten') && curve.length === 2;
+            if (on === !!this.flat) return;
+            if (!on) {
+                this.classList.remove('flat-on');
+                this.video.removeAttribute('controlslist');
+                this.flat.close();
+                this.flat = null;
+                return;
+            }
+            let flat;
+            try {
+                flat = new Straightener(curve);
+            } catch (e) {
+                console.warn('[video-rtc] the picture stays curved:', e.message);
+                return;
+            }
+            this.flat = flat;
+            // Fullscreen of the <video> has no canvas: the page has a button
+            // for the whole player.
+            this.video.setAttribute('controlslist', 'nofullscreen');
+            this.insertBefore(flat.canvas, this.video);
+            const next = this.video.requestVideoFrameCallback
+                ? f => this.video.requestVideoFrameCallback(f)
+                : f => requestAnimationFrame(f);
+            const draw = () => {
+                if (this.flat !== flat) return;
+                this.classList.toggle('flat-on', flat.draw(this.video));
+                next(draw);
+            };
+            draw();
         }
 
         // hevcStuck reports an H.265 player that gets video data but shows
@@ -366,6 +488,7 @@ if (typeof customElements !== 'undefined' && !customElements.get('video-rtc')) {
             this.stallMs = STALL_MS;
             this.firstDialAt = 0;
             this.markProgress();
+            this.applyStraighten();
         }
 
         // ondecodeerror: drops MSE when decode errors repeat, so the
@@ -401,6 +524,8 @@ if (typeof customElements !== 'undefined' && !customElements.get('video-rtc')) {
                 this.pc.close();
                 this.pc = null;
             }
+            // A mode with no video frames (mjpeg) shows its picture as the poster.
+            if (this.flat) this.classList.remove('flat-on');
             if (this.video) {
                 this.video.removeAttribute('src');
                 this.video.srcObject = null;

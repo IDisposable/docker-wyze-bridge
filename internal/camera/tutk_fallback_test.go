@@ -138,7 +138,7 @@ func TestRecordRouteFailure_IgnoresOtherRoutes(t *testing.T) {
 	}
 
 	// Already-WebRTC camera, same story.
-	webrtc := newTUTKCam(t, "bell", "GW_BE1")
+	webrtc := newTUTKCam(t, "bell", "AN_RDB1")
 	for range 10 {
 		mgr.recordRouteFailure(webrtc, "webrtc")
 	}
@@ -643,8 +643,8 @@ func TestRetryIfStalled_VerifiedPromotedWebRTCStaysOnWebRTC(t *testing.T) {
 
 func TestRecordPromotedWebRTCFailure_IgnoresNativeWebRTCCamera(t *testing.T) {
 	mgr, _ := newTestManager(t)
-	cam := newTUTKCam(t, "bell", "GW_BE1") // natively WebRTC
-	cam.SetForceWebRTC(true)               // even if flag were somehow set
+	cam := newTUTKCam(t, "bell", "AN_RDB1") // natively WebRTC
+	cam.SetForceWebRTC(true)                // even if flag were somehow set
 
 	for range 5 {
 		if mgr.recordPromotedWebRTCFailureAt(cam, "webrtc", time.Now()) {

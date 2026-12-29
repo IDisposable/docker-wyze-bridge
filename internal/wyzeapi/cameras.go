@@ -154,7 +154,7 @@ func (c *Client) GetCameraList() ([]CameraInfo, error) {
 		//  - Gwell cameras (GW_ models): Wyze returns an empty LanIP;
 		//    gwell-proxy finds the IP during P2P discovery. P2PID is the
 		//    device MAC, and no ENR is used. Require MAC + Model only.
-		//  - WebRTC/KVS cameras (LD_CFP Floodlight Pro, GW_BE1, AN_RDB1):
+		//  - WebRTC/KVS cameras (LD_CFP Floodlight Pro, AN_RDB1):
 		//    Wyze serves them per-session via get_streams; no LAN IP or
 		//    useful P2PID. Require MAC + Model only.
 		//  - Lake cameras: the same, over Agora.

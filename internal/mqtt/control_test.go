@@ -250,7 +250,7 @@ func TestApplyTutkSet_RejectsNonTUTK(t *testing.T) {
 		model       string
 		forceWebRTC bool
 	}{
-		{name: "native WebRTC", model: "GW_BE1"},
+		{name: "native WebRTC", model: "AN_RDB1"},
 		{name: "Gwell P2P", model: "GW_GC1"},
 		{name: "fallback to WebRTC", model: "HL_PAN3", forceWebRTC: true},
 	} {
@@ -268,7 +268,7 @@ func TestApplyTutkSet_RejectsNonTUTK(t *testing.T) {
 }
 
 func TestDispatchSet_NoLocalForWebRTC(t *testing.T) {
-	cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "door", Model: "GW_BE1"}, "hd", true, false)
+	cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "door", Model: "AN_RDB1"}, "hd", true, false)
 	ctl := &fakeControl{}
 	c := testClient(cam, ctl, true)
 	c.dispatchSet("door", "spotlight", "on")

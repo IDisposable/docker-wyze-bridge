@@ -3,6 +3,7 @@ package camera
 import (
 	"context"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -87,5 +88,50 @@ func TestAutoWake(t *testing.T) {
 		if got := mgr.AutoWake(cam); got != tc.want {
 			t.Errorf("%s: %v, want %v", name, got, tc.want)
 		}
+	}
+}
+
+// The source of a Gwell camera follows the audio setting, and a stop ends its
+// P2P session.
+func TestGwellSource(t *testing.T) {
+	rec, client := newStreamRecorder(t)
+	mgr, _ := newTestManager(t)
+	mgr.SetGo2RTCAPI(client)
+	cam := newDuo(mgr)
+	stopped := ""
+	mgr.SetGwellStop(func(_ context.Context, mac string) error {
+		stopped = mac
+		return nil
+	})
+	ctx := context.Background()
+	for on, suffix := range map[bool]string{true: "/stream/AABBCCDDEEFF", false: "/stream/AABBCCDDEEFF?audio=false"} {
+		cam.SetAudioOn(on)
+		mgr.registerStream(ctx, client, cam)
+		rec.mu.Lock()
+		src := rec.put["yard"]
+		rec.mu.Unlock()
+		if !strings.HasSuffix(src, suffix) {
+			t.Errorf("audio %v: source %s", on, src)
+		}
+	}
+	mgr.StopStream(ctx, "yard")
+	if stopped != "AABBCCDDEEFF" {
+		t.Errorf("stopped %q", stopped)
+	}
+}
+
+// A start before go2rtc is up must not be lost.
+func TestStartBeforeGo2RTC(t *testing.T) {
+	mgr, _ := newTestManager(t)
+	client := mgr.go2rtcClient()
+	mgr.SetGo2RTCAPI(nil)
+	cam := NewCamera(wyzeapi.CameraInfo{Name: "porch", Model: "HL_CAM4", MAC: "AABBCCDDEEFF", LanIP: "10.0.0.2"}, "hd", true, false)
+	mgr.cameras["porch"] = cam
+	ctx := context.Background()
+	mgr.StartStream(ctx, "porch")
+	mgr.SetGo2RTCAPI(client)
+	mgr.ConnectAll(ctx)
+	if s := cam.GetState(); s != StateStreaming {
+		t.Errorf("state %v", s)
 	}
 }

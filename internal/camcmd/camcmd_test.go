@@ -234,7 +234,7 @@ func TestSetDeviceSetting(t *testing.T) {
 func TestSetNonTUTKUsesCloudOnly(t *testing.T) {
 	l, cl := &fakeLocal{}, &fakeCloud{}
 	s := &Sender{Local: l, Cloud: cl, Log: zerolog.Nop()}
-	webrtc := Target{Name: "door", Info: wyzeapi.CameraInfo{Model: "GW_BE1"}}
+	webrtc := Target{Name: "door", Info: wyzeapi.CameraInfo{Model: "AN_RDB1"}}
 	if _, err := send(t, s, webrtc, "siren", "on"); err != nil || len(l.calls) != 0 || !slices.Equal(cl.calls, []string{"siren_on"}) {
 		t.Errorf("siren on WebRTC: err %v local %v cloud %v", err, l.calls, cl.calls)
 	}

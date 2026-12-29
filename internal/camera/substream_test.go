@@ -154,7 +154,7 @@ func TestWebRTCSubstreamCopiesMainStream(t *testing.T) {
 			mgr.cfg.DisableSubstreams()
 		}
 
-		door := NewCamera(wyzeapi.CameraInfo{Name: "front_door", Model: "GW_BE1", MAC: "80482CAE6306"}, "hd", true, false)
+		door := NewCamera(wyzeapi.CameraInfo{Name: "front_door", Model: "AN_RDB1", MAC: "80482CAE6306"}, "hd", true, false)
 		porch := NewCamera(wyzeapi.CameraInfo{Name: "porch", Model: "HL_CFL2", MAC: "80482CAE6303"}, "hd", true, false)
 		porch.SetForceWebRTC(true)
 		for _, cam := range []*Camera{door, porch} {

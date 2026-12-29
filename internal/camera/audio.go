@@ -15,16 +15,16 @@ func (m *Manager) SetAudio(ctx context.Context, name string, on bool) error {
 	return m.SetOption(ctx, name, config.OptAudio, value)
 }
 
-// applyAudio turns cam's audio on or off. A streaming TUTK or Lake camera is
-// registered again: the wyze:// URL carries audio=false, and a Lake session
-// reads the setting when it starts.
+// applyAudio turns cam's audio on or off. A streaming camera is registered
+// again: the source of a TUTK or Gwell camera has audio=false, and a Lake
+// session reads the setting when it starts. The KVS stream always has audio.
 func (m *Manager) applyAudio(ctx context.Context, cam *Camera, on bool) {
 	before := cam.GetAudioOn()
 	cam.SetAudioOn(on)
 	if before == on || cam.GetState() != StateStreaming {
 		return
 	}
-	if _, protocol := m.streamSourceFor(cam); protocol != "tutk" && protocol != "rtsp" && protocol != "lake" {
+	if _, protocol := m.streamSourceFor(cam); protocol == "webrtc" {
 		return
 	}
 	go2rtc := m.go2rtcClient()

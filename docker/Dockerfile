@@ -16,7 +16,7 @@ ARG ALPINE_VERSION=3.21
 # from a git repository does.
 FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-${GO_DISTRO} AS go2rtc-build
 ARG GO2RTC_REPO=https://github.com/IDisposable/go2rtc.git
-ARG GO2RTC_REF=d7c2f786334e67b36f2e917eb5d4830230f334a1
+ARG GO2RTC_REF=7f17c4263426f71cf865692228155be7f151e039
 WORKDIR /src
 ADD ${GO2RTC_REPO}#${GO2RTC_REF} /src
 RUN go mod download

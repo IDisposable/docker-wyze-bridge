@@ -147,6 +147,11 @@ func (m *Manager) deleteStreamsLocked(ctx context.Context, go2rtc *go2rtcmgr.API
 		}
 	}
 	m.deleteLensesLocked(ctx, go2rtc, cam)
+	if cam.UsesGwell() && m.gwellStop != nil {
+		if err := m.gwellStop(ctx, cam.GetInfo().MAC); err != nil {
+			m.log.Debug().Err(err).Str("cam", name).Msg("gwell-proxy stop failed")
+		}
+	}
 }
 
 // deleteStream removes stream from go2rtc and says whether it is gone.

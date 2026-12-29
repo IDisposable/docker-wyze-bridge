@@ -284,6 +284,8 @@ func main() {
 		persistState(state, apiClient, cfg.StateDir)
 	})
 
+	wireSavedLists(cfg, camMgr, apiClient, state)
+
 	// Start the WebUI HTTP listener ASAP. Handlers that need go2rtc
 	// return 503 "bridge still starting" until we inject the API below.
 	// Static pages, SSE, and the /internal/wyze shim are all ready.
@@ -612,7 +614,6 @@ func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, 
 	if cfg.GwellEnabled {
 		gwellCtl := gwellctl.New(cfg.GwellProxyPort(), apiClient.GetWaypoints)
 		mqttClient.SetGwellControl(gwellCtl)
-		camMgr.SetGwellReconnect(gwellCtl.Reconnect)
 	}
 	camMgr.OnPowerChange(func(cam *camera.Camera, power string) {
 		if mqttClient.IsConnected() {
@@ -654,6 +655,30 @@ func setupWebhooks(cfg *config.Config) *webhooks.Client {
 	return webhookClient
 }
 
+// wireSavedLists saves the ignore list, the pinned addresses, the stopped
+// cameras and the camera rules at each change. The WebUI can change them as
+// soon as it listens, so call it before that.
+func wireSavedLists(cfg *config.Config, camMgr *camera.Manager, apiClient *wyzeapi.Client, state *wyzeapi.StateFile) {
+	// Ignore-list edits persist immediately; a crash between the click
+	// and the next state save would otherwise bring the camera back.
+	camMgr.OnIgnoreChange(func(list []wyzeapi.IgnoredCamera) {
+		state.SetIgnored(list)
+		persistState(state, apiClient, cfg.StateDir)
+	})
+	camMgr.OnPinChange(func(pins map[string]string) {
+		state.SetPinnedIPs(pins)
+		persistState(state, apiClient, cfg.StateDir)
+	})
+	camMgr.OnStoppedChange(func(macs []string) {
+		state.SetStopped(macs)
+		persistState(state, apiClient, cfg.StateDir)
+	})
+	camMgr.OnRulesChange(func(r wyzeapi.CameraRules) {
+		state.SetRules(r)
+		persistState(state, apiClient, cfg.StateDir)
+	})
+}
+
 func wireCameraStateChanges(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, webServer *webui.Server, mqttClient *mqtt.Client, webhookClient *webhooks.Client, apiClient *wyzeapi.Client, recMgr *recording.Manager, state *wyzeapi.StateFile, streamCams *hacore.StreamCameras) {
 	camMgr.OnStateChange(func(cam *camera.Camera, oldState, newState camera.State) {
 		name := cam.Name()
@@ -668,16 +693,6 @@ func wireCameraStateChanges(ctx context.Context, cfg *config.Config, camMgr *cam
 		safe.Go(safe.Name{"ha stream camera", name}, func() { ensureHAStreamCamera(ctx, streamCams, camMgr, cam, newState) })
 	})
 
-	// Ignore-list edits persist immediately; a crash between the click
-	// and the next state save would otherwise bring the camera back.
-	camMgr.OnIgnoreChange(func(list []wyzeapi.IgnoredCamera) {
-		state.SetIgnored(list)
-		persistState(state, apiClient, cfg.StateDir)
-	})
-	camMgr.OnPinChange(func(pins map[string]string) {
-		state.SetPinnedIPs(pins)
-		persistState(state, apiClient, cfg.StateDir)
-	})
 	camMgr.OnQualityChange(func(cam *camera.Camera, quality string, saved map[string]string) {
 		state.SetQualities(saved)
 		persistState(state, apiClient, cfg.StateDir)
@@ -714,14 +729,6 @@ func wireCameraStateChanges(ctx context.Context, cfg *config.Config, camMgr *cam
 			}
 			safe.Go(safe.Name{"ha stream camera", cam.Name()}, func() { ensureHAStreamCamera(ctx, streamCams, camMgr, cam, cam.GetState()) })
 		}
-	})
-	camMgr.OnStoppedChange(func(macs []string) {
-		state.SetStopped(macs)
-		persistState(state, apiClient, cfg.StateDir)
-	})
-	camMgr.OnRulesChange(func(r wyzeapi.CameraRules) {
-		state.SetRules(r)
-		persistState(state, apiClient, cfg.StateDir)
 	})
 
 	// A camera leaving the registry (ignored, or reaped after a rename)
@@ -790,6 +797,11 @@ func wireCameraStateChanges(ctx context.Context, cfg *config.Config, camMgr *cam
 			safe.Go("mqtt health", func() { mqttClient.PublishCameraHealth(cam) })
 		}
 	})
+	if cfg.GwellEnabled {
+		gwellCtl := gwellctl.New(cfg.GwellProxyPort(), apiClient.GetWaypoints)
+		camMgr.SetGwellReconnect(gwellCtl.Reconnect)
+		camMgr.SetGwellStop(gwellCtl.Stop)
+	}
 	// A stream was replaced (gone silent, quality changed); players still
 	// on the old one have to reconnect to reach it.
 	camMgr.OnStreamRestart(func(cam *camera.Camera, reason string) {
@@ -1111,7 +1123,7 @@ func setupGo2RTC(ctx context.Context, cfg *config.Config, camMgr *camera.Manager
 	configBuilder.SetSubstreamWidths(cfg.PresetWidths())
 	// All presets: a user can turn on these streams while go2rtc runs.
 	configBuilder.SetFullSubstream(true)
-	configBuilder.SetLensPresets(true)
+	configBuilder.SetLensPresets(wyzeapi.AllLensHeights())
 
 	if cfg.StreamAuth != "" {
 		entries := go2rtcmgr.ParseStreamAuth(cfg.StreamAuth)

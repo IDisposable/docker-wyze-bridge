@@ -14,7 +14,8 @@ func TestStreamLinger(t *testing.T) {
 	mgr.cfg.Substream = true
 	for model, want := range map[string]string{
 		"WYZE_CAKP2JFUS": "#linger=5",
-		"GW_BE1":         "#format=wyze#linger=5",
+		"AN_RDB1":        "#format=wyze#linger=5",
+		"GW_BE1":         "/stream/AABBCCDDEEFF",
 		"GW_GC1":         "/stream/AABBCCDDEEFF", // gwell-proxy lingers
 	} {
 		cam := NewCamera(wyzeapi.CameraInfo{

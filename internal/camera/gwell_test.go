@@ -13,7 +13,7 @@ import (
 //   - TUTK: wyze://, go2rtc dials the camera directly.
 //   - Gwell P2P (LAN-direct, OG, Window Cam): gwell-proxy's MPEG-TS
 //     stream, http://127.0.0.1:<GWELL_PORT>/stream/<MAC>.
-//   - WebRTC (GW_BE1):
+//   - WebRTC (AN_RDB1):
 //     webrtc:...#format=wyze, go2rtc's native handler runs the KVS
 //     signaling itself.
 // When GWELL_ENABLED=false, Gwell cameras are filtered out in Discover
@@ -83,7 +83,7 @@ func TestManager_GwellWebRTCCamera_UsesWyzeFormatSource(t *testing.T) {
 	cam := NewCamera(wyzeapi.CameraInfo{
 		Name:  "front_door",
 		MAC:   "AABBCCDDEE02",
-		Model: "GW_BE1", // doorbell lineage, WebRTC
+		Model: "AN_RDB1", // doorbell lineage, WebRTC
 	}, "hd", true, false)
 	mgr.cameras["front_door"] = cam
 

@@ -100,11 +100,16 @@ func TestLensesOff(t *testing.T) {
 }
 
 func TestLensCrop(t *testing.T) {
-	img := image.NewRGBA(image.Rect(0, 0, 32, 64))
-	for y := range 64 {
+	testLensCrop(t, [2]int{1, 1}, 32, 32)
+	testLensCrop(t, [2]int{1200, 1080}, 40, 36)
+}
+
+func testLensCrop(t *testing.T, heights [2]int, top, bottom int) {
+	img := image.NewRGBA(image.Rect(0, 0, 32, top+bottom))
+	for y := range top + bottom {
 		for x := range 32 {
 			c := color.RGBA{R: 255, A: 255}
-			if y >= 32 {
+			if y >= top {
 				c = color.RGBA{B: 255, A: 255}
 			}
 			img.Set(x, y, c)
@@ -115,7 +120,7 @@ func TestLensCrop(t *testing.T) {
 		t.Fatal(err)
 	}
 	for n := 1; n <= 2; n++ {
-		b, err := (Lens{Number: n}).Crop(buf.Bytes())
+		b, err := (Lens{Number: n, Heights: heights}).Crop(buf.Bytes())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -123,7 +128,7 @@ func TestLensCrop(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if s := part.Bounds().Size(); s != image.Pt(32, 32) {
+		if s := part.Bounds().Size(); s != image.Pt(32, []int{top, bottom}[n-1]) {
 			t.Errorf("lens %d: size %v", n, s)
 		}
 		r, _, bl, _ := part.At(16, 16).RGBA()
@@ -131,7 +136,7 @@ func TestLensCrop(t *testing.T) {
 			t.Errorf("lens %d: red %d, blue %d", n, r, bl)
 		}
 	}
-	if _, err := (Lens{Number: 1}).Crop([]byte("not a jpeg")); err == nil {
+	if _, err := (Lens{Number: 1, Heights: heights}).Crop([]byte("not a jpeg")); err == nil {
 		t.Error("Crop took data that is not a JPEG")
 	}
 }

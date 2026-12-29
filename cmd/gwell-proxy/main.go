@@ -1,6 +1,6 @@
 // Package main is the Wyze Gwell P2P proxy: the bridge-side sidecar
-// that speaks Wyze's Gwell/IoTVideo protocol to the OG-family cameras
-// (GW_GC1, GW_GC2) and serves their H.264 as MPEG-TS over HTTP. go2rtc
+// that speaks Wyze's Gwell/IoTVideo protocol to the Gwell cameras
+// (the GW_ models) and serves their video and sound as MPEG-TS over HTTP. go2rtc
 // pulls GET /stream/<cameraID>; the first reader starts the camera's
 // P2P session and the session stops when the last reader has been gone
 // for --linger. See DOCS/DESIGN.md 4.3.
@@ -10,8 +10,8 @@
 // internal/gwell/upstream/README.md). Differences from upstream:
 //   - pkg/wyze (a client for a Python wyze-api service) is replaced by
 //     wyzeshim.go, which calls the bridge's loopback shim.
-//   - Video goes out over HTTP as MPEG-TS (tsmux.go, frames.go), not
-//     through an ffmpeg RTSP publisher.
+//   - Video and sound go out over HTTP as MPEG-TS (media.go, frames.go,
+//     tsmux.go), not through an ffmpeg RTSP publisher.
 //   - Sessions start on demand, not for every camera at start-up.
 //   - /control/<cameraID>/ sets camera settings over a control session
 //     of its own (control.go, DOCS/DESIGN.md 4.4).
@@ -48,10 +48,6 @@ const (
 	cameraStagger        = 15 * time.Second
 	reconnectDelay       = 10 * time.Second
 	maxReconnectDelay    = 1 * time.Minute
-
-	// nominalFPS is the frame rate the pacer assumes until it has
-	// measured the camera's.
-	nominalFPS = 15
 )
 
 var (
@@ -102,10 +98,10 @@ func (tc *tokenCache) isValid() bool {
 
 // writeTracker sits in front of a session's sink. It records the last
 // write for the deadman switch, can tee every byte to a file for
-// offline ffprobe (--dump-h264 <dir>), and counts bytes for the
+// offline analysis (--dump-h264 <dir>), and counts bytes for the
 // session-end summary and the status stream.
 type writeTracker struct {
-	inner     io.Writer      // the session's NAL escaper
+	inner     io.Writer      // the session's media reader
 	dump      io.WriteCloser // nil when --dump-h264 isn't set
 	lastWrite atomic.Int64   // unix nano
 	bytesIn   atomic.Uint64  // raw bytes received from the P2P pipeline
@@ -173,7 +169,7 @@ func main() {
 	listen := flag.String("listen", "127.0.0.1:5081", "address of the HTTP server go2rtc pulls /stream/<cameraID> from")
 	linger := flag.Duration("linger", 45*time.Second, "keep a camera's P2P session this long after its last reader leaves")
 	readerTimeout := flag.Duration("reader-timeout", time.Minute, "end a reader that got no video for this long, so go2rtc sees the failure")
-	flag.StringVar(&opts.dumpDir, "dump-h264", "", "if set, tee raw H.264 bytes per camera into <dir>/<cam>-<unix-ms>.h264 for offline analysis")
+	flag.StringVar(&opts.dumpDir, "dump-h264", "", "if set, write the media stream of each session (video, sound and packet headers, see media.go) to <dir>/<cam>-<unix-ms>.h264 for offline analysis")
 	flag.DurationVar(&opts.deadmanTimeout, "deadman-timeout", 30*time.Second, "max no-data interval before forcing reconnect")
 	flag.DurationVar(&opts.stallTimeout, "stall-timeout", 0, "end a session when no media arrives for this long after streaming starts (0 = rely on -deadman-timeout only); a stalled relay never recovers, so a few seconds gives a fast reconnect")
 	flag.DurationVar(&opts.reconnectDelay, "reconnect-delay", reconnectDelay, "wait between a session end and the next attempt (doubles on consecutive failed handshakes, max 1m)")
@@ -203,7 +199,6 @@ func main() {
 		},
 		linger:        *linger,
 		readerTimeout: *readerTimeout,
-		fps:           nominalFPS,
 		hubs:          map[string]*hub{},
 	}
 
@@ -410,7 +405,7 @@ func runCamera(client *wyzeShimClient, cameraID string, newSink func() io.Writer
 }
 
 // streamCamera runs a single streaming session for one camera, writing
-// its H.264 to sink. It acquires connectMu to serialize the P2P
+// its media stream to sink. It acquires connectMu to serialize the P2P
 // handshake phase. It returns streamed=true when the session reached
 // the streaming state.
 func streamCamera(client *wyzeShimClient, cameraID string, sink io.Writer, stop <-chan struct{}) (streamed bool, err error) {
@@ -438,7 +433,7 @@ func streamCamera(client *wyzeShimClient, cameraID string, sink io.Writer, stop 
 			if err != nil {
 				log.Printf("[%s] dump: create %s: %v (continuing without dump)", cameraID, path, err)
 			} else {
-				log.Printf("[%s] dump: writing raw H.264 to %s", cameraID, path)
+				log.Printf("[%s] dump: writing the media stream to %s", cameraID, path)
 				tracker.dump = f
 			}
 		}
@@ -473,7 +468,7 @@ func streamCamera(client *wyzeShimClient, cameraID string, sink io.Writer, stop 
 		ServerAddr:   serverAddr,
 		CameraLanIP:  info.LanIP,
 		DeviceName:   cameraID,
-		H264Writer:   tracker,
+		MediaWriter:  tracker,
 		Devices:      devices,
 		StallTimeout: opts.stallTimeout,
 

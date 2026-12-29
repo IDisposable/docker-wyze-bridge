@@ -238,6 +238,22 @@ func onvifRTSPCreds(cfg *config.Config, onvifUser, onvifPass string) (string, st
 	return u, p
 }
 
+// onvifAudio is the sound that ONVIF announces for a camera. Until the first
+// connection shows the codec, it is AAC for a Gwell camera and G.711 for others.
+func onvifAudio(c *camera.Camera) onvif.Audio {
+	if !c.GetAudioOn() {
+		return onvif.Audio{}
+	}
+	codec, known := c.AudioCodec()
+	if !known {
+		codec = "PCMU/8000/1"
+		if c.UsesGwell() {
+			codec = "MPEG4-GENERIC/16000"
+		}
+	}
+	return onvif.ParseAudio(codec)
+}
+
 // onvifCameras lists one device for each camera, and one more for each
 // substream and for each lens: some NVRs, such as UniFi Protect, do not let
 // the user select a stream of a device.
@@ -256,6 +272,7 @@ func onvifCameras(cfg *config.Config, camMgr *camera.Manager) []onvif.Camera {
 			Firmware:  info.FWVersion,
 			PTZ:       info.IsPanCam() && (tutk || info.IsLakeStreamer() || cfg.GwellEnabled && c.UsesGwell()),
 			SD:        strings.EqualFold(c.GetQuality(), "sd"),
+			Audio:     onvifAudio(c),
 		}
 		out = append(out, cam)
 		for _, l := range camMgr.Lenses(c) {

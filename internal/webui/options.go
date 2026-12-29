@@ -61,7 +61,7 @@ func (s *Server) bridgeOptions(cam *camera.Camera, snap camera.Snapshot) []bridg
 		add(def, bridgeOption{Name: config.OptSnapshot, Label: "Scheduled snapshots", Choices: onOff,
 			Hint: "On wakes a battery camera for each snapshot. Off also leaves the camera out at sunrise and sunset."})
 	}
-	if protocol == "tutk" || protocol == "rtsp" || protocol == "lake" {
+	if protocol != "webrtc" {
 		add(onOffLabel(defaults.CamAudio(name)), bridgeOption{Name: config.OptAudio, Label: "Audio", Choices: onOff,
 			Hint: "Off removes the audio track from the stream and the recordings, and turns off the intercom."})
 	}
@@ -148,6 +148,9 @@ func (s *Server) handleOption(w http.ResponseWriter, r *http.Request, cam *camer
 	}
 	s.recordCommand(cam.Name(), "bridge option "+body.Option+" = "+value)
 	reply := map[string]any{"status": "ok", "options": s.camMgr.SavedOptions(cam)}
+	if body.Option == config.OptStraighten {
+		s.RefreshSnapshot(cam.Name())
+	}
 	if body.Option == config.OptAudio {
 		reply["settings"] = s.audioMarks(cam)
 	}

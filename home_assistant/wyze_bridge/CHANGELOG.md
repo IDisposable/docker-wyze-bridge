@@ -1,5 +1,57 @@
 # Changelog
 
+## 5.13.0
+
+The go2rtc fork pin moves from `d7c2f78` to `7f17c42`.
+
+**Changes**
+
+- **The Doorbell Pro streams over your LAN**: it now uses Gwell P2P, as the other
+	`GW_` cameras do, and no longer WebRTC. The picture is the full 1440x1440;
+	WebRTC cuts it to 1440x800. The sound is 16 kHz, not 8 kHz. The first picture
+	takes about 7 seconds, as before, but up to about 35 seconds on the first start
+	of the bridge or just after another Gwell camera connects. When Gwell fails
+	again and again, the bridge moves the doorbell to WebRTC. To stay on WebRTC,
+	add `GW_BE1` with `is_webrtc` on in **Model Overrides**. Tested on a doorbell
+	on wires, with its chime; not tested on one that runs only on its battery.
+- **Straight picture of the Doorbell Pro**: its wide lens bends the picture. The
+	camera page, the dashboard and the snapshots now show it flat. The new
+	**Straighten** button on the camera page turns this off and on, and **Full
+	screen** shows the picture on the full screen. The flat picture loses its
+	edges, and with them the date and time. The RTSP, HLS and WebRTC streams, the
+	recordings and the ONVIF snapshot stay as the camera sends them.
+- **HD and SD buttons**: the camera page shows them only for a camera that takes
+	them. For the others they gave an error.
+- **Sound of the Gwell cameras** (OG and the other `GW_` models): the stream now
+	has the sound of the camera, in the WebUI, RTSP, ONVIF and recordings.
+	`AUDIO_<CAM>` and the audio switch apply to these cameras too. Tested on an
+	OG (AAC) and a Doorbell Pro (G.711); not tested on the other models yet. There
+	is no intercom.
+- **LAN address of a Gwell camera**: the bridge now also uses the address that the
+	camera itself reports, so a camera that the LAN search cannot find can stream
+	directly with no pinned address. An OG does not report one.
+- **Video of the Gwell cameras**: each picture now has the time that the camera
+	gave it, and comes out about 100 ms earlier.
+- **Sound over ONVIF**
+	([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)): the
+	ONVIF server now announces the microphone of a camera that has its audio on,
+	so a recorder such as UniFi Protect can ask for the sound. Not tested in
+	UniFi Protect yet.
+- **Lens pictures of the Video Doorbell Duo**
+	([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170)): the
+	cut between the two lenses was 60 lines too high, so the doorstep picture
+	started with a strip of the street. The street is now 1600x1200 and the
+	doorstep 1600x1080. Not tested on a real camera yet.
+- **Stop with an open player**
+	([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170)): the
+	video continued on an open page or recorder, and the camera stayed awake.
+	**Stop** now ends each viewer of the camera, for all cameras and protocols.
+	With `GO2RTC_URL`, update your go2rtc to the latest build of our fork too.
+- **Start right after the bridge starts**: a **Start** before go2rtc was up was
+	lost, and the camera stayed at "connecting".
+- **Reconnect of a Gwell camera with MQTT off**: the button did not end the wait
+	between two connection attempts.
+
 ## 5.12.1
 
 The go2rtc fork pin stays at `d7c2f78`, the same as 5.12.0.

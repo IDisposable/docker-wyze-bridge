@@ -136,6 +136,10 @@ func (m *Manager) captureOne(ctx context.Context, name string) {
 		return
 	}
 
+	if cam := m.camMgr.GetCamera(name); cam != nil {
+		jpeg = m.camMgr.StraightenJPEG(cam, jpeg)
+	}
+
 	// Save to disk
 	path, err := m.saveSnapshot(name, jpeg)
 	if err != nil {

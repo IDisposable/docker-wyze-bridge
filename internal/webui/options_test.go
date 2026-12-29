@@ -93,7 +93,7 @@ func TestOptionDefaultsAreNamed(t *testing.T) {
 	if pan["snapshot"] != "Default (Off)" || pan["substream"] != "Default (SD)" || pan["ptz_invert"] != "Default (Follow)" || pan["auto_wake"] != "Default (On)" {
 		t.Errorf("Pan v3: %v", pan)
 	}
-	if og := labels("og", "GW_GC1"); og["substream"] != "Default (Off)" || og["audio"] != "" {
+	if og := labels("og", "GW_GC1"); og["substream"] != "Default (Off)" || og["audio"] != "Default (On)" {
 		t.Errorf("OG: %v", og)
 	}
 }

@@ -3,7 +3,7 @@
 Stream your Wyze cameras via WebRTC, RTSP and HLS.
 Video normally goes from the camera to the bridge on your LAN.
 The Wyze cloud is necessary for the login and the camera list, which need a Wyze API key, and for the WebRTC setup of
-doorbells and other WebRTC cameras. The video of the Pan v4, Bulb Cam Pan and Solar Cam Pan comes through Wyze's Agora
+the WebRTC cameras. The video of the Pan v4, Bulb Cam Pan and Solar Cam Pan comes through Wyze's Agora
 service on the internet.
 
 ## Setup
@@ -211,7 +211,8 @@ A recording, an NVR or a Home Assistant card that opens the stream always wakes 
 It has an effect on the WebUI arrows, the MQTT words `left`, `right`, `up` and `down`, and ONVIF.
 MQTT positions in degrees stay the camera's own.
 
-With **audio: false**, a TUTK or Lake camera's stream has no audio track and no intercom.
+With **audio: false**, the stream of a TUTK, Gwell or Lake camera has no audio track, and a TUTK or Lake camera has no
+intercom.
 
 Camera names are matched case-insensitively; spaces become underscores.
 Only letters, digits, and underscores are preserved — cameras with other punctuation in their Wyze-account names can't
@@ -228,18 +229,16 @@ Add entries to **webhooks.urls** (the UI gives a "+" Add button per URL).
 The bridge POSTs JSON to each URL on every camera state change (offline → discovering → connecting → streaming → error).
 HA validates each entry as a URL.
 
-## Gwell Cameras (OG, OG 3X, Window Cam, Pan Duo, Doorbell Duo)
+## Gwell Cameras (OG, OG 3X, Window Cam, Pan Duo, Doorbell Pro, Doorbell Duo)
 
 The **gwell.enabled** toggle controls Wyze's Gwell/IoTVideo cameras. The default is `true`.
 
-| Model | Stream path |
-|---|---|
-| Each model code that starts with `GW_`, except GW_BE1 | gwell-proxy sidecar, directly on your LAN. If it fails again and again, the bridge tries WebRTC. |
-| GW_BE1 (Doorbell Pro) | WebRTC through go2rtc. No sidecar. |
+Each camera with a model code that starts with `GW_` streams through the gwell-proxy sidecar, directly on your LAN.
+If it fails again and again, the bridge tries WebRTC.
 
 Set it to `false` to use WebRTC for these cameras. The OG (GW_GC1) has no WebRTC, so the bridge then skips it.
 
-To keep the Pan Duo on WebRTC, add `GW_DUO` with `is_webrtc` on in **Model Overrides**.
+To keep a Pan Duo or a Doorbell Pro on WebRTC, add `GW_DUO` or `GW_BE1` with `is_webrtc` on in **Model Overrides**.
 
 ## REST API / WebUI Auth
 
@@ -318,7 +317,7 @@ go2rtc off ports that another add-on, such as Frigate, already uses.
 Do not run the edge and stable add-ons at the same time.
 Both use port 5080 for the WebUI, which is the ingress port and is not an option, so the second add-on cannot open it.
 Moving the go2rtc ports does not change that.
-A doorbell that streams over WebRTC (tested on the Doorbell Pro) also takes only one viewer session, so two bridges take
+A doorbell that streams over WebRTC (tested on the Doorbell Pro) also takes only one WebRTC viewer, so two bridges take
 it from each other. Stop one add-on before you start the other.
 
 ## Support

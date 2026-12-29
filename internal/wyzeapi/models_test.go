@@ -138,7 +138,8 @@ func TestCameraInfo_IsGwellP2P(t *testing.T) {
 		{"GW_WC", true},
 		{"GW_GC1", true},
 		{"GW_GC2", true},
-		{"GW_BE1", false},
+		{"GW_BE1", true},
+		{"AN_RDB1", false},
 		{"GW_DBD", true},
 		{"GW_PANOG", true},
 		{"GW_NEW", true}, // not registered
@@ -159,7 +160,8 @@ func TestCameraInfo_IsWebRTCStreamer(t *testing.T) {
 		ip    string
 		want  bool
 	}{
-		{"doorbell pro always webrtc", "GW_BE1", "", true},
+		{"doorbell pro is not webrtc", "GW_BE1", "", false},
+		{"doorbell pro 2 always webrtc", "AN_RDB1", "", true},
 		{"doorbell duo is not webrtc", "GW_DBD", "", false},
 		{"OG with LAN IP is not webrtc", "GW_GC1", "10.0.0.7", false},
 		{"OG with empty IP is not webrtc", "GW_GC1", "", false},
@@ -197,10 +199,9 @@ func TestCameraInfo_WindowCam_IsLanDirectGwell(t *testing.T) {
 		t.Errorf("ModelName(GW_WC) = %q, want %q", got, want)
 	}
 
-	// Regression guard: doorbell-lineage Gwell with empty LAN IP IS WebRTC.
-	db := CameraInfo{Model: "GW_BE1", LanIP: ""}
+	db := CameraInfo{Model: "AN_RDB1", LanIP: ""}
 	if !db.IsWebRTCStreamer() {
-		t.Error("GW_BE1 with empty LAN IP should remain a WebRTC streamer")
+		t.Error("AN_RDB1 with empty LAN IP should remain a WebRTC streamer")
 	}
 }
 
@@ -394,8 +395,11 @@ func TestGwellLenses(t *testing.T) {
 		}
 	}
 	be1 := CameraInfo{Model: "GW_BE1"}
-	if errs := ApplyModelOverrides("GW_BE1:gwell_lenses=0"); len(errs) != 0 || be1.GwellLenses() != 0 || !be1.IsWebRTCStreamer() {
-		t.Errorf("override: %v lenses %d webrtc %v", errs, be1.GwellLenses(), be1.IsWebRTCStreamer())
+	if errs := ApplyModelOverrides("GW_BE1:gwell_lenses=0"); len(errs) != 0 || be1.GwellLenses() != 0 || !be1.IsGwellP2P() {
+		t.Errorf("override: %v lenses %d p2p %v", errs, be1.GwellLenses(), be1.IsGwellP2P())
+	}
+	if errs := ApplyModelOverrides("GW_BE1:is_webrtc=true"); len(errs) != 0 || !be1.IsWebRTCStreamer() {
+		t.Errorf("is_webrtc=true: %v webrtc %v", errs, be1.IsWebRTCStreamer())
 	}
 	if errs := ApplyModelOverrides("GW_BE1:gwell_lenses=3"); len(errs) != 1 {
 		t.Errorf("gwell_lenses=3: %v", errs)
@@ -498,7 +502,7 @@ func TestBatteryOverride(t *testing.T) {
 		t.Error("is_battery=true gave no battery")
 	}
 	be1 := CameraInfo{Model: "GW_BE1"}
-	if be1.HasBattery() || !be1.IsWebRTCStreamer() {
+	if be1.HasBattery() || !be1.IsGwellP2P() {
 		t.Error("is_battery=false did not clear the battery alone")
 	}
 }

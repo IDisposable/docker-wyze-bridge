@@ -446,7 +446,8 @@ func FeedMTPToKCP(buf []byte, n int, dataKCP, ctrlKCP *KCPConn, convData, convCt
 
 // DecryptMTPPayload decrypts an MTP session TLV frame received via KCP.
 // Format: [type(1)][flags(1)][total_len(2, LE)][RC5-encrypted payload...]
-// Returns decoded H.264 data for type=0x04 AV frames, or nil.
+// Returns the payload of a type=0x04 AV frame, or nil. The payloads are one
+// byte stream of media packets, and a packet can start inside a payload.
 func DecryptMTPPayload(data []byte, rc5Key *RC5Key, channel string) []byte {
 	if len(data) < 4 {
 		return nil
@@ -474,19 +475,12 @@ func DecryptMTPPayload(data []byte, rc5Key *RC5Key, channel string) []byte {
 		rc5Key.DecryptBlock(data[off : off+8])
 	}
 
-	// Extract H.264 from AV data
 	if frameType == 0x04 && channel == "DATA" {
 		avPayload := data[4:]
 		if totalLen > 4 && totalLen <= len(data) {
 			avPayload = data[4:totalLen]
 		}
-		if len(avPayload) >= 28 && avPayload[0] == 0xFF && avPayload[1] == 0xFF &&
-			avPayload[2] == 0xFF && avPayload[3] == 0x88 {
-			h264Data := avPayload[28:]
-			if len(h264Data) > 0 {
-				return h264Data
-			}
-		} else if len(avPayload) > 0 {
+		if len(avPayload) > 0 {
 			return avPayload
 		}
 	}

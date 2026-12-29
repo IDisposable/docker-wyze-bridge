@@ -133,14 +133,19 @@ func TestConfigBuilder_SubstreamPresets(t *testing.T) {
 
 func TestConfigBuilder_LensPresets(t *testing.T) {
 	b := NewConfigBuilder("info", "", "")
-	b.SetLensPresets(true)
+	b.SetLensPresets([][2]int{{1, 1}, {1200, 1080}})
 	presets := b.Build().FFmpeg
-	for name, crop := range map[string]string{"h264/lens1of2": "-vf crop=iw:ih/2:0:ih*0/2", "h264/lens2of2": "-vf crop=iw:ih/2:0:ih*1/2"} {
+	for name, crop := range map[string]string{
+		"h264/lens1of2":         "-vf crop=iw:ih*1/2:0:ih*0/2",
+		"h264/lens2of2":         "-vf crop=iw:ih*1/2:0:ih*1/2",
+		"h264/lens1of1200x1080": "-vf crop=iw:ih*1200/2280:0:ih*0/2280",
+		"h264/lens2of1200x1080": "-vf crop=iw:ih*1080/2280:0:ih*1200/2280",
+	} {
 		if args := presets[name]; !strings.Contains(args, crop) || !strings.Contains(args, "libx264") || !strings.Contains(args, oneSlice) {
 			t.Errorf("%s = %q, want %q", name, args, crop)
 		}
 	}
-	if got, want := LensSource("yard", 2), "ffmpeg:yard#video=h264/lens2of2#audio=copy"; got != want {
+	if got, want := LensSource("yard", 2, [2]int{1, 1}), "ffmpeg:yard#video=h264/lens2of2#audio=copy"; got != want {
 		t.Errorf("LensSource = %q, want %q", got, want)
 	}
 }
@@ -148,7 +153,7 @@ func TestConfigBuilder_LensPresets(t *testing.T) {
 // go2rtc refuses a file with two ffmpeg sections.
 func TestWriteConfig_MergesTheOperatorsFFmpeg(t *testing.T) {
 	b := NewConfigBuilder("info", "", "")
-	b.SetLensPresets(true)
+	b.SetLensPresets([][2]int{{1, 1}})
 	b.AppendRawYAML("ffmpeg:\n  bin: /opt/ffmpeg\n  h264/lens2of2: mine\npublish:\n  cam: rtmp://example/live\n")
 	path := filepath.Join(t.TempDir(), "go2rtc.yaml")
 	if err := b.WriteConfig(path); err != nil {

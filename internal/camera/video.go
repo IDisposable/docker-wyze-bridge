@@ -172,6 +172,9 @@ func (m *Manager) observeVideo(cam *Camera, info *go2rtcmgr.StreamInfo, now time
 	if info != nil {
 		connected = info.ProducerConnected()
 		consumers = len(info.Consumers)
+		if connected {
+			cam.noteAudio(info.AudioCodec())
+		}
 		// Count the video track alone where go2rtc says which track is
 		// which, so audio still flowing can't pass for video. When it
 		// doesn't say (not dialed yet, or an older go2rtc) the producer

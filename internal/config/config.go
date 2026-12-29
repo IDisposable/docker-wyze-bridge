@@ -343,8 +343,8 @@ func Load() (*Config, error) {
 		LogLevel:        parseLogLevel(env("LOG_LEVEL", "info")),
 		ForceIOTCDetail: envBool("FORCE_IOTC_DETAIL", false),
 
-		// Gwell (IoTVideo) P2P sidecar for the GW_ cameras except the
-		// Doorbell Pro (GW_BE1); see internal/wyzeapi/models.go.
+		// Gwell (IoTVideo) P2P sidecar for the GW_ cameras; see
+		// internal/wyzeapi/models.go.
 		// Default on: the sidecar starts with the bridge and is idle
 		// until go2rtc asks it for a camera. GWELL_ENABLED=false does
 		// not start the sidecar: a Gwell camera then uses WebRTC, or

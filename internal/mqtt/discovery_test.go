@@ -157,7 +157,7 @@ func TestLocalSettingDiscoveryRequiresTUTK(t *testing.T) {
 		want  bool
 	}{
 		{"TUTK", "WYZE_CAKP2JFUS", true},
-		{"WebRTC", "GW_BE1", false},
+		{"WebRTC", "AN_RDB1", false},
 		{"Gwell", "GW_GC1", false},
 	}
 	for _, tt := range tests {

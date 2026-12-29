@@ -231,7 +231,7 @@ func TestRenderCamera_NoTUTKSettings(t *testing.T) {
 	// A WebRTC camera has no flip or night vision command, so the page
 	// shows only the reboot button.
 	srv, _ := testServer(t)
-	cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "door", Model: "GW_BE1", MAC: "AABBCCDDEEFF"}, "hd", true, false)
+	cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "door", Model: "AN_RDB1", MAC: "AABBCCDDEEFF"}, "hd", true, false)
 	cam.SetState(camera.StateStreaming)
 	srv.camMgr.InjectCamera("door", cam)
 	w := httptest.NewRecorder()
