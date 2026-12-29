@@ -677,6 +677,19 @@ test('reconnect starts the stall backoff again and dials at once', () => {
     assert.ok(el.firstDialAt > 0);
 });
 
+// mjpeg shows its picture as the poster of the <video>, not on the canvas.
+test('a reconnect shows the <video> until the next flat picture', () => {
+    const el = new (definedElements.get('video-rtc'))();
+    el.oninit();
+    const removed = [];
+    el.classList = { remove: name => removed.push(name) };
+    el.ondisconnect();
+    assert.deepEqual(removed, []);
+    el.flat = {};
+    el.ondisconnect();
+    assert.deepEqual(removed, ['flat-on']);
+});
+
 // Plays a stream as the browser does: remove() goes on to the next
 // keyframe, and the picture stops when its data is gone.
 test('the trim never removes the picture that plays now', () => {

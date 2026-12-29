@@ -525,7 +525,7 @@ if (typeof customElements !== 'undefined' && !customElements.get('video-rtc')) {
                 this.pc = null;
             }
             // A mode with no video frames (mjpeg) shows its picture as the poster.
-            this.classList.remove('flat-on');
+            if (this.flat) this.classList.remove('flat-on');
             if (this.video) {
                 this.video.removeAttribute('src');
                 this.video.srcObject = null;
