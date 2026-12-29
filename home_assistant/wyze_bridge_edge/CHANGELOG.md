@@ -21,6 +21,23 @@ Edge builds are numbered `5.14.0-edgeYYYYMMDDHHMM`.
 - **Warning sound at motion** on the Bulb Cam, and on the Floodlight v2 from
 	firmware 4.53.6.0736: on or off, voice or tone, and the interval, as on the
 	other cameras. Not tested on these two yet.
+- **Audio, quality and Restart Stream reach every viewer**: a camera page that was
+	already open kept the old stream, with its sound, until a reload, and so did
+	RTSP clients. The bridge now disconnects them, and they connect to the new
+	stream. A recorder starts a new file. Thanks to @racketier for the report
+	(#222).
+- **Camera starts**, from the log that @kakins sent (#231):
+	- A WebRTC camera gets 60 seconds to connect. The limit was 20 seconds, and a
+		V3 can need 40 for its first answer.
+	- A TUTK camera that sends video, but no complete keyframe yet, gets 12 seconds
+		and not 5.
+	- The end of a TUTK session no longer takes up to 5 seconds, in which a new
+		viewer had to wait. On two V3 the dial and its end now take 0.8 seconds, not
+		5.7.
+	- The bridge now counts a TUTK login or a WebRTC connection that timed out as a
+		failed start, and starts the stream again.
+	- The error of a failed start tells what was missing: no packets, no complete
+		keyframe, no answer from the camera, or no media path.
 
 ## 5.13.0-edge
 
