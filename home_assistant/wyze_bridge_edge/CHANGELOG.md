@@ -1,8 +1,8 @@
 # Changelog
 
-## 5.12.2-edge
+## 5.13.0-edge
 
-Edge builds are numbered `5.12.2-edgeYYYYMMDDHHMM`.
+Edge builds are numbered `5.13.0-edgeYYYYMMDDHHMM`.
 
 **Changes**
 
@@ -10,10 +10,10 @@ Edge builds are numbered `5.12.2-edgeYYYYMMDDHHMM`.
 	`GW_` cameras do, and no longer WebRTC. The picture is the full 1440x1440;
 	WebRTC cuts it to 1440x800. The sound is 16 kHz, not 8 kHz. The first picture
 	takes about 7 seconds, as before, but up to about 35 seconds on the first start
-	of the bridge or just after another Gwell camera connects. When Gwell fails again and again, the bridge moves the
-	doorbell to WebRTC. To stay on WebRTC, add `GW_BE1` with `is_webrtc` on in
-	**Model Overrides**. Tested on a doorbell on wires, with its chime; not tested
-	on one that runs only on its battery.
+	of the bridge or just after another Gwell camera connects. When Gwell fails
+	again and again, the bridge moves the doorbell to WebRTC. To stay on WebRTC,
+	add `GW_BE1` with `is_webrtc` on in **Model Overrides**. Tested on a doorbell
+	on wires, with its chime; not tested on one that runs only on its battery.
 - **Straight picture of the Doorbell Pro**: its wide lens bends the picture. The
 	camera page, the dashboard and the snapshots now show it flat. The new
 	**Straighten** button on the camera page turns this off and on, and **Full

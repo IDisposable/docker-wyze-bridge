@@ -1,9 +1,9 @@
 # Open issues and pull requests: triage
 
-**Snapshot:** 2026-12-28 (UTC). 5.12.1 is the latest release.
+**Snapshot:** 2026-12-29 (UTC). 5.12.1 is the latest release.
 
 **Repository:** [IDisposable/docker-wyze-bridge](https://github.com/IDisposable/docker-wyze-bridge)
-**Scope:** 4 open issues and 1 open PR.
+**Scope:** 5 open issues and 1 open PR.
 
 This document sorts the backlog. It does not approve a merge. Check the current diff and tests before you take a change.
 
@@ -62,10 +62,11 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 | [#222](https://github.com/IDisposable/docker-wyze-bridge/issues/222) | Closed. A camera for each lens of a `GW_DUO` (`SPLIT_LENSES`, 5.10.0), and pan and tilt over Gwell (5.11.0): four directions, a held move with a stop, and waypoints work on firmware 1.0.0.167. The log of a camera reply could start at a byte of the time; 5.12.0 corrects it. Left: a test of home, the lens ONVIF devices and the Home Assistant cameras. |
 | [#223](https://github.com/IDisposable/docker-wyze-bridge/issues/223) | Closed. Pan v3 directions follow the picture (`PTZ_INVERT_<CAM>`, 5.10.0), confirmed on an upright and an upside-down camera. The Pan v3 ignores the speed of K11002. The WebUI has a step size of 5, 15 or 30 degrees (5.11.0). |
 | [#203](https://github.com/IDisposable/docker-wyze-bridge/issues/203) | Closed. The settings of a Pan v1, firmware 4.10.9.5575, work: date and time, logo, motion and sound sensitivity, record sound and sound detection. Two writes of the sound sensitivity took about 30 s, with no error; the cause is not known. |
-| Sound of Gwell cameras | Built in 5.12.2 (AAC, tested on an OG; G.711, tested on a Doorbell Pro). Left: a test on the Duo, the Video Doorbell Duo, the Window Cam and the Pan models. The intercom is not built. |
-| Doorbell Pro over Gwell | The default in 5.12.2, tested on a doorbell on wires. Left: a test of one on its battery, and of one with no chime. |
+| [#231](https://github.com/IDisposable/docker-wyze-bridge/issues/231) | Slow and failed starts on 5.9.0 with two V3, two V2 and a Doorbell V2, against 4.5.0. Asked for a debug log of the dashboard and of one camera page. 5.10.0 and later changed the start of the cameras, so ask for a test on the latest release too. |
+| Sound of Gwell cameras | Built in 5.13.0 (AAC, tested on an OG; G.711, tested on a Doorbell Pro). Left: a test on the Duo, the Video Doorbell Duo, the Window Cam and the Pan models. The intercom is not built. |
+| Doorbell Pro over Gwell | The default in 5.13.0, tested on a doorbell on wires. Left: a test of one on its battery, and of one with no chime. |
 | Stream rotation | Open decision. Version 3 rotated the V1 doorbell with a transcode (`ROTATE_DOOR`, `ROTATE_CAM_<CAM>`); the bridge does not. #80 uses `transpose=1` in Scrypted. A rotated `<cam>_sub` is possible with the go2rtc ffmpeg source. |
-| [#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170) | Closed. The settings of a `GW_DBD` work on firmware 1.0.24.21, and its picture has the two lenses one above the other (1600x2280). 5.12.0 has a camera for each lens, Home Assistant settings that work with no stream, and the state of the alert switches. On 5.12.1 the order of the lenses is right and the motion detection switch works. 5.12.2 corrects the cut (1200 and 1080 lines), and Stop ends the viewers. Left: a test of both. |
+| [#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170) | Closed. The settings of a `GW_DBD` work on firmware 1.0.24.21, and its picture has the two lenses one above the other (1600x2280). 5.12.0 has a camera for each lens, Home Assistant settings that work with no stream, and the state of the alert switches. On 5.12.1 the order of the lenses is right and the motion detection switch works. 5.13.0 corrects the cut (1200 and 1080 lines), and Stop ends the viewers. Left: a test of both. |
 
 ## Model requests
 
@@ -75,7 +76,7 @@ Do not add a model without hardware evidence: discovery metadata, firmware and l
 |---|---|---|---|
 | [#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184) | `GW_PANOG` Cam Pan Lite | On 5.12.0, firmware 2.1.0.99, the arrows, the step sizes, home, the points 1 to 4, pan cruise, motion tracking and the Home Assistant buttons work. The motor speed does nothing. | 5.12.1 sends the motor speed over Gwell. Asked for a test of speeds 1 and 3, and of ONVIF with a port for each camera. |
 | [#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162) | `ME_DB1` doorbell | Works on 5.11.0, firmware 1.0.1.2388, with no override. The picture comes in about 15 s. | Close it. Ask if the sound works. |
-| [#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141) | `ME_WCO3` Solar Cam Pan | The picture, the sound (audio stream 3), the battery level, the charging state and the microSD card work. In UniFi Protect the picture is clean on 5.12.1, but there is no sound: the ONVIF server announced none. The substream is `PCMU/8000/1`. | 5.12.2 announces the sound. Ask for a test in Protect. If G.711 stays silent there, transcode the sound to AAC. Home from Protect does nothing, also not on the reporter's Reolink camera. |
+| [#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141) | `ME_WCO3` Solar Cam Pan | The picture, the sound (audio stream 3), the battery level, the charging state and the microSD card work. In UniFi Protect the picture is clean on 5.12.1, but there is no sound: the ONVIF server announced none. The substream is `PCMU/8000/1`. | 5.13.0 announces the sound. Ask for a test in Protect. If G.711 stays silent there, transcode the sound to AAC. Home from Protect does nothing, also not on the reporter's Reolink camera. |
 | [#80](https://github.com/IDisposable/docker-wyze-bridge/issues/80) | `ME_DB1` doorbell, `GW_OG2` beta, `WYZEDB3` | The `ME_DB1` streams on 5.10.0 with `lake_codec=h264`, firmware 1.0.0.1689. On 5.12.0 the V1 doorbell looks right when turned, and the `GW_OG2` plays steadily. The top of the `ME_DB1` picture can be cut off. The `ME_DB1` lost 50% of its battery in some hours, with Scrypted connected. | Asked to compare the picture on the camera page with the Wyze app, and to try the tile sizes on a large screen. Does the drain stop without the Scrypted prebuffer? Left: the narrow view of the `ME_DB1` (the command is not known). |
 
 ## Wyze cloud commands

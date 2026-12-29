@@ -30,7 +30,7 @@ runs no FFmpeg for it. The protocol is in
 
 ## Gwell for the `GW_` cameras
 
-Each `GW_` model but `GW_BE1` streams through gwell-proxy. `GW_DUO`
+Each `GW_` model streams through gwell-proxy. `GW_BE1`, `GW_DUO`
 ([#177](https://github.com/IDisposable/docker-wyze-bridge/issues/177)),
 `GW_DBD` ([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170)),
 `GW_PANOG` ([#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184))
@@ -39,6 +39,8 @@ and `GW_GC1` work on hardware. Left to do:
 - A hardware test of `GW_GC2` and `GW_WC`.
 - A test of the motor speed on a `GW_PANOG`, which goes over the Gwell control
   session. Pan cruise and motion tracking work.
+- A test of a `GW_BE1` that runs only on its battery, and of one with no chime.
+- A test of the sound on each model but `GW_GC1` and `GW_BE1`.
 - A test of the camera for each lens on a `GW_DBD`.
 - The motion detection switch of a `GW_DBD`, which has no known state.
 
