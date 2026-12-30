@@ -1183,8 +1183,8 @@ You usually don't have to go looking for them: once two LAN sweeps in
 a row have failed to hear a camera's MAC, and it hasn't verified on
 the LAN at all since the bridge started, its card grows a "Not on
 this LAN?" note with an **Ignore it** button that does the same thing.
-The note goes away by itself the moment the camera verifies (or video
-flows), so a camera that was just rebooting doesn't get flagged for
+The note goes away for good the moment the camera verifies or sends
+video, so a camera that was just rebooting doesn't get flagged for
 long. `/api/cameras` reports the verdict as `lan_absent`.
 
 **Camera rules (Settings page, 4.7+).** For the account-wide version of

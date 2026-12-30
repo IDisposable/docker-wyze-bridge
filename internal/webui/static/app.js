@@ -149,15 +149,11 @@
         }
     }
 
-    // The hint stays hidden while video is flowing even if the resolver
-    // can't see the camera (a VLAN'd camera that streams fine, say).
     function updateLanHint(name, absent, misses) {
-        const badge = document.querySelector('.video-badge[data-cam="' + name + '"]');
-        const live = badge && badge.classList.contains('live');
         document.querySelectorAll('.lan-hint[data-cam="' + name + '"]').forEach(function(hint) {
             const n = hint.querySelector('.lan-hint-misses');
             if (n && typeof misses === 'number') n.textContent = misses;
-            hint.hidden = !(absent && !live);
+            hint.hidden = !absent;
         });
     }
 

@@ -117,7 +117,7 @@ func (s *Server) renderIndex(w http.ResponseWriter, r *http.Request) {
 			StateClass: stateClass(snap),
 			Video:      snap.Video.String(),
 			VideoTitle: videoTitle(snap),
-			LanAbsent:  snap.LanAbsent && snap.Video != camera.VideoLive,
+			LanAbsent:  snap.LanAbsent,
 			LanMisses:  snap.LanMisses,
 			Rotation:   layout.Rotation[t.key],
 			Quality:    snap.Quality,

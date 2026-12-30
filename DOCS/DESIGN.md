@@ -749,8 +749,8 @@ or recheck — and `lanresolve.Result.Misses`, the camera's own sweeps in a row 
 the detail page's Network box, in `/api/cameras` (`lan_ip_source`, `lan_ip_verified_at`, `lan_sweep_misses`) and in the
 `camera_ip` SSE payload (`cloud_ip`, `source`, `source_label`, `verified_at`, `sweep_misses`).
 `Snapshot.LanAbsent` (`lan_absent` in `/api/cameras`) turns true at `lanAbsentAfter` (2) consecutive misses for a camera
-that hasn't verified at all this run (a dozing Wi-Fi camera that verified earlier can miss sweeps without being at
-another house); `Manager.OnLanStatus` fires after every resolve so main.go can push a `camera_lan` SSE event (`absent`,
+that hasn't verified or sent video at all this run (a dozing Wi-Fi camera that verified earlier can miss sweeps without
+being at another house, and ARP can't hear a camera on another VLAN); `Manager.OnLanStatus` fires after every resolve so main.go can push a `camera_lan` SSE event (`absent`,
 `sweep_misses`, `source`) and the dashboard can show or hide the card's "Not on this LAN?" hint, whose button is the
 ordinary ignore action. An operator can also pin a TUTK camera's address (`Manager.PinLanIP`, `pin.go`; persisted as
 `pinned_ips` by MAC through `OnPinChange`): a pin beats both the cloud's and the resolver's address in `GetInfo`, the

@@ -771,6 +771,32 @@ func TestLanAbsent_NotForACameraThatVerifiedThisRun(t *testing.T) {
 	}
 }
 
+// Video clears the verdict, also after the stream goes idle, and the camera
+// gets its retries again.
+func TestLanAbsent_VideoClearsIt(t *testing.T) {
+	mgr, cam, srcs := newFallbackRetryMgr(t, 5)
+	restarted := make(chan string, 1)
+	mgr.OnStreamRestart(func(_ *Camera, reason string) { restarted <- reason })
+	cam.noteLanMisses(lanAbsentAfter)
+	if !cam.Snapshot().LanAbsent {
+		t.Fatal("two misses and no video should read as absent")
+	}
+	now := time.Now()
+	cam.observeFlow(true, 1, 4096, now)
+	cam.observeFlow(false, 0, 0, now)
+	cam.noteLanMisses(lanAbsentAfter + 1)
+	if snap := cam.Snapshot(); snap.LanAbsent || snap.Video != VideoIdle {
+		t.Errorf("idle after video: absent=%v video=%v", snap.LanAbsent, snap.Video)
+	}
+	later := now.Add(time.Minute)
+	cam.recordError("wyze: connect failed: discovery timeout", later)
+	mgr.retryIfStalled(cam, false, 0, later)
+	<-restarted
+	if n := len(srcs()); n != 1 {
+		t.Errorf("go2rtc PUTs = %d, want 1", n)
+	}
+}
+
 func TestResolveLanIP_NoSweepForACameraHeardRecently(t *testing.T) {
 	// Driveway on the NAS: a V3 streaming fine went quiet for a moment,
 	// the recheck missed it, and the sweep that followed (hundreds of
