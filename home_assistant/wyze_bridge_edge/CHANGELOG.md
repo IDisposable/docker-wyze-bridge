@@ -10,8 +10,8 @@ Edge builds are numbered `5.14.1-edgeYYYYMMDDHHMM`.
 	a lost packet again, as it did for the Bulb Cam. Before, one lost packet
 	removed a whole picture, and often the full picture that all others need, so
 	the player stopped and connected again. In a test with 2% of the video packets
-	removed, 1 of 10 full pictures arrived without this and all with it. Thanks to
-	@kakins for the logs (#231).
+	removed, at most 1 of 10 full pictures arrived without this, and all with it.
+	Thanks to @kakins for the logs (#231).
 - **A camera with only failed snapshots** never changed from TUTK to WebRTC,
 	because go2rtc reported a failed snapshot as a good, empty picture. The bridge
 	now shows the error and counts it, and no empty snapshot file is written.

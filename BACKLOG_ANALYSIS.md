@@ -3,7 +3,7 @@
 **Snapshot:** 2026-12-30 (UTC). 5.14.0 is the latest release.
 
 **Repository:** [IDisposable/docker-wyze-bridge](https://github.com/IDisposable/docker-wyze-bridge)
-**Scope:** 1 open issue, 1 to open again (#144), and 1 open PR.
+**Scope:** 2 open issues and 1 open PR.
 
 This document sorts the backlog. It does not approve a merge. Check the current diff and tests before you take a change.
 
@@ -48,7 +48,7 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 | #218 | Gwell first connection: the first picture of a `GW_DUO` comes in 2.1 s (5.11.0). The reporter confirmed it. |
 | #219 | Alert pictures and clips with a generic content type (5.10.0). |
 | #220 | Night vision for one lens of a `GW_DUO` in one write (5.10.0). The reporter confirmed it on 5.12.0, firmware 1.0.0.167. |
-| #222 | A camera for each lens of a `GW_DUO` (5.10.0), and pan, tilt and waypoints (5.11.0). The reporter confirmed them on firmware 1.0.0.167, and also pan cruise, home (5.12.0) and the sound (5.13.0: AAC, 16 kHz, very quiet). An audio change reaches a page that is already open (5.14.0, confirmed). The page connects again at once from 5.14.1. |
+| #222 | A camera for each lens of a `GW_DUO` (5.10.0), and pan, tilt and waypoints (5.11.0). The reporter confirmed them on firmware 1.0.0.167, and also pan cruise, home (5.12.0) and the sound (5.13.0: AAC, 16 kHz, very quiet). An audio change reaches a page that is already open (5.14.0, confirmed). The page connects again at once from 5.14.1; tested here. |
 | #223 | Pan v3 directions follow the picture (`PTZ_INVERT_<CAM>`, 5.10.0). Confirmed on an upright and an upside-down camera. |
 | #228 | Reimplemented from the PR's idea: the bridge asks for incomplete alerts again by ID (5.12.1). |
 | #60, #81, #90, #97, #103, #105, #124, #131, #136, #137, #140, #188, #210 | Closed. |
