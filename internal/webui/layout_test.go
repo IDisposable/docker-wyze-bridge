@@ -251,7 +251,7 @@ func TestRenderIndexAndDetail_Rotation(t *testing.T) {
 
 	w = httptest.NewRecorder()
 	srv.handleCameraPage(w, httptest.NewRequest("GET", "/camera/garage", nil))
-	if !strings.Contains(w.Body.String(), `class="player-container" data-rot="180"`) {
+	if !strings.Contains(w.Body.String(), `class="player-container" data-rot="180" data-cam="`) {
 		t.Error("detail player should carry the rotation")
 	}
 }

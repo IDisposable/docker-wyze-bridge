@@ -740,6 +740,13 @@ if (typeof customElements !== 'undefined' && !customElements.get('video-rtc')) {
             if (!soft) this.stallMs = Math.min(this.stallMs * 2, STALL_MAX_MS);
         }
 
+        // streamRestarted: the bridge replaced the stream. A WebRTC player
+        // that plays has no socket that the bridge can close, and the
+        // browser needs 5 to 7 s to see that the old connection is dead.
+        streamRestarted() {
+            if (this.pc && !this.ws) queueRestart(this, true);
+        }
+
         // reconnect restarts at once with the stall backoff at its start.
         reconnect() {
             this.stallMs = STALL_MS;

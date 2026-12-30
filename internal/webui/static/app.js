@@ -68,6 +68,13 @@
             refreshChips();
         });
 
+        eventSource.addEventListener('stream_restarted', function(e) {
+            const data = JSON.parse(e.data);
+            document.querySelectorAll('[data-cam="' + data.name + '"] video-rtc').forEach(function(el) {
+                if (el.streamRestarted) el.streamRestarted();
+            });
+        });
+
         eventSource.addEventListener('camera_lan', function(e) {
             // Resolver outcome for a camera: show the "not on this LAN?"
             // hint once the sweeps have given up on it, clear it when

@@ -912,8 +912,11 @@ A change that alters the effective quality of a streaming camera replaces its st
 **Replaced streams (`streams.go`):** `registerStream` is a PUT: the name gets a fresh stream, and the viewers of the old
 one stay on it. `replaceStream` deletes the main stream, the substream and the lens streams first, and go2rtc (fork only)
 disconnects the viewers of a deleted stream. That includes RTSP clients and a WebRTC player, which closes its websocket
-when it plays, so `DropStreamSockets` cannot reach it. An audio change, a quality change and **Restart Stream** use
-`replaceStream`. A new LAN address and the automatic retries use `registerStream`.
+when it plays, so `DropStreamSockets` cannot reach it.
+The browser needs 5 to 7 s to see that such a connection is dead, so the `stream_restarted` SSE event makes the page
+connect again at once (`streamRestarted` in `video-stream.js`).
+An audio change, a quality change and **Restart Stream** use `replaceStream`.
+A new LAN address and the automatic retries use `registerStream`.
 
 **Linger (`STREAM_LINGER`, `LAKE_LINGER`):** `withLinger` adds `#linger=N` to the source of a camera's main stream, and
 go2rtc (fork only) keeps the session N seconds after the last viewer.
@@ -1223,7 +1226,8 @@ GET  /metrics.prom               Prometheus text exposition (unauthenticated by 
 GET  /dashboard.yaml             Auto-generated Lovelace YAML referencing MQTT entities
 
 GET  /events                     SSE stream: camera_state, camera_added, camera_removed,
-                                  snapshot_ready, bridge_status, recording_state, camera_ip, camera_video, camera_lan
+                                  snapshot_ready, bridge_status, recording_state, camera_ip, camera_video, camera_lan,
+                                  stream_restarted
 ```
 
 #### 5.5.3 WebRTC Player
