@@ -1,5 +1,34 @@
 # Changelog
 
+## 5.14.1-edge
+
+Edge builds are numbered `5.14.1-edgeYYYYMMDDHHMM`.
+
+**Fixes**
+
+- **V3 and V4 on a weak Wi-Fi signal**: the bridge now asks these cameras to send
+	a lost packet again, as it did for the Bulb Cam. Before, one lost packet
+	removed a whole picture, and often the full picture that all others need, so
+	the player stopped and connected again. In a test with 2% of the video packets
+	removed, 1 of 10 full pictures arrived without this and all with it. Thanks to
+	@kakins for the logs (#231).
+- **A camera with only failed snapshots** never changed from TUTK to WebRTC,
+	because go2rtc reported a failed snapshot as a good, empty picture. The bridge
+	now shows the error and counts it, and no empty snapshot file is written.
+	Thanks to @jraben for the report (#144).
+- **Floodlight V2**: when the search for the port of the camera finds nothing, the
+	bridge changes the camera to WebRTC at once, not after 5 failures.
+- **Open camera page after an audio or quality change, or Restart Stream**: the
+	page connects to the new stream at once. It waited 5 to 7 seconds for the
+	browser to see that the old connection was dead. Thanks to @racketier for the
+	measurement (#222).
+- **"Not on this LAN?"** came back when a camera with good video went idle, if the
+	LAN sweeps did not hear it (on another VLAN, for example). Video now clears the
+	note until the bridge restarts, and the bridge tries such a camera again after
+	a failure.
+- A WebRTC connection that fails while the camera connects now counts as a failed
+	start, as a timeout does.
+
 ## 5.14.0-edge
 
 Edge builds are numbered `5.14.0-edgeYYYYMMDDHHMM`.
