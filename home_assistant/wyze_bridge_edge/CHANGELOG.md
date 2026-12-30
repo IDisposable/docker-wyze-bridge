@@ -1,5 +1,23 @@
 # Changelog
 
+## 5.14.2-edge
+
+Edge builds are numbered `5.14.2-edgeYYYYMMDDHHMM`.
+
+**Fixes**
+
+- **Live talk and voice messages were static** on a camera whose microphone sends
+	G.711, such as the Cam v2 and the Pan v1. The bridge sent the format of the
+	microphone to the speaker, and the speaker takes 16-bit PCM. Not tested on
+	these cameras yet. Thanks to @scottdonschikowski-coder for the report (#235).
+- **Speaker busy in the Wyze app** after a talk or a voice message: the bridge
+	kept the speaker until the stream stopped. It now releases it at the end
+	(#235).
+- **Live talk from a browser** can now reach cameras with a PCM microphone, such
+	as the V3 and Pan v3. The bridge converts the sound, and refused it before.
+- **Voice messages to a V4** did not start, because the bridge asked for an audio
+	format that go2rtc does not know.
+
 ## 5.14.1-edge
 
 Edge builds are numbered `5.14.1-edgeYYYYMMDDHHMM`.
