@@ -1,9 +1,9 @@
 # Open issues and pull requests: triage
 
-**Snapshot:** 2026-12-29 (UTC). 5.14.0 is the latest release.
+**Snapshot:** 2026-12-30 (UTC). 5.14.0 is the latest release.
 
 **Repository:** [IDisposable/docker-wyze-bridge](https://github.com/IDisposable/docker-wyze-bridge)
-**Scope:** 1 open issue and 1 open PR.
+**Scope:** 1 open issue, 1 to open again (#144), and 1 open PR.
 
 This document sorts the backlog. It does not approve a merge. Check the current diff and tests before you take a change.
 
@@ -37,7 +37,6 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 | #133 | Doorbell V2 streams on firmware 4.51.3.6791 for the reporter and a second user. |
 | #145, #181 | OG on firmware 1.1.x streams over Gwell. Tested on 1.1.0.123. |
 | #141 | Solar Cam Pan: picture, sound, battery level, card state and home work. UniFi Protect shows a clean picture (5.12.1) and has the sound (5.13.0). |
-| #144 | Floodlight V2 uses WebRTC until the port sweep finds the TUTK port (5.4.0). #132 confirmed the sweep. |
 | #147 | Pan v4 (#161) and Doorbell Duo (#170) work on 5.8.0. |
 | #162 | `ME_DB1` works on 5.11.0, firmware 1.0.1.2388, with no override. |
 | #169 | Discovery timeout on a Docker bridge network. The reporter fixed it with host networking. |
@@ -49,7 +48,7 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 | #218 | Gwell first connection: the first picture of a `GW_DUO` comes in 2.1 s (5.11.0). The reporter confirmed it. |
 | #219 | Alert pictures and clips with a generic content type (5.10.0). |
 | #220 | Night vision for one lens of a `GW_DUO` in one write (5.10.0). The reporter confirmed it on 5.12.0, firmware 1.0.0.167. |
-| #222 | A camera for each lens of a `GW_DUO` (5.10.0), and pan, tilt and waypoints (5.11.0). The reporter confirmed them on firmware 1.0.0.167, and also pan cruise, home (5.12.0) and the sound (5.13.0: AAC, 16 kHz, very quiet). An audio change did not reach a page that was already open: fixed in 5.14.0, not tested by the reporter yet. |
+| #222 | A camera for each lens of a `GW_DUO` (5.10.0), and pan, tilt and waypoints (5.11.0). The reporter confirmed them on firmware 1.0.0.167, and also pan cruise, home (5.12.0) and the sound (5.13.0: AAC, 16 kHz, very quiet). An audio change reaches a page that is already open (5.14.0, confirmed). The page connects again at once from 5.14.1. |
 | #223 | Pan v3 directions follow the picture (`PTZ_INVERT_<CAM>`, 5.10.0). Confirmed on an upright and an upside-down camera. |
 | #228 | Reimplemented from the PR's idea: the bridge asks for incomplete alerts again by ID (5.12.1). |
 | #60, #81, #90, #97, #103, #105, #124, #131, #136, #137, #140, #188, #210 | Closed. |
@@ -64,7 +63,8 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 
 | Issue | Next step |
 |---|---|
-| [#231](https://github.com/IDisposable/docker-wyze-bridge/issues/231) | Slow and failed starts with two V3 (WebRTC), two V2 and a Doorbell V2 on 5.9.0 and 5.13.0; 4.5.0 is better. 5.14.0 has longer limits, a faster close and clearer errors. The cause at the reporter is not proven: WebRTC and TUTK dials of the V3 here all pass, and no V2 is available. Next: a log from 5.14.0. |
+| [#231](https://github.com/IDisposable/docker-wyze-bridge/issues/231) | Slow and failed starts with two V3 (WebRTC), two V2 and a Doorbell V2 on 5.9.0 and 5.13.0; 4.5.0 is better. 5.14.0 has longer limits, a faster close and clearer errors. The cause at the reporter is not proven: WebRTC and TUTK dials of the V3 here all pass, and no V2 is available. On 5.14.0 all five cameras start over TUTK on the first try, but the players of the two V3 (Wi-Fi 55 % and 65 %) stop and connect again. 5.14.1 has AV retransmission for the V3 and V4. Next: the result on 5.14.1. |
+| [#144](https://github.com/IDisposable/docker-wyze-bridge/issues/144) | Floodlight V2, firmware 4.53.13.7771 on 5.14.0: no answer on the LAN, from the TUTK servers or to the port sweep, and no video over WebRTC on 5.13.0. Failed snapshots did not count for the WebRTC fallback: fixed in 5.14.1. Next: the WebRTC error on 5.14.0 or 5.14.1. |
 | ONVIF `RelativeMove` on Gwell and Lake pan cameras | These cameras have no position, so `RelativeMove` and `AbsoluteMove` give an error, but the device announces both. `RelativeMove` is the default of the `onvif.ptz` action of Home Assistant; `ContinuousMove` has no such limit. Possible fix: send a step. |
 | Sound of Gwell cameras | Works on an OG, a Doorbell Duo and a Pan Duo (AAC), and on a Doorbell Pro (G.711). Left: a test on the OG v2, the Window Cam and the Cam Pan Lite. The intercom is not built. |
 | Doorbell Pro over Gwell | The default in 5.13.0, tested on a doorbell on wires. Left: a test of one on its battery, and of one with no chime. |
