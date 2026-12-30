@@ -211,6 +211,9 @@ func waitBackchannel(ctx context.Context, g *go2rtcmgr.APIClient, cam string, ti
 // ffmpeg source's #audio= argument ("pcml/16000").
 func go2rtcAudioArg(codec string) string {
 	parts := strings.Split(strings.ToLower(codec), "/")
+	if parts[0] == "mpeg4-generic" {
+		parts[0] = "aac"
+	}
 	if len(parts) >= 2 {
 		return parts[0] + "/" + parts[1]
 	}

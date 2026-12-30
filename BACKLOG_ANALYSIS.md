@@ -1,9 +1,9 @@
 # Open issues and pull requests: triage
 
-**Snapshot:** 2026-12-30 (UTC). 5.14.1 is the latest release.
+**Snapshot:** 2026-12-30 (UTC). 5.14.2 is the latest release.
 
 **Repository:** [IDisposable/docker-wyze-bridge](https://github.com/IDisposable/docker-wyze-bridge)
-**Scope:** 2 open issues and 1 open PR.
+**Scope:** 3 open issues and 1 open PR.
 
 This document sorts the backlog. It does not approve a merge. Check the current diff and tests before you take a change.
 
@@ -63,6 +63,7 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 
 | Issue | Next step |
 |---|---|
+| [#235](https://github.com/IDisposable/docker-wyze-bridge/issues/235) | Talk and voice messages are static on a Cam v2 (4.9.9.3006) and a Pan v1 (4.10.9.5575), and the speaker stays busy. Fixed in 5.14.2: PCM to the speaker, and a release at the end. No such camera is here. Next: the reporter's test, also of the speed of the voice. |
 | [#231](https://github.com/IDisposable/docker-wyze-bridge/issues/231) | Slow and failed starts with two V3 (WebRTC), two V2 and a Doorbell V2 on 5.9.0 and 5.13.0; 4.5.0 is better. 5.14.0 has longer limits, a faster close and clearer errors. The cause at the reporter is not proven: WebRTC and TUTK dials of the V3 here all pass, and no V2 is available. On 5.14.0 all five cameras start over TUTK on the first try, but the players of the two V3 (Wi-Fi 55 % and 65 %) stop and connect again. 5.14.1 has AV retransmission for the V3 and V4. Next: the result on 5.14.1. |
 | [#144](https://github.com/IDisposable/docker-wyze-bridge/issues/144) | Floodlight V2, firmware 4.53.13.7771 on 5.14.0: no answer on the LAN, from the TUTK servers or to the port sweep, and no video over WebRTC on 5.13.0. Failed snapshots did not count for the WebRTC fallback: fixed in 5.14.1. Next: the WebRTC error on 5.14.0 or 5.14.1. |
 | ONVIF `RelativeMove` on Gwell and Lake pan cameras | These cameras have no position, so `RelativeMove` and `AbsoluteMove` give an error, but the device announces both. `RelativeMove` is the default of the `onvif.ptz` action of Home Assistant; `ContinuousMove` has no such limit. Possible fix: send a step. |
@@ -101,7 +102,7 @@ bridge (2026-12-19).
 
 | Item | Plan |
 |---|---|
-| Speak codecs | Open. A camera that asks for `opus/48000` or `aac/8000` cannot play a voice message: go2rtc has no FFmpeg template with that name (`go2rtcAudioArg` in `internal/webui/speak.go`). It is not known if a camera asks for one of these. |
+| Speak codecs | Open. A camera whose microphone sends `opus/48000` or `aac/8000` cannot play a voice message: go2rtc has no FFmpeg template with that name (`go2rtcAudioArg` in `internal/webui/speak.go`). It is not known if a camera sends one of these. Browser talk is converted only for PCM speakers, not for the AAC of the V4. |
 | Not in the go2rtc fork | Keep Gwell out of go2rtc. In go2rtc, a Gwell hang stops all cameras, and the fork diverges more from upstream. The separate process costs some duplicate memory. |
 
 ## Close-out rules

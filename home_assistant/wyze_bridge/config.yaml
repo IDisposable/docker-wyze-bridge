@@ -6,7 +6,7 @@ description: >-
 slug: wyze_bridge
 url: https://github.com/IDisposable/docker-wyze-bridge
 image: ghcr.io/idisposable/docker-wyze-bridge-homeassistant
-version: 5.14.1
+version: 5.14.2
 stage: stable
 arch:
   - amd64
