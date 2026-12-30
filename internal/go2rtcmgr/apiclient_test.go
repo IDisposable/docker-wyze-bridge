@@ -3,6 +3,7 @@ package go2rtcmgr
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -249,6 +250,16 @@ func TestAPIClient_HasActiveProducer(t *testing.T) {
 	}
 	if missing {
 		t.Error("nonexistent should not have active producer")
+	}
+}
+
+func TestAPIClient_GetSnapshotEmpty(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer server.Close()
+
+	var answer *StatusError
+	if _, err := NewAPIClient(server.URL, zerolog.Nop()).GetSnapshot(context.Background(), "cam"); !errors.As(err, &answer) {
+		t.Fatalf("err = %v, want a StatusError", err)
 	}
 }
 

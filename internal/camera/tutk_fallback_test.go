@@ -655,3 +655,20 @@ func TestRecordPromotedWebRTCFailure_IgnoresNativeWebRTCCamera(t *testing.T) {
 		t.Errorf("protocol = %q, want webrtc", p)
 	}
 }
+
+// A sweep of all ports with no answer is enough to leave TUTK.
+func TestRetryIfStalled_FailedPortSweepPromotesAtOnce(t *testing.T) {
+	for _, tail := range []string{"port sweep of 192.0.2.7: no discovery reply in 1m0s", "port sweep found nothing recently"} {
+		mgr, cam, _ := newFallbackRetryMgr(t, 5)
+		cam.Info.Model = "HL_CFL2"
+		restarted := make(chan string, 1)
+		mgr.OnStreamRestart(func(_ *Camera, reason string) { restarted <- reason })
+		now := time.Now()
+		cam.recordError("snapshot: wyze: connect failed: discovery timeout; camera is not connected to the TUTK servers; "+tail, now)
+		mgr.retryIfStalled(cam, false, 0, now)
+		<-restarted
+		if !cam.ForceWebRTC() {
+			t.Errorf("%s: camera stays on TUTK", tail)
+		}
+	}
+}

@@ -472,7 +472,12 @@ func (c *APIClient) GetSnapshot(ctx context.Context, name string) ([]byte, error
 		return nil, fmt.Errorf("get snapshot %q: %w", name, &StatusError{resp.StatusCode, strings.TrimSpace(string(body))})
 	}
 
-	return io.ReadAll(resp.Body)
+	jpeg, err := io.ReadAll(resp.Body)
+	if err == nil && len(jpeg) == 0 {
+		// A go2rtc that is not our fork answers a failed dial this way.
+		err = fmt.Errorf("get snapshot %q: %w", name, &StatusError{resp.StatusCode, "no picture from the camera"})
+	}
+	return jpeg, err
 }
 
 // PlayToStream redirects src into the dst stream's consumer side

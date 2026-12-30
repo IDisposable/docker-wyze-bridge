@@ -183,8 +183,9 @@ bridge adds `sweep=true` to its `wyze://` URL: when discovery on
 32761 times out, go2rtc sends discovery to ports 1024-65535 for at
 most 60 s and uses the port that answers. The port is kept for later
 dials. After a sweep that finds nothing, go2rtc waits 10 minutes
-before the next one. Until the sweep finds the port, the TUTK
-fallback streams the camera over WebRTC. The light needs TUTK.
+before the next one, and the bridge changes the camera to WebRTC at
+once, without the count of `TUTK_FALLBACK_THRESHOLD`. The light needs
+TUTK.
 
 `MODEL_OVERRIDES=<MODEL>:port_sweep=true` turns the sweep on for
 another model, `HL_CFL2:port_sweep=false` turns it off.
