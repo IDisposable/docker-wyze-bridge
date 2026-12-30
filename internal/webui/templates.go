@@ -117,7 +117,7 @@ func (s *Server) renderIndex(w http.ResponseWriter, r *http.Request) {
 			StateClass: stateClass(snap),
 			Video:      snap.Video.String(),
 			VideoTitle: videoTitle(snap),
-			LanAbsent:  snap.LanAbsent && snap.Video != camera.VideoLive,
+			LanAbsent:  snap.LanAbsent,
 			LanMisses:  snap.LanMisses,
 			Rotation:   layout.Rotation[t.key],
 			Quality:    snap.Quality,
@@ -696,7 +696,7 @@ const cameraHTML = `<!DOCTYPE html>
     </header>
     <main class="camera-detail">
         <div class="camera-stage">
-            <div class="player-container" data-rot="{{.Rotation}}">
+            <div class="player-container" data-rot="{{.Rotation}}" data-cam="{{.Name}}">
                 {{if .Lens}}<div class="lens" data-lens="{{.Lens}}" style="{{.LensStyle}}">{{end}}
                 <video-rtc{{if .HEVC}} data-hevc{{end}}{{with .H264URL}} data-h264="{{.}}"{{end}}{{with .Curve}} data-curve="{{.}}"{{end}}{{if .Straighten}} straighten{{end}} src="{{.Go2RTCURL}}"></video-rtc>
                 {{if .Lens}}</div>{{end}}

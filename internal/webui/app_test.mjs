@@ -13,7 +13,7 @@ function page(cams) {
         querySelector: () => null,
         ...extra,
     });
-    const shown = { img: true, player: 0, misses: el() };
+    const shown = { img: true, player: 0, told: 0, misses: el() };
     const tpl = {
         content: { cloneNode: () => 'player' },
         replaceWith(node) { assert.equal(node, 'player'); shown.player++; shown.tpl = null; },
@@ -45,7 +45,8 @@ function page(cams) {
             addEventListener(type, fn) { if (type === 'DOMContentLoaded') fn(); },
             getElementById: () => null,
             querySelector: s => s === '[data-cam]' ? card : null,
-            querySelectorAll: s => s.startsWith('.lan-hint[') ? [hint]
+            querySelectorAll: s => s === '[data-cam="front_door"] video-rtc' ? [{ streamRestarted() { shown.told++; } }]
+                : s.startsWith('.lan-hint[') ? [hint]
                 : s.startsWith('.state-badge[') ? [badge]
                 : s.startsWith('.camera-card[') && s.endsWith(']') ? [card] : [],
         },
@@ -68,6 +69,14 @@ test('a tile gets its player once when the camera starts to stream', () => {
     send('streaming');
     assert.equal(p.shown.player, 1);
     assert.equal(p.shown.img, false);
+});
+
+test('a replaced stream tells the players of that camera', () => {
+    const p = page([]);
+    p.sources[0].on.stream_restarted({ data: JSON.stringify({ name: cam.name }) });
+    assert.equal(p.shown.told, 1);
+    p.sources[0].on.stream_restarted({ data: JSON.stringify({ name: 'other' }) });
+    assert.equal(p.shown.told, 1);
 });
 
 test('a battery camera does not play by itself', () => {

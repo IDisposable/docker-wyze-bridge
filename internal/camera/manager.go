@@ -859,6 +859,8 @@ func (m *Manager) needsGwellProxy(info wyzeapi.CameraInfo) bool {
 // camera. WebRTC and Lake cameras, already-promoted cameras and models
 // with no WebRTC route are skipped. It recovers an HL_CAM4 whose firmware
 // has no TUTK, and a Gwell camera that the bridge cannot reach on the LAN.
+// A port sweep that found nothing is enough by itself: go2rtc tried the LAN,
+// the TUTK servers and each port, and does not sweep again for 10 minutes.
 func (m *Manager) recordRouteFailure(cam *Camera, protocol string) bool {
 	return m.recordRouteFailureAt(cam, protocol, time.Now())
 }
@@ -881,7 +883,7 @@ func (m *Manager) recordRouteFailureAt(cam *Camera, protocol string, now time.Ti
 		return false
 	}
 	streak := cam.IncrementTUTKFail()
-	if streak < threshold {
+	if streak < threshold && !(protocol == "tutk" && cam.sweepFailed()) {
 		return false
 	}
 	// A model not flagged NoWebRTC may still have no KVS URL from

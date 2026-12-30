@@ -68,6 +68,13 @@
             refreshChips();
         });
 
+        eventSource.addEventListener('stream_restarted', function(e) {
+            const data = JSON.parse(e.data);
+            document.querySelectorAll('[data-cam="' + data.name + '"] video-rtc').forEach(function(el) {
+                if (el.streamRestarted) el.streamRestarted();
+            });
+        });
+
         eventSource.addEventListener('camera_lan', function(e) {
             // Resolver outcome for a camera: show the "not on this LAN?"
             // hint once the sweeps have given up on it, clear it when
@@ -142,15 +149,11 @@
         }
     }
 
-    // The hint stays hidden while video is flowing even if the resolver
-    // can't see the camera (a VLAN'd camera that streams fine, say).
     function updateLanHint(name, absent, misses) {
-        const badge = document.querySelector('.video-badge[data-cam="' + name + '"]');
-        const live = badge && badge.classList.contains('live');
         document.querySelectorAll('.lan-hint[data-cam="' + name + '"]').forEach(function(hint) {
             const n = hint.querySelector('.lan-hint-misses');
             if (n && typeof misses === 'number') n.textContent = misses;
-            hint.hidden = !(absent && !live);
+            hint.hidden = !absent;
         });
     }
 

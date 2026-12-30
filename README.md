@@ -183,8 +183,9 @@ bridge adds `sweep=true` to its `wyze://` URL: when discovery on
 32761 times out, go2rtc sends discovery to ports 1024-65535 for at
 most 60 s and uses the port that answers. The port is kept for later
 dials. After a sweep that finds nothing, go2rtc waits 10 minutes
-before the next one. Until the sweep finds the port, the TUTK
-fallback streams the camera over WebRTC. The light needs TUTK.
+before the next one, and the bridge changes the camera to WebRTC at
+once, without the count of `TUTK_FALLBACK_THRESHOLD`. The light needs
+TUTK.
 
 `MODEL_OVERRIDES=<MODEL>:port_sweep=true` turns the sweep on for
 another model, `HL_CFL2:port_sweep=false` turns it off.
@@ -1182,8 +1183,8 @@ You usually don't have to go looking for them: once two LAN sweeps in
 a row have failed to hear a camera's MAC, and it hasn't verified on
 the LAN at all since the bridge started, its card grows a "Not on
 this LAN?" note with an **Ignore it** button that does the same thing.
-The note goes away by itself the moment the camera verifies (or video
-flows), so a camera that was just rebooting doesn't get flagged for
+The note goes away for good the moment the camera verifies or sends
+video, so a camera that was just rebooting doesn't get flagged for
 long. `/api/cameras` reports the verdict as `lan_absent`.
 
 **Camera rules (Settings page, 4.7+).** For the account-wide version of

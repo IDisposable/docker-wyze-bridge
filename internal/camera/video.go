@@ -287,6 +287,13 @@ func (c *Camera) freshConnectError(now time.Time) bool {
 	return now.Sub(c.lastErrorAt) < errorFreshFor
 }
 
+// sweepFailed reports that the last error is a port sweep with no answer.
+func (c *Camera) sweepFailed() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return strings.Contains(c.lastError, "port sweep")
+}
+
 // dialGrace is the time that a dial can take before it gives video or an
 // error. go2rtc waits up to 60 s for a WebRTC (KVS) camera.
 const dialGrace = 65 * time.Second
@@ -490,6 +497,7 @@ func ConnectError(msg string) bool {
 		strings.Contains(lower, "timeout waiting for response") ||
 		strings.Contains(lower, "failed: context deadline exceeded") ||
 		strings.Contains(lower, "no connection before the timeout") ||
+		strings.Contains(lower, "webrtc: failed") ||
 		strings.Contains(lower, "i/o timeout") ||
 		strings.Contains(lower, "connection refused") ||
 		strings.Contains(lower, "no route to host") ||

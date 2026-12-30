@@ -476,11 +476,12 @@ func (c *Camera) SetLanIP(ip string) bool {
 const lanAbsentAfter = 2
 
 // lanAbsent is the "probably not on this LAN" verdict; see
-// lanAbsentAfter. A camera that verified on this LAN at any point in
-// this run doesn't qualify: a Wi-Fi camera dozing in power save can
-// miss a couple of sweeps and still be in the next room.
+// lanAbsentAfter. A camera that verified on this LAN or sent video at
+// any point in this run doesn't qualify: a Wi-Fi camera dozing in power
+// save can miss a couple of sweeps and still be in the next room, and
+// ARP can't hear a camera on another VLAN that streams fine.
 func (c *Camera) lanAbsent() bool {
-	return c.lanMisses >= lanAbsentAfter && c.lanVerifiedAt.IsZero()
+	return c.lanMisses >= lanAbsentAfter && c.lanVerifiedAt.IsZero() && c.lastVideo.IsZero()
 }
 
 // heardWithin reports whether the camera proved it was on the LAN (an

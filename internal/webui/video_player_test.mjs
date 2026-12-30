@@ -677,6 +677,27 @@ test('reconnect starts the stall backoff again and dials at once', () => {
     assert.ok(el.firstDialAt > 0);
 });
 
+test('a replaced stream restarts only a player with no socket', async () => {
+    const el = new (definedElements.get('video-rtc'))();
+    el.oninit();
+    let restarts = 0;
+    el.restart = soft => { assert.equal(soft, true); restarts++; };
+    const run = async (pc, ws) => {
+        el.pc = pc;
+        el.ws = ws;
+        el.streamRestarted();
+        await new Promise(resolve => setTimeout(resolve, 5));
+    };
+    el.isConnected = true;
+    await run(null, null); // not connected yet
+    await run(null, {}); // MSE: the bridge closes the socket
+    await run({}, {}); // WebRTC, still in its dial
+    assert.equal(restarts, 0);
+    await run({}, null); // WebRTC that plays
+    assert.equal(restarts, 1);
+    el.pc = null;
+});
+
 // mjpeg shows its picture as the poster of the <video>, not on the canvas.
 test('a reconnect shows the <video> until the next flat picture', () => {
     const el = new (definedElements.get('video-rtc'))();
