@@ -1,5 +1,21 @@
 # Changelog
 
+## 5.14.3
+
+The go2rtc fork pin moves from `399aba6` to `cd12d1f`.
+
+**Fixes**
+
+- **Voice messages stopped partway** when a viewer connected or left during the
+	message, for example for a snapshot. The message now plays to its end. Thanks to
+	@scottdonschikowski-coder for the test and the times (#235).
+- **"A message is already playing"** for about 15 seconds after the end of a voice
+	message. The camera now takes the next message about 3 seconds after the end
+	(#235).
+
+The sound fix of 5.14.2 is confirmed on a Cam v2 and a Pan v1: live talk is
+clear, at normal speed, and the Wyze app can talk after it.
+
 ## 5.14.2
 
 The go2rtc fork pin moves from `c5ec088` to `399aba6`.
