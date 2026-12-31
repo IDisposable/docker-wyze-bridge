@@ -1,5 +1,21 @@
 # Changelog
 
+## 5.14.3-edge
+
+Edge builds are numbered `5.14.3-edgeYYYYMMDDHHMM`.
+
+**Fixes**
+
+- **Voice messages stopped partway** when a viewer connected or left during the
+	message, for example for a snapshot. The message now plays to its end. Thanks to
+	@scottdonschikowski-coder for the test and the times (#235).
+- **"A message is already playing"** for about 15 seconds after the end of a voice
+	message. The camera now takes the next message about 3 seconds after the end
+	(#235).
+
+The sound fix of 5.14.2 is confirmed on a Cam v2 and a Pan v1: live talk is
+clear, at normal speed, and the Wyze app can talk after it.
+
 ## 5.14.2-edge
 
 Edge builds are numbered `5.14.2-edgeYYYYMMDDHHMM`.

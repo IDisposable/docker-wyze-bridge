@@ -22,6 +22,10 @@ import (
 const (
 	speakMaxUpload  = 10 << 20 // 10 MB
 	speakMaxSeconds = 60
+
+	// speakTail is the time after the clip in which go2rtc sends the rest
+	// of the sound and releases the speaker.
+	speakTail = 3 * time.Second
 )
 
 // speakBusy prevents overlapping playback on one camera speaker.
@@ -93,8 +97,7 @@ func (s *Server) handleSpeak(w http.ResponseWriter, r *http.Request, cam *camera
 
 	// Keep the camera session alive for the whole clip; go2rtc only holds
 	// a Wyze producer open while something consumes the stream.
-	keep := time.Duration(seconds*float64(time.Second)) + 15*time.Second
-	viewCtx, stopView := context.WithTimeout(s.rootCtx, keep)
+	viewCtx, stopView := context.WithCancel(s.rootCtx)
 	stream := s.camMgr.ControlStream(name)
 	startLoopbackViewer(viewCtx, s.cfg.Go2RTCRTSPPort, s.cfg.StreamAuth, stream)
 	done := func() { stopView(); cleanup() }
@@ -117,7 +120,7 @@ func (s *Server) handleSpeak(w http.ResponseWriter, r *http.Request, cam *camera
 		return
 	}
 	s.log.Info().Str("cam", name).Float64("seconds", seconds).Str("codec", codec).Msg("voice message playing")
-	time.AfterFunc(keep, func() {
+	time.AfterFunc(time.Duration(seconds*float64(time.Second))+speakTail, func() {
 		defer safe.Recover(safe.Name{"speak done", name})
 		done()
 	})
