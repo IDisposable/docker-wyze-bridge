@@ -1,0 +1,61 @@
+name: Release
+
+# A push of release/X.Y.Z releases it: dev plus the release commit, with
+# the notes in a draft release vX.Y.Z. See "Release sequence" in
+# DEVELOPER.md.
+on:
+  push:
+    branches: ['release/*']
+
+concurrency:
+  group: release
+
+permissions:
+  contents: write # reads the draft release and publishes it
+  actions: read
+  packages: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # A push with the deploy key starts the Docker workflow, and one with
+      # the job's token does not. The rules of main let the key push.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ssh-key: ${{ secrets.MAIN_DEPLOY_KEY }}
+
+      - name: Login to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ github.token }}
+
+      - name: Check the release
+        run: bash .github/scripts/release.sh check
+
+      - name: Wait for the edge build of dev
+        run: bash .github/scripts/release.sh wait-edge
+
+      - name: Merge into main and tag
+        run: bash .github/scripts/release.sh merge
+
+      - name: Wait for the images
+        run: bash .github/scripts/release.sh wait-images
+
+      - name: Publish the release
+        run: bash .github/scripts/release.sh publish
+
+      - name: Tag the go2rtc fork
+        env:
+          FORK_SSH_KEY: ${{ secrets.GO2RTC_DEPLOY_KEY }}
+        run: bash .github/scripts/release.sh tag-fork
+
+      - name: Delete the release branch
+        run: bash .github/scripts/release.sh cleanup
