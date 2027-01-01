@@ -25,7 +25,7 @@ func TestSetAudio_AddsAudioFalseAndRestartsOnce(t *testing.T) {
 	if cam.GetAudioOn() {
 		t.Fatal("audio still on")
 	}
-	if p := puts(); len(p) != 1 || !strings.HasSuffix(p[0], "&audio=false") {
+	if p := puts(); len(p) != 1 || !strings.HasSuffix(p[0], "&audio=false"+stallParam) {
 		t.Fatalf("go2rtc puts = %v, want one with audio=false", p)
 	}
 	if len(reasons) != 1 || reasons[0] != "audio off" {

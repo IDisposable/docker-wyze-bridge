@@ -28,7 +28,7 @@ func TestReregister_PutsEveryStreamBack(t *testing.T) {
 	mgr.Reregister(context.Background())
 
 	for _, cam := range []*Camera{a, b} {
-		if srcOf(cam.Name()) != cam.StreamURL() {
+		if srcOf(cam.Name()) != cam.StreamURL()+stallParam {
 			t.Errorf("%s: not re-added (src %q)", cam.Name(), srcOf(cam.Name()))
 		}
 		if cam.GetState() != StateStreaming {

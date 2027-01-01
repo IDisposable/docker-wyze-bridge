@@ -30,9 +30,21 @@ Edge builds are numbered `5.15.0-edgeYYYYMMDDHHMM`.
 	download does not delay the events, and after an error the bridge waits up to
 	one minute.
 - The smoke alarm and the CO alarm have their own names in the alerts.
+- **Frozen picture with sound**: when a viewer waits for video for 20 seconds and
+	only the sound goes on, go2rtc connects to the camera again. The viewers stay
+	connected. This is for TUTK and RTSP cameras without a battery.
+- The bridge gives go2rtc and the Gwell proxy 3 seconds to close their camera
+	sessions when it stops.
+- The camera page shows why a reconnect failed, not only why the first connection
+	failed.
 
 **Fixes**
 
+- **go2rtc** has 16 more fixes from the go2rtc project and its contributors. The
+	ones that you can notice: the time of a recording or stream goes on correctly
+	after the camera connects again, WebRTC sound has less delay, and a failed
+	WebRTC connection does not stay open. The full list with the authors is in the
+	[UPSTREAM.md of the fork](https://github.com/IDisposable/go2rtc/blob/edge/UPSTREAM.md).
 - **Battery Video Doorbell** (`ME_DB1`) had a picture but no sound. The bridge
 	took an audio stream that the doorbell announces but does not use. It now takes
 	the one with the sound. Thanks to @lemontyc, who found the cause and tested the

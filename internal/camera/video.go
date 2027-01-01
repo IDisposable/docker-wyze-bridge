@@ -13,11 +13,11 @@ import (
 
 // Video is what the bridge actually knows about frames arriving, as
 // opposed to State, which only says whether go2rtc accepted the stream.
-// go2rtc dials a camera lazily when a consumer pulls and never reports
-// a failed dial through its API, so a camera can sit at StateStreaming
-// for hours while every pull times out. Two signals close that gap:
-// the per-producer byte counters HealthCheck reads every 30s, and the
-// stream errors go2rtc prints to its log (RecordStreamError).
+// go2rtc dials a camera lazily when a consumer pulls, so a camera can sit
+// at StateStreaming for hours while every pull times out. Two signals
+// close that gap: the per-producer byte counters and dial error that
+// HealthCheck reads every 30s, and the stream errors go2rtc prints to its
+// log (RecordStreamError).
 type Video int
 
 const (
@@ -180,7 +180,7 @@ func (m *Manager) observeVideo(cam *Camera, info *go2rtcmgr.StreamInfo, now time
 		// doesn't say (not dialed yet, or an older go2rtc) the producer
 		// total is the honest fallback rather than reading zero as dead.
 		if vb, known := info.VideoBytes(); known {
-			bytes, hasVideo = vb, info.HasVideoReceiver()
+			bytes, hasVideo = vb, connected && info.HasVideoReceiver()
 		} else {
 			bytes, hasVideo = info.ProducerBytes(), connected
 		}
@@ -594,6 +594,24 @@ func (m *Manager) RecordSnapshotError(ctx context.Context, name string, err erro
 		return
 	}
 	m.RecordStreamError(ctx, name, "snapshot: "+strings.TrimPrefix(answer.Body, "streams: "))
+}
+
+// noteDialError records the dial error that go2rtc shows for the stream.
+// The log has the errors of a viewer's dial, and this also finds the ones
+// of a reconnect. An error that the log reported first is not new.
+func (m *Manager) noteDialError(ctx context.Context, cam *Camera, info *go2rtcmgr.StreamInfo) {
+	msg, at := info.DialError()
+	if msg == "" {
+		return
+	}
+	cam.mu.RLock()
+	known := !at.After(cam.lastErrorAt)
+	cam.mu.RUnlock()
+	if known {
+		return
+	}
+	// A LAN recheck can take a second or two.
+	safe.Go(safe.Name{"stream error", cam.Name()}, func() { m.RecordStreamError(ctx, cam.Name(), msg) })
 }
 
 // RecordStreamError attributes a go2rtc stream error to a camera: it

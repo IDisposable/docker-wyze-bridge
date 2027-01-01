@@ -13,7 +13,8 @@ func TestStreamLinger(t *testing.T) {
 	mgr.cfg.GwellPort = 5081
 	mgr.cfg.Substream = true
 	for model, want := range map[string]string{
-		"WYZE_CAKP2JFUS": "#linger=5",
+		"WYZE_CAKP2JFUS": "#linger=5" + stallParam,
+		"WVOD1":          "#linger=5", // a battery camera can stop its video
 		"AN_RDB1":        "#format=wyze#linger=5",
 		"GW_BE1":         "/stream/AABBCCDDEEFF",
 		"GW_GC1":         "/stream/AABBCCDDEEFF", // gwell-proxy lingers
@@ -27,6 +28,9 @@ func TestStreamLinger(t *testing.T) {
 		}
 		if sub := mgr.substreamSource(cam); strings.Contains(sub, "linger") {
 			t.Errorf("%s: substream %q lingers", model, sub)
+		}
+		if sub := mgr.substreamSource(cam); strings.Contains(sub, "stall") {
+			t.Errorf("%s: substream %q has a stall time", model, sub)
 		}
 		mgr.cfg.StreamLinger = 0
 		if src, _ := mgr.streamSourceFor(cam); strings.Contains(src, "linger") {

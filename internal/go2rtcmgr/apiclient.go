@@ -80,6 +80,10 @@ type ProducerInfo struct {
 	BytesRecv  int            `json:"bytes_recv,omitempty"`
 	Medias     []any          `json:"medias,omitempty"`
 	Receivers  []ReceiverInfo `json:"receivers,omitempty"`
+	// Error is why the last dial or reconnect failed, and ErrorTime when.
+	// A good connection clears both. Only IDisposable/go2rtc has them.
+	Error     string    `json:"error,omitempty"`
+	ErrorTime time.Time `json:"error_time,omitzero"`
 }
 
 // ReceiverInfo is one producer track's counters.
@@ -105,8 +109,12 @@ func (p ProducerInfo) SourceURL() string {
 }
 
 // Connected reports whether go2rtc currently holds a connection to
-// this producer, as opposed to just knowing its URL.
+// this producer, as opposed to just knowing its URL. While a reconnect
+// fails, go2rtc still shows the connection that ended.
 func (p ProducerInfo) Connected() bool {
+	if p.Error != "" {
+		return false
+	}
 	return p.RemoteAddr != "" || len(p.Receivers) > 0 || p.BytesRecv > 0
 }
 
@@ -117,6 +125,17 @@ func (p ProducerInfo) Bytes() int {
 		n += r.Bytes
 	}
 	return n
+}
+
+// DialError returns the newest dial error of the stream's producers, ""
+// when none has one.
+func (s *StreamInfo) DialError() (msg string, at time.Time) {
+	for _, p := range s.Producers {
+		if p.Error != "" && p.ErrorTime.After(at) {
+			msg, at = strings.TrimPrefix(p.Error, "streams: "), p.ErrorTime
+		}
+	}
+	return msg, at
 }
 
 // ProducerConnected reports whether any producer of the stream is

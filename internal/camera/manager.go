@@ -429,11 +429,20 @@ func (m *Manager) streamSourceFor(cam *Camera) (url, protocol string) {
 		url = withLinger(m.webrtcSource(name, m.webrtcProfile(cam)), m.cfg.StreamLinger)
 	case "tutk", "rtsp":
 		url = withLinger(url, m.cfg.StreamLinger)
+		if !cam.GetInfo().HasBattery() {
+			url += stallParam
+		}
 	case "gwell":
 		url = m.gwellSource(cam.GetInfo().MAC, cam.GetAudioOn())
 	}
 	return url, protocol
 }
+
+// stallParam makes go2rtc connect again when a viewer waits for video and
+// none comes for 20 s, for a camera that goes on with the sound. The
+// viewers stay connected. restartIfFrozen is for the other routes, and for
+// a camera that this does not repair.
+const stallParam = "#stall=20"
 
 // withLinger makes go2rtc keep src open for d after its last viewer, so a
 // move from the dashboard to a camera page does not dial again. Only
@@ -541,6 +550,7 @@ func (m *Manager) HealthCheck(ctx context.Context) {
 			continue
 		}
 		m.observeVideo(cam, info, now, true)
+		m.noteDialError(ctx, cam, info)
 	}
 }
 

@@ -586,9 +586,12 @@ can't cut the dump short. While go2rtc is down, `AddStream` fails with a dial er
 don't count toward the chronic-error report or the TUTK → WebRTC fallback.
 
 **Sidecar processes (`internal/proc`):** go2rtc and gwell-proxy both start through `proc.Configure`.
-On Linux the child gets SIGTERM when the bridge dies (`Pdeathsig`) and runs in its own process group, and a kill
-(context cancel, `proc.Kill`) sends SIGKILL to the whole group, so a sidecar's own children (go2rtc's snapshot ffmpeg)
-do not outlive it. gwell-proxy is supervised like go2rtc: after an exit it starts again after 2s, doubling to 1 min and
+On Linux the child gets SIGTERM when the bridge dies (`Pdeathsig`) and runs in its own process group.
+A stop (context cancel, `proc.Stop`) sends SIGTERM to the whole group and SIGKILL 3s later, so a sidecar has time to
+end its camera sessions, and its own children (go2rtc's snapshot ffmpeg) do not outlive it.
+A camera whose session does not end keeps the slot until it times out, and can refuse the next connection.
+`Manager.Stop` waits for the end of go2rtc.
+gwell-proxy is supervised like go2rtc: after an exit it starts again after 2s, doubling to 1 min and
 starting over once a run lasts 5 min; its output is read to EOF, logged at debug except a crash dump at error, and the
 exit error carries the last line it printed.
 
@@ -770,8 +773,8 @@ connect gets to the WebRTC fallback.
 **LAN IP recheck:** Every `LAN_IP_RECHECK` (default 2m) `Manager.RecheckLanIPs` probes each streaming TUTK camera at its
 current address (one ARP round trip). A camera that no longer answers gets the full resolver; only a *verified,
 different* address triggers a go2rtc re-register (`DeleteStream` + `AddStream`), so an unreachable or sleeping camera
-never flaps. go2rtc only dials when a consumer pulls and never reports a failed dial back, which is why this runs on a
-timer rather than on an error.
+never flaps. go2rtc only dials when a consumer pulls, so a camera that nobody watches has no error to react to, which is
+why this runs on a timer.
 
 **Health polling:** Every 30s, `GET /api/streams` from go2rtc API.
 Any camera expected to be streaming but showing no active producer transitions to reconnecting.
@@ -780,7 +783,7 @@ Gwell P2P cameras are polled like the others: their go2rtc source is gwell-proxy
 video for 1 min.
 
 **Video status (4.7+, `video.go`):** `StateStreaming` only means go2rtc accepted the stream; go2rtc dials lazily when a
-consumer pulls and never reports a failed dial through its API.
+consumer pulls.
 The same 30s poll therefore also reads each producer's `remote_addr` and its receivers' byte counters (the video
 receiver's alone where go2rtc tags receivers with a `codec_type`, so audio still flowing can't pass for video; the
 producer total when it doesn't) and folds them into `Camera.video`: `live` (bytes arrived since the previous poll),
@@ -928,6 +931,17 @@ session closed, and then stays without video for up to a minute. go2rtc ends the
 so a page refresh still dials a frozen camera again, and when the bridge deletes or replaces the stream.
 `_sub` and `_tutk` have no linger: each is a second session to the camera, which can take the main stream to SD.
 A Gwell camera lingers in gwell-proxy (4.3).
+
+**Stall (`#stall=20`):** `streamSourceFor` adds it to the main stream of a TUTK or RTSP camera that has no battery.
+go2rtc (fork only) then connects to the camera again when a viewer waits for video and none comes for 20 s, also when
+the sound goes on.
+The viewers stay connected. A battery camera can stop its video to sleep, so it has no stall time.
+`restartIfFrozen` stays for the WebRTC cameras and for a camera that a new connection does not repair.
+
+**Dial error:** each producer in `/api/streams` has `error` and `error_time` (fork only) while its last dial or
+reconnect failed. `noteDialError` gives a new one to `RecordStreamError` in the 30 s poll.
+The log parser sees the dial of a viewer first; the poll finds the reconnects, whose log lines name no stream.
+An error at or before `last_error_at` is not recorded again.
 
 **Substreams (`SUBSTREAM_WIDTH`, `SUBSTREAM_CODEC`, `SUBSTREAM`):** `Manager.substreamSource` picks the `<cam>_sub`
 source. A camera with a width (`CamSubstreamWidth`: `SUBSTREAM_WIDTH_<CAM>`, then `SUBSTREAM_WIDTH`, rounded down to

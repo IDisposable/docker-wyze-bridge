@@ -148,6 +148,55 @@ func (m *go2rtcFlowMock) set(name string, connected bool, consumers, bytes int) 
 	m.mu.Unlock()
 }
 
+// go2rtc logs no stream name for a reconnect that fails, and still shows the
+// connection that ended. Its dial error must reach the camera once.
+func TestHealthCheck_RecordsTheErrorOfAReconnect(t *testing.T) {
+	mgr, _ := newTestManager(t)
+	cam := newV3("side_garage", "10.0.0.1")
+	cam.SetState(StateStreaming)
+	mgr.cameras[cam.Name()] = cam
+	errs := make(chan string, 4)
+	mgr.OnStreamError(func(_ *Camera, msg string) { errs <- msg })
+
+	const msg = "wyze: connect failed: i/o timeout"
+	note := func(at time.Time) {
+		t.Helper()
+		info := &go2rtcmgr.StreamInfo{Producers: []go2rtcmgr.ProducerInfo{
+			{RemoteAddr: "10.0.0.1:32761", BytesRecv: 1000, Error: "streams: " + msg, ErrorTime: at},
+		}}
+		if info.ProducerConnected() {
+			t.Error("a stream whose reconnect fails counts as connected")
+		}
+		mgr.noteDialError(t.Context(), cam, info)
+	}
+	recorded := func() {
+		t.Helper()
+		select {
+		case got := <-errs:
+			if got != msg {
+				t.Errorf("recorded %q", got)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("the error was not recorded")
+		}
+	}
+
+	at := time.Now()
+	note(at)
+	recorded()
+	if cam.Video() != VideoNoVideo {
+		t.Errorf("video %v", cam.Video())
+	}
+	note(at)                        // the next poll
+	note(time.Now().Add(time.Hour)) // the next reconnect
+	recorded()
+	select {
+	case got := <-errs:
+		t.Errorf("recorded again: %q", got)
+	case <-time.After(50 * time.Millisecond):
+	}
+}
+
 func TestHealthCheck_TracksVideoStatus(t *testing.T) {
 	// HealthCheck feeds go2rtc's byte counts into the video status and
 	// fires one OnVideoChange per transition without touching the state
