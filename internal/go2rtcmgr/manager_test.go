@@ -94,6 +94,9 @@ func TestEmitLogLine(t *testing.T) {
 		{name: "TUTK key hidden",
 			line:      "21:36:44.606 WRN url=wyze://192.0.2.5?uid=U&enr=a%2Bb&mac=M",
 			wantLevel: "warn", wantMsg: "url=wyze://192.0.2.5?uid=U&enr=***&mac=M"},
+		{name: "TUTK key of a gateway hidden",
+			line:      "21:36:44.606 WRN url=wyze://192.0.2.5?parent_enr=a%2Bb&mac=M",
+			wantLevel: "warn", wantMsg: "url=wyze://192.0.2.5?parent_enr=***&mac=M"},
 		{name: "unknown level token → trace",
 			line:      "12:00:00.000 ??? weird line",
 			wantLevel: "trace", wantMsg: "12:00:00.000 ??? weird line"},
@@ -457,6 +460,42 @@ func TestManager_Restart(t *testing.T) {
 		t.Errorf("a requested restart logged as a crash:\n%s", logs.String())
 	}
 	_ = m.Stop()
+}
+
+// Stop must return after go2rtc closed its cameras, not before.
+func TestManager_StopWaits(t *testing.T) {
+	if _, err := os.Stat("/bin/sh"); err != nil {
+		t.Skip("needs /bin/sh")
+	}
+	dir := t.TempDir()
+	script := dir + "/go2rtc"
+	body := "#!/bin/sh\ntrap 'sleep 0.3; echo > " + dir + "/closed; exit 0' TERM\necho > " + dir + "/up\nwhile :; do sleep 0.05; done\n"
+	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m := NewManager(script, "/dev/null", 0, zerolog.Nop())
+	ctx, cancel := context.WithCancel(t.Context())
+	m.mu.Lock()
+	m.cancel = cancel
+	err := m.spawnLocked(ctx)
+	m.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		if _, err := os.Stat(dir + "/up"); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the fake go2rtc did not start")
+		}
+	}
+	if err := m.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dir + "/closed"); err != nil {
+		t.Error("Stop returned before the end of go2rtc")
+	}
 }
 
 func TestManager_NextRestartDelay(t *testing.T) {

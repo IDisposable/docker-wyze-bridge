@@ -64,3 +64,54 @@ func alive(pid int) bool {
 	i := strings.LastIndexByte(s, ')')
 	return i < 0 || i+2 >= len(s) || s[i+2] != 'Z'
 }
+
+// startTrap runs a shell that does trap on SIGTERM, and waits until the
+// trap is set.
+func startTrap(t *testing.T, trap string) *exec.Cmd {
+	t.Helper()
+	if _, err := os.Stat("/bin/sh"); err != nil {
+		t.Skip("needs /bin/sh")
+	}
+	cmd := exec.CommandContext(t.Context(), "/bin/sh", "-c", "trap '"+trap+"' TERM; echo ready; while :; do sleep 0.05; done")
+	Configure(cmd)
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := out.Read(make([]byte, 8)); err != nil {
+		t.Fatal(err)
+	}
+	return cmd
+}
+
+func TestStopLetsTheChildEnd(t *testing.T) {
+	cmd := startTrap(t, "exit 7")
+	if err := Stop(cmd); err != nil {
+		t.Fatal(err)
+	}
+	_ = cmd.Wait()
+	if code := cmd.ProcessState.ExitCode(); code != 7 {
+		t.Errorf("exit %s, want code 7 from the trap", cmd.ProcessState)
+	}
+}
+
+func TestStopKillsAfterTheGrace(t *testing.T) {
+	defer func(d time.Duration) { stopGrace = d }(stopGrace)
+	stopGrace = 200 * time.Millisecond
+
+	cmd := startTrap(t, "")
+	start := time.Now()
+	if err := Stop(cmd); err != nil {
+		t.Fatal(err)
+	}
+	_ = cmd.Wait()
+	if s := cmd.ProcessState.Sys().(syscall.WaitStatus); !s.Signaled() || s.Signal() != syscall.SIGKILL {
+		t.Errorf("exit %s, want SIGKILL", cmd.ProcessState)
+	}
+	if d := time.Since(start); d < stopGrace {
+		t.Errorf("killed after %s, before the grace time", d)
+	}
+}

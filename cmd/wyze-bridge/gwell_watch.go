@@ -125,7 +125,7 @@ func watchGwell(cmd *exec.Cmd, w *gwellWatch, every time.Duration, exited <-chan
 			case killed <- reason:
 			default:
 			}
-			_ = proc.Kill(cmd)
+			_ = proc.Stop(cmd)
 			return
 		}
 	}

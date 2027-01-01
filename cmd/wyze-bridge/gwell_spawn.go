@@ -216,7 +216,7 @@ func runGwellProxyOnce(ctx context.Context, bin string, baseArgs []string, resta
 			case killed <- gwellRestartRequested:
 			default:
 			}
-			_ = proc.Kill(cmd)
+			_ = proc.Stop(cmd)
 		}
 	})
 	// A panic below must not leave the child running.

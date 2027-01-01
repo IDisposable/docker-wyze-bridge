@@ -7,6 +7,10 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 )
 
+// StopGrace is the time that Stop gives a child between SIGTERM and
+// SIGKILL.
+const StopGrace = 3 * time.Second
+
 // Status is a sidecar's health, as its supervisor sees it.
 type Status struct {
 	Healthy bool `json:"healthy"`

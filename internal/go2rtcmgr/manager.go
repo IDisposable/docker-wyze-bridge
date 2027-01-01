@@ -35,11 +35,11 @@ type Manager struct {
 	ready        chan struct{}
 	mu           sync.Mutex
 	cancel       context.CancelFunc
+	exited       chan struct{} // closes when the current process is gone
 	// onWarning sees every WRN/ERR line go2rtc prints, after the
-	// timestamp/level prefix is stripped. go2rtc never reports a failed
-	// dial through its API — the only place "wyze: connect failed:
-	// discovery timeout" surfaces is here — so this is how the bridge
-	// learns a camera's stream is actually broken. See ParseStreamError.
+	// timestamp/level prefix is stripped. A failed dial is here at once;
+	// the health check finds it in the API up to 30s later. See
+	// ParseStreamError.
 	onWarning func(level, msg string)
 
 	// Supervision. go2rtc is the whole streaming plane, so when it dies
@@ -221,7 +221,7 @@ const (
 	requestedReason = "restart requested"
 )
 
-// Restart kills go2rtc. The exit watcher starts it again after
+// Restart stops go2rtc. The exit watcher starts it again after
 // restartMin, and OnRestart adds the streams back.
 func (m *Manager) Restart() error {
 	m.mu.Lock()
@@ -237,12 +237,12 @@ func (m *Manager) Restart() error {
 	return nil
 }
 
-// kill kills cmd and records why, for the exit watcher.
+// kill stops cmd (see proc.Stop) and records why, for the exit watcher.
 func (m *Manager) kill(cmd *exec.Cmd, reason string) {
 	m.mu.Lock()
 	m.killReason = reason
 	m.mu.Unlock()
-	_ = proc.Kill(cmd)
+	_ = proc.Stop(cmd)
 }
 
 // Health returns go2rtc's status tracker.
@@ -289,7 +289,8 @@ func (m *Manager) spawnLocked(ctx context.Context) error {
 		stderr.Close()
 		return fmt.Errorf("start go2rtc: %w", err)
 	}
-	m.cmd = cmd
+	exited := make(chan struct{})
+	m.cmd, m.exited = cmd, exited
 	m.startedAt = time.Now()
 	m.crashLines.Store(0)
 
@@ -316,6 +317,7 @@ func (m *Manager) spawnLocked(ctx context.Context) error {
 	safe.Go("go2rtc exit watch", func() {
 		// After a panic go2rtc must still come back.
 		err := cmd.Wait()
+		close(exited)
 		// Let the relays finish the crash dump before saying it died,
 		// but don't hang on a grandchild (ffmpeg) holding a pipe open.
 		drain := time.After(2 * time.Second)
@@ -334,24 +336,18 @@ func (m *Manager) spawnLocked(ctx context.Context) error {
 		reason := m.killReason
 		m.killReason = ""
 		m.mu.Unlock()
-		if reason == requestedReason && ctx.Err() == nil {
+		if reason != "" && ctx.Err() == nil {
 			m.health.Restarting(reason)
 			safe.Go("go2rtc restart", func() { m.restartAfterCrash(ctx) })
 		} else if err != nil && ctx.Err() == nil {
 			m.log.Error().Err(err).Msg("go2rtc exited unexpectedly")
-			if reason == "" {
-				reason = "exited: " + err.Error()
-			}
-			m.health.Restarting(reason)
+			m.health.Restarting("exited: " + err.Error())
 			safe.Go("go2rtc restart", func() { m.restartAfterCrash(ctx) })
 		} else if ctx.Err() == nil {
 			// Exit status 0 without being asked to stop is still go2rtc
 			// gone; bring it back the same way.
 			m.log.Warn().Msg("go2rtc exited on its own")
-			if reason == "" {
-				reason = "exited on its own"
-			}
-			m.health.Restarting(reason)
+			m.health.Restarting("exited on its own")
 			safe.Go("go2rtc restart", func() { m.restartAfterCrash(ctx) })
 		} else {
 			m.log.Info().Msg("go2rtc stopped")
@@ -429,19 +425,28 @@ func (m *Manager) restartAfterCrash(ctx context.Context) {
 	}
 }
 
-// Stop gracefully stops the go2rtc subprocess.
+// Stop stops go2rtc and waits for its end, so that it can close the
+// camera sessions. A bridge that ends first takes the container down.
 func (m *Manager) Stop() error {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-
 	if m.cancel != nil {
 		m.cancel()
 		m.cancel = nil
 	}
-
 	// Reset ready channel for potential restart
 	m.ready = make(chan struct{})
-	return nil
+	exited := m.exited
+	m.mu.Unlock()
+
+	if exited == nil {
+		return nil
+	}
+	select {
+	case <-exited:
+		return nil
+	case <-time.After(proc.StopGrace + time.Second):
+		return errors.New("go2rtc did not end")
+	}
 }
 
 // WaitReady polls the go2rtc API until it responds or the timeout expires.
@@ -572,7 +577,7 @@ func (m *Manager) emitLogLine(line string) {
 
 var (
 	loginRE = regexp.MustCompile(`(rtsp[sx]?://)[^/@\s]+@`)
-	enrRE   = regexp.MustCompile(`(\benr=)[^&\s]+`)
+	enrRE   = regexp.MustCompile(`(\b(?:parent_)?enr=)[^&\s]+`)
 )
 
 // hideSecrets removes a camera's RTSP login and TUTK key from line: go2rtc
