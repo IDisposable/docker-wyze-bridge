@@ -129,7 +129,7 @@ configure the path, the bridge routes based on the model.
 | Wyze Video Doorbell Pro | `GW_BE1` | Gwell P2P / WebRTC | Confirmed on firmware 1.0.77, on wires with its chime. `MODEL_OVERRIDES=GW_BE1:is_webrtc=true` selects WebRTC, see [Doorbell Pro](#doorbell-pro-gw_be1) |
 | Wyze Video Doorbell Pro 2 | `AN_RDB1` | WebRTC | Expected |
 | Wyze Video Doorbell Duo | `GW_DBD` | Gwell P2P | Confirmed on firmware 1.0.24.21 ([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170)): both lenses in one 1600x2280 picture, and a [stream for each lens](#cameras-with-two-lenses). WebRTC connects but gives no video |
-| Wyze Battery Video Doorbell | `ME_DB1` | Lake (Agora) | Confirmed on firmware 1.0.0.1689 ([#80](https://github.com/IDisposable/docker-wyze-bridge/issues/80)) and 1.0.1.2388 ([#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162)), H.264 |
+| Wyze Battery Video Doorbell | `ME_DB1` | Lake (Agora) | Confirmed on firmware 1.0.0.1689 ([#80](https://github.com/IDisposable/docker-wyze-bridge/issues/80)) and 1.0.1.2388 ([#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162)), H.264 with sound |
 | Wyze Battery Cam Solar | `ME_BTC` | Lake (Agora) | Not tested yet |
 | Wyze Cam v4 Lite | `HL_CAM4B` | Lake (Agora) | Not tested yet |
 | Wyze Bulb Cam 2 | `HL_BC2` | Lake (Agora) | Not tested yet |

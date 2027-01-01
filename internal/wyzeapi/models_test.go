@@ -255,7 +255,7 @@ func TestModelSpecFor_UnknownGwellCode(t *testing.T) {
 func TestModelBatteryDoorbell(t *testing.T) {
 	c := CameraInfo{Model: "ME_DB1"}
 	spec := ModelSpecFor("ME_DB1")
-	if !c.IsLakeStreamer() || !c.HasBattery() || !spec.LakeWakeup || spec.LakeSealed || spec.LakeResolution != "hd" || c.SendsHEVC() {
+	if !c.IsLakeStreamer() || !c.HasBattery() || !spec.LakeWakeup || spec.LakeSealed || spec.LakeResolution != "hd" || spec.LakeAudioUID != 3 || c.SendsHEVC() {
 		t.Errorf("ME_DB1 = %+v", spec)
 	}
 }

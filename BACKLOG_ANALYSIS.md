@@ -1,9 +1,9 @@
 # Open issues and pull requests: triage
 
-**Snapshot:** 2026-12-31 (UTC). 5.14.3 is the latest release.
+**Snapshot:** 2027-01-01 (UTC). 5.14.3 is the latest release.
 
 **Repository:** [IDisposable/docker-wyze-bridge](https://github.com/IDisposable/docker-wyze-bridge)
-**Scope:** 3 open issues and 1 open PR.
+**Scope:** no open issues and 1 open PR.
 
 This document sorts the backlog. It does not approve a merge. Check the current diff and tests before you take a change.
 
@@ -38,10 +38,12 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 | #145, #181 | OG on firmware 1.1.x streams over Gwell. Tested on 1.1.0.123. |
 | #141 | Solar Cam Pan: picture, sound, battery level, card state and home work. UniFi Protect shows a clean picture (5.12.1) and has the sound (5.13.0). |
 | #147 | Pan v4 (#161) and Doorbell Duo (#170) work on 5.8.0. |
-| #162 | `ME_DB1` works on 5.11.0, firmware 1.0.1.2388, with no override. |
+| #144 | Floodlight V2, firmware 4.53.13.7771, streams over TUTK on 5.14.1, after a reboot of the camera. WebRTC got no answer to the offer. |
+| #162 | `ME_DB1` works on 5.11.0, firmware 1.0.1.2388, with no override. The sound is on `uid` 3 (5.14.4): a second user found it and tested it in a local build. |
 | #169 | Discovery timeout on a Docker bridge network. The reporter fixed it with host networking. |
 | #170 | Doorbell Duo over Gwell, firmware 1.0.24.21. The settings, the camera for each lens and its cut, the sound (AAC, 16 kHz) and Stop with an open page work on 5.13.0. |
 | #177 | Pan Duo gives both lenses over Gwell (5.8.0). |
+| #184 | `GW_PANOG`, firmware 2.1.0.99: pan and tilt, home, points 1 to 4, pan cruise, motion tracking and the Home Assistant buttons work (5.12.0), and the motor speed and ONVIF with a port for each camera. The reporter confirmed `onvif.ptz` with `ContinuousMove` in Home Assistant. |
 | #203 | Pan v1 on TUTK SDK 3.1.10 (5.8.0), and its settings, firmware 4.10.9.5575. The reporter confirmed both. Two writes of the sound sensitivity took about 30 s; the cause is not known. |
 | #213 | OG spotlight switch and state (5.8.0). The spotlight at motion and the card state work on 5.11.0; the camera has no spotlight brightness and does not report the used space. |
 | #216 | V4 and two Pan v2 on another network. Each stop goes 3 times (5.12.0), and the 90 degree turn after a short click did not come back in the reporter's first test. |
@@ -51,6 +53,8 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 | #222 | A camera for each lens of a `GW_DUO` (5.10.0), and pan, tilt and waypoints (5.11.0). The reporter confirmed them on firmware 1.0.0.167, and also pan cruise, home (5.12.0) and the sound (5.13.0: AAC, 16 kHz, very quiet). An audio change reaches a page that is already open (5.14.0, confirmed). The page connects again at once from 5.14.1; tested here. |
 | #223 | Pan v3 directions follow the picture (`PTZ_INVERT_<CAM>`, 5.10.0). Confirmed on an upright and an upside-down camera. |
 | #228 | Reimplemented from the PR's idea: the bridge asks for incomplete alerts again by ID (5.12.1). |
+| #231 | Slow starts with two V3, two V2 and a Doorbell V2. Longer limits and a faster close (5.14.0), and AV retransmission for the V3 and V4 (5.14.1). The reporter has no long delays now. The two cameras with weak Wi-Fi still stop at times. |
+| #235 | Talk and voice messages on a Cam v2 (4.9.9.3006) and a Pan v1 (4.10.9.5575). The reporter confirmed live talk (5.14.2), and whole voice messages and the next message after 11 s (5.14.3). |
 | #60, #81, #90, #97, #103, #105, #124, #131, #136, #137, #140, #188, #210 | Closed. |
 
 ## Open PRs
@@ -63,9 +67,6 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 
 | Issue | Next step |
 |---|---|
-| [#235](https://github.com/IDisposable/docker-wyze-bridge/issues/235) | Talk and voice messages are static on a Cam v2 (4.9.9.3006) and a Pan v1 (4.10.9.5575), and the speaker stays busy. Live talk and the busy speaker are fixed in 5.14.2, confirmed on both cameras. A voice message stopped when another viewer came or left, and the next one was refused for 15 seconds: fixed in 5.14.3. No such camera is here. Next: the reporter's test of voice messages. |
-| [#231](https://github.com/IDisposable/docker-wyze-bridge/issues/231) | Slow and failed starts with two V3 (WebRTC), two V2 and a Doorbell V2 on 5.9.0 and 5.13.0; 4.5.0 is better. 5.14.0 has longer limits, a faster close and clearer errors. The cause at the reporter is not proven: WebRTC and TUTK dials of the V3 here all pass, and no V2 is available. On 5.14.0 all five cameras start over TUTK on the first try, but the players of the two V3 (Wi-Fi 55 % and 65 %) stop and connect again. 5.14.1 has AV retransmission for the V3 and V4. Next: the result on 5.14.1. |
-| [#144](https://github.com/IDisposable/docker-wyze-bridge/issues/144) | Floodlight V2, firmware 4.53.13.7771 on 5.14.0: no answer on the LAN, from the TUTK servers or to the port sweep, and no video over WebRTC on 5.13.0. Failed snapshots did not count for the WebRTC fallback: fixed in 5.14.1. Next: the WebRTC error on 5.14.0 or 5.14.1. |
 | ONVIF `RelativeMove` on Gwell and Lake pan cameras | These cameras have no position, so `RelativeMove` and `AbsoluteMove` give an error, but the device announces both. `RelativeMove` is the default of the `onvif.ptz` action of Home Assistant; `ContinuousMove` has no such limit. Possible fix: send a step. |
 | Sound of Gwell cameras | Works on an OG, a Doorbell Duo and a Pan Duo (AAC), and on a Doorbell Pro (G.711). Left: a test on the OG v2, the Window Cam and the Cam Pan Lite. The intercom is not built. |
 | Doorbell Pro over Gwell | The default in 5.13.0, tested on a doorbell on wires. Left: a test of one on its battery, and of one with no chime. |
@@ -76,9 +77,7 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 
 Do not add a model without hardware evidence: discovery metadata, firmware and logs.
 
-| Issue | Model | Evidence in the issue | Test to ask for |
-|---|---|---|---|
-| [#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184) | `GW_PANOG` Cam Pan Lite | On 5.12.0, firmware 2.1.0.99, the arrows, the step sizes, home, the points 1 to 4, pan cruise, motion tracking and the Home Assistant buttons work. The motor speed, and ONVIF with a port for each camera, work on the newest build. | None. The issue can be closed. |
+No open requests.
 
 ## Wyze cloud commands
 

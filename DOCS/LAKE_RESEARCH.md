@@ -79,10 +79,11 @@ The camera needs no command: ha-wyzeapi#1041 played the sound of an
 `HL_PAN4` this way. The channel can also have the audio of another viewer
 who talks to the camera, and the camera's audio can have another `uid` than
 its video. `HL_BCP` announces two audio streams: `uid` 1, the one of the
-video, gives no packets, and `uid` 3 has the sound (#161). `ME_WCO3` does
-the same (#141). `LakeAudioUID` of the model selects `uid` 3 for both. For the
-other models the bridge takes the audio with the `uid` of the video. If there
-is none after 2 s, it takes the lowest `uid` below 10000, because viewers use
+video, gives no packets, and `uid` 3 has the sound (#161). `ME_WCO3` (#141)
+and `ME_DB1` (#162, firmware 1.0.1.2388) also have the sound on `uid` 3.
+`LakeAudioUID` of the model selects `uid` 3 for all three. For the other
+models the bridge takes the audio with the `uid` of the video. If there is
+none after 2 s, it takes the lowest `uid` below 10000, because viewers use
 higher ones.
 
 ### Codec

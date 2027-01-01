@@ -25,12 +25,11 @@ and `GW_DUO`. Left to do:
 ([#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161)), `ME_WCO3`
 ([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)) and
 `ME_DB1` ([#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162))
-stream on hardware. The sound of `HL_BCP` and `ME_WCO3` works. The protocol is
-in [DOCS/LAKE_RESEARCH.md](DOCS/LAKE_RESEARCH.md). Left to do:
+stream on hardware. The sound of `HL_BCP`, `ME_WCO3` and `ME_DB1` works. The
+protocol is in [DOCS/LAKE_RESEARCH.md](DOCS/LAKE_RESEARCH.md). Left to do:
 
 - A hardware test of `ME_BTC`, `HL_CAM4B` and `HL_BC2`.
 - A test of the sound of `HL_PAN4` by ear: its track has packets.
-- A test of the sound of `ME_DB1`.
 - A test of home on `HL_PAN4` and `HL_BCP`.
 
 ## Full-size H.264 substream
