@@ -28,7 +28,7 @@ func (c *Client) PublishAllDiscovery() {
 	}
 }
 
-// PublishDiscovery publishes the discovery message of a
+// PublishDiscovery publishes the discovery message and the capabilities of a
 // camera.
 func (c *Client) PublishDiscovery(cam *camera.Camera) {
 	if c.holdDiscovery.Load() {
@@ -65,6 +65,7 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 		d.addPan("Go Home")
 	}
 	d.publish()
+	c.publishCapabilities(cam, paths)
 }
 
 // RemoveDiscovery removes the device of a camera from Home Assistant.
