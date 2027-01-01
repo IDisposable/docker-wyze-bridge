@@ -118,8 +118,6 @@ type setting struct {
 	cloud func(c Cloud, info wyzeapi.CameraInfo, v value) error
 	// cams says which cameras take the local command; nil is all.
 	cams func(info wyzeapi.CameraInfo) bool
-	// oneTwo publishes 1 and 2, so the cloud needs the word.
-	oneTwo bool
 }
 
 var settings = map[string]setting{
@@ -133,8 +131,7 @@ var settings = map[string]setting{
 		},
 	},
 	"irled": {
-		parse:  parseSwitch,
-		oneTwo: true,
+		parse: parseWord,
 		local: func(ctx context.Context, l Local, cam string, v value) error {
 			return l.SetIRLED(ctx, cam, v.n == 1)
 		},
@@ -166,7 +163,7 @@ var settings = map[string]setting{
 		},
 	},
 	"motion_detection": {
-		parse: parseSwitch,
+		parse: parseWord,
 		local: func(ctx context.Context, l Local, cam string, v value) error {
 			return l.SetMotionDetection(ctx, cam, v.n == 1)
 		},
@@ -212,22 +209,20 @@ var settings = map[string]setting{
 		},
 	},
 	"notifications": {
-		parse: parseSwitch,
+		parse: parseWord,
 		cloud: func(c Cloud, info wyzeapi.CameraInfo, v value) error {
 			return c.SetProperty(info, "P1", zeroOff(v))
 		},
 	},
 	"status_light": {
-		parse:  parseSwitch,
-		oneTwo: true,
+		parse: parseWord,
 		local: func(ctx context.Context, l Local, cam string, v value) error {
 			return l.SetStatusLight(ctx, cam, v.n == 1)
 		},
 		gwell: gwellSetting("status_light"),
 	},
 	"motion_tagging": {
-		parse:  parseSwitch,
-		oneTwo: true,
+		parse: parseWord,
 		local: func(ctx context.Context, l Local, cam string, v value) error {
 			return l.SetMotionTagging(ctx, cam, v.n == 1)
 		},
@@ -324,11 +319,7 @@ func (s *Sender) Set(ctx context.Context, t Target, property, raw string, applie
 	}
 	if t.Info.HasCloudSetting(property) {
 		spec.cloud = func(c Cloud, info wyzeapi.CameraInfo, v value) error {
-			word := v.publish
-			if spec.oneTwo {
-				word = onOff(v, "on", "off")
-			}
-			return c.SetDeviceSetting(info, property, word)
+			return c.SetDeviceSetting(info, property, v.publish)
 		}
 	}
 	local := s.Local
@@ -419,14 +410,27 @@ func (s *Sender) lakeCommand(t Target, property string) func(ctx context.Context
 	return nil
 }
 
-func parseSwitch(raw string) (value, bool) {
+// ParseSwitch reads on / off, true / false, or the camera's 1 / 2. 0 is off
+// too.
+func ParseSwitch(raw string) (on, ok bool) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "on", "true", "1":
-		return value{1, "1"}, true
+		return true, true
 	case "off", "false", "2", "0":
-		return value{2, "2"}, true
+		return false, true
 	}
-	return value{}, false
+	return false, false
+}
+
+func parseWord(raw string) (value, bool) {
+	on, ok := ParseSwitch(raw)
+	switch {
+	case !ok:
+		return value{}, false
+	case on:
+		return value{1, "on"}, true
+	}
+	return value{2, "off"}, true
 }
 
 // parseFlip takes on / off and the camera's own flip values: 1 is the
@@ -434,21 +438,11 @@ func parseSwitch(raw string) (value, bool) {
 func parseFlip(raw string) (value, bool) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "on", "true", "2":
-		return value{2, "2"}, true
+		return value{2, "on"}, true
 	case "off", "false", "1", "0":
-		return value{1, "1"}, true
+		return value{1, "off"}, true
 	}
 	return value{}, false
-}
-
-// parseWord is parseSwitch that publishes on / off.
-func parseWord(raw string) (value, bool) {
-	v, ok := parseSwitch(raw)
-	if !ok {
-		return value{}, false
-	}
-	v.publish = onOff(v, "on", "off")
-	return v, true
 }
 
 // parseDoor publishes that the door moves; the cloud state says when it is

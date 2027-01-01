@@ -4,8 +4,23 @@
 
 Edge builds are numbered `5.15.0-edgeYYYYMMDDHHMM`.
 
+**Before you update**
+
+- **Home Assistant 2024.11** or newer is necessary.
+- **MQTT values changed** to `on` and `off` on these state topics: `irled`,
+	`status_light`, `motion_detection`, `motion_tagging`, `notifications`,
+	`hor_flip`, `ver_flip`, `audio`, `recording` and `stream_ok`. Home Assistant
+	entities need no change. An automation or a program that reads the topics
+	does. The commands also take the old values. The
+	[migration guide](https://github.com/IDisposable/docker-wyze-bridge/blob/dev/MIGRATION.md#changed-mqtt-values-and-discovery-5150)
+	has the list, and the steps to go back to 5.14.
+
 **New**
 
+- **MQTT for other programs**: `<cam>/capabilities` lists the controls of a
+	camera with their values and topics, and
+	[asyncapi.yaml](https://github.com/IDisposable/docker-wyze-bridge/blob/dev/DOCS/asyncapi.yaml)
+	describes all topics in the AsyncAPI format.
 - **Battery Cam Pro** (`AN_RSCW`) streams over WebRTC. The bridge wakes the
 	camera when a viewer connects, but not while it is turned off. Not tested on a
 	camera yet.
@@ -25,6 +40,14 @@ Edge builds are numbered `5.15.0-edgeYYYYMMDDHHMM`.
 
 **Changes**
 
+- **Home Assistant entities** come in one message for each device. The entities
+	move at the first start, and keep their IDs, history and your changes. Their
+	names no longer contain the camera name, and the settings and health values are
+	in the **Configuration** and **Diagnostic** parts of the device page. For a new
+	camera, Bitrate, FPS, Take Photo, Wi-Fi Signal and RSSI are off until you turn
+	them on.
+- The bridge sends the entities and states again when Home Assistant starts. The
+	entities show as unavailable when the bridge stops.
 - **Alerts** are polled each 5 seconds, not each minute, when **Poll Interval** is
 	not set. Set a longer time for fewer calls to the Wyze cloud. A slow clip
 	download does not delay the events, and after an error the bridge waits up to
@@ -40,10 +63,13 @@ Edge builds are numbered `5.15.0-edgeYYYYMMDDHHMM`.
 
 **Fixes**
 
-- **go2rtc** has 16 more fixes from the go2rtc project and its contributors. The
+- **MQTT** kept the state `online` after some stops of the bridge.
+- **go2rtc** has 17 more fixes from the go2rtc project and its contributors. The
 	ones that you can notice: the time of a recording or stream goes on correctly
 	after the camera connects again, WebRTC sound has less delay, and a failed
-	WebRTC connection does not stay open. The full list with the authors is in the
+	WebRTC connection does not stay open. A camera on the Wyze WebRTC path, such as
+	the Battery Cam Pro, can start faster; that one is not tested on a camera yet.
+	The full list with the authors is in the
 	[UPSTREAM.md of the fork](https://github.com/IDisposable/go2rtc/blob/edge/UPSTREAM.md).
 - **Battery Video Doorbell** (`ME_DB1`) had a picture but no sound. The bridge
 	took an audio stream that the doorbell announces but does not use. It now takes

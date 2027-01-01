@@ -83,7 +83,7 @@ func TestPollSettings(t *testing.T) {
 	if want := []string{"pan", "pan/settings", "og", "pro", "pro/settings", "flood", "flood/settings", "pan"}; !slices.Equal(r.reads, want) {
 		t.Errorf("reads %v, want %v", r.reads, want)
 	}
-	for topic, want := range map[string]string{"night_vision": "auto", "irled": "1", "status_light": "2"} {
+	for topic, want := range map[string]string{"night_vision": "auto", "irled": "on", "status_light": "off"} {
 		if got["wyze/pan/"+topic] != want {
 			t.Errorf("%s = %q, want %q", topic, got["wyze/pan/"+topic], want)
 		}

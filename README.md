@@ -593,7 +593,7 @@ For scripts, read the health from these fields, not from `state`:
 | Field (`/api/cameras`) | MQTT topic | Meaning |
 | ---------------------- | ---------- | ------- |
 | `state` | `<cam>/state` (`connected` / `disconnected`) | go2rtc accepted the stream. Says nothing about video |
-| `stream_ok` | `<cam>/stream_ok` (`ON` / `OFF`) | Streaming, video is not `no_video`, and no fresh connect error |
+| `stream_ok` | `<cam>/stream_ok` (`on` / `off`) | Streaming, video is not `no_video`, and no fresh connect error |
 | `video` | `<cam>/video` | `live`, `idle`, `no_video` or `unknown` |
 | `last_error`, `last_error_at`, `last_video` | `<cam>/video_attrs` (JSON) | The last go2rtc error for the camera and when video last flowed |
 | `error_count` | | Failed connects plus failed dials |
@@ -902,6 +902,12 @@ open the add-on store with this repo pre-filled. Then pick a channel:
 [edge](home_assistant/wyze_bridge_edge/DOCS.md). If you also have
 the Mosquitto broker add-on, cameras appear automatically via MQTT
 discovery.
+
+MQTT discovery needs Home Assistant 2024.11 or newer. The
+[MQTT specification](DOCS/MQTT_SPEC.md) lists each topic and entity,
+and [asyncapi.yaml](DOCS/asyncapi.yaml) has the topics in the AsyncAPI
+format. For another program, `<cam>/capabilities` lists the controls
+of a camera.
 
 Auto-created entities per camera. `<mac>` is the camera MAC,
 lowercased. HA gives these IDs to new entities. Entities that HA

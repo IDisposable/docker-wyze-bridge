@@ -68,11 +68,11 @@ func (f *fakeReader) GetVideoParam(context.Context, string) (wyzectl.VideoParam,
 func capture(c *Client) func() map[string]string {
 	var mu sync.Mutex
 	got := map[string]string{}
-	c.publishHook = func(topic, payload string, _ bool) {
+	c.publishHook = byEntity(c.dtopic, func(topic, payload string, _ bool) {
 		mu.Lock()
 		got[topic] = payload
 		mu.Unlock()
-	}
+	})
 	return func() map[string]string {
 		mu.Lock()
 		defer mu.Unlock()
@@ -93,13 +93,13 @@ func TestReadParams(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]string{
-		"wyze/v3/status_light":     "2",
+		"wyze/v3/status_light":     "off",
 		"wyze/v3/night_vision":     "auto",
 		"wyze/v3/fps":              "20",
-		"wyze/v3/hor_flip":         "1",
-		"wyze/v3/motion_detection": "1",
-		"wyze/v3/motion_tagging":   "2",
-		"wyze/v3/irled":            "1",
+		"wyze/v3/hor_flip":         "off",
+		"wyze/v3/motion_detection": "on",
+		"wyze/v3/motion_tagging":   "off",
+		"wyze/v3/irled":            "on",
 		"wyze/v3/bitrate":          "180",
 		"wyze/v3/res":              "1",
 	}
@@ -189,7 +189,7 @@ func TestIRRange(t *testing.T) {
 	if err := c.readParams(context.Background(), r, "v3"); err != nil {
 		t.Fatal(err)
 	}
-	if g := got(); g[config] == "" || g["wyze/v3/ir_range"] != "near" || g["wyze/v3/irled"] != "1" {
+	if g := got(); g[config] == "" || g["wyze/v3/ir_range"] != "near" || g["wyze/v3/irled"] != "on" {
 		t.Errorf("published %v", g)
 	}
 	got = capture(c)
@@ -208,7 +208,7 @@ func TestIRRange(t *testing.T) {
 	if !slices.Equal(ctl.settings, []string{"v3:ir_range=off"}) {
 		t.Errorf("sent %v", ctl.settings)
 	}
-	if g := got(); g["wyze/v3/ir_range"] != "off" || g["wyze/v3/irled"] != "2" {
+	if g := got(); g["wyze/v3/ir_range"] != "off" || g["wyze/v3/irled"] != "off" {
 		t.Errorf("published %v", g)
 	}
 }
@@ -226,7 +226,7 @@ func TestHandleGetCommand(t *testing.T) {
 	if woken.reads != 1 || plain.reads != 0 {
 		t.Errorf("woken reads %d, plain reads %d; want the woken reader", woken.reads, plain.reads)
 	}
-	if got()["wyze/v3/status_light"] != "1" {
+	if got()["wyze/v3/status_light"] != "on" {
 		t.Errorf("published %v", got())
 	}
 

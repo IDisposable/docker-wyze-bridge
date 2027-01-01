@@ -2,7 +2,6 @@ package mqtt
 
 import (
 	"encoding/json"
-	"strings"
 	"testing"
 	"time"
 
@@ -16,7 +15,7 @@ func TestHealthPayloads(t *testing.T) {
 		LastError:   "wyze: connect failed: discovery timeout",
 		LastErrorAt: at,
 	})
-	if ok != "OFF" || video != "no_video" {
+	if ok != "off" || video != "no_video" {
 		t.Errorf("got %s %s", ok, video)
 	}
 	var m map[string]any
@@ -27,29 +26,7 @@ func TestHealthPayloads(t *testing.T) {
 		t.Errorf("attrs: %s", attrs)
 	}
 
-	if ok, video, _ := healthPayloads(camera.Snapshot{StreamOk: true, Video: camera.VideoLive}); ok != "ON" || video != "live" {
+	if ok, video, _ := healthPayloads(camera.Snapshot{StreamOk: true, Video: camera.VideoLive}); ok != "on" || video != "live" {
 		t.Errorf("live: got %s %s", ok, video)
-	}
-}
-
-func TestHealthDiscovery(t *testing.T) {
-	c := &Client{topic: "wyzebridge", dtopic: "homeassistant"}
-	cfgs := c.healthDiscovery("front_door", "AABBCCDDEEFF", "Front Door", map[string]any{})
-	bin, ok := cfgs["homeassistant/binary_sensor/AABBCCDDEEFF_stream_ok/config"]
-	if !ok || bin["state_topic"] != "wyzebridge/front_door/stream_ok" {
-		t.Errorf("stream_ok config: %v", cfgs)
-	}
-	sen, ok := cfgs["homeassistant/sensor/AABBCCDDEEFF_video/config"]
-	if !ok || sen["json_attributes_topic"] != "wyzebridge/front_door/video_attrs" {
-		t.Errorf("video config: %v", cfgs)
-	}
-	for topic, cfg := range cfgs {
-		if _, has := cfg["availability_topic"]; has {
-			t.Errorf("%s: health entities must not follow the state topic", topic)
-		}
-		opts, _ := cfg["options"].([]string)
-		if strings.Contains(topic, "_video/") && len(opts) != 4 {
-			t.Errorf("video options: %v", opts)
-		}
 	}
 }

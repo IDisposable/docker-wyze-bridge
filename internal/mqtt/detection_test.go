@@ -22,11 +22,11 @@ func detectionClient() (*Client, func() []sentMessage) {
 	var mu sync.Mutex
 	var sent []sentMessage
 	c := &Client{topic: "wyze", dtopic: "ha", log: zerolog.Nop(), events: true, connected: true}
-	c.publishHook = func(topic, payload string, retained bool) {
+	c.publishHook = byEntity("ha", func(topic, payload string, retained bool) {
 		mu.Lock()
 		defer mu.Unlock()
 		sent = append(sent, sentMessage{topic, payload, retained})
-	}
+	})
 	return c, func() []sentMessage {
 		mu.Lock()
 		defer mu.Unlock()
@@ -128,20 +128,6 @@ func TestDetectionDiscovery(t *testing.T) {
 			if !slices.Contains(cfg.Types, l) {
 				t.Errorf("event_types %v has no %s", cfg.Types, l)
 			}
-		}
-	}
-}
-
-// RemoveDiscovery must remove each entity that PublishDiscovery adds.
-func TestRemoveDetectionDiscovery(t *testing.T) {
-	c, take := detectionClient()
-	c.publishDetections("porch", "AABB", wyzeapi.CameraInfo{Model: "GW_BE1"}, nil)
-	added := take()
-	c.RemoveDiscovery("AABB")
-	removed := take()
-	for _, m := range added {
-		if strings.HasSuffix(m.topic, "/config") && !slices.Contains(removed, sentMessage{m.topic, "", true}) {
-			t.Errorf("%s stays in Home Assistant", m.topic)
 		}
 	}
 }

@@ -85,52 +85,59 @@ func (c *Client) holdDetection(camName, label string, hold time.Duration) {
 	})
 }
 
-// publishDetections registers the event entities and the detection sensors, or
+// addDetections registers the event entities and the detection sensors, or
 // removes them when the bridge does not read the events.
-func (c *Client) publishDetections(name, mac string, info wyzeapi.CameraInfo, device map[string]any) {
-	entity := func(component, suffix, label string, on bool, cfg map[string]any) {
-		topic := fmt.Sprintf("%s/%s/%s_%s/config", c.dtopic, component, mac, suffix)
-		if !on {
-			c.publish(topic, "", true)
-			return
-		}
-		cfg["name"] = info.Nickname + " " + label
-		cfg["unique_id"] = "wyze_" + mac + "_" + suffix
-		cfg["device"] = device
-		c.publishDiscoveryConfig(topic, c.whenAvailable(name, false, cfg))
-	}
-
+func (d *haDevice) addDetections(on bool, info wyzeapi.CameraInfo) {
 	types := []string{"automation", "other"}
 	for _, s := range detections {
 		types = append(types, s.label)
-		on := c.events && (s.label != "doorbell" || info.IsDoorbell())
-		state := fmt.Sprintf("%s/%s/%s", c.topic, name, s.label)
-		cfg := map[string]any{"state_topic": state, "payload_on": "on", "payload_off": "off"}
+		if !on || s.label == "doorbell" && !info.IsDoorbell() {
+			d.remove("binary_sensor", s.label)
+			continue
+		}
+		cfg := map[string]any{"state_topic": d.topic(s.label), "payload_on": "on", "payload_off": "off"}
 		if s.class != "" {
 			cfg["device_class"] = s.class
 		}
 		if s.icon != "" {
 			cfg["icon"] = s.icon
 		}
-		entity("binary_sensor", s.label, s.name, on, cfg)
-		if on {
-			c.detectedMu.Lock()
-			value := "off"
-			if _, active := c.detected[state]; active {
-				value = "on"
-			}
-			c.publish(state, value, true)
-			c.detectedMu.Unlock()
-		}
+		d.add("binary_sensor", s.label, s.name, cfg)
 	}
-	entity("event", "event", "Event", c.events, map[string]any{
-		"state_topic": fmt.Sprintf("%s/%s/event", c.topic, name),
-		"event_types": types,
-		"icon":        "mdi:cctv",
-	})
-	entity("event", "ring", "Ring", c.events && info.IsDoorbell(), map[string]any{
-		"state_topic":  fmt.Sprintf("%s/%s/ring", c.topic, name),
-		"event_types":  []string{"ring"},
-		"device_class": "doorbell",
-	})
+	if on {
+		d.add("event", "event", "Event", map[string]any{
+			"state_topic": d.topic("event"),
+			"event_types": types,
+			"icon":        "mdi:cctv",
+		})
+	} else {
+		d.remove("event", "event")
+	}
+	if on && info.IsDoorbell() {
+		d.add("event", "ring", "Ring", map[string]any{
+			"state_topic":  d.topic("ring"),
+			"event_types":  []string{"ring"},
+			"device_class": "doorbell",
+		})
+	} else {
+		d.remove("event", "ring")
+	}
+}
+
+// publishDetectionStates gives each detection sensor a state, so that Home
+// Assistant does not show it as unknown until its first event.
+func (c *Client) publishDetectionStates(name string, info wyzeapi.CameraInfo) {
+	if !c.events {
+		return
+	}
+	c.detectedMu.Lock()
+	defer c.detectedMu.Unlock()
+	for _, s := range detections {
+		if s.label == "doorbell" && !info.IsDoorbell() {
+			continue
+		}
+		topic := fmt.Sprintf("%s/%s/%s", c.topic, name, s.label)
+		_, active := c.detected[topic]
+		c.publish(topic, onOffWord(active), true)
+	}
 }

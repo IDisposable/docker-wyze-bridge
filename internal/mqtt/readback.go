@@ -41,18 +41,20 @@ var paramTopics = map[string]paramTopic{
 	"3":  {"bitrate", numberParam},
 	"4":  {"res", numberParam},
 	"5":  {"fps", numberParam},
-	"6":  {"hor_flip", switchParam},
-	"7":  {"ver_flip", switchParam},
+	"6":  {"hor_flip", flipParam},
+	"7":  {"ver_flip", flipParam},
 	"13": {"motion_detection", switchParam},
 	"21": {"motion_tagging", switchParam},
 	"50": {"irled", switchParam},
 }
 
 func switchParam(n int) (string, bool) {
-	if n == 1 || n == 2 {
-		return strconv.Itoa(n), true
-	}
-	return "", false
+	return onOffWord(n == 1), n == 1 || n == 2
+}
+
+// flipParam: 1 is the normal picture, 2 is flipped.
+func flipParam(n int) (string, bool) {
+	return onOffWord(n == 2), n == 1 || n == 2
 }
 
 func nightVisionParam(n int) (string, bool) {
@@ -146,16 +148,11 @@ func (c *Client) readIRRange(ctx context.Context, r paramReader, camName string)
 	}
 	if _, known := c.irRange.LoadOrStore(camName, true); !known {
 		if cam := c.camMgr.GetCamera(camName); cam != nil {
-			info := cam.GetInfo()
-			c.publishIRRange(camName, info.MAC, info.Nickname, true, haDeviceFromInfo(info))
+			c.PublishDiscovery(cam)
 		}
 	}
-	irled := "1"
-	if v == wyzectl.IRRangeOff {
-		irled = "2"
-	}
 	c.publish(fmt.Sprintf("%s/%s/ir_range", c.topic, camName), string(v), true)
-	c.publish(fmt.Sprintf("%s/%s/irled", c.topic, camName), irled, true)
+	c.publish(fmt.Sprintf("%s/%s/irled", c.topic, camName), onOffWord(v != wyzectl.IRRangeOff), true)
 	return true
 }
 
@@ -171,8 +168,7 @@ func (c *Client) readNightTrigger(ctx context.Context, r paramReader, camName st
 	}
 	if _, known := c.nightTrigger.LoadOrStore(camName, true); !known {
 		if cam := c.camMgr.GetCamera(camName); cam != nil {
-			info := cam.GetInfo()
-			c.publishNightTrigger(camName, info.MAC, info.Nickname, true, haDeviceFromInfo(info))
+			c.PublishDiscovery(cam)
 		}
 	}
 	c.publish(fmt.Sprintf("%s/%s/night_trigger", c.topic, camName), string(v), true)

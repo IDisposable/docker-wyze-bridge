@@ -72,6 +72,12 @@ type Client struct {
 	events     bool
 	detectedMu sync.Mutex
 	detected   map[string]time.Time
+	// holdDiscovery keeps the discovery messages back until migrateDiscovery
+	// took the old ones away. oldDiscovery replaces the look at the broker in
+	// a test.
+	holdDiscovery atomic.Bool
+	migrateMu     sync.Mutex
+	oldDiscovery  func() []string
 	// status feeds the bridge/version and sidecar topics (bridge_status.go).
 	status bridgeStatus
 }
@@ -121,6 +127,7 @@ func NewClient(ctx context.Context, cfg Config, camMgr *camera.Manager, api *wyz
 		status:     bridgeStatus{version: cfg.Version},
 	}
 	c.dial = c.connectOnce
+	c.holdDiscovery.Store(true)
 
 	opts := paho.NewClientOptions()
 	opts.AddBroker(fmt.Sprintf("tcp://%s:%d", cfg.Host, cfg.Port))
@@ -214,9 +221,12 @@ func (c *Client) retryConnect(last error) {
 	}
 }
 
-// Disconnect gracefully disconnects from the MQTT broker.
+// Disconnect gracefully disconnects from the MQTT broker. The broker does not
+// send the will after a clean disconnect, so this waits for the offline state.
 func (c *Client) Disconnect() {
-	c.publish(fmt.Sprintf("%s/bridge/state", c.topic), "offline", true)
+	if c.IsConnected() {
+		c.publishAndWait(c.topic+"/bridge/state", "offline", true)
+	}
 	c.paho.Disconnect(1000)
 }
 
@@ -258,10 +268,8 @@ func (c *Client) onConnect() {
 		c.PublishCameraInfo(cam)
 	}
 
-	// Publish HA discovery
-	c.PublishAllDiscovery()
-
 	c.PublishBridgeStatus()
+	c.migrateDiscovery()
 }
 
 func (c *Client) publish(topic, payload string, retained bool) {

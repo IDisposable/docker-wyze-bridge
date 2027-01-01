@@ -1071,6 +1071,12 @@ When the first connect fails (for example, the broker starts after the bridge), 
 connects or the bridge stops, and logs each new error.
 After the first connect, paho's auto-reconnect with exponential backoff handles drops.
 On connect and reconnect: re-publish all camera states, re-subscribe to command topics, re-publish bridge LWT online.
+On a stop, `Disconnect` waits for the broker to confirm `offline`, because a clean disconnect sends no LWT.
+
+`DOCS/MQTT_SPEC.md` has each topic, and `DOCS/asyncapi.yaml` has the same in the AsyncAPI format.
+`internal/mqtt/asyncapi_test.go` makes that file from `camcmd.Controls` and a table of the other topics
+(`go test ./internal/mqtt -run TestAsyncAPI -update`), and fails when the file is old or when the bridge publishes a
+topic or a value that is not in it.
 
 LWT: `{topic}/bridge/state` = `"offline"` on disconnect.
 
@@ -1084,12 +1090,15 @@ LWT: `{topic}/bridge/state` = `"offline"` on disconnect.
 {topic}/bridge/panics                 JSON: {count, last, last_at, by_name} (4.2.1)
 
 {topic}/{cam}/state                   "connected" | "disconnected"
-{topic}/{cam}/stream_ok               "ON" | "OFF"
+{topic}/{cam}/stream_ok               "on" | "off"
 {topic}/{cam}/video                   "unknown" | "idle" | "live" | "no_video"
 {topic}/{cam}/video_attrs             JSON: {last_error, last_error_at, last_video}
 {topic}/{cam}/net_mode                "lan"  (always in new bridge)
 {topic}/{cam}/quality                 "hd" | "sd"
-{topic}/{cam}/audio                   "true" | "false"
+{topic}/{cam}/audio                   "on" | "off"
+{topic}/{cam}/recording               "on" | "off"
+{topic}/{cam}/<setting>               "on" | "off", a word or a number: the settings of camcmd.Controls (MQTT_SPEC.md)
+{topic}/{cam}/capabilities            JSON: {model, controls}, the controls that the camera has
 {topic}/{cam}/fps                     integer
 {topic}/{cam}/bitrate                 integer kbps
 {topic}/{cam}/camera_info             JSON: {ip, model, fw_version, mac}
@@ -1123,7 +1132,7 @@ They are sent on each state change, video change and stream error, and on the me
 
 ```goat
 {topic}/{cam}/set/quality             "hd" | "sd"
-{topic}/{cam}/set/audio               "true" | "false"
+{topic}/{cam}/set/audio               "on" | "off"
 {topic}/{cam}/set/night_vision        "auto" | "on" | "off"
 {topic}/{cam}/set/irled               "on" | "off"
 {topic}/{cam}/set/ir_range            "off" | "near" | "far"
@@ -1144,43 +1153,53 @@ They are sent on each state change, video change and stream error, and on the me
 {topic}/bridge/discover/set           any payload → re-poll Wyze API
 ```
 
+Each on/off state topic has `on` and `off`, as `camcmd` publishes them.
+The commands also take `true` / `false` and the `1` / `2` of the cameras (`camcmd.ParseSwitch`, `parseFlip`).
+
 Quality changes update the `wyze://` URL `subtype` param in go2rtc (delete + re-add stream) and call the Wyze cloud API
 `set_property_list`.
 
 #### 5.4.4 Home Assistant Discovery
 
-Published on startup and on camera add/remove to `{dtopic}/...`:
-
-**Camera:**
+`PublishDiscovery` sends one retained message for each device to `{dtopic}/device/wyze_{MAC}/config`, and
+`PublishBridgeDiscovery` one to `{dtopic}/device/wyze_bridge/config`. MQTT_SPEC.md lists the entities.
 
 ```json
-// {dtopic}/camera/{mac}/config
 {
-  "name": "Front Door",
-  "unique_id": "wyze_AABBCCDDEEFF",
-  "stream_source": "rtsp://192.168.1.50:8554/front_door",
-  "topic": "wyzebridge/front_door/",
-  "availability_topic": "wyzebridge/front_door/state",
-  "payload_available": "connected",
-  "payload_not_available": "disconnected",
-  "device": {
-    "identifiers": ["wyze_AABBCCDDEEFF"],
-    "name": "Front Door",
-    "model": "WYZEDB3",
-    "manufacturer": "Wyze"
+  "dev": {"identifiers": ["wyze_AABBCCDDEEFF"], "name": "Front Door", "model": "WYZEDB3", "manufacturer": "Wyze"},
+  "o": {"name": "docker-wyze-bridge", "sw_version": "5.15.0", "support_url": "https://github.com/IDisposable/docker-wyze-bridge"},
+  "availability": [{"topic": "wyzebridge/bridge/state", "payload_available": "online", "payload_not_available": "offline"}],
+  "cmps": {
+    "switch_irled": {
+      "p": "switch", "unique_id": "wyze_AABBCCDDEEFF_irled", "default_entity_id": "switch.wyze_aabbccddeeff_irled",
+      "name": "IR", "entity_category": "config", "payload_on": "on", "payload_off": "off",
+      "state_topic": "wyzebridge/front_door/irled", "command_topic": "wyzebridge/front_door/set/irled"
+    },
+    "switch_spotlight": {"p": "switch"}
   }
 }
 ```
 
-**Select entity** for quality (`hd`/`sd`), **switch entity** for audio, **select entity** for night vision — matching
-current bridge HA entities for backward compatibility.
+`haDevice` (`device.go`) collects the entities. `add` is for an entity that works while the bridge runs, and `addLive`
+for one that also needs the stream: it follows the bridge state and `{topic}/{cam}/state` (`availability_mode: all`).
+`remove` leaves only `p`, which takes the entity out of Home Assistant.
+The **health entities** (`stream_ok`, `video`) use `add`, so they report while the camera is down.
 
-**Health entities**, on every camera: `binary_sensor/{mac}_stream_ok/config` (device class `connectivity`) and
-`sensor/{mac}_video/config` (device class `enum`, attributes from `video_attrs`).
-They have no availability topic, so they report while the camera is down.
+**Migration** (`migrate.go`). Bridge 5.14 and older sent one message for each entity.
+Home Assistant refuses an entity while another one has its `unique_id`, and removes the entity and its settings when its
+message goes away. So `onConnect` does this in order, and holds all discovery messages back until then
+(`holdDiscovery`):
 
-**Availability** (`whenAvailable`): an entity that needs the stream follows `{topic}/{cam}/state`. The Stream and Power
-switches, and the settings that go over the cloud or Gwell, follow `{topic}/bridge/state`.
+1. Read the retained messages on `{dtopic}/+/+/config` for 2 s. Ours have a `unique_id` that starts with `wyze_` and a
+   topic below `MQTT_TOPIC`.
+2. Send `{"migrate_discovery": true}`, not retained, to each. Home Assistant unloads the entity and keeps its settings.
+3. Wait 3 s, and send the device messages.
+4. Clear the old topics.
+
+After a stop in the middle, the old messages are still there, and the next start does it again.
+
+**Birth message.** When Home Assistant starts, it sends `online` to `homeassistant/status`. The bridge waits for a
+random time up to 10 s, then publishes the states and the discovery messages again.
 
 ### 5.5 WebUI (`internal/webui/`)
 

@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 )
 
@@ -27,11 +26,7 @@ func (c *Client) PublishCameraRecording(camName string, recording bool) {
 	if !c.IsConnected() {
 		return
 	}
-	val := "OFF"
-	if recording {
-		val = "ON"
-	}
-	c.publish(fmt.Sprintf("%s/%s/recording", c.topic, camName), val, true)
+	c.publish(fmt.Sprintf("%s/%s/recording", c.topic, camName), onOffWord(recording), true)
 }
 
 // PublishBridgeMetrics publishes the bridge-wide gauge set. Called on
@@ -97,75 +92,33 @@ func (c *Client) RunMetricsPublisher(
 	}
 }
 
-// publishMetricsDiscovery registers HA discovery entities for the
-// bridge-wide sensors + per-camera recording state. Appends to the
-// set of entities PublishDiscovery already creates for cameras.
-func (c *Client) publishMetricsDiscovery(cam *camera.Camera) {
-	name := cam.Name()
-	info := cam.GetInfo()
-	mac := info.MAC
-	device := haDeviceFromInfo(info)
-
-	// Per-camera recording switch — HA toggles routed through
-	// <topic>/<cam>/record/set (see handleRecordCommand in
-	// subscribe.go). State feedback comes back on
-	// <topic>/<cam>/recording as "ON"/"OFF", published by
-	// recording.Manager's OnChange.
-	c.publishDiscoveryConfig(fmt.Sprintf("%s/switch/%s_recording/config", c.dtopic, mac), map[string]any{
-		"name":          info.Nickname + " Recording",
-		"unique_id":     "wyze_" + mac + "_recording",
-		"state_topic":   fmt.Sprintf("%s/%s/recording", c.topic, name),
-		"command_topic": fmt.Sprintf("%s/%s/record/set", c.topic, name),
-		"payload_on":    "start",
-		"payload_off":   "stop",
-		"state_on":      "ON",
-		"state_off":     "OFF",
-		"icon":          "mdi:record-rec",
-		"device":        device,
-	})
-}
-
-// PublishBridgeDiscovery registers HA discovery for the bridge-wide
-// gauges and control buttons. Called once, from PublishAllDiscovery.
+// PublishBridgeDiscovery publishes the discovery message of the bridge: its
+// gauges, its version, the sidecars and the control buttons.
 func (c *Client) PublishBridgeDiscovery() {
-	device := map[string]any{
-		"identifiers":  []string{"wyze_bridge"},
-		"name":         "Wyze Bridge",
-		"manufacturer": "IDisposable",
-		"model":        "wyze-bridge-go",
-	}
-	if c.status.version != "" {
-		device["sw_version"] = c.status.version
-	}
-	c.publishBridgeStatusDiscovery(device)
-
-	// Rediscover button — sends any payload to the MQTT command
-	// topic; the bridge treats any non-empty payload as "run it".
-	c.publishDiscoveryConfig(fmt.Sprintf("%s/button/wyze_bridge_discover/config", c.dtopic), map[string]any{
-		"name":          "Wyze Bridge Rediscover",
-		"unique_id":     "wyze_bridge_discover",
-		"command_topic": fmt.Sprintf("%s/bridge/discover/set", c.topic),
-		"payload_press": "PRESS",
-		"icon":          "mdi:refresh",
-		"device":        device,
+	d := c.bridgeDevice()
+	c.addBridgeStatus(d)
+	// The bridge takes any payload.
+	d.add("button", "discover", "Rediscover", map[string]any{
+		"command_topic":   d.topic("discover/set"),
+		"payload_press":   "PRESS",
+		"icon":            "mdi:refresh",
+		"entity_category": categoryConfig,
 	})
-	sensors := []struct {
-		Suffix, Name, UniqueSuffix, Unit, DeviceClass, StateClass, Icon string
+	for _, s := range []struct {
+		Topic, Name, Suffix, Unit, DeviceClass, StateClass, Icon string
 	}{
-		{"uptime_s", "Bridge Uptime", "uptime", "s", "duration", "total_increasing", "mdi:timer-outline"},
-		{"camera_count", "Bridge Cameras", "cam_count", "", "", "measurement", "mdi:camera"},
-		{"streaming_count", "Bridge Streaming", "streaming", "", "", "measurement", "mdi:video"},
-		{"error_count", "Bridge Errored", "err_count", "", "", "measurement", "mdi:alert-circle"},
-		{"config_errors", "Bridge Config Errors", "cfg_err", "", "", "measurement", "mdi:alert-octagram"},
-		{"recordings_bytes_total", "Bridge Recordings Size", "rec_bytes", "B", "data_size", "measurement", "mdi:harddisk"},
-	}
-	for _, s := range sensors {
+		{"uptime_s", "Uptime", "uptime", "s", "duration", "total_increasing", "mdi:timer-outline"},
+		{"camera_count", "Cameras", "cam_count", "", "", "measurement", "mdi:camera"},
+		{"streaming_count", "Streaming", "streaming", "", "", "measurement", "mdi:video"},
+		{"error_count", "Errored", "err_count", "", "", "measurement", "mdi:alert-circle"},
+		{"config_errors", "Config Errors", "cfg_err", "", "", "measurement", "mdi:alert-octagram"},
+		{"recordings_bytes_total", "Recordings Size", "rec_bytes", "B", "data_size", "measurement", "mdi:harddisk"},
+	} {
 		cfg := map[string]any{
-			"name":        s.Name,
-			"unique_id":   "wyze_bridge_" + s.UniqueSuffix,
-			"state_topic": fmt.Sprintf("%s/bridge/%s", c.topic, s.Suffix),
-			"icon":        s.Icon,
-			"device":      device,
+			"state_topic":     d.topic(s.Topic),
+			"state_class":     s.StateClass,
+			"icon":            s.Icon,
+			"entity_category": categoryDiagnostic,
 		}
 		if s.Unit != "" {
 			cfg["unit_of_measurement"] = s.Unit
@@ -173,9 +126,7 @@ func (c *Client) PublishBridgeDiscovery() {
 		if s.DeviceClass != "" {
 			cfg["device_class"] = s.DeviceClass
 		}
-		if s.StateClass != "" {
-			cfg["state_class"] = s.StateClass
-		}
-		c.publishDiscoveryConfig(fmt.Sprintf("%s/sensor/wyze_bridge_%s/config", c.dtopic, s.UniqueSuffix), cfg)
+		d.add("sensor", s.Suffix, s.Name, cfg)
 	}
+	d.publish()
 }

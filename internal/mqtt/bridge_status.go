@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"sync"
 	"time"
 
@@ -113,85 +114,49 @@ func (c *Client) versionInfo() versionInfo {
 	return out
 }
 
-// publishBridgeStatusDiscovery registers the bridge status entities.
-func (c *Client) publishBridgeStatusDiscovery(device map[string]any) {
-	for topic, cfg := range c.bridgeStatusDiscovery(device) {
-		c.publishDiscoveryConfig(topic, cfg)
+// addBridgeStatus adds the version sensor and, for each sidecar, a problem
+// sensor and a restart counter.
+func (c *Client) addBridgeStatus(d *haDevice) {
+	sensor := func(component, suffix, name, topic, template string, more map[string]any) {
+		cfg := map[string]any{
+			"state_topic":     topic,
+			"value_template":  template,
+			"entity_category": categoryDiagnostic,
+		}
+		maps.Copy(cfg, more)
+		d.add(component, suffix, name, cfg)
 	}
-}
-
-// bridgeStatusDiscovery returns the version sensor and, per sidecar, a
-// problem binary_sensor and a restart counter, by discovery topic.
-func (c *Client) bridgeStatusDiscovery(device map[string]any) map[string]map[string]any {
-	out := map[string]map[string]any{
-		fmt.Sprintf("%s/sensor/wyze_bridge_version/config", c.dtopic): {
-			"name":                  "Bridge Version",
-			"unique_id":             "wyze_bridge_version",
-			"state_topic":           c.topic + "/bridge/version",
-			"value_template":        "{{ value_json.version }}",
-			"json_attributes_topic": c.topic + "/bridge/version",
-			"entity_category":       "diagnostic",
-			"icon":                  "mdi:tag-outline",
-			"device":                device,
-		},
-		fmt.Sprintf("%s/sensor/wyze_bridge_panics/config", c.dtopic): {
-			"name":                  "Bridge Recovered Panics",
-			"unique_id":             "wyze_bridge_panics",
-			"state_topic":           c.topic + "/bridge/panics",
-			"value_template":        "{{ value_json.count }}",
-			"json_attributes_topic": c.topic + "/bridge/panics",
-			"state_class":           "total_increasing",
-			"entity_category":       "diagnostic",
-			"icon":                  "mdi:bug-outline",
-			"device":                device,
-		},
+	// The counters are for the search of a fault.
+	counter := func(suffix, name, topic, template, icon string, attrs bool) {
+		more := map[string]any{"state_class": "total_increasing", "icon": icon, "enabled_by_default": false}
+		if attrs {
+			more["json_attributes_topic"] = topic
+		}
+		sensor("sensor", suffix, name, topic, template, more)
 	}
+	version := d.topic("version")
+	sensor("sensor", "version", "Version", version, "{{ value_json.version }}", map[string]any{
+		"json_attributes_topic": version,
+		"icon":                  "mdi:tag-outline",
+	})
+	counter("panics", "Recovered Panics", d.topic("panics"), "{{ value_json.count }}", "mdi:bug-outline", true)
 	for _, sc := range c.status.sidecars {
-		topic := fmt.Sprintf("%s/bridge/%s", c.topic, sc.name)
-		out[fmt.Sprintf("%s/binary_sensor/wyze_bridge_%s_problem/config", c.dtopic, sc.name)] = map[string]any{
-			"name":                  "Bridge " + sc.label + " Problem",
-			"unique_id":             "wyze_bridge_" + sc.name + "_problem",
-			"state_topic":           topic,
-			"value_template":        "{{ 'OFF' if value_json.healthy else 'ON' }}",
+		topic := d.topic(sc.name)
+		sensor("binary_sensor", sc.name+"_problem", sc.label+" Problem", topic, "{{ 'OFF' if value_json.healthy else 'ON' }}", map[string]any{
 			"json_attributes_topic": topic,
 			"device_class":          "problem",
-			"entity_category":       "diagnostic",
-			"device":                device,
-		}
-		out[fmt.Sprintf("%s/sensor/wyze_bridge_%s_restarts/config", c.dtopic, sc.name)] = map[string]any{
-			"name":                  "Bridge " + sc.label + " Restarts",
-			"unique_id":             "wyze_bridge_" + sc.name + "_restarts",
-			"state_topic":           topic,
-			"value_template":        "{{ value_json.restarts }}",
-			"json_attributes_topic": topic,
-			"state_class":           "total_increasing",
-			"entity_category":       "diagnostic",
-			"icon":                  "mdi:restart",
-			"device":                device,
-		}
+		})
+		counter(sc.name+"_restarts", sc.label+" Restarts", topic, "{{ value_json.restarts }}", "mdi:restart", true)
 		if sc.panics {
-			out[fmt.Sprintf("%s/sensor/wyze_bridge_%s_panics/config", c.dtopic, sc.name)] = map[string]any{
-				"name":            "Bridge " + sc.label + " Recovered Panics",
-				"unique_id":       "wyze_bridge_" + sc.name + "_panics",
-				"state_topic":     topic,
-				"value_template":  "{{ value_json.panics.count }}",
-				"state_class":     "total_increasing",
-				"entity_category": "diagnostic",
-				"icon":            "mdi:bug-outline",
-				"device":          device,
-			}
+			counter(sc.name+"_panics", sc.label+" Recovered Panics", topic, "{{ value_json.panics.count }}", "mdi:bug-outline", false)
 		}
 		if sc.restart != nil {
-			out[fmt.Sprintf("%s/button/wyze_bridge_%s_restart/config", c.dtopic, sc.name)] = map[string]any{
-				"name":            "Bridge " + sc.label + " Restart",
-				"unique_id":       "wyze_bridge_" + sc.name + "_restart",
+			d.add("button", sc.name+"_restart", sc.label+" Restart", map[string]any{
 				"command_topic":   topic + "/restart",
 				"payload_press":   "PRESS",
 				"device_class":    "restart",
-				"entity_category": "config",
-				"device":          device,
-			}
+				"entity_category": categoryConfig,
+			})
 		}
 	}
-	return out
 }

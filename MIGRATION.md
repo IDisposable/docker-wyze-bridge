@@ -60,6 +60,39 @@ image: idisposablegithub365/wyze-bridge:latest
 
 ## Breaking Changes
 
+### Changed: MQTT Values and Discovery (5.15.0)
+
+**Values.** Each on/off state topic now has `on` and `off`.
+Change each program that reads one of these topics directly.
+Home Assistant entities from MQTT discovery need no change.
+
+| State topic | Before | Now |
+|---|---|---|
+| `irled`, `status_light`, `motion_detection`, `motion_tagging`, `notifications` | `1` on, `2` off | `on` / `off` |
+| `hor_flip`, `ver_flip` | `2` flipped, `1` normal | `on` / `off` |
+| `audio` | `true` / `false` | `on` / `off` |
+| `recording`, `stream_ok` | `ON` / `OFF` | `on` / `off` |
+
+The commands take the old and the new values.
+The reply of `POST /api/cameras/{name}/property` has the new values too.
+
+**Home Assistant 2024.11 or newer** is necessary for MQTT discovery. Update Home Assistant before the bridge.
+
+**Discovery.** The bridge sends one discovery message for each device.
+At the first start, it moves the entities: they keep their IDs, their history and your changes.
+
+- The names have no camera name, because Home Assistant shows the device name.
+- Settings are in the **Configuration** part of the device page, and health values are in **Diagnostic**. Home Assistant
+  does not put these on automatic dashboards.
+- For a new camera, the Bitrate, FPS, Take Photo, Wi-Fi Signal and RSSI entities are off. Turn them on in Home
+  Assistant. Entities that you have now stay on.
+- If the broker has an access list, the MQTT user of the bridge needs read access to `homeassistant/+/+/config` and
+  `homeassistant/status`, and write access to `homeassistant/device/+/config`.
+
+**To go back to 5.14:** stop the bridge, delete the retained topics `homeassistant/device/wyze_<MAC>/config` and
+`homeassistant/device/wyze_bridge/config` (MQTT Explorer can do this), then start the old version.
+Home Assistant then makes the entities again, and your changes to them can be lost.
+
 ### Changed: Remote P2P
 
 A TUTK camera on a different network connects over the internet (5.9.0, `TUTK_REMOTE`).

@@ -141,6 +141,7 @@ func testClient(cam *camera.Camera, ctl cameraControl, siren bool) *Client {
 	mgr.InjectCamera(cam.Name(), cam)
 	c := NewClient(context.Background(), Config{Topic: "wyze"}, mgr, nil, "", zerolog.Nop())
 	c.SetCameraControl(ctl, siren)
+	c.holdDiscovery.Store(false)
 	return c
 }
 
@@ -192,7 +193,7 @@ func TestGetGwellSettings(t *testing.T) {
 	c.gwell = readGwell{}
 	got := capture(c)
 	c.handleGetCommand("bell", "status_light")
-	want := map[string]string{"wyze/bell/night_vision": "on", "wyze/bell/status_light": "1", "wyze/bell/motion_sensitivity": "40"}
+	want := map[string]string{"wyze/bell/night_vision": "on", "wyze/bell/status_light": "on", "wyze/bell/motion_sensitivity": "40"}
 	for deadline := time.Now().Add(5 * time.Second); len(got()) < len(want) && time.Now().Before(deadline); {
 		time.Sleep(time.Millisecond)
 	}
@@ -204,12 +205,12 @@ func TestGetGwellSettings(t *testing.T) {
 	c.connected = true
 	c.noteCloudSet("bell")
 	c.PublishSettings("bell", map[string]string{"status_light": "off"})
-	if g := got(); g["wyze/bell/status_light"] != "1" {
+	if g := got(); g["wyze/bell/status_light"] != "on" {
 		t.Errorf("published %v", g)
 	}
 	c.cloudSets.Delete("bell")
 	c.PublishSettings("bell", map[string]string{"status_light": "off", "notifications": "on"})
-	if g := got(); g["wyze/bell/status_light"] != "2" || g["wyze/bell/notifications"] != "1" {
+	if g := got(); g["wyze/bell/status_light"] != "off" || g["wyze/bell/notifications"] != "on" {
 		t.Errorf("published %v", g)
 	}
 }
@@ -328,8 +329,8 @@ func TestDispatchSet_LocalCameraSettings(t *testing.T) {
 		t.Errorf("settings = %v, want %v", ctl.settings, wantSettings)
 	}
 	wantPublished := []string{
-		"wyze/v3/status_light=1",
-		"wyze/v3/motion_tagging=2",
+		"wyze/v3/status_light=on",
+		"wyze/v3/motion_tagging=off",
 		"wyze/v3/bitrate=800",
 		"wyze/v3/fps=25",
 	}

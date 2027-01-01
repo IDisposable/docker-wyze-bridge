@@ -17,6 +17,7 @@ boot: auto
 init: false
 hassio_api: true
 homeassistant_api: true
+homeassistant: 2024.11.0
 host_network: true
 ingress: true
 ingress_port: 5080
