@@ -3,6 +3,8 @@ package alerts
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,6 +15,8 @@ import (
 	"time"
 
 	"github.com/rs/zerolog"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 )
 
 type fakeAPI struct {
@@ -42,6 +46,15 @@ func (f *fakeAPI) GetEventList(macs []string, begin, end int64) ([]map[string]an
 		}
 	}
 	return out, nil
+}
+
+// pollAll does what one round of the two loops does, and always asks for the
+// incomplete alerts.
+func pollAll(m *Manager) error {
+	m.retryEvery = 0
+	err := m.Poll(context.Background())
+	m.fetchMedia(context.Background())
+	return err
 }
 
 func media(t *testing.T) *httptest.Server {
@@ -91,7 +104,7 @@ func TestPollStoresImageAndClip(t *testing.T) {
 		return []Camera{{Name: "porch", Nickname: "Porch", MAC: "aabb"}, {Name: "living", Nickname: "Living", MAC: "CCDD"}}
 	}
 	m := NewManager(dir, time.Minute, 0, 10*time.Minute, api, cams, zerolog.Nop())
-	if err := m.Poll(context.Background()); err != nil {
+	if err := pollAll(m); err != nil {
 		t.Fatal(err)
 	}
 	list := m.List("", 0)
@@ -114,7 +127,7 @@ func TestPollStoresImageAndClip(t *testing.T) {
 	}
 
 	// Second poll: nothing new; reload from disk keeps the index.
-	m.Poll(context.Background())
+	pollAll(m)
 	if len(m.List("", 0)) != 2 {
 		t.Error("duplicate alerts after re-poll")
 	}
@@ -141,7 +154,7 @@ func TestPollCompletesAlerts(t *testing.T) {
 	m.OnNew(func(Alert) { fired++ })
 	poll := func() Alert {
 		t.Helper()
-		if err := m.Poll(context.Background()); err != nil {
+		if err := pollAll(m); err != nil {
 			t.Fatal(err)
 		}
 		list := NewManager(dir, time.Minute, 0, 10*time.Minute, api, cams, zerolog.Nop()).List("", 0)
@@ -182,7 +195,7 @@ func TestPollKeepsStoredTags(t *testing.T) {
 	m := NewManager(t.TempDir(), time.Minute, 0, 10*time.Minute, api, func() []Camera { return []Camera{{Name: "porch", MAC: "AABB"}} }, zerolog.Nop())
 	for _, tags := range [][]any{{float64(101)}, {float64(103)}, {}} {
 		e["tag_list"] = tags
-		if err := m.Poll(context.Background()); err != nil {
+		if err := pollAll(m); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -200,7 +213,7 @@ func TestPollStoresEventListedLate(t *testing.T) {
 	cams := func() []Camera { return []Camera{{Name: "porch", MAC: "AABB"}, {Name: "living", MAC: "CCDD"}} }
 	m := NewManager(t.TempDir(), time.Minute, 0, 0, api, cams, zerolog.Nop())
 	for range 2 {
-		if err := m.Poll(context.Background()); err != nil {
+		if err := pollAll(m); err != nil {
 			t.Fatal(err)
 		}
 		api.events = []map[string]any{ev(srv.URL, "AABB", now-25000, "1", file(srv.URL, "AABB/a.jpg", 1)), newer}
@@ -217,7 +230,7 @@ func TestPollLookBackOff(t *testing.T) {
 	}}
 	m := NewManager(t.TempDir(), time.Minute, 0, 0, api, func() []Camera { return []Camera{{Name: "porch", MAC: "AABB"}} }, zerolog.Nop())
 	for range 2 {
-		if err := m.Poll(context.Background()); err != nil {
+		if err := pollAll(m); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -235,7 +248,7 @@ func TestPruneRemovesOldAlerts(t *testing.T) {
 	}}
 	dir := t.TempDir()
 	m := NewManager(dir, time.Minute, 2*time.Hour, 0, api, func() []Camera { return []Camera{{Name: "porch", MAC: "AABB"}} }, zerolog.Nop())
-	m.Poll(context.Background())
+	pollAll(m)
 	old := m.List("", 0)[1]
 	m.prune()
 	if got := m.List("", 0); len(got) != 1 || got[0].Kind != "sound" {
@@ -313,4 +326,125 @@ func TestLoadNamesStoredKinds(t *testing.T) {
 	if len(list) != 3 || list[0].Kind != "automation" || list[1].Kind != "event 99" || list[2].Kind != "sound" {
 		t.Errorf("alerts = %+v", list)
 	}
+}
+
+// Wyze lists a doorbell press as motion first, and adds tags later.
+func TestPollReportsLabelsOnce(t *testing.T) {
+	now := time.Now().UnixMilli()
+	e := ev("", "AABB", now-5000, "1")
+	e["tag_list"] = []any{}
+	old := ev("", "AABB", now-10*60000, "1")
+	api := &fakeAPI{events: []map[string]any{old, e}}
+	m := NewManager(t.TempDir(), 5*time.Second, 0, 0, api, func() []Camera { return []Camera{{Name: "porch", MAC: "AABB"}} }, zerolog.Nop())
+	var got []string
+	m.OnDetect(func(a Alert, label string) { got = append(got, a.Camera+" "+label) })
+	for _, step := range []struct {
+		value string
+		tags  []any
+		want  []string
+	}{
+		{"1", nil, []string{"porch motion"}}, // old is not reported
+		{"1", nil, nil},
+		{"10", []any{float64(101)}, []string{"porch doorbell", "porch person"}},
+		{"1", []any{float64(101)}, nil}, // the kind does not go back
+	} {
+		got, e["event_value"] = nil, step.value
+		if step.tags != nil {
+			e["tag_list"] = step.tags
+		}
+		if err := pollAll(m); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(got, step.want) {
+			t.Errorf("value %s: reported %v, want %v", step.value, got, step.want)
+		}
+	}
+	if l := m.List("", 0); len(l) != 2 || l[0].Kind != "doorbell" {
+		t.Errorf("alerts = %+v, want the newest as doorbell", l)
+	}
+}
+
+// A file that fails is not asked for at each poll.
+func TestPollTriesFailedFileOnce(t *testing.T) {
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { hits++; w.WriteHeader(404) }))
+	defer srv.Close()
+	api := &fakeAPI{events: []map[string]any{ev(srv.URL, "AABB", time.Now().UnixMilli()-5000, "1", file(srv.URL, "AABB/a.jpg", 1))}}
+	m := NewManager(t.TempDir(), 5*time.Second, 0, 10*time.Minute, api, func() []Camera { return []Camera{{Name: "porch", MAC: "AABB"}} }, zerolog.Nop())
+	for range 3 {
+		if err := m.Poll(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		m.fetchMedia(context.Background())
+	}
+	if hits != 1 {
+		t.Errorf("%d downloads in 3 polls, want 1", hits)
+	}
+}
+
+func TestWaitAfterErrors(t *testing.T) {
+	m := NewManager(t.TempDir(), 5*time.Second, 0, 0, &fakeAPI{}, nil, zerolog.Nop())
+	bad := errors.New("down")
+	limit := fmt.Errorf("get_event_list: %w", &wyzeapi.RateLimitError{})
+	for i, step := range []struct {
+		err  error
+		want time.Duration
+	}{
+		{nil, 5 * time.Second}, {bad, 5 * time.Second}, {bad, 10 * time.Second}, {bad, 20 * time.Second}, {bad, 40 * time.Second},
+		{bad, time.Minute}, {nil, 5 * time.Second}, {limit, 10 * time.Second}, {limit, 20 * time.Second}, {nil, 10 * time.Second},
+	} {
+		if got := m.wait(step.err); got != step.want {
+			t.Errorf("step %d: wait %s, want %s", i, got, step.want)
+		}
+	}
+	slow := NewManager(t.TempDir(), 5*time.Minute, 0, 0, &fakeAPI{}, nil, zerolog.Nop())
+	if got := slow.wait(limit); got != 5*time.Minute {
+		t.Errorf("slow poll waits %s after a rate limit, want 5m", got)
+	}
+}
+
+// A slow download does not hold back the next event.
+func TestRunReportsDuringDownload(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		<-release
+		w.Header().Set("Content-Type", "image/jpeg")
+		w.Write([]byte{0xff, 0xd8, 0xff})
+	}))
+	defer srv.Close()
+	now := time.Now().UnixMilli()
+	api := &fakeAPI{events: []map[string]any{ev(srv.URL, "AABB", now-2000, "1", file(srv.URL, "AABB/a.jpg", 1))}}
+	polls := 0
+	cams := func() []Camera { // runs in the poll loop
+		if polls++; polls == 3 {
+			api.events = append(api.events, ev(srv.URL, "AABB", now-1000, "2"))
+		}
+		return []Camera{{Name: "porch", MAC: "AABB"}}
+	}
+	m := NewManager(t.TempDir(), 10*time.Millisecond, 0, time.Minute, api, cams, zerolog.Nop())
+	detected, stored := make(chan string, 9), make(chan Alert, 9)
+	m.OnDetect(func(_ Alert, label string) { detected <- label })
+	m.OnNew(func(a Alert) { stored <- a })
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); m.Run(ctx) }()
+	for _, want := range []string{"motion", "person", "sound", "person"} {
+		select {
+		case got := <-detected:
+			if got != want {
+				t.Errorf("detected %s, want %s", got, want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("no %s while a download runs", want)
+		}
+	}
+	if len(stored) != 0 {
+		t.Error("OnNew fired before the download ended")
+	}
+	close(release)
+	if a := <-stored; a.Kind != "motion" || a.Image == "" {
+		t.Errorf("stored %+v, want the motion with its image", a)
+	}
+	cancel()
+	<-done
 }

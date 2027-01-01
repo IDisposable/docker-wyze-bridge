@@ -204,6 +204,7 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 	})
 
 	c.publishCloudDiscovery(name, mac, info, device)
+	c.publishDetections(name, mac, info, device)
 	c.publishSettings(name, mac, paths, live, device)
 	if info.HasGarageDoor() {
 		c.publishGarageDoor(name, mac, info.Nickname, device)
@@ -659,6 +660,11 @@ func (c *Client) RemoveDiscovery(mac string) {
 		{"button", "_step_down"},
 		{"binary_sensor", "_stream_ok"},
 		{"sensor", "_video"},
+		{"event", "_event"},
+		{"event", "_ring"},
+	}
+	for _, s := range detections {
+		c.publish(fmt.Sprintf("%s/binary_sensor/%s_%s/config", c.dtopic, mac, s.label), "", true)
 	}
 	for _, ctl := range camcmd.Controls {
 		if ctl.Press {

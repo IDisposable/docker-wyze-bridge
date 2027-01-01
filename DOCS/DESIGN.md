@@ -1081,7 +1081,16 @@ LWT: `{topic}/bridge/state` = `"offline"` on disconnect.
 {topic}/{cam}/camera_info             JSON: {ip, model, fw_version, mac}
 {topic}/{cam}/stream_info             JSON: {rtsp_url, webrtc_url, hls_url}
 {topic}/{cam}/thumbnail               JPEG bytes (latest snapshot)
+{topic}/{cam}/event                   JSON: {event_type, id, time, tags}, not retained
+{topic}/{cam}/ring                    the same, for a press on a doorbell
+{topic}/{cam}/motion                  "on" | "off", and sound, smoke, co, person, pet, vehicle, package, doorbell
 ```
+
+The events come from the Wyze event list (`internal/alerts`), which the bridge polls each `ALERTS_INTERVAL` with or
+without MQTT: no camera is known to send an event over the LAN.
+An event goes out one time for each label: its kind, and each tag that Wyze adds later.
+An event that is older than the interval and 2 minutes is stored, and not sent.
+The downloads of the pictures and clips have their own loop, so a slow clip does not delay an event.
 
 State messages are only published on change (no spam). On reconnect, full state is republished.
 
@@ -1763,7 +1772,7 @@ internal/
 │                              /internal/wyze shims (gwell-proxy, WebRTC and Lake signaling)
 ├── snapshot/                  Periodic + sunrise/sunset capture, pruning
 ├── recording/                 Per-camera ffmpeg supervisor, segment pruning
-├── webhooks/                  HTTP POST on camera state change
+├── webhooks/                  HTTP POST on camera state change and camera event
 ├── safe/                      Panic guards for goroutines and HTTP handlers (4.2.1)
 ├── config/                    Env / YAML / secrets → Config struct
 └── gwell/

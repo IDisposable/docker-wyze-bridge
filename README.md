@@ -1151,6 +1151,7 @@ restart.
 | `is_lake` | Streams over Lake (Agora), and wins over the other connections. See [Lake cameras](#lake-cameras-hl_pan4-hl_bcp-me_wco3) |
 | `lake_resolution`, `lake_codec`, `lake_sealed`, `lake_wakeup` | Settings of the Lake connection. Try `lake_codec=h264` when a Lake camera connects but gives no picture |
 | `is_battery` | Adds the battery level, and leaves the camera asleep until you play it |
+| `is_doorbell` | Adds the doorbell sensor and the ring event |
 | `is_pan` | Shows the pan and tilt controls on a TUTK, Lake or Gwell camera |
 
 In the add-on, use **Camera Model Registry**, **Model Overrides**. An entry
@@ -1352,19 +1353,44 @@ LONGITUDE=-122.4194
 ### Alerts
 
 The bridge copies the motion and sound events of the Wyze cloud, with
-their snapshots and clips, to local storage. The WebUI shows them.
+their snapshots and clips, to local storage. The WebUI shows them. It also
+sends each event at once to MQTT and to the webhooks, when you use them.
 
 ```bash
-ALERTS_INTERVAL=1m                          # poll interval; 0 disables
+ALERTS_INTERVAL=5s                          # poll interval; 0 disables
 ALERTS_PATH=/media/alerts
 ALERTS_KEEP=7d                              # retention; 0 = keep forever
 ALERTS_LOOK_BACK=10m                        # 0 disables
 ```
 
+One call gets the events of all cameras. For fewer calls set a longer
+interval, such as `ALERTS_INTERVAL=1m`; the events then come later. The add-on
+option is **alerts**, **Poll Interval**. After an error the bridge waits
+longer, up to one minute.
+
+Home Assistant gets these entities for each camera:
+
+- A sensor for motion, sound, smoke alarm, CO alarm, person, pet, vehicle and
+  package, and for the button of a doorbell. Wyze does not say when an event
+  ends, so a sensor is on for 30 seconds.
+- An event entity with all of these, and a **Ring** event for a doorbell.
+
+Person, pet, vehicle and package come from the tags of Wyze, which can need a
+Wyze plan. Wyze lists a button press as motion first, so the doorbell gives a
+motion event and then the ring. A camera sends no events over the LAN, so they
+need the internet, and Wyze's own delay adds to the interval.
+
+The webhook is `camera_event`:
+
+```json
+{"event": "camera_event", "camera": "front_door", "timestamp": "2027-01-01T12:00:04Z",
+ "data": {"event_type": "person", "id": "...", "time": "2027-01-01T12:00:00Z", "tags": ["person"]}}
+```
+
 Wyze can add the tags and the clip of an event after the bridge has copied it.
-At each poll the bridge asks again for the incomplete alerts that are not older
-than `ALERTS_LOOK_BACK`. Make it longer than `ALERTS_INTERVAL`. The add-on
-option is **alerts**, **Look-Back Time**.
+At most one time each minute the bridge asks again for the incomplete alerts
+that are not older than `ALERTS_LOOK_BACK`. Make it longer than
+`ALERTS_INTERVAL`. The add-on option is **alerts**, **Look-Back Time**.
 
 ### Recording
 

@@ -191,6 +191,7 @@ schema:
         lake_sealed: bool?
         lake_wakeup: bool?
         is_battery: bool?
+        is_doorbell: bool?
   go2rtc:
     api_port: port?
     api_username: str?

@@ -405,7 +405,8 @@ func main() {
 
 	startBridgeHeartbeat(ctx, camMgr, webServer)
 
-	// Alerts: mirror Wyze cloud motion/sound events (snapshot + clip).
+	// Alerts: mirror Wyze cloud events (snapshot + clip), and report them
+	// over MQTT and webhooks.
 	alertMgr := alerts.NewManager(cfg.AlertsPath, cfg.AlertsInterval, cfg.AlertsKeep, cfg.AlertsLookBack, apiClient,
 		func() []alerts.Camera {
 			var out []alerts.Camera
@@ -416,6 +417,15 @@ func main() {
 			return out
 		}, log.With().Str("c", "alerts").Logger())
 	alertMgr.OnNew(func(a alerts.Alert) { webServer.BroadcastAlert(a) })
+	alertMgr.OnDetect(func(a alerts.Alert, label string) {
+		at := time.UnixMilli(a.Time).UTC()
+		if mqttClient != nil {
+			mqttClient.PublishDetection(a.Camera, mqtt.Detection{Label: label, ID: a.ID, Time: at, Tags: a.Tags})
+		}
+		if webhookClient != nil {
+			webhookClient.SendCameraEvent(ctx, a.Camera, map[string]any{"event_type": label, "id": a.ID, "time": at, "tags": a.Tags})
+		}
+	})
 	webServer.SetAlerts(alertMgr)
 	go safe.Loop(ctx, "alerts", alertMgr.Run)
 
@@ -591,6 +601,7 @@ func setupMQTT(ctx context.Context, cfg *config.Config, camMgr *camera.Manager, 
 		APIPort:        cfg.Go2RTCAPIPort,
 		Version:        Version,
 		Substream:      camMgr.HasSubstream,
+		Events:         cfg.AlertsInterval > 0,
 	}
 	mqttLog := log.With().Str("c", "mqtt").Logger()
 	mqttClient := mqtt.NewClient(ctx, mqttCfg, camMgr, apiClient, cfg.BridgeIP, mqttLog)

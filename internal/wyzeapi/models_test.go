@@ -271,7 +271,7 @@ func TestApplyModelOverrides(t *testing.T) {
 
 	raw := strings.Join([]string{
 		"GW_NEW:name=Made-up Cam,is_gwell=true,is_gwell_p2p=true",
-		"GW_DUO:is_webrtc=false,is_gwell=true,is_gwell_p2p=true,is_doorbell=true", // is_doorbell has no effect
+		"GW_DUO:is_webrtc=false,is_gwell=true,is_gwell_p2p=true,is_doorbell=true",
 		"  ", // empty line tolerated
 		"BAD_FLAG:fancy=true",
 		"BAD_KV:name",

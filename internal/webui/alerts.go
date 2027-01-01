@@ -142,13 +142,13 @@ const alertsHTML = `<!DOCTYPE html>
                     {{if .ClipURL}}<span class="alert-play" title="Play clip">&#9654;</span>{{end}}
                 </a>{{else}}<div class="alert-thumb alert-nothumb">no snapshot</div>{{end}}
                 <div class="alert-info">
-                    <strong>{{if eq .Kind "motion"}}Motion detected{{else if eq .Kind "sound"}}Sound detected{{else if eq .Kind "doorbell"}}Doorbell{{else if eq .Kind "automation"}}Recorded by a Wyze rule{{else}}{{.Kind}}{{end}}</strong>
+                    <strong>{{if eq .Kind "motion"}}Motion detected{{else if eq .Kind "sound"}}Sound detected{{else if eq .Kind "doorbell"}}Doorbell{{else if eq .Kind "smoke"}}Smoke alarm{{else if eq .Kind "co"}}CO alarm{{else if eq .Kind "automation"}}Recorded by a Wyze rule{{else}}{{.Kind}}{{end}}</strong>
                     {{range .Tags}}<span class="alert-tag">{{.}}</span>{{end}}
                     <div class="alert-meta">{{.Nickname}} &middot; {{.When}}</div>
                 </div>
             </article>
         {{else}}
-            {{if .Enabled}}<p class="alert-empty">No alerts yet. New events appear within a minute of Wyze recording them.</p>{{end}}
+            {{if .Enabled}}<p class="alert-empty">No alerts yet. New events appear some seconds after Wyze lists them.</p>{{end}}
         {{end}}
     </main>
     <script>

@@ -185,7 +185,7 @@ services:
             # - LONGITUDE=-122.4194
 
             # ── Alerts (Wyze cloud motion and sound events) ──────
-            # - ALERTS_INTERVAL=1m                # 0 disables
+            # - ALERTS_INTERVAL=5s                # poll; 1m = fewer calls, later events; 0 disables
             # - ALERTS_PATH=/media/alerts
             # - ALERTS_KEEP=7d                    # 0 = keep forever
             # - ALERTS_LOOK_BACK=10m              # wait for late tags and clips; 0 disables
@@ -195,9 +195,10 @@ services:
             # live so container restarts stay auth-warm.
             # - STATE_DIR=/config
 
-            # ── Webhooks (state change notifications) ────────────
+            # ── Webhooks (state changes and camera events) ───────
             # Comma-separated URLs. Each receives a POST with the
-            # camera-state JSON on every StateStreaming/StateError.
+            # camera-state JSON on every StateStreaming/StateError, and
+            # with a camera_event for each event of the Wyze cloud.
             # - WEBHOOK_URLS=https://n8n.internal/hook,https://push.example/hook
 
             # ── Gwell cameras: GW_ models (LAN-direct UDP P2P) ───
@@ -227,7 +228,7 @@ services:
             # Flags: name, is_gwell, is_gwell_p2p, is_webrtc,
             # is_pan, port_sweep, no_webrtc, gwell_lenses,
             # stacked_lenses, is_lake, lake_resolution, lake_codec,
-            # lake_sealed, lake_wakeup, is_battery.
+            # lake_sealed, lake_wakeup, is_battery, is_doorbell.
             # - MODEL_OVERRIDES=HL_CAM4:is_webrtc=true;GW_NEW:name=Made-up Cam,is_webrtc=true
 
             # ── Camera discovery cadence ─────────────────────────

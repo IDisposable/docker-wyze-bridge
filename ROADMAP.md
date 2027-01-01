@@ -68,6 +68,19 @@ The controls are in the WebUI and in MQTT. Left to do:
 - A test of the quick reply on `GW_BE1`, `GW_DBD`, `ME_DB1`, `WYZEDB3` and
   `HL_DB2`.
 - A test of `ring_chime`. It is not known if each camera that takes it rings.
+- A test of the house chime setting on `ME_DB1`.
+
+## Events
+
+Motion, sound, person and doorbell events are in MQTT and the webhooks. Left
+to do:
+
+- A measurement of Wyze's delay. The `alert stored` log line has the age of
+  each event.
+
+## Light brightness
+
+- A test on `LD_CFP`, and on a V3 with the floodlight accessory.
 
 ## Later
 

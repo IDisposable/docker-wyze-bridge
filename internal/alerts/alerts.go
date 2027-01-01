@@ -6,8 +6,10 @@ package alerts
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -22,6 +24,9 @@ import (
 	"time"
 
 	"github.com/rs/zerolog"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 )
 
 // mediaUserAgent is required by prod-sight-safe-auth.wyze.com: unknown
@@ -32,9 +37,21 @@ const mediaUserAgent = "okhttp/4.9.3"
 // pageSize is what wyzeapi.GetEventList asks for per call.
 const pageSize = 20
 
-// listOverlap is how far before the last stored event a poll starts. Wyze lists
-// an event some seconds late, so an older event can follow a newer one.
-const listOverlap = time.Minute
+const (
+	// listOverlap is how far before the last stored event a poll starts. Wyze
+	// lists an event some seconds late, so an older event can follow a newer
+	// one, and it changes the kind and the tags of an event after that.
+	listOverlap = 2 * time.Minute
+	// retryEvery is the shortest time between two questions for the missing
+	// parts of the stored alerts.
+	retryEvery = time.Minute
+	// slowPoll is the longest wait that errors and rate limits can cause.
+	slowPoll = time.Minute
+	// reportAge is how old an event can be, above the poll interval, and
+	// still be reported to OnDetect. After a restart the events of the last
+	// day come in.
+	reportAge = 2 * time.Minute
+)
 
 // EventLister is satisfied by *wyzeapi.Client.
 type EventLister interface {
@@ -77,11 +94,31 @@ type Manager struct {
 	http     *http.Client
 	log      zerolog.Logger
 	onNew    func(Alert)
+	onDetect func(Alert, string)
+
+	// Only the poll loop uses these.
+	pace        time.Duration // interval, or longer after a rate limit
+	fails       int           // failed polls in a row
+	lastRefresh time.Time
+	retryEvery  time.Duration
 
 	mu     sync.RWMutex
-	alerts []Alert // newest first; only the goroutine of Run writes it
+	alerts []Alert // newest first
 	seen   map[string]bool
 	lastTS int64
+	// media holds the events with files to download, by ID; tried holds the
+	// files that a download was started for.
+	media map[string]mediaJob
+	tried map[string]bool
+
+	wake   chan struct{} // media has work
+	saveMu sync.Mutex
+}
+
+// mediaJob is an event whose files the alert does not have yet.
+type mediaJob struct {
+	ev    event
+	isNew bool
 }
 
 // NewManager builds a Manager storing under dir (e.g. /media/alerts).
@@ -91,14 +128,22 @@ func NewManager(dir string, interval, keep, lookBack time.Duration, api EventLis
 	m := &Manager{
 		dir: dir, interval: interval, keep: keep, lookBack: lookBack, api: api, cameras: cams, log: log,
 		http: &http.Client{Timeout: 60 * time.Second},
-		seen: map[string]bool{},
+		pace: interval, retryEvery: retryEvery,
+		seen: map[string]bool{}, media: map[string]mediaJob{}, tried: map[string]bool{},
+		wake: make(chan struct{}, 1),
 	}
 	m.load()
 	return m
 }
 
-// OnNew registers a callback fired for each newly stored alert.
+// OnNew registers a callback fired for each new alert, after the download of
+// its files.
 func (m *Manager) OnNew(fn func(Alert)) { m.onNew = fn }
+
+// OnDetect registers a callback fired as soon as Wyze lists a recent event:
+// once for its kind and once for each tag. Wyze can change the kind or add a
+// tag later, which fires it again with the new label. It must not block.
+func (m *Manager) OnDetect(fn func(a Alert, label string)) { m.onDetect = fn }
 
 // Dir is the storage root; Image/Clip paths are relative to it.
 func (m *Manager) Dir() string { return m.dir }
@@ -123,40 +168,74 @@ func (m *Manager) List(camera string, limit int) []Alert {
 	return out
 }
 
-// Run polls until ctx is cancelled.
+// Run polls until ctx is cancelled. The downloads have their own loop, so that
+// a large clip does not delay the next event.
 func (m *Manager) Run(ctx context.Context) {
 	if !m.Enabled() {
 		m.log.Info().Msg("alerts disabled (ALERTS_INTERVAL=0)")
 		return
 	}
 	m.log.Info().Dur("interval", m.interval).Dur("keep", m.keep).Str("dir", m.dir).Msg("alerts mirror started")
-	if n := m.BackfillThumbnails(ctx); n > 0 {
-		m.log.Info().Int("count", n).Msg("alert thumbnails created from clips")
-	}
-	t := time.NewTicker(m.interval)
-	defer t.Stop()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go safe.Loop(ctx, "alert media", m.runMedia)
 	for {
-		if err := m.Poll(ctx); err != nil {
-			m.log.Warn().Err(err).Msg("alerts poll failed")
+		err := m.Poll(ctx)
+		select {
+		case m.wake <- struct{}{}:
+		default:
 		}
 		m.prune()
 		select {
 		case <-ctx.Done():
 			return
-		case <-t.C:
+		case <-time.After(m.wait(err)):
 		}
 	}
 }
 
-// Poll completes the stored alerts, then fetches the events since the last
-// one stored and mirrors the new ones.
+func (m *Manager) runMedia(ctx context.Context) {
+	if n := m.BackfillThumbnails(ctx); n > 0 {
+		m.log.Info().Int("count", n).Msg("alert thumbnails created from clips")
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-m.wake:
+			m.fetchMedia(ctx)
+		}
+	}
+}
+
+// wait is the time to the next poll after a poll that gave err. Errors in a
+// row double it, and they are logged at 1, 2, 4, 8 and so on. A rate limit
+// makes the poll slower until the bridge restarts.
+func (m *Manager) wait(err error) time.Duration {
+	if err == nil {
+		if m.fails > 0 {
+			m.log.Info().Int("failed", m.fails).Msg("alerts poll works again")
+		}
+		m.fails = 0
+		return m.pace
+	}
+	m.fails++
+	if m.fails&(m.fails-1) == 0 {
+		m.log.Warn().Err(err).Int("failed", m.fails).Msg("alerts poll failed")
+	}
+	if _, ok := errors.AsType[*wyzeapi.RateLimitError](err); ok && m.fails == 1 && m.pace < slowPoll {
+		m.pace = min(2*m.pace, slowPoll)
+		m.log.Warn().Dur("interval", m.pace).Msg("Wyze rate limit; the alerts poll is slower now")
+	}
+	return max(m.pace, min(m.pace<<min(m.fails-1, 6), slowPoll))
+}
+
+// Poll asks for the missing parts of the stored alerts, then lists the events
+// since the last one stored. It queues their files for fetchMedia.
 func (m *Manager) Poll(ctx context.Context) error {
 	cams := m.cameras()
 	if len(cams) == 0 {
 		return nil
-	}
-	if err := m.refresh(ctx); err != nil {
-		m.log.Warn().Err(err).Msg("alerts refresh failed")
 	}
 	byMAC := map[string]Camera{}
 	macs := make([]string, 0, len(cams))
@@ -165,6 +244,7 @@ func (m *Manager) Poll(ctx context.Context) error {
 		byMAC[mac] = c
 		macs = append(macs, mac)
 	}
+	changed := m.refresh(byMAC)
 
 	now := time.Now().UnixMilli()
 	m.mu.RLock()
@@ -175,10 +255,11 @@ func (m *Manager) Poll(ctx context.Context) error {
 	}
 
 	// get_event_list returns up to pageSize events oldest-first; page forward.
-	for page := 0; page < 50 && begin < now; page++ {
-		events, err := m.api.GetEventList(macs, begin, now)
-		if err != nil {
-			return err
+	var err error
+	for page := 0; page < 50 && begin < now && ctx.Err() == nil; page++ {
+		var events []map[string]any
+		if events, err = m.api.GetEventList(macs, begin, now); err != nil {
+			break
 		}
 		maxTS := begin
 		for _, raw := range events {
@@ -186,62 +267,188 @@ func (m *Manager) Poll(ctx context.Context) error {
 			if !ok {
 				continue
 			}
-			if ev.ts > maxTS {
-				maxTS = ev.ts
+			maxTS = max(maxTS, ev.ts)
+			if cam, ok := byMAC[ev.mac]; ok && m.apply(cam, ev, false) {
+				changed = true
 			}
-			cam, ok := byMAC[ev.mac]
-			if !ok {
-				continue
-			}
-			m.store(ctx, cam, ev)
 		}
 		if len(events) < pageSize || maxTS <= begin {
 			break
 		}
 		begin = maxTS + 1
 	}
-	return m.save()
+	if changed {
+		return errors.Join(err, m.save())
+	}
+	return err
 }
 
 // refresh asks for the recent alerts that are incomplete. Wyze can add the
 // tags and the clip after the event.
-func (m *Manager) refresh(ctx context.Context) error {
-	if m.lookBack <= 0 {
-		return nil
+func (m *Manager) refresh(byMAC map[string]Camera) (changed bool) {
+	if m.lookBack <= 0 || time.Since(m.lastRefresh) < m.retryEvery {
+		return false
 	}
+	m.lastRefresh = time.Now()
 	cutoff := time.Now().Add(-m.lookBack).UnixMilli()
 	var ids []string
+	m.mu.RLock()
 	for _, a := range m.alerts {
 		if a.Time >= cutoff && a.incomplete() {
 			ids = append(ids, a.ID)
 		}
 	}
+	m.mu.RUnlock()
 	if len(ids) == 0 {
-		return nil
+		return false
 	}
 	events, err := m.api.GetEventsByID(ids)
 	if err != nil {
-		return err
+		m.log.Warn().Err(err).Msg("alerts refresh failed")
+		return false
 	}
 	for _, raw := range events {
 		ev, ok := parseEvent(raw)
+		if !ok || !slices.Contains(ids, ev.id) {
+			continue
+		}
+		if m.apply(byMAC[ev.mac], ev, true) {
+			changed = true
+		}
+	}
+	return changed
+}
+
+// apply stores a new event, or gives a stored alert the kind and the tags that
+// Wyze added. It reports the new labels and queues the files that the alert
+// does not have. A file that failed before is queued only with retry.
+func (m *Manager) apply(cam Camera, ev event, retry bool) (changed bool) {
+	kind := KindLabel(ev.value)
+	var labels []string
+	now := time.Now()
+
+	m.mu.Lock()
+	isNew := !m.seen[ev.id]
+	i := slices.IndexFunc(m.alerts, func(a Alert) bool { return a.ID == ev.id })
+	if !isNew && i < 0 {
+		m.mu.Unlock()
+		return false // pruned
+	}
+	var a Alert
+	if isNew {
+		a = Alert{ID: ev.id, Camera: cam.Name, Nickname: cam.Nickname, Time: ev.ts, Kind: kind}
+		labels = append(labels, kind)
+	} else if a = m.alerts[i]; isFirstKind(a.Kind) && !isFirstKind(kind) {
+		a.Kind = kind
+		labels = append(labels, kind)
+	}
+	a.Tags = slices.Clone(a.Tags) // List gave the old slice to others
+	for _, t := range ev.tags {
+		if l := TagLabel(t); l != "" && !slices.Contains(a.Tags, l) {
+			a.Tags = append(a.Tags, l)
+			labels = append(labels, l)
+		}
+	}
+	if isNew {
+		m.seen[ev.id] = true
+		m.lastTS = max(m.lastTS, ev.ts)
+		m.alerts = append(m.alerts, a)
+		sort.SliceStable(m.alerts, func(i, j int) bool { return m.alerts[i].Time > m.alerts[j].Time })
+	} else {
+		m.alerts[i] = a
+	}
+	image := a.Image == "" && ev.image != "" && (retry || !m.tried[ev.id+"/image"])
+	clip := a.Clip == "" && len(ev.clips) > 0 && (retry || !m.tried[ev.id+"/clip"])
+	late := now.Sub(time.UnixMilli(ev.ts)) > m.lookBack
+	if isNew || (image || clip) && !late {
+		m.media[ev.id] = mediaJob{ev: ev, isNew: isNew || m.media[ev.id].isNew}
+	}
+	m.mu.Unlock()
+
+	if len(labels) == 0 {
+		return false
+	}
+	age := now.Sub(time.UnixMilli(ev.ts))
+	msg := "alert updated"
+	if isNew {
+		msg = "alert stored"
+	}
+	m.log.Info().Str("cam", a.Camera).Str("kind", a.Kind).Strs("tags", a.Tags).Str("age", age.Round(time.Second).String()).Msg(msg)
+	if m.onDetect != nil && age <= m.interval+reportAge {
+		for _, l := range labels {
+			if strings.HasPrefix(l, "event ") {
+				l = "other"
+			}
+			m.onDetect(a, l)
+		}
+	}
+	return true
+}
+
+// isFirstKind says whether Wyze can still change the kind: it lists a doorbell
+// press as motion first.
+func isFirstKind(kind string) bool {
+	return kind == "motion" || kind == "sound" || strings.HasPrefix(kind, "event ")
+}
+
+// fetchMedia downloads the files of the queued events.
+func (m *Manager) fetchMedia(ctx context.Context) {
+	m.mu.Lock()
+	jobs := make([]mediaJob, 0, len(m.media))
+	for id, j := range m.media {
+		jobs = append(jobs, j)
+		if j.ev.image != "" {
+			m.tried[id+"/image"] = true
+		}
+		if len(j.ev.clips) > 0 {
+			m.tried[id+"/clip"] = true
+		}
+	}
+	clear(m.media)
+	m.mu.Unlock()
+	slices.SortFunc(jobs, func(a, b mediaJob) int { return cmp.Compare(a.ev.ts, b.ev.ts) })
+
+	for _, j := range jobs {
+		if ctx.Err() != nil {
+			return
+		}
+		a, ok := m.get(j.ev.id)
 		if !ok {
 			continue
 		}
-		i := slices.IndexFunc(m.alerts, func(a Alert) bool { return a.ID == ev.id })
-		if i < 0 {
-			continue
+		if m.fill(ctx, &a, j.ev) {
+			a = m.setFiles(a)
+			m.log.Info().Str("cam", a.Camera).Str("kind", a.Kind).Bool("image", a.Image != "").Bool("clip", a.Clip != "").Msg("alert files stored")
+			if err := m.save(); err != nil {
+				m.log.Warn().Err(err).Msg("alerts index save failed")
+			}
 		}
-		a := m.alerts[i]
-		if !m.fill(ctx, &a, ev) {
-			continue
+		if j.isNew && m.onNew != nil {
+			m.onNew(a)
 		}
-		m.mu.Lock()
-		m.alerts[i] = a
-		m.mu.Unlock()
-		m.log.Info().Str("cam", a.Camera).Strs("tags", a.Tags).Bool("image", a.Image != "").Bool("clip", a.Clip != "").Msg("alert updated")
 	}
-	return nil
+}
+
+func (m *Manager) get(id string) (Alert, bool) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	i := slices.IndexFunc(m.alerts, func(a Alert) bool { return a.ID == id })
+	if i < 0 {
+		return Alert{}, false
+	}
+	return m.alerts[i], true
+}
+
+// setFiles stores the files of a and returns the alert as it is now.
+func (m *Manager) setFiles(a Alert) Alert {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	i := slices.IndexFunc(m.alerts, func(s Alert) bool { return s.ID == a.ID })
+	if i < 0 {
+		return a
+	}
+	m.alerts[i].Image, m.alerts[i].Clip = a.Image, a.Clip
+	return m.alerts[i]
 }
 
 type event struct {
@@ -327,8 +534,10 @@ func KindLabel(v int) string {
 		return "motion"
 	case 2:
 		return "sound"
-	case 4, 5:
-		return "smoke/co"
+	case 4:
+		return "smoke"
+	case 5:
+		return "co"
 	case 10:
 		return "doorbell"
 	case 11:
@@ -354,38 +563,9 @@ func TagLabel(t int) string {
 	}
 }
 
-func (m *Manager) store(ctx context.Context, cam Camera, ev event) {
-	m.mu.RLock()
-	dup := m.seen[ev.id]
-	m.mu.RUnlock()
-	if dup {
-		return
-	}
-	kind := KindLabel(ev.value)
-	a := Alert{ID: ev.id, Camera: cam.Name, Nickname: cam.Nickname, Time: ev.ts, Kind: kind}
-	m.fill(ctx, &a, ev)
-	m.mu.Lock()
-	m.seen[ev.id] = true
-	m.alerts = append(m.alerts, a)
-	sort.Slice(m.alerts, func(i, j int) bool { return m.alerts[i].Time > m.alerts[j].Time })
-	if ev.ts > m.lastTS {
-		m.lastTS = ev.ts
-	}
-	m.mu.Unlock()
-	m.log.Info().Str("cam", cam.Name).Str("kind", kind).Bool("image", a.Image != "").Bool("clip", a.Clip != "").Msg("alert stored")
-	if m.onNew != nil {
-		m.onNew(a)
-	}
-}
-
-// fill gives the alert the tags, the snapshot and the clip that it does not
-// have yet, and reports if there were any.
+// fill downloads the snapshot and the clip that the alert does not have yet,
+// and reports if there were any.
 func (m *Manager) fill(ctx context.Context, a *Alert, ev event) (changed bool) {
-	for _, t := range ev.tags {
-		if l := TagLabel(t); l != "" && !slices.Contains(a.Tags, l) {
-			a.Tags, changed = append(a.Tags, l), true
-		}
-	}
 	t := time.UnixMilli(ev.ts)
 	stem := filepath.Join(a.Camera, t.Format("2006-01-02"), t.Format("150405")+"_"+strings.ReplaceAll(a.Kind, "/", "-"))
 	if a.Image == "" && ev.image != "" {
@@ -499,6 +679,8 @@ func (m *Manager) load() {
 }
 
 func (m *Manager) save() error {
+	m.saveMu.Lock()
+	defer m.saveMu.Unlock()
 	m.mu.RLock()
 	b, err := json.Marshal(m.alerts)
 	m.mu.RUnlock()
@@ -527,6 +709,8 @@ func (m *Manager) prune() {
 	for _, a := range m.alerts {
 		if a.Time < cutoff {
 			drop = append(drop, a)
+			delete(m.tried, a.ID+"/image")
+			delete(m.tried, a.ID+"/clip")
 		} else {
 			kept = append(kept, a)
 		}
@@ -568,27 +752,16 @@ func frameFromClip(ctx context.Context, clip, out string) error {
 
 // BackfillThumbnails creates snapshots for stored alerts that only have a clip.
 func (m *Manager) BackfillThumbnails(ctx context.Context) int {
-	m.mu.RLock()
-	var todo []int
-	for i, a := range m.alerts {
-		if a.Image == "" && a.Clip != "" {
-			todo = append(todo, i)
-		}
-	}
-	m.mu.RUnlock()
 	n := 0
-	for _, i := range todo {
-		m.mu.RLock()
-		a := m.alerts[i]
-		m.mu.RUnlock()
+	for _, a := range m.List("", 0) {
+		if a.Image != "" || a.Clip == "" {
+			continue
+		}
 		p := strings.TrimSuffix(a.Clip, ".mp4") + ".jpg"
 		if frameFromClip(ctx, filepath.Join(m.dir, a.Clip), filepath.Join(m.dir, p)) == nil {
-			m.mu.Lock()
-			if i < len(m.alerts) && m.alerts[i].ID == a.ID {
-				m.alerts[i].Image = p
-				n++
-			}
-			m.mu.Unlock()
+			a.Image = p
+			m.setFiles(a)
+			n++
 		}
 	}
 	if n > 0 {

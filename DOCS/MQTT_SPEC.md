@@ -118,7 +118,10 @@ property is set from the WebUI's camera controls
 | `{topic}/{cam}/ir_range` | `off` / `near` / `far` | select | K10620, for a camera that reports far and near IR LEDs |
 | `{topic}/{cam}/night_trigger` | `dusk` / `dark` | select | K10624, when automatic night vision switches on; for a camera that reports it. Devicemgmt models: `night-shot-condition` |
 | `{topic}/{cam}/status_light` | `1` / `2` | switch | `param_info` 1; `1`=on, `2`=off. Devicemgmt models: `indicator-light` |
-| `{topic}/{cam}/motion` | `1` / `2` | binary_sensor | `1`=motion, `2`=clear |
+| `{topic}/{cam}/motion`, `sound`, `smoke`, `co`, `person`, `pet`, `vehicle`, `package` | `on` / `off` | binary_sensor | `on` for 30 s after an event of the Wyze event list, else `off`. Wyze gives no end of an event. Not with `ALERTS_INTERVAL=0` |
+| `{topic}/{cam}/doorbell` | `on` / `off` | binary_sensor | The same, for a press on a doorbell (`WYZEDB3`, `HL_DB2`, `ME_DB1`, `GW_BE1`, `GW_DBD`, `AN_RDB1`, or `MODEL_OVERRIDES` `is_doorbell=true`) |
+| `{topic}/{cam}/event` | JSON object | event | **Not retained.** `{event_type, id, time, tags}`. `event_type` is a topic name of the two rows above, `automation` or `other`. One message for each label of an event, so a motion event with a person gives two with the same `id` |
+| `{topic}/{cam}/ring` | JSON object | event | **Not retained.** The doorbell event again, with `event_type` `ring` |
 | `{topic}/{cam}/motion_detection` | `1` / `2` | switch | `param_info` 13; `1`=on, `2`=off. A camera with no TUTK session: cloud `P1047` (`P1029` on `WVOD1`, `HL_WCO2`) every 5 min. Devicemgmt models: `motion-detect-recording` |
 | `{topic}/{cam}/notifications` | `1` / `2` | switch | Cloud `P1` (`1` on, `0` off), read every 5 min. Devicemgmt models: `push-switch` |
 | `{topic}/{cam}/motion_tagging` | `1` / `2` | switch | `param_info` 21; `1`=on, `2`=off. Devicemgmt models: `motion-tag` |
@@ -346,7 +349,9 @@ Such a camera gets no entity for a setting that it has no command for.
 | `night_trigger` | `select` | `{base}night_trigger` | `{base}set/night_trigger` | options: `dusk`, `dark`. Sent when the camera first reports it |
 | `status_light` | `switch` | `{base}status_light` | `{base}set/status_light` | `payload_on=1`, `payload_off=2` |
 | `alarm` | `siren` | `{base}alarm` | `{base}set/alarm` | `payload_on=1`, `payload_off=2` |
-| `motion` | `binary_sensor` | `{base}motion` | — | `payload_on=1`, `payload_off=2` |
+| `motion`, `sound`, `smoke`, `co`, `person`, `pet`, `vehicle`, `package` | `binary_sensor` | `{base}<key>` | none | `payload_on=on`, `payload_off=off`. Removed with `ALERTS_INTERVAL=0`, as the next two rows |
+| `doorbell` | `binary_sensor` | `{base}doorbell` | none | Doorbells only |
+| `event`, `ring` | `event` | `{base}<key>` | none | `ring` is device_class=doorbell, doorbells only |
 | `motion_detection` | `switch` | `{base}motion_detection` | `{base}set/motion_detection` | `payload_on=1`, `payload_off=2` |
 | `notifications` | `switch` | `{base}notifications` | `{base}set/notifications` | `payload_on=1`, `payload_off=2` |
 | `motion_tagging` | `switch` | `{base}motion_tagging` | `{base}set/motion_tagging` | `payload_on=1`, `payload_off=2` |
@@ -564,6 +569,6 @@ for reasonable command cadence.
 | Phase 2: HA discovery for Phase 2 controls | Implemented for TUTK-only controls, including status light, motion tagging, bitrate, and fps |
 | Phase 2: `SIREN_ENABLED` safety env | Implemented. Default false. |
 | Property state from live TUTK polling (`param_info`, `K10050`) | Implemented: 60s poll of live sessions, and `{cam}/{property}/get` |
-| Motion event parity (`{cam}/motion`) from camera alarm stream | Deferred |
+| Motion events (`{cam}/motion`, `event`, `ring`) | Implemented from the Wyze event list. No camera is known to send them over TUTK |
 | `res` from readback | Implemented, raw camera code |
 | `wifi` / `rssi` sensors | Implemented from the device list |

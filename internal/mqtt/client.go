@@ -67,6 +67,11 @@ type Client struct {
 	// camQueues holds one ordered command queue per camera (order.go).
 	queueMu   sync.Mutex
 	camQueues map[string]chan func()
+	// events is false when the bridge does not read the Wyze events. detected
+	// holds when each detection sensor that is on turns off, by topic.
+	events     bool
+	detectedMu sync.Mutex
+	detected   map[string]time.Time
 	// status feeds the bridge/version and sidecar topics (bridge_status.go).
 	status bridgeStatus
 }
@@ -87,6 +92,8 @@ type Config struct {
 	// Substream says whether a camera has a <cam>_sub stream, for
 	// rtsp_sub_url in stream_info. nil is none.
 	Substream func(cam string) bool
+	// Events says that PublishDetection gets the events of the cameras.
+	Events bool
 }
 
 // NewClient creates a new MQTT client. ctx is the bridge's
@@ -107,6 +114,7 @@ func NewClient(ctx context.Context, cfg Config, camMgr *camera.Manager, api *wyz
 		rtspPort:   cfg.RTSPPort,
 		apiPort:    cfg.APIPort,
 		substream:  cfg.Substream,
+		events:     cfg.Events,
 		rootCtx:    ctx,
 		publishSem: make(chan struct{}, maxInflightPublishes),
 		retryEvery: connectRetryEvery,

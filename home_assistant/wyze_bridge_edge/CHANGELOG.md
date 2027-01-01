@@ -9,6 +9,27 @@ Edge builds are numbered `5.15.0-edgeYYYYMMDDHHMM`.
 - **Battery Cam Pro** (`AN_RSCW`) streams over WebRTC. The bridge wakes the
 	camera when a viewer connects, but not while it is turned off. Not tested on a
 	camera yet.
+- **Events in MQTT and webhooks.** Each camera has sensors for motion, sound,
+	smoke alarm, CO alarm, person, pet, vehicle and package, and an event entity.
+	A doorbell also has a doorbell sensor and a **Ring** event. A sensor is on for
+	30 seconds. The webhook event is `camera_event`. The events come from the Wyze
+	cloud. Person, pet, vehicle and package can need a Wyze plan.
+- **Spotlight brightness** on the Floodlight Pro, and on a V3 with the Floodlight
+	accessory. Not tested on a camera yet.
+- **House chime** on the Battery Video Doorbell: none, digital or mechanical, and
+	how long a digital one sounds. Not tested on a camera yet.
+- **Power saving** on the Battery Cam Pro, Battery Cam Solar and Video Doorbell
+	Duo. Not tested on a camera yet.
+- `is_doorbell` in **Model Overrides**, for a doorbell that the bridge does not
+	know.
+
+**Changes**
+
+- **Alerts** are polled each 5 seconds, not each minute, when **Poll Interval** is
+	not set. Set a longer time for fewer calls to the Wyze cloud. A slow clip
+	download does not delay the events, and after an error the bridge waits up to
+	one minute.
+- The smoke alarm and the CO alarm have their own names in the alerts.
 
 **Fixes**
 
