@@ -39,7 +39,7 @@ This document sorts the backlog. It does not approve a merge. Check the current 
 | #141 | Solar Cam Pan: picture, sound, battery level, card state and home work. UniFi Protect shows a clean picture (5.12.1) and has the sound (5.13.0). |
 | #147 | Pan v4 (#161) and Doorbell Duo (#170) work on 5.8.0. |
 | #144 | Floodlight V2, firmware 4.53.13.7771, streams over TUTK on 5.14.1, after a reboot of the camera. WebRTC got no answer to the offer. |
-| #162 | `ME_DB1` works on 5.11.0, firmware 1.0.1.2388, with no override. The sound is on `uid` 3 (5.14.4): a second user found it and tested it in a local build. |
+| #162 | `ME_DB1` works on 5.11.0, firmware 1.0.1.2388, with no override. The sound is on `uid` 3 (5.15.0): a second user found it and tested it in a local build. |
 | #169 | Discovery timeout on a Docker bridge network. The reporter fixed it with host networking. |
 | #170 | Doorbell Duo over Gwell, firmware 1.0.24.21. The settings, the camera for each lens and its cut, the sound (AAC, 16 kHz) and Stop with an open page work on 5.13.0. |
 | #177 | Pan Duo gives both lenses over Gwell (5.8.0). |
