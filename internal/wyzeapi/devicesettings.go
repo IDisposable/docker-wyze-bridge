@@ -182,6 +182,13 @@ var (
 	// chime rings the camera as a chime does. The value is the volume.
 	chime = settingSet{"ring_chime": {group: "chime", prop: "volume", form: formNumber, function: "ring", with: map[string]any{"ringtone": "1"}}}
 
+	// houseChime is the chime of the house that the doorbell wires are
+	// connected to, and the seconds that a digital one sounds.
+	houseChime = settingSet{
+		"chime_type":   {group: "chime", prop: "chime-type", form: formWord},
+		"chime_length": {group: "chime", prop: "ring-tone-length", form: formNumber},
+	}
+
 	// The numbers of the replies start at 1.
 	quickReply = settingSet{"quick_reply": {group: "doorbell", prop: "voice_id", form: formIndex, function: "doorbell-quickreply",
 		words: append([]string{""}, quickReplies[:3]...)}}

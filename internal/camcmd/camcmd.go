@@ -116,8 +116,8 @@ type setting struct {
 	local func(ctx context.Context, l Local, cam string, v value) error
 	gwell func(ctx context.Context, g Gwell, info wyzeapi.CameraInfo, v value) error
 	cloud func(c Cloud, info wyzeapi.CameraInfo, v value) error
-	// models says which models take the local command; nil is all.
-	models func(model string) bool
+	// cams says which cameras take the local command; nil is all.
+	cams func(info wyzeapi.CameraInfo) bool
 	// oneTwo publishes 1 and 2, so the cloud needs the word.
 	oneTwo bool
 }

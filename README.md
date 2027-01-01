@@ -478,16 +478,17 @@ entities:
 | Motion detection | TUTK cameras, and all cameras through the cloud | TUTK first, then the Wyze cloud |
 | Notifications | All cameras | Wyze cloud |
 | Spotlight | A camera with its own light or a light accessory, not the garage door controller | TUTK or the Lake session first, then the Wyze cloud |
-| Spotlight brightness | The V4, Floodlight v2, Bulb Cam, Battery Cam Pro, OG v2, and the Lake cameras with a light. On the V4, a change also turns the light on | TUTK, or the Wyze cloud |
+| Spotlight brightness | The V4, Floodlight v2, Floodlight Pro, Bulb Cam, Battery Cam Pro, OG v2, a V3 with the Floodlight accessory, and the Lake cameras with a light. On the V4, a change also turns the light on | TUTK, or the Wyze cloud |
 | Flash with the siren | Floodlight v2, Bulb Cam, Floodlight Pro, OG v2, and the Lake cameras with a light | TUTK, or the Wyze cloud |
 | Light on at motion, and how long (15 seconds to 5 minutes) | V4, Pan v4, Bulb Cam Pan, Solar Cam Pan, Battery Cam Solar, Floodlight Pro and OG v2. The Battery Cam Pro has no time, and the V4 Lite has only the time | Wyze cloud |
 | Light on for a number of seconds | Pan v4, Solar Cam Pan, Battery Cam Pro | Wyze cloud |
 | Ambient light, and its brightness | Floodlight Pro and Solar Cam Pan. It is not known if each Solar Cam Pan has it | Wyze cloud |
 | Bulb, with brightness, white and color | Bulb Cam Pan and Bulb Cam 2 | Wyze cloud |
 | Speaker volume | Battery Video Doorbell, Bulb Cam 2, Window Bird Cam | Wyze cloud |
-| Power saving | Battery Video Doorbell, Solar Cam Pan | Wyze cloud |
+| Power saving | Battery Video Doorbell, Video Doorbell Duo, Solar Cam Pan, Battery Cam Pro, Battery Cam Solar | Wyze cloud |
 | Quick reply: the doorbell says a sentence | Doorbell V1 and V2, Battery Video Doorbell, Video Doorbell Duo (with two more replies), and the Doorbell Pro from firmware 1.0.64. The last two only while the stream runs | the Wyze cloud, or the Gwell video session |
 | Ring as a chime, with the volume | V3, V4, Pan v3, Pan v4, Bulb Cam Pan, V4 Lite, Battery Video Doorbell, Battery Cam Solar, and the `GW_` cameras but the Cam Pan Duo and the doorbells | Wyze cloud |
+| House chime (none, digital, mechanical), and how long a digital one sounds | Battery Video Doorbell | Wyze cloud |
 | Siren | TUTK cameras, and the devicemgmt models with a siren, with `SIREN_ENABLED=true`. The Bulb Cam Pan, V4 Lite, Bulb Cam 2 and Battery Cam Solar only while the stream runs | TUTK or the Lake session first, then the Wyze cloud |
 | Garage door (open / close) | A V3, V3 Pro or V4 with the garage door controller, with `GARAGE_ENABLED=true` | Wyze cloud |
 | Power on / off | All cameras | Wyze cloud |

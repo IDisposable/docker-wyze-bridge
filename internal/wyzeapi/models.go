@@ -362,6 +362,12 @@ func (c CameraInfo) hasLightAccessory() bool {
 	return c.Dongle != "" && !c.HasGarageDongle()
 }
 
+// HasFloodlightKit says whether the camera is a V3 with the floodlight
+// accessory, whose brightness go2rtc sets.
+func (c CameraInfo) HasFloodlightKit() bool {
+	return c.Model == "WYZE_CAKP2JFUS" && c.Dongle == "HL_CFL"
+}
+
 // LightPID is the cloud property that shows the light: P1056 for a light
 // accessory, which goes before the camera's own light. "" is none: the
 // garage door controller has P1056.

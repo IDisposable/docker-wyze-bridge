@@ -149,7 +149,7 @@ property is set from the WebUI's camera controls
 | `{topic}/{cam}/warning_tone` | `voice` / `tone` | select | The same models but `GW_DUO` and `GW_DBD`: `motion-warning-sound`, `0` or `1`. `HL_BC`, and `HL_CFL2` from firmware 4.53.6.0736, take the same property. `HL_CAM4`: `P1076`, the same numbers |
 | `{topic}/{cam}/warning_interval` | `10` / `30` / `60` seconds, or `once` | select | The shortest time between two sounds, on the models with `warning_tone`: `motion-warning-interval`, `0` to `3`. `HL_BC`, and `HL_CFL2` from firmware 4.53.6.0736, take the same property. `HL_CAM4`: `P1077`, the same numbers |
 | `{topic}/{cam}/rotate` | `on` / `off` | switch | Devicemgmt models: `rotate-angle` |
-| `{topic}/{cam}/spotlight_brightness` | 1 to 100 | number | `HL_CAM4`: `P1067`, 0 to 255 in the cloud. `HL_CFL2`, `HL_BC`: K10788. Devicemgmt models: `brightness` |
+| `{topic}/{cam}/spotlight_brightness` | 1 to 100 | number | `HL_CAM4`: `P1067`, 0 to 255 in the cloud. `HL_CFL2`, `HL_BC`: K10788. `WYZE_CAKP2JFUS` with the floodlight accessory (`HL_CFL`): K10720. Devicemgmt models: `brightness` |
 | `{topic}/{cam}/siren_light` | `on` / `off` | switch | The light flashes with the siren. K10788, or `flash-at-siren` / `flash-with-siren` |
 | `{topic}/{cam}/motion_light` | `on` / `off` | switch | Motion turns the light on. `AN_RSCW`, `GW_OG2`, `HL_PAN4`, `ME_BTC`, `ME_WCO3`, `LD_CFP`: `motion-activate-light-switch`. `HL_BCP`: `motion-trigger`. `HL_CAM4`: `P1069`, `1` on, `2` off |
 | `{topic}/{cam}/motion_light_time` | `15` / `30` / `60` / `180` / `300` seconds | select | How long the light stays on after motion. `GW_OG2`, `HL_BCP`, `HL_CAM4B`, `HL_PAN4`, `ME_BTC`, `ME_WCO3`: `lighting-time`. `LD_CFP`: `light-on-duration`. `HL_CAM4`: `P1070` |
@@ -159,6 +159,8 @@ property is set from the WebUI's camera controls
 | `{topic}/{cam}/bulb`, `bulb_brightness`, `bulb_temperature`, `bulb_color` | `on` / `off`, 1 to 100, 2700 to 6500 K, `#rrggbb` | one light | The lamp of `HL_BCP` and `HL_BC2` |
 | `{topic}/{cam}/speaker_volume` | 0 to 100 | number | Devicemgmt models: `camera` `volume` |
 | `{topic}/{cam}/power_saving` | `on` / `off` | switch | Devicemgmt models: `battery` `power-saving` |
+| `{topic}/{cam}/chime_type` | `none` / `digital` / `mechanical` | select | The chime of the house. `ME_DB1`: `chime` `chime-type` |
+| `{topic}/{cam}/chime_length` | 1 to 10 seconds | number | How long a digital chime sounds. `ME_DB1`: `chime` `ring-tone-length` |
 | `{topic}/{cam}/recording` | `ON` / `OFF` | switch | Bridge-managed recording |
 | `{topic}/{cam}/camera_info` | JSON object | — | `{ip, model, fw_version, mac}` |
 | `{topic}/{cam}/stream_info` | JSON object | — | `{rtsp_url, webrtc_url, hls_url}`, `rtsp_sub_url` when the camera has a substream, and `rtsp_lens1_url` and `rtsp_lens2_url` when each lens has a stream |
@@ -208,10 +210,10 @@ A Lake pan camera and `GW_PANOG` have all but `cruise_points`, and `GW_DUO` only
 | `motion_level` | integer 1 to 5, 5 the most sensitive | Gwell, `GW_BE1` only |
 | `wdr` | `on` / `off` | Gwell, `GW_BE1` only |
 | `rotate` | `on` / `off` | Cloud or Gwell only. A TUTK camera has `hor_flip` and `ver_flip` |
-| `spotlight_brightness` | integer 1 to 100 | `HL_CFL2` and `HL_BC`: local K10790. `HL_CAM4`: cloud `P1067`, 0 to 255; a write also turns the light on |
+| `spotlight_brightness` | integer 1 to 100 | `HL_CFL2` and `HL_BC`: local K10790. `WYZE_CAKP2JFUS` with the floodlight accessory: local K10722. `HL_CAM4`: cloud `P1067`, 0 to 255; a write also turns the light on |
 | `siren_light` | `on` / `off` | `HL_CFL2` and `HL_BC`: local K10790 |
 | `light_for` | integer 1 to 900 | Cloud, `AN_RSCW`, `HL_PAN4` and `ME_WCO3`: turn the spotlight on for this number of seconds |
-| `warning_sound`, `warning_tone`, `warning_interval`, `motion_light`, `motion_light_time`, `ambient_light`, `ambient_brightness`, `bulb`, `bulb_brightness`, `bulb_temperature`, `bulb_color`, `speaker_volume`, `power_saving` | as on the state topic | Cloud, devicemgmt models only. The three `warning_` settings also `HL_BC` and `HL_CFL2`, and the first five `HL_CAM4`, with `P1069`, `P1070` and `P1075` to `P1077` |
+| `warning_sound`, `warning_tone`, `warning_interval`, `motion_light`, `motion_light_time`, `ambient_light`, `ambient_brightness`, `bulb`, `bulb_brightness`, `bulb_temperature`, `bulb_color`, `speaker_volume`, `power_saving`, `chime_type`, `chime_length` | as on the state topic | Cloud, devicemgmt models only. The three `warning_` settings also `HL_BC` and `HL_CFL2`, and the first five `HL_CAM4`, with `P1069`, `P1070` and `P1075` to `P1077` |
 | `quick_reply` | `help` ("Can I help you?"), `coming` ("Be there shortly"), `package` ("Leave package at door"); `GW_DBD` also `recorded` ("You are currently being recorded") and `tone` | The doorbell says it. Cloud: `WYZEDB3`, `HL_DB2` and `ME_DB1`. `GW_DBD`, and `GW_BE1` from firmware 1.0.64: over the Gwell video session, so only while the stream runs. No state topic, and a retained message is ignored. Not tested |
 | `ring_chime` | integer 1 to 100, the volume | Cloud: the camera rings as a chime. `WYZE_CAKP2JFUS`, `HL_CAM4`, `HL_PAN3`, `HL_PAN4`, `HL_BCP`, `HL_CAM4B`, `ME_BTC`, `ME_DB1`, and each known `GW_` model but `GW_BE1`, `GW_DBD` and `GW_DUO`. No state topic, and a retained message is ignored. Not tested |
 
@@ -510,6 +512,7 @@ Confidence rating per command family:
 | SET `time_watermark`, `logo_watermark`, `record_sound` | K10072, K10076, K10332 | HW-verified: V3 4.36.17.43, V4 4.52.17.26 | 1=on, 2=off |
 | SET `motion_sensitivity`, `sound_detection`, `sound_sensitivity` | K10206, K10256 | HW-verified: V3 4.36.17.43, V4 4.52.17.26 | `[state, sensitivity]`; 0 keeps the sensitivity |
 | SET `spotlight_brightness`, `siren_light` (`HL_CFL2`, `HL_BC`) | K10790 | Not tested with this bridge. The level read with K10788 agrees with the Wyze app on `HL_BC` 21.1.7.1256 (IDisposable/go2rtc#5) | JSON body. The camera counts the brightness from 0 to 255; go2rtc converts it to percent. `HL_CAM4` also counts from 0 to 255, and the bridge reads and writes it through the cloud |
+| GET / SET `spotlight_brightness` (`WYZE_CAKP2JFUS` with the floodlight accessory) | K10720 / K10722 | Not tested | JSON body. 1 to 100 percent is 18 to 255 on the accessory. go2rtc reads the accessory type first, and writes to a floodlight only |
 | SET `siren` (on/off) | K10630 | HW-verified: V3 | See safety note below |
 | CMD `take_photo` | K10058 | HW-verified: V3 | |
 | SET `pan_cruise` (on/off) | K11016 | Spec-only | Pan-cam only |

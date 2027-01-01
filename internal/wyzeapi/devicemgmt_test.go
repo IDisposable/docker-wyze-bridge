@@ -191,6 +191,8 @@ func TestSetDeviceSettingForms(t *testing.T) {
 		{"warning_tone", "voice", `{"name":"motion-detection","properties":[{"prop":"motion-warning-sound","value":0}]}`},
 		{"warning_interval", "60", `{"name":"motion-detection","properties":[{"prop":"motion-warning-interval","value":2}]}`},
 		{"light_for", "90", `{"functions":[{"in":{"secs":90},"name":"turn-on-for"}],"name":"spotlight"}`},
+		{"chime_type", "mechanical", `{"name":"chime","properties":[{"prop":"chime-type","value":"mechanical"}]}`},
+		{"chime_length", "3", `{"name":"chime","properties":[{"prop":"ring-tone-length","value":3}]}`},
 		{"ring_chime", "30", `{"functions":[{"in":{"ringtone":"1","volume":30},"name":"ring"}],"name":"chime"}`},
 		{"quick_reply", "package", `{"functions":[{"in":{"voice_id":3},"name":"doorbell-quickreply"}],"name":"doorbell"}`},
 	} {
@@ -198,7 +200,7 @@ func TestSetDeviceSettingForms(t *testing.T) {
 		switch tt.name {
 		case "light_for":
 			model = "HL_PAN4"
-		case "quick_reply":
+		case "quick_reply", "chime_type", "chime_length":
 			model = "ME_DB1"
 		}
 		if err := c.SetDeviceSetting(CameraInfo{Model: model}, tt.name, tt.value); err != nil {
@@ -252,7 +254,11 @@ func TestModelSettings(t *testing.T) {
 		"night_trigger":        {"HL_BC2", "HL_BCP", "HL_CAM4B", "HL_PAN4", "ME_WCO3"},
 		"speaker_volume":       {"GW_WBDC", "HL_BC2", "ME_DB1"},
 		"motion_tracking":      {"HL_BCP", "HL_PAN4", "ME_WCO3"},
-		"spotlight_brightness": {"AN_RSCW", "GW_OG2", "HL_BC2", "HL_BCP", "HL_CAM4B", "HL_PAN4", "ME_BTC", "ME_WCO3"},
+		"spotlight_brightness": {"AN_RSCW", "GW_OG2", "HL_BC2", "HL_BCP", "HL_CAM4B", "HL_PAN4", "LD_CFP", "ME_BTC", "ME_WCO3"},
+		"siren_light":          {"GW_OG2", "HL_BC2", "HL_BCP", "HL_CAM4B", "HL_PAN4", "LD_CFP", "ME_BTC", "ME_WCO3"},
+		"power_saving":         {"AN_RSCW", "GW_DBD", "ME_BTC", "ME_DB1", "ME_WCO3"},
+		"chime_type":           {"ME_DB1"},
+		"chime_length":         {"ME_DB1"},
 		"pan_cruise":           {"HL_BCP", "HL_PAN4", "ME_WCO3"},
 		"pan_speed":            {"HL_BCP", "HL_PAN4", "ME_WCO3"},
 		"motion_light":         {"AN_RSCW", "GW_OG2", "HL_BCP", "HL_PAN4", "LD_CFP", "ME_BTC", "ME_WCO3"},

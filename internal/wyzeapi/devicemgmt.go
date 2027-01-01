@@ -54,13 +54,13 @@ func floodlight(iid int) capability { return capability{"floodlight", iid} }
 // deviceMgmtModels are the cameras on the devicemgmt service. An iid is
 // the model's own.
 var deviceMgmtModels = map[string]deviceMgmtSpec{
-	"LD_CFP":  {device: 1, camera: 2, light: floodlight(4), siren: 7, card: cardSpace, settings: newSettings(ledOn, rotation, warnings, settingSet{"siren_light": {group: "floodlight", prop: "flash-with-siren"}}, motionLight("floodlight", "motion-activate-light-switch", "light-on-duration"), ambientLight("ambient-light-switch", "ambient-light-brightness"))},
-	"AN_RSCW": {device: 1, camera: 2, light: spotlight(5), siren: 4, battery: 7, card: cardSpace, settings: baseSettings(ledMode, irLights, wdr, lightBrightness("spotlight"), lightFor, settingSet{"motion_light": {group: "spotlight", prop: "motion-activate-light-switch"}})},
+	"LD_CFP":  {device: 1, camera: 2, light: floodlight(4), siren: 7, card: cardSpace, settings: newSettings(ledOn, rotation, warnings, lightSettings("floodlight", "flash-with-siren"), motionLight("floodlight", "motion-activate-light-switch", "light-on-duration"), ambientLight("ambient-light-switch", "ambient-light-brightness"))},
+	"AN_RSCW": {device: 1, camera: 2, light: spotlight(5), siren: 4, battery: 7, card: cardSpace, settings: baseSettings(ledMode, irLights, wdr, powerSaving, lightBrightness("spotlight"), lightFor, settingSet{"motion_light": {group: "spotlight", prop: "motion-activate-light-switch"}})},
 	"ME_WCO3": {device: 13, camera: 3, light: spotlight(21), lightBool: true, siren: 18, battery: 2, card: cardSpace | cardStatus,
 		settings: newSettings(ledMode, irLights, nightTrigger, wdr, rotation, warnings, powerSaving, aiTrack, panScan, panSpeed("camera-position"), lightSettings("spotlight", "flash-at-siren"), lightFor, motionLight("spotlight", "motion-activate-light-switch", "lighting-time"), ambientLight("ambient-enabled", "ambient-brightness"), soundAlarm, soundSensitivity("sound-detection", "sensitivity"))},
-	"ME_DB1": {device: 3, noPower: true, camera: 1, siren: 9, battery: 4, card: cardSpace | cardStatus, settings: newSettings(ledMode, irLights, wdr, warnings, powerSaving, volume, quickReply, chime)},
+	"ME_DB1": {device: 3, noPower: true, camera: 1, siren: 9, battery: 4, card: cardSpace | cardStatus, settings: newSettings(ledMode, irLights, wdr, warnings, powerSaving, volume, quickReply, chime, houseChime)},
 	"ME_BTC": {device: 8, camera: 3, light: spotlight(12), lightBool: true, battery: 2, card: cardStatus,
-		settings: newSettings(ledMode, irLights, rotation, warnings, chime, lightSettings("spotlight", "flash-at-siren"), motionLight("spotlight", "motion-activate-light-switch", "lighting-time"))},
+		settings: newSettings(ledMode, irLights, rotation, warnings, powerSaving, chime, lightSettings("spotlight", "flash-at-siren"), motionLight("spotlight", "motion-activate-light-switch", "lighting-time"))},
 	"HL_PAN4": {device: 10, camera: 3, light: spotlight(15), lightBool: true, siren: 13, card: cardStatus,
 		settings: newSettings(ledOn, irLights, nightTrigger, rotation, warnings, chime, tracking, panScan, panSpeed("camera-position"), lightSettings("spotlight", "flash-at-siren"), lightFor, motionLight("spotlight", "motion-activate-light-switch", "lighting-time"), soundAlarm, soundSensitivity("sound-detection", "sensitivity"))},
 	// Only the live session switches the siren of these three.
@@ -81,7 +81,7 @@ var deviceMgmtModels = map[string]deviceMgmtSpec{
 	"GW_WC":    {device: 5, camera: 1, siren: 8, card: cardSpace, settings: chime},
 	"GW_PANOG": {device: 7, camera: 2, siren: 10, card: cardSpace, settings: mergeSettings(warnings, chime)},
 	"GW_DUO":   {device: 3, camera: 1, light: spotlight(8), lightBool: true, siren: 7, card: cardSpace, settings: warningSwitch},
-	"GW_DBD":   {device: 3, battery: 6, card: cardSpace, settings: warningSwitch},
+	"GW_DBD":   {device: 3, battery: 6, card: cardSpace, settings: mergeSettings(warningSwitch, powerSaving)},
 }
 
 // UsesDeviceMgmt says whether the camera's cloud settings are on the
