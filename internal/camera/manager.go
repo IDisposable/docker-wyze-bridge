@@ -346,7 +346,7 @@ func (m *Manager) ConnectAll(ctx context.Context) {
 //   - TUTK: wyze:// source — go2rtc dials the camera directly.
 //   - RTSP (RTSP_URL_<CAM>): the camera's own RTSP server. Commands go
 //     over <cam>_tutk.
-//   - WebRTC (AN_RDB1, HL_BC, LD_CFP, and promoted cameras):
+//   - WebRTC (AN_RDB1, AN_RSCW, HL_BC, LD_CFP, and promoted cameras):
 //     webrtc:http://loopback/internal/wyze/webrtc/<cam>#format=wyze —
 //     go2rtc's native handler fetches the Wyze KVS signaling URL from
 //     our shim and dials Wyze's mars-webcsrv itself.

@@ -46,6 +46,9 @@ type ModelSpec struct {
 	// HDProfile: the WebRTC profile go2rtc asks for at quality hd when
 	// WEBRTC_PROFILE is not set.
 	HDProfile string
+	// WebRTCWakeup: the cloud must wake the camera before it answers a
+	// WebRTC offer.
+	WebRTCWakeup bool
 	// NoWebRTC: Wyze has no WebRTC (KVS) route for the model, so
 	// failures of its own route do not promote it to WebRTC.
 	NoWebRTC bool
@@ -153,8 +156,9 @@ var modelRegistry = map[string]ModelSpec{
 	"GW_DUO":  {Name: "Cam Pan Duo", IsGwell: true, IsGwellP2P: true, IsPan: true, GwellLenses: 2, StackedLenses: 2, GwellReset: true},
 	"WVOD1":   {Name: "Outdoor", Battery: true},
 	"HL_WCO2": {Name: "Outdoor V2", Battery: true},
-	"AN_RSCW": {Name: "Battery Cam Pro", Battery: true},
 	"LD_CFP":  {Name: "Floodlight Pro", IsWebRTCStreamer: true},
+	// Not tested on a camera.
+	"AN_RSCW": {Name: "Battery Cam Pro", IsWebRTCStreamer: true, WebRTCWakeup: true, Battery: true},
 }
 
 // ModelSpecFor returns the registry entry for a model code. A code that

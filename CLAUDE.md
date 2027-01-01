@@ -11,7 +11,7 @@ Four streaming paths, picked per-camera:
 - **Gwell P2P** (each `GW_` code, also one that is not registered): the `gwell-proxy` sidecar handles the
   LAN-direct UDP P2P and serves each camera as MPEG-TS on loopback HTTP, which go2rtc pulls.
   The P2P session runs only while there is a viewer.
-- **WebRTC (KVS)** (`AN_RDB1`, `HL_BC`, `LD_CFP`; also the fallback when TUTK or Gwell keeps
+- **WebRTC (KVS)** (`AN_RDB1`, `HL_BC`, `LD_CFP`, not tested: `AN_RSCW`; also the fallback when TUTK or Gwell keeps
   failing): go2rtc's native `#format=wyze` source pulls the Wyze KVS signaling URL + ICE servers from our loopback shim
   at `/internal/wyze/webrtc/<cam>` and dials Wyze's `wyze-mars-webcsrv.wyzecam.com` itself.
   **No sidecar.**

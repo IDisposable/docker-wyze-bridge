@@ -214,7 +214,7 @@ type fakeKVSProvider struct {
 	err          error
 }
 
-func (f *fakeKVSProvider) GetCameraStream(_ context.Context, mac, model string) (string, []KVSIceServer, string, error) {
+func (f *fakeKVSProvider) GetCameraStream(_ context.Context, cam wyzeapi.CameraInfo) (string, []KVSIceServer, string, error) {
 	return f.signalingURL, f.ice, f.authToken, f.err
 }
 

@@ -1176,8 +1176,8 @@ type kvsAdapter struct {
 	api *wyzeapi.Client
 }
 
-func (a kvsAdapter) GetCameraStream(_ context.Context, mac, model string) (string, []webui.KVSIceServer, string, error) {
-	cfg, err := a.api.GetCameraKVSConfig(mac, model)
+func (a kvsAdapter) GetCameraStream(_ context.Context, cam wyzeapi.CameraInfo) (string, []webui.KVSIceServer, string, error) {
+	cfg, err := a.api.GetCameraKVSConfig(cam)
 	if err != nil {
 		return "", nil, "", err
 	}

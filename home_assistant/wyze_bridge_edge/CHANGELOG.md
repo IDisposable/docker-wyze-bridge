@@ -4,6 +4,12 @@
 
 Edge builds are numbered `5.14.4-edgeYYYYMMDDHHMM`.
 
+**New**
+
+- **Battery Cam Pro** (`AN_RSCW`) streams over WebRTC. The bridge wakes the
+	camera when a viewer connects, but not while it is turned off. Not tested on a
+	camera yet.
+
 **Fixes**
 
 - **Battery Video Doorbell** (`ME_DB1`) had a picture but no sound. The bridge

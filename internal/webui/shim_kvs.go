@@ -5,13 +5,14 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 )
 
 // KVSStreamProvider mints the Wyze WebRTC signaling URL + ICE servers
-// for a specific camera via /v4/camera/get_streams. Injected at startup
-// so this package stays independent of internal/wyzeapi.
+// for a specific camera via /v4/camera/get_streams. Injected at startup.
 type KVSStreamProvider interface {
-	GetCameraStream(ctx context.Context, mac, model string) (signalingURL string, iceServers []KVSIceServer, authToken string, err error)
+	GetCameraStream(ctx context.Context, cam wyzeapi.CameraInfo) (signalingURL string, iceServers []KVSIceServer, authToken string, err error)
 }
 
 // KVSIceServer matches the shape go2rtc's UnmarshalICEServers reads.
@@ -71,7 +72,7 @@ func (s *Server) handleShimKVSSignaling(w http.ResponseWriter, r *http.Request) 
 		s.log.Debug().Str("cam", streamID).Str("model", info.Model).Msg("WebRTC signaling for a camera the bridge does not stream over WebRTC")
 	}
 
-	signalingURL, iceServers, _, err := s.kvs.GetCameraStream(r.Context(), info.MAC, info.Model)
+	signalingURL, iceServers, _, err := s.kvs.GetCameraStream(r.Context(), info)
 	if err != nil {
 		s.log.Warn().Err(err).Str("cam", streamID).Msg("kvs get_streams failed")
 		shimError(w, http.StatusBadGateway, err.Error())

@@ -21,8 +21,17 @@ type KVSIceServer struct {
 // GetCameraKVSConfig calls GetCameraStream and parses the response
 // into a typed KVSStreamConfig. Callers (the webui KVS shim) get a
 // stable shape and don't have to navigate the nested-map structure.
-func (c *Client) GetCameraKVSConfig(mac, model string) (*KVSStreamConfig, error) {
-	resp, err := c.GetCameraStream(CameraInfo{MAC: mac, Model: model})
+//
+// A model with WebRTCWakeup is woken first. The command also turns the
+// camera on, so a camera that the user turned off does not get it.
+func (c *Client) GetCameraKVSConfig(cam CameraInfo) (*KVSStreamConfig, error) {
+	if ModelSpecFor(cam.Model).WebRTCWakeup && cam.Power != "off" {
+		if err := c.RunAction(cam, "power_on"); err != nil {
+			// The camera can be awake already.
+			c.log.Warn().Err(err).Str("cam", cam.Name).Msg("webrtc: camera wakeup failed")
+		}
+	}
+	resp, err := c.GetCameraStream(cam)
 	if err != nil {
 		return nil, err
 	}
@@ -31,7 +40,7 @@ func (c *Client) GetCameraKVSConfig(mac, model string) (*KVSStreamConfig, error)
 		return nil, fmt.Errorf("get_streams: missing data array in response")
 	}
 	if len(dataList) == 0 {
-		return nil, fmt.Errorf("get_streams: no stream returned for %s", mac)
+		return nil, fmt.Errorf("get_streams: no stream returned for %s", cam.MAC)
 	}
 	first, ok := dataList[0].(map[string]any)
 	if !ok {

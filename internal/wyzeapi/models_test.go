@@ -171,6 +171,7 @@ func TestCameraInfo_IsWebRTCStreamer(t *testing.T) {
 		{"battery doorbell is lake", "ME_DB1", "", false},
 		{"TUTK camera is not webrtc", "HL_CAM4", "10.0.0.5", false},
 		{"bulb cam is webrtc", "HL_BC", "10.0.0.8", true},
+		{"battery cam pro is webrtc", "AN_RSCW", "10.0.0.9", true},
 		{"pan v4 is lake", "HL_PAN4", "", false},
 	}
 	for _, tt := range tests {
