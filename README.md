@@ -95,8 +95,9 @@ configure the path, the bridge routes based on the model.
   (`GW_GC1_80482C8E1563`) or the bare 12-hex MAC (`80482C8E1563`).
 - **WebRTC (KVS)** — go2rtc's native `#format=wyze` handler dials
   Wyze's `wyze-mars-webcsrv.wyzecam.com` signaling server itself and
-  speaks AWS-KVS WebRTC. Used by the Doorbell Pro 2, the Bulb Cam, and
-  Floodlight Pro.
+  speaks AWS-KVS WebRTC. Used by the Doorbell Pro 2, the Bulb Cam, the
+  Floodlight Pro and the Battery Cam Pro. The bridge wakes the Battery
+  Cam Pro first, but not while it is turned off.
 - **Lake (Agora)**: the bridge does the Agora signaling, and go2rtc's
   `#format=lake` handler receives the video from the Agora gateway. Used
   by the Pan v4, the Bulb Cam Pan, the Solar Cam Pan and the Battery
@@ -106,28 +107,28 @@ configure the path, the bridge routes based on the model.
 | Camera | Wyze ID | Path | Status |
 | ------ | ------- | ---- | ------ |
 | Wyze Cam V1 (HD only) | `WYZEC1` | TUTK (no DTLS) | Confirmed ([#188](https://github.com/IDisposable/docker-wyze-bridge/issues/188)) |
-| Wyze Cam V2 | `WYZEC1-JZ` | TUTK | Should work |
+| Wyze Cam V2 | `WYZEC1-JZ` | TUTK | Confirmed on firmware 4.9.9.3006 ([#235](https://github.com/IDisposable/docker-wyze-bridge/issues/235)), and without DTLS on 4.28.4.49 ([#203](https://github.com/IDisposable/docker-wyze-bridge/issues/203)) |
 | Wyze Cam V3 | `WYZE_CAKP2JFUS` | TUTK | Confirmed |
-| Wyze Cam V3 Pro (2K) | `HL_CAM3P` | TUTK | Should work |
-| Wyze Cam V4 (2K) | `HL_CAM4` | TUTK / WebRTC | Confirmed on FW <4.52; newer FW blocks TUTK, bridge auto-fallbacks to WebRTC (see below) |
+| Wyze Cam V3 Pro (2K) | `HL_CAM3P` | TUTK | Confirmed on firmware 4.58.16.5654 ([#179](https://github.com/IDisposable/docker-wyze-bridge/issues/179)) |
+| Wyze Cam V4 (2K) | `HL_CAM4` | TUTK / WebRTC | Confirmed over TUTK on firmware 4.52.17.26, and over WebRTC. If TUTK does not connect, the bridge moves the camera to WebRTC ([see below](#v4-hl_cam4-on-new-firmware)) |
 | Wyze Cam Floodlight | `WYZE_CAKP2JFUS` | TUTK | Should work |
-| Wyze Cam Floodlight V2 (2K) | `HL_CFL2` | TUTK / WebRTC | Confirmed over WebRTC; TUTK finds the camera's port by a sweep (see [Floodlight V2](#floodlight-v2-hl_cfl2)) |
+| Wyze Cam Floodlight V2 (2K) | `HL_CFL2` | TUTK / WebRTC | Confirmed over TUTK on firmware 4.53.13.7771 ([#144](https://github.com/IDisposable/docker-wyze-bridge/issues/144)), and over WebRTC. TUTK finds the camera's port by a sweep (see [Floodlight V2](#floodlight-v2-hl_cfl2)) |
 | Wyze Bulb Cam | `HL_BC` | WebRTC | Confirmed on FW 21.1.7.1256, 2K at quality `hd` (see [Bulb Cam](#bulb-cam-hl_bc)) |
 | Wyze Cam Pan | `WYZECP1_JEF` | TUTK (no DTLS) | Confirmed, also with TUTK SDK 3.1.10 firmware ([#203](https://github.com/IDisposable/docker-wyze-bridge/issues/203)) |
 | Wyze Cam Pan V2 | `HL_PAN2` | TUTK / WebRTC | Confirmed over TUTK with pan and tilt, from another network ([#216](https://github.com/IDisposable/docker-wyze-bridge/issues/216)) |
-| Wyze Cam Pan V3 | `HL_PAN3` | TUTK | Mostly working |
+| Wyze Cam Pan V3 | `HL_PAN3` | TUTK | Confirmed on firmware 4.50.17.44, with pan and tilt ([#223](https://github.com/IDisposable/docker-wyze-bridge/issues/223)) |
 | Wyze Cam Pan Pro (2K) | `HL_PANP` | TUTK | Should work |
 | Wyze Cam Pan v4 | `HL_PAN4` | Lake (Agora) | Confirmed, 4K HEVC ([#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161), see [Lake cameras](#lake-cameras-hl_pan4-hl_bcp-me_wco3)) |
 | Wyze Bulb Cam Pan | `HL_BCP` | Lake (Agora) | Confirmed, 2K HEVC ([#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161)) |
 | Wyze Solar Cam Pan | `ME_WCO3` | Lake (Agora) | Confirmed ([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)) |
 | Wyze Cam Pan Duo | `GW_DUO` | Gwell P2P / WebRTC | Confirmed ([#177](https://github.com/IDisposable/docker-wyze-bridge/issues/177)): both lenses in one 2304x2592 picture, and a [stream for each lens](#cameras-with-two-lenses). `MODEL_OVERRIDES=GW_DUO:is_webrtc=true` selects WebRTC. Pan and tilt over Gwell confirmed on firmware 1.0.0.167 ([#222](https://github.com/IDisposable/docker-wyze-bridge/issues/222)) |
 | Wyze Cam Pan Lite | `GW_PANOG` | Gwell P2P | Confirmed on firmware 2.1.0.99 ([#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184)), with pan and tilt, home and waypoints |
-| Wyze Cam Outdoor | `WVOD1` | TUTK via base station | Should work |
+| Wyze Cam Outdoor | `WVOD1` | TUTK via base station (`WVODB1`) | Should work |
 | Wyze Cam Outdoor V2 | `HL_WCO2` | TUTK | Should work |
 | Wyze Cam Doorbell V1 | `WYZEDB3` | TUTK | Confirmed, 1728x1296 at quality `hd` ([#101](https://github.com/IDisposable/docker-wyze-bridge/issues/101)) |
 | Wyze Cam Doorbell V2 (2K) | `HL_DB2` | TUTK | Confirmed |
 | Wyze Video Doorbell Pro | `GW_BE1` | Gwell P2P / WebRTC | Confirmed on firmware 1.0.77, on wires with its chime. `MODEL_OVERRIDES=GW_BE1:is_webrtc=true` selects WebRTC, see [Doorbell Pro](#doorbell-pro-gw_be1) |
-| Wyze Video Doorbell Pro 2 | `AN_RDB1` | WebRTC | Expected |
+| Wyze Video Doorbell Pro 2 | `AN_RDB1` | WebRTC | Should work |
 | Wyze Video Doorbell Duo | `GW_DBD` | Gwell P2P | Confirmed on firmware 1.0.24.21 ([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170)): both lenses in one 1600x2280 picture, and a [stream for each lens](#cameras-with-two-lenses). WebRTC connects but gives no video |
 | Wyze Battery Video Doorbell | `ME_DB1` | Lake (Agora) | Confirmed on firmware 1.0.0.1689 ([#80](https://github.com/IDisposable/docker-wyze-bridge/issues/80)) and 1.0.1.2388 ([#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162)), H.264 with sound |
 | Wyze Battery Cam Solar | `ME_BTC` | Lake (Agora) | Not tested yet |
@@ -137,23 +138,24 @@ configure the path, the bridge routes based on the model.
 | Wyze Cam OG Telephoto 3X | `GW_GC2` | Gwell P2P | Not tested yet |
 | Wyze Cam OG v2 | `GW_OG2` | Gwell P2P | Streams on a beta unit ([#80](https://github.com/IDisposable/docker-wyze-bridge/issues/80)) |
 | Wyze Cam OG Light, Window Bird Cam | `GW_GC1B`, `GW_WBDC` | Gwell P2P | Not tested yet |
-| Wyze Window Cam | `GW_WC` | Gwell P2P | LAN-direct |
-| Wyze Battery Cam Pro | `AN_RSCW` | — | Not supported |
+| Wyze Window Cam | `GW_WC` | Gwell P2P | Confirmed on firmware 1.3.0.63 ([#190](https://github.com/IDisposable/docker-wyze-bridge/issues/190)) |
+| Wyze Battery Cam Pro | `AN_RSCW` | WebRTC | Not tested yet |
 | Wyze Cam Floodlight Pro (2K) | `LD_CFP` | WebRTC | Confirmed |
 
-"Expected" means the code path is plumbed and equivalent hardware is
-known to work, but we don't own a unit to confirm end-to-end. Bug
-reports welcome.
+"Confirmed" means that we or a user saw video from this model. "Should
+work" means that a similar camera works on the same path. "Not tested
+yet" means that the path is built from what is known about the model.
+Reports are welcome.
 
 ### V4 (`HL_CAM4`) on new firmware
 
-Wyze pushed a firmware update in early 2025 that disabled the TUTK
-protocol on newer V4 units — cameras that used to work stop
-connecting with `IOTC_ER_TIMEOUT` even though the Wyze app still
-plays them. The stream is still available via Wyze's WebRTC backend
-(same one the Bulb Cam uses).
+Some V4 cameras with firmware 4.52 or newer do not connect over TUTK
+(`IOTC_ER_TIMEOUT`, or `discovery timeout` in the go2rtc log), but they
+still play in the Wyze app. Others, also on 4.52.17.26, stream over TUTK.
+Make sure first that the bridge uses `network_mode: host`. The stream is
+also available via Wyze's WebRTC backend (the one the Bulb Cam uses).
 
-**4.5+ recovers these cameras automatically.** After
+**The bridge recovers these cameras automatically.** After
 `TUTK_FALLBACK_THRESHOLD` (default `5`) consecutive TUTK failures the
 bridge promotes the camera to the WebRTC path for the rest of the
 process lifetime. No config change needed. Watch `/metrics` for the
@@ -1532,7 +1534,8 @@ Upstream is TUTK-only. We stream these cameras over Gwell P2P, which
 upstream does not have.
 
 **What about Battery Cam Pro?**
-Not yet. Uses a different protocol than any of the three we handle.
+The bridge streams it over WebRTC. This is not tested on a camera yet, so
+please report how it works. The camera must be turned on.
 
 ## Architecture
 

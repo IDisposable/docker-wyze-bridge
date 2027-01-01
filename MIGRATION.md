@@ -247,20 +247,21 @@ The Python bridge does not support them. Each camera with a `GW_` ID (OG,
 OG 3X, Window Cam, Pan Duo, Doorbell Pro, Doorbell Duo) streams over the
 gwell-proxy sidecar, LAN-direct.
 
-### Not Supported
+### New: WebRTC Cameras
 
-Battery Cam Pro (`AN_RSCW`). Floodlight Pro (`LD_CFP`) streams over
+Floodlight Pro (`LD_CFP`), Bulb Cam (`HL_BC`), Doorbell Pro 2 (`AN_RDB1`)
+and Battery Cam Pro (`AN_RSCW`, not tested on a camera yet) stream over
 WebRTC.
 
 ## Known Issues
 
 ### V4 (`HL_CAM4`) TUTK timeout on newer firmware
 
-Wyze's early-2025 firmware update disabled TUTK on newer `HL_CAM4`
-units — cameras that previously worked stop connecting with
-`IOTC_ER_TIMEOUT` even while the Wyze app plays them fine.
+Some `HL_CAM4` cameras with firmware 4.52 or newer do not connect over
+TUTK (`IOTC_ER_TIMEOUT`), but they still play in the Wyze app. Others,
+also on 4.52.17.26, stream over TUTK.
 
-**4.5+ handles this automatically.** After
+**The bridge handles this automatically.** After
 `TUTK_FALLBACK_THRESHOLD` consecutive TUTK failures (default `5`)
 the bridge auto-promotes the camera to the WebRTC path (Wyze's
 mars-webcsrv backend). No config
@@ -279,9 +280,8 @@ If you want to pin a specific camera to WebRTC without waiting for
 the streak to hit the threshold, use
 `MODEL_OVERRIDES=HL_CAM4:is_webrtc=true` (HA: **Camera Model
 Registry → Model Overrides** → `model=HL_CAM4, is_webrtc=true`) —
-manual overrides win over the auto-promotion. Cameras on pre-4.52
-firmware that still speak TUTK never trip the streak and stay on
-the faster LAN-local path.
+manual overrides win over the auto-promotion. A camera that streams over
+TUTK stays on the LAN.
 
 Tracked in [#117](https://github.com/IDisposable/docker-wyze-bridge/issues/117),
 [#92](https://github.com/IDisposable/docker-wyze-bridge/issues/92),

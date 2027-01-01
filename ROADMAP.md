@@ -11,11 +11,12 @@ Each `GW_` model streams through gwell-proxy. `GW_BE1`, `GW_DUO`
 ([#177](https://github.com/IDisposable/docker-wyze-bridge/issues/177)),
 `GW_DBD` ([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170)),
 `GW_PANOG` ([#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184)),
-`GW_OG2` ([#80](https://github.com/IDisposable/docker-wyze-bridge/issues/80))
+`GW_OG2` ([#80](https://github.com/IDisposable/docker-wyze-bridge/issues/80)),
+`GW_WC` ([#190](https://github.com/IDisposable/docker-wyze-bridge/issues/190))
 and `GW_GC1` work on hardware. The sound works on `GW_GC1`, `GW_BE1`, `GW_DBD`
 and `GW_DUO`. Left to do:
 
-- A hardware test of `GW_GC2`, `GW_WC`, `GW_GC1B` and `GW_WBDC`.
+- A hardware test of `GW_GC2`, `GW_GC1B` and `GW_WBDC`.
 - A test of a `GW_BE1` that runs only on its battery, and of one with no chime.
 - A test of the sound on the other models.
 
@@ -31,6 +32,15 @@ protocol is in [DOCS/LAKE_RESEARCH.md](DOCS/LAKE_RESEARCH.md). Left to do:
 - A hardware test of `ME_BTC`, `HL_CAM4B` and `HL_BC2`.
 - A test of the sound of `HL_PAN4` by ear: its track has packets.
 - A test of home on `HL_PAN4` and `HL_BCP`.
+
+## WebRTC (KVS) cameras
+
+`LD_CFP` and `HL_BC` stream on hardware. Left to do:
+
+- A hardware test of `AN_RSCW`, which the bridge wakes before the stream. The
+  reporter of [#140](https://github.com/IDisposable/docker-wyze-bridge/issues/140)
+  has one.
+- A hardware test of `AN_RDB1`.
 
 ## Full-size H.264 substream
 

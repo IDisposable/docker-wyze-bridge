@@ -89,7 +89,8 @@ higher ones.
 ### Codec
 
 The camera sends only H.265 on `HL_PAN4` (ClaudeWyze4Sln) and `HL_BCP`
-(wyze-bridge-unifi), so H.264 needs a transcode. Not known for `ME_WCO3`.
+(wyze-bridge-unifi), so H.264 needs a transcode. `ME_WCO3` sends H.265 and
+PCMU on firmware 2.0.1.2388 (#141).
 
 ### Sealed data stream
 
@@ -146,8 +147,6 @@ in the same units.
 
 ## Open questions
 
-- Which audio codec does `ME_WCO3` send? The bridge offers Opus, G.711 and
-  G.722. `HL_PAN4` and `HL_BCP` use PCMU.
 - Do the audio packets of `HL_PAN4` have sound? The track is there (#161),
   but nobody listened to it.
 - Does a mains-powered `ME_WCO3` need the wakeup call?
