@@ -602,7 +602,8 @@ the run. `active_since` is the start of the camera's session loop and is absent 
 The bridge kills the proxy, and the normal restart follows, when no line comes for 1 min, or when every active camera
 that sent data in this run has had none for 5 min (timed from its session start when that is later).
 Idle cameras do not count, and one live camera keeps the proxy running: gwell-proxy reconnects each camera on its own
-(deadman and stall timeouts). When no active camera sent data since the start, the cameras are offline and a new proxy
+(deadman and stall timeouts). The deadman counts pictures alone, so a camera that goes on with the sound also gets a
+new session. When no active camera sent data since the start, the cameras are offline and a new proxy
 cannot help, so the bridge does not kill it.
 
 #### 5.2.2 Config Generation

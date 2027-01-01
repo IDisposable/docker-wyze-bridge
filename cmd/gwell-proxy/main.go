@@ -96,17 +96,15 @@ func (tc *tokenCache) isValid() bool {
 	return elapsed < ttl
 }
 
-// writeTracker sits in front of a session's sink. It records the last
-// write for the deadman switch, can tee every byte to a file for
-// offline analysis (--dump-h264 <dir>), and counts bytes for the
-// session-end summary and the status stream.
+// writeTracker sits in front of a session's sink. It can tee every byte
+// to a file for offline analysis (--dump-h264 <dir>), and counts bytes
+// for the session-end summary and the status stream.
 type writeTracker struct {
-	inner     io.Writer      // the session's media reader
-	dump      io.WriteCloser // nil when --dump-h264 isn't set
-	lastWrite atomic.Int64   // unix nano
-	bytesIn   atomic.Uint64  // raw bytes received from the P2P pipeline
-	bytesOut  atomic.Uint64  // bytes the sink accepted
-	stats     *camStats      // the camera's counters for the status stream
+	inner    io.Writer      // the session's media reader
+	dump     io.WriteCloser // nil when --dump-h264 isn't set
+	bytesIn  atomic.Uint64  // raw bytes received from the P2P pipeline
+	bytesOut atomic.Uint64  // bytes the sink accepted
+	stats    *camStats      // the camera's counters for the status stream
 }
 
 func (w *writeTracker) Write(p []byte) (int, error) {
@@ -119,21 +117,12 @@ func (w *writeTracker) Write(p []byte) (int, error) {
 
 	n, err := w.inner.Write(p)
 	if n > 0 {
-		w.lastWrite.Store(time.Now().UnixNano())
 		w.bytesOut.Add(uint64(n))
 		if w.stats != nil {
 			w.stats.add(n)
 		}
 	}
 	return n, err
-}
-
-func (w *writeTracker) lastWriteTime() time.Time {
-	ns := w.lastWrite.Load()
-	if ns == 0 {
-		return time.Time{}
-	}
-	return time.Unix(0, ns)
 }
 
 // Close releases the dump file if one was open. Safe to call repeatedly.
@@ -170,7 +159,7 @@ func main() {
 	linger := flag.Duration("linger", 45*time.Second, "keep a camera's P2P session this long after its last reader leaves")
 	readerTimeout := flag.Duration("reader-timeout", time.Minute, "end a reader that got no video for this long, so go2rtc sees the failure")
 	flag.StringVar(&opts.dumpDir, "dump-h264", "", "if set, write the media stream of each session (video, sound and packet headers, see media.go) to <dir>/<cam>-<unix-ms>.h264 for offline analysis")
-	flag.DurationVar(&opts.deadmanTimeout, "deadman-timeout", 30*time.Second, "max no-data interval before forcing reconnect")
+	flag.DurationVar(&opts.deadmanTimeout, "deadman-timeout", 30*time.Second, "max interval without video before forcing reconnect, also when sound arrives")
 	flag.DurationVar(&opts.stallTimeout, "stall-timeout", 0, "end a session when no media arrives for this long after streaming starts (0 = rely on -deadman-timeout only); a stalled relay never recovers, so a few seconds gives a fast reconnect")
 	flag.DurationVar(&opts.reconnectDelay, "reconnect-delay", reconnectDelay, "wait between a session end and the next attempt (doubles on consecutive failed handshakes, max 1m)")
 	statusFD := flag.Int("status-fd", 0, "if set, write a JSON status line with per-camera data counters to this inherited fd every 10s")
@@ -514,15 +503,9 @@ func streamCamera(client *wyzeShimClient, cameraID string, sink io.Writer, stop 
 			return false, nil
 
 		case <-ticker.C:
-			// A session that never sent a frame is timed from its start,
-			// not from the wait for connectMu.
-			last := tracker.lastWriteTime()
-			if last.Before(started) {
-				last = started
-			}
-			if time.Since(last) > opts.deadmanTimeout {
+			if tracker.stats.withoutVideo(started, time.Now()) > opts.deadmanTimeout {
 				sess.Close()
-				return false, fmt.Errorf("deadman timeout: no stream data for %s", opts.deadmanTimeout)
+				return false, fmt.Errorf("deadman timeout: no video for %s", opts.deadmanTimeout)
 			}
 		}
 	}

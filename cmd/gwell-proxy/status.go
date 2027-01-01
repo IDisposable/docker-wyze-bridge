@@ -19,6 +19,7 @@ const statusEvery = 10 * time.Second
 // camStats counts one camera's data over all its sessions in this run.
 type camStats struct {
 	lastData    atomic.Int64 // unix nano, 0 = no data yet
+	lastVideo   atomic.Int64 // unix nano of the last picture, 0 = none yet
 	bytes       atomic.Uint64
 	activeSince atomic.Int64 // unix nano of the session loop start, 0 = no loop
 
@@ -38,6 +39,17 @@ func (s *camStats) noteSession(err error, cutWait bool, bytesIn uint64) {
 func (s *camStats) add(n int) {
 	s.bytes.Add(uint64(n))
 	s.lastData.Store(time.Now().UnixNano())
+}
+
+// withoutVideo is how long a session that started at started has no video. A
+// camera can go on with the sound alone. A session with no picture yet counts
+// from its start, and not from the wait for connectMu.
+func (s *camStats) withoutVideo(started, now time.Time) time.Duration {
+	last := time.Unix(0, s.lastVideo.Load())
+	if last.Before(started) {
+		last = started
+	}
+	return now.Sub(last)
 }
 
 // setActive marks the session loop as running since t, or as stopped

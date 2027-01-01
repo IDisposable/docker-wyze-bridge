@@ -55,7 +55,9 @@ Edge builds are numbered `5.15.0-edgeYYYYMMDDHHMM`.
 - The smoke alarm and the CO alarm have their own names in the alerts.
 - **Frozen picture with sound**: when a viewer waits for video for 20 seconds and
 	only the sound goes on, go2rtc connects to the camera again. The viewers stay
-	connected. This is for TUTK and RTSP cameras without a battery.
+	connected. This is for TUTK and RTSP cameras without a battery. The Gwell proxy
+	does the same after the **Gwell Stall Timeout** (30 seconds), for all Gwell
+	cameras. Before, the sound kept the old session open.
 - The bridge gives go2rtc and the Gwell proxy 3 seconds to close their camera
 	sessions when it stops.
 - The camera page shows why a reconnect failed, not only why the first connection

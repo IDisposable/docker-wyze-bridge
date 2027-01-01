@@ -389,6 +389,9 @@ func (s *Session) certify() error {
 	for attempt := 0; attempt < 3; attempt++ {
 		s.conn.SetReadDeadline(time.Now().Add(5 * time.Second))
 		n, err := s.conn.Read(buf)
+		if err == nil && n < FrameHeaderSize {
+			continue
+		}
 		if err != nil {
 			if attempt == 0 {
 				// Retry without outer mode-1 encryption
@@ -1497,7 +1500,7 @@ func (s *Session) streamLoop() error {
 					modeFlags := binary.LittleEndian.Uint32(decrypted[24:28])
 					if modeFlags&1 == 0 {
 						ptPayloadLen := binary.LittleEndian.Uint16(decrypted[48:50])
-						if int(52+ptPayloadLen) <= n && ptPayloadLen > 0 {
+						if 52+int(ptPayloadLen) <= n && ptPayloadLen > 0 {
 							ptPayload := decrypted[52 : 52+ptPayloadLen]
 							if ptPayload[0] == 0xC0 && ptPayloadLen >= 6 {
 								var extractedKey []byte
@@ -1885,7 +1888,7 @@ func (s *Session) streamLoop() error {
 					modeFlags := binary.LittleEndian.Uint32(decrypted[24:28])
 					if modeFlags&1 == 0 {
 						ptPayloadLen := binary.LittleEndian.Uint16(decrypted[48:50])
-						if int(52+ptPayloadLen) <= n && ptPayloadLen > 0 {
+						if 52+int(ptPayloadLen) <= n && ptPayloadLen > 0 {
 							ptPayload := decrypted[52 : 52+ptPayloadLen]
 							if ptPayload[0] == 0xC0 && ptPayloadLen >= 6 {
 								copy(buf[:ptPayloadLen], ptPayload)

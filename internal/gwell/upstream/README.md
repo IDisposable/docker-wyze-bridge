@@ -130,6 +130,9 @@ the package references nothing across module paths.
     OG). `calling` keeps it in `lanProbeAddr`, and `probeAndWait` sends a
     probe there. The session uses the address only when the camera answers.
     When rebasing, re-apply `mtpLanAddr` and the two uses of the field.
+13. **`gwell/session.go`: short packets.** `certify` ignores a reply that is
+    shorter than a frame header, and the length check of a passthrough packet
+    does not overflow 16 bits. Each one was a panic that ended the session.
 
 ## Updating
 

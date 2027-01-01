@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 )
 
 func resetStats() {
@@ -81,4 +82,36 @@ func TestRunStatusStopsOnWriteError(t *testing.T) {
 	if w.n != 1 {
 		t.Errorf("writes = %d, want 1", w.n)
 	}
+}
+
+// Sound alone does not keep a session.
+func TestWithoutVideo(t *testing.T) {
+	resetStats()
+	t.Cleanup(resetStats)
+	now := time.Unix(1000, 0)
+	h := newHub("QUIET", nil, time.Second)
+	h.now = func() time.Time { return now }
+	w := newSessionWriter(h.id, newMediaClock(h.now), h.publish)
+	started := now
+	check := func(what string, want time.Duration) {
+		t.Helper()
+		if got := h.stats.withoutVideo(started, now); got != want {
+			t.Errorf("%s: %s without video, want %s", what, got, want)
+		}
+	}
+	_, _ = w.Write(infoPacket(mediaAudioAAC))
+	now = now.Add(10 * time.Second)
+	_, _ = w.Write(mediaPacket(0, nil, 1, adtsFrame(100)))
+	check("no picture yet", 10*time.Second)
+
+	_, _ = w.Write(mediaPacket(1, annexB(tSPS, tPPS, tIDR), 1, adtsFrame(100)))
+	check("picture", 0)
+
+	now = now.Add(31 * time.Second)
+	_, _ = w.Write(mediaPacket(0, nil, 2, adtsFrame(100)))
+	check("sound alone", 31*time.Second)
+
+	now = now.Add(time.Minute)
+	started = now.Add(-5 * time.Second)
+	check("next session", 5*time.Second)
 }
