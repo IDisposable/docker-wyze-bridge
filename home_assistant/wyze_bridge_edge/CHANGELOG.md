@@ -73,6 +73,12 @@ Edge builds are numbered `5.15.0-edgeYYYYMMDDHHMM`.
 	One of them gives a Gwell access token of the Wyze account. The bridge now
 	refuses these requests, and the token needs a key that changes at each start.
 	Block `/internal/` in your proxy too.
+- **Slow starts and stops on weak Wi-Fi** (V3, V4 and Bulb Cam): when a part of
+	the video never arrived, the bridge closed the connection and started again,
+	sometimes many times. It now continues with the next picture.
+- **The dashboard and the camera page** waited 20 seconds or more after a failed
+	start before they tried again, and **Restart Stream** was faster. The first new
+	try now comes after about 3 seconds.
 - **MQTT** kept the state `online` after some stops of the bridge.
 - **go2rtc** has 17 more fixes from the go2rtc project and its contributors. The
 	ones that you can notice: the time of a recording or stream goes on correctly
