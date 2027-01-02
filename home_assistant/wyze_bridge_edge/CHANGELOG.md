@@ -35,7 +35,7 @@ Edge builds are numbered `5.15.0-edgeYYYYMMDDHHMM`.
 	when a stream starts, so the value can be old. A camera that reports no card
 	data gets no new sensor. Tested on a V3 and a V4.
 - **Spotlight brightness** on the Floodlight Pro, and on a V3 with the Floodlight
-	accessory. Not tested on a camera yet.
+	accessory. Tested on the V3, not on a Floodlight Pro yet.
 - **House chime** on the Battery Video Doorbell: none, digital or mechanical, and
 	how long a digital one sounds. Not tested on a camera yet.
 - **Power saving** on the Battery Cam Pro, Battery Cam Solar and Video Doorbell

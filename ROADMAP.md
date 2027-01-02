@@ -80,7 +80,7 @@ to do:
 
 ## Light brightness
 
-- A test on `LD_CFP`, and on a V3 with the floodlight accessory.
+- A test on `LD_CFP`. It works on a V3 with the floodlight accessory.
 
 ## Later
 
