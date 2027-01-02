@@ -265,12 +265,24 @@ request. A session takes no new request after 60 s or once a video
 handshake starts. A request that gets no ACK runs once more on a new
 session.
 
-**Handshake spacing.** A session that opens within about 20 s of the
-account's previous handshake gets no device list. Each handshake, for
-video or control, waits until 23 s after the latest one, and runs under
-`connectMu`. With several Gwell cameras, each one after the first thus
-starts 23 s later. A control handshake also waits until 12 s after the
-latest control session closed.
+**Handshake spacing.** The P2P server keeps one session for the account.
+For about 20 s after a handshake, it answers a second one only with the
+messages of the first, which it repeats because nobody acknowledges them.
+Each handshake, for video or control, waits until 23 s after the latest
+one, and runs under `connectMu`. A control handshake also waits until 12 s
+after the latest control session closed.
+
+**Shared login.** A video session in those 23 s does not wait: it uses the
+login of the latest video handshake (`gwell.Login`: key, session ID, device
+list and message counter) and only calls its camera, over a socket of its own.
+It sends a heartbeat first, because the server does not answer an address that
+it does not know.
+The server sends its answers to the newest caller, so one camera connects at a
+time, and the next one starts 0.5 s after the stream of the one before. An
+answer with the link ID of another camera is ignored. With no answer from the
+server in 1.5 s or from the camera in 6 s (`ErrLoginRefused`), the session
+starts again with a handshake.
+A control handshake gives no login for video.
 The search for the P2P server (`refreshDiscovery`) is a handshake too, and
 its spacing is counted from its end. It runs only when
 `gwell/token_cache.json` has no server address, or one older than 7 days.

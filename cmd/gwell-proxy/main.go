@@ -47,6 +47,7 @@ import (
 const (
 	tokenRefreshInterval = 1 * time.Hour
 	cameraStagger        = 15 * time.Second
+	connectRest          = 500 * time.Millisecond
 	reconnectDelay       = 10 * time.Second
 	maxReconnectDelay    = 1 * time.Minute
 )
@@ -363,6 +364,11 @@ func runCamera(client *wyzeShimClient, cameraID string, newSink func() io.Writer
 			return
 		default:
 		}
+		if errors.Is(err, gwell.ErrLoginRefused) {
+			log.Printf("[%s] %v, doing a handshake", cameraID, err)
+			handshakes.loggedIn(nil)
+			continue
+		}
 		// A session that streamed and then stalled reconnects after the
 		// base delay: the relay path is gone, a new session is the only
 		// fix. Failed handshakes back off (x2, max 1m) so we do not hammer
@@ -440,10 +446,12 @@ func streamCamera(client *wyzeShimClient, cameraID string, sink io.Writer, stop 
 	}
 
 	// === SERIALIZED SECTION ===
-	// Only one camera does the P2P handshake at a time, handshakeGap
-	// after the previous one, so sessions on the P2P server do not
-	// interfere. Release the lock as soon as this camera streams or its
-	// session ends, or after cameraStagger at the latest.
+	// Only one camera connects at a time, because the P2P server sends
+	// the answers for all cameras of the account to the newest caller. It
+	// uses the login of the previous camera, or does a handshake
+	// handshakeGap after the previous one. Release the lock as soon as
+	// this camera streams or its session ends, or after cameraStagger at
+	// the latest.
 	var unlockOnce sync.Once
 	unlock := func() {
 		unlockOnce.Do(func() {
@@ -452,12 +460,12 @@ func streamCamera(client *wyzeShimClient, cameraID string, sink io.Writer, stop 
 		})
 	}
 	log.Printf("[%s] Waiting for connect lock...", cameraID)
-	if !lockHandshake(cameraID, handshakes.videoReadyAt, stop) {
+	login, ok := lockVideo(cameraID, stop)
+	if !ok {
 		return false, nil
 	}
 	defer unlock()
 	log.Printf("[%s] Acquired connect lock, starting P2P session", cameraID)
-	handshakes.started(time.Now())
 	controlBrk.videoStarting()
 
 	token, serverAddr, devices := getSharedState()
@@ -471,13 +479,15 @@ func streamCamera(client *wyzeShimClient, cameraID string, sink io.Writer, stop 
 		MediaWriter:  tracker,
 		Devices:      devices,
 		StallTimeout: opts.stallTimeout,
+		Login:        login,
+		OnLogin:      handshakes.loggedIn,
 
 		FullDetectWait: tracker.stats.fullDetectWait.Load(),
 		OnStreaming: func() {
 			streamedFlag.Store(true)
 			livePTZ.attach(cameraID, sess)
-			// Give the P2P server a moment before the next handshake.
-			time.AfterFunc(2*time.Second, unlock)
+			// The next camera must not call before this one has its answers.
+			time.AfterFunc(connectRest, unlock)
 		},
 	})
 	defer func() {

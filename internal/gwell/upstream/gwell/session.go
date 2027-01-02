@@ -130,6 +130,13 @@ type SessionConfig struct {
 	// detect probe, also when the answer comes sooner.
 	FullDetectWait bool
 
+	// Login, when set, is used in place of a handshake of its own. When the
+	// server does not take it, Run returns ErrLoginRefused.
+	Login *Login
+
+	// OnLogin, when set, gets the login of a handshake that worked.
+	OnLogin func(*Login)
+
 	// OnStreaming, when set, is called once when the session enters
 	// the streaming state (handshake done). Callers use it to release
 	// the shared handshake lock early.
@@ -139,6 +146,21 @@ type SessionConfig struct {
 // ErrNoDeviceList means the server did not send the account's device
 // list. It does so when a session opens soon after another one.
 var ErrNoDeviceList = errors.New("no devices from InitInfoResp")
+
+// ErrLoginRefused means that the server or the camera did not answer over
+// SessionConfig.Login.
+var ErrLoginRefused = errors.New("no answer over the shared login")
+
+// Login is the account's session at the P2P server. The server keeps one for
+// each account for about 20 s after a handshake: to a second handshake in that
+// time it sends only the messages of the first one. A Login lets the sessions
+// of more cameras use it.
+type Login struct {
+	cert      *CertifyResult
+	routingID uint64
+	devices   []DeviceInfo
+	sqnum     *atomic.Uint32
+}
 
 // ErrStreamStalled is returned by Run when the stream loop sees no media
 // for SessionConfig.StallTimeout, or when its only transport (the TCP
@@ -159,7 +181,7 @@ type Session struct {
 	// Session state (from CertifyResp)
 	certResult       *CertifyResult
 	routingSessionID uint64
-	sqnum            atomic.Uint32 // the next one
+	sqnum            *atomic.Uint32 // the next one; shared by the sessions of a Login
 
 	// Device info
 	devices   []DeviceInfo
@@ -222,9 +244,13 @@ func NewSession(cfg SessionConfig) *Session {
 		pwdKey: NewPasswordKey(),
 		prefix: fmt.Sprintf("[%s]", name),
 
+		sqnum:    new(atomic.Uint32),
 		userData: make(chan []byte, userDataBacklog),
 	}
 	s.sqnum.Store(1)
+	if l := cfg.Login; l != nil {
+		s.certResult, s.routingSessionID, s.devices, s.sqnum = l.cert, l.routingID, l.devices, l.sqnum
+	}
 	return s
 }
 
@@ -325,6 +351,50 @@ func (s *Session) Run(deviceID string) error {
 		return fmt.Errorf("connect: %w", err)
 	}
 
+	if s.cfg.Login != nil {
+		log.Printf("%s using the login of another camera", s.prefix)
+		if err := s.selectDevice(); err != nil {
+			return fmt.Errorf("%w: %w", ErrLoginRefused, err)
+		}
+		if !s.join() {
+			return ErrLoginRefused
+		}
+		s.networkDetect()
+	} else if err := s.login(); err != nil {
+		return err
+	}
+
+	// Phase 6: CALLING
+	if err := s.calling(); err != nil {
+		return fmt.Errorf("calling: %w", err)
+	}
+
+	// Phase 7: MTP transport + KCP stream
+	return s.streamLoop()
+}
+
+// joinWait is the wait for an answer to each heartbeat of join.
+const joinWait = 500 * time.Millisecond
+
+// join tells the server the address of this session's socket with a
+// heartbeat, and says whether it answered. A call from an address that the
+// server does not know gets no answer.
+func (s *Session) join() bool {
+	buf := make([]byte, 8192)
+	for range 3 {
+		hb := BuildHeartbeat(s.cfg.Token, s.routingSessionID, s.nextSqnum(), s.certResult.SessionKey, s.pwdKey)
+		s.conn.SetWriteDeadline(time.Now().Add(joinWait))
+		s.conn.Write(hb)
+		s.conn.SetReadDeadline(time.Now().Add(joinWait))
+		if _, err := s.conn.Read(buf); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// login does the handshake of the account and subscribes.
+func (s *Session) login() error {
 	// Phase 2: CertifyReq → CertifyResp
 	if err := s.certify(); err != nil {
 		return fmt.Errorf("certify: %w", err)
@@ -340,20 +410,16 @@ func (s *Session) Run(deviceID string) error {
 	if err := s.initInfo(); err != nil {
 		return fmt.Errorf("initInfo: %w", err)
 	}
+	if s.cfg.OnLogin != nil && s.routingSessionID != 0 {
+		s.cfg.OnLogin(&Login{cert: s.certResult, routingID: s.routingSessionID, devices: s.devices, sqnum: s.sqnum})
+	}
 
 	// Phase 4: Network detect probe
 	s.networkDetect()
 
 	// Phase 5: Subscribe
 	s.subscribe()
-
-	// Phase 6: CALLING
-	if err := s.calling(); err != nil {
-		return fmt.Errorf("calling: %w", err)
-	}
-
-	// Phase 7: MTP transport + KCP stream
-	return s.streamLoop()
+	return nil
 }
 
 // connect discovers and connects to a P2P server.
@@ -527,9 +593,13 @@ func (s *Session) initInfo() error {
 		return ErrNoDeviceList
 	}
 
-	// Select target device. A camera that is not in the list (offline) must
-	// fail here: falling back to devices[0] would publish another camera's
-	// video to this camera's stream.
+	return s.selectDevice()
+}
+
+// selectDevice finds the target in the device list. A camera that is not in
+// the list (offline) must fail here: falling back to devices[0] would publish
+// another camera's video to this camera's stream.
+func (s *Session) selectDevice() error {
 	if s.cfg.DeviceName == "" || s.cfg.Discovery {
 		s.targetDev = s.devices[0]
 	} else {
@@ -634,6 +704,13 @@ func (s *Session) subscribe() {
 	s.state = StateSubscribed
 }
 
+// sharedCallWait is the longest wait for the camera's answer to a call over a
+// shared login. It comes after about 0.3 s.
+var sharedCallWait = 6 * time.Second
+
+// mtpResLinkID is the place of the link ID in an MTP_RES_RESPONSE.
+const mtpResLinkID = 28
+
 // calling sends CALLING message and collects relay addresses from MTP_RES_RESPONSE.
 func (s *Session) calling() error {
 	token := s.cfg.Token
@@ -677,7 +754,11 @@ func (s *Session) calling() error {
 	var peerOuterIP net.IP
 	var peerLanAddr *net.UDPAddr
 
-	for i := 0; i < 20; i++ {
+	// On a shared login the server also sends the messages of the other
+	// cameras, again and again.
+	shared, answered := s.cfg.Login != nil, false
+	end := time.Now().Add(sharedCallWait)
+	for i := 0; i < 20 || (shared && time.Now().Before(end)); i++ {
 		s.conn.SetReadDeadline(time.Now().Add(3 * time.Second))
 		n, err := s.conn.Read(buf)
 		if err != nil {
@@ -721,6 +802,10 @@ func (s *Session) calling() error {
 
 		// MTP_RES_RESPONSE
 		if sub == 0xA3 && n >= 0x68 {
+			if shared && binary.LittleEndian.Uint32(decrypted[mtpResLinkID:]) != s.linkID {
+				continue // the answer of another camera
+			}
+			answered = true
 			peerOuterPort = binary.LittleEndian.Uint16(decrypted[0x58:0x5A])
 			peerOuterIP = net.IPv4(decrypted[0x60], decrypted[0x61], decrypted[0x62], decrypted[0x63])
 			peerSessionPort = binary.LittleEndian.Uint16(decrypted[0x5E:0x60])
@@ -752,6 +837,9 @@ func (s *Session) calling() error {
 		}
 	}
 
+	if shared && !answered {
+		return ErrLoginRefused
+	}
 	if callingRelayIP == nil && s.cfg.CameraLanIP == "" && len(s.relayAddrs) == 0 {
 		return fmt.Errorf("no CALLING response (no relay, no LAN)")
 	}

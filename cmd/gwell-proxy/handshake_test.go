@@ -3,6 +3,8 @@ package main
 import (
 	"testing"
 	"time"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/gwell/upstream/gwell"
 )
 
 func TestHandshakeClock(t *testing.T) {
@@ -55,6 +57,58 @@ func TestLockHandshakeStops(t *testing.T) {
 	done := make(chan struct{})
 	close(done)
 	if lockHandshake("cam", func() time.Time { return time.Now().Add(time.Hour) }, done) {
+		t.Fatal("got the lock after done")
+	}
+	if !connectMu.TryLock() {
+		t.Fatal("the lock is still held")
+	}
+	connectMu.Unlock()
+}
+
+// The second camera uses the login of the first one and does not wait. A
+// handshake comes again after the spacing.
+func TestLockVideoSharesTheLogin(t *testing.T) {
+	handshakes.started(time.Time{})
+	t.Cleanup(func() { handshakes.started(time.Time{}) })
+
+	lock := func() *gwell.Login {
+		t.Helper()
+		l, ok := lockVideo("cam", nil)
+		if !ok {
+			t.Fatal("no lock")
+		}
+		connectMu.Unlock()
+		return l
+	}
+	if lock() != nil {
+		t.Fatal("a login before the first handshake")
+	}
+	login := &gwell.Login{}
+	handshakes.loggedIn(login)
+	start := time.Now()
+	if lock() != login {
+		t.Error("the second camera does not use the login")
+	}
+	if took := time.Since(start); took > time.Second {
+		t.Errorf("the second camera waited %s", took)
+	}
+
+	if l := handshakes.share(start.Add(handshakeGap)); l != nil {
+		t.Error("the login is used after the spacing")
+	}
+	handshakes.started(time.Now().Add(-handshakeGap))
+	if lock() != nil {
+		t.Error("a new handshake keeps the old login")
+	}
+}
+
+// With no login, as after a control handshake, a camera waits.
+func TestLockVideoStops(t *testing.T) {
+	handshakes.started(time.Now())
+	t.Cleanup(func() { handshakes.started(time.Time{}) })
+	done := make(chan struct{})
+	close(done)
+	if _, ok := lockVideo("cam", done); ok {
 		t.Fatal("got the lock after done")
 	}
 	if !connectMu.TryLock() {

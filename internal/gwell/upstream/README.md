@@ -139,6 +139,11 @@ the package references nothing across module paths.
     leaves with no message, and the camera sends video until its own timeout.
     `Close` can run in another goroutine than the stream loop, so `sqnum` is
     atomic. When rebasing, re-apply both and the `called` flag.
+15. **`gwell/session.go`: shared login.** With `SessionConfig.Login`, a
+    session uses the handshake of another camera (DOCS/DESIGN.md 4.4);
+    `OnLogin` gives the login. `Run` is split into `login` and
+    `selectDevice`, and `calling` ignores the `MTP_RES_RESPONSE` of another
+    camera. When rebasing, re-apply all of them.
 
 ## Updating
 
