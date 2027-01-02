@@ -84,6 +84,12 @@ Edge builds are numbered `5.15.0-edgeYYYYMMDDHHMM`.
 - **The dashboard and the camera page** waited 20 seconds or more after a failed
 	start before they tried again, and **Restart Stream** was faster. The first new
 	try now comes after about 3 seconds.
+- **More than one Gwell camera** (OG, Doorbell Pro, Pan Duo and others): each
+	camera after the first started 23 seconds later. It now starts about 2 seconds
+	after the one before. Tested with an OG and a Doorbell Pro.
+- **ONVIF pan and tilt** on Gwell and Lake cameras, such as the Pan v4: a
+	relative move gave an error. The camera now turns one step, left and right or up
+	and down, not both in one move. Not tested on a camera yet.
 - **MQTT** kept the state `online` after some stops of the bridge.
 - **go2rtc** has 17 more fixes from the go2rtc project and its contributors. The
 	ones that you can notice: the time of a recording or stream goes on correctly
