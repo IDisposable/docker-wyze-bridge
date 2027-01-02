@@ -1,6 +1,6 @@
 # Open issues and pull requests: triage
 
-**Snapshot:** 2027-01-01 (UTC). 5.14.3 is the latest release.
+**Snapshot:** 2027-01-02 (UTC). 5.15.0 is the latest release.
 
 **Repository:** [IDisposable/docker-wyze-bridge](https://github.com/IDisposable/docker-wyze-bridge)
 **Scope:** no open issues and 1 open PR.

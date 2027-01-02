@@ -1,5 +1,106 @@
 # Changelog
 
+## 5.15.0
+
+The go2rtc fork pin moves from `cd12d1f` to `cbc6c4a`.
+
+**Breaking**
+
+- **Home Assistant 2024.11** or newer is necessary.
+- **MQTT values changed** to `on` and `off` on these state topics: `irled`,
+	`status_light`, `motion_detection`, `motion_tagging`, `notifications`,
+	`hor_flip`, `ver_flip`, `audio`, `recording` and `stream_ok`. Home Assistant
+	entities need no change. An automation or a program that reads the topics
+	does. The commands also take the old values. The
+	[migration guide](https://github.com/IDisposable/docker-wyze-bridge/blob/dev/MIGRATION.md#changed-mqtt-values-and-discovery-5150)
+	has the list, and the steps to go back to 5.14.
+
+**New**
+
+- **MQTT for other programs**: `<cam>/capabilities` lists the controls of a
+	camera with their values and topics, and
+	[asyncapi.yaml](https://github.com/IDisposable/docker-wyze-bridge/blob/dev/DOCS/asyncapi.yaml)
+	describes all topics in the AsyncAPI format.
+- **Battery Cam Pro** (`AN_RSCW`) streams over WebRTC. The bridge wakes the
+	camera when a viewer connects, but not while it is turned off. Not tested on a
+	camera yet.
+- **Events in MQTT and webhooks.** Each camera has sensors for motion, sound,
+	smoke alarm, CO alarm, person, pet, vehicle and package, and an event entity.
+	A doorbell also has a doorbell sensor and a **Ring** event. A sensor is on for
+	30 seconds. The webhook event is `camera_event`. The events come from the Wyze
+	cloud. Person, pet, vehicle and package can need a Wyze plan.
+- **microSD card** in Home Assistant, MQTT and on the camera page for the V3, V4
+	and other cameras with a direct local connection (TUTK): the state and the used
+	space. The size is in MQTT only (`sd_card_total`). The camera reports the space
+	when a stream starts, so the value can be old. A camera that reports no card
+	data gets no new sensor. Tested on a V3 and a V4.
+- **Spotlight brightness** on the Floodlight Pro, and on a V3 with the Floodlight
+	accessory. Tested on the V3, not on a Floodlight Pro yet.
+- **House chime** on the Battery Video Doorbell: none, digital or mechanical, and
+	how long a digital one sounds. Not tested on a camera yet.
+- **Power saving** on the Battery Cam Pro, Battery Cam Solar and Video Doorbell
+	Duo. Not tested on a camera yet.
+- `is_doorbell` in **Model Overrides**, for a doorbell that the bridge does not
+	know.
+
+**Changes**
+
+- **Home Assistant entities** come in one message for each device. The entities
+	move at the first start, and keep their IDs, history and your changes. Their
+	names no longer contain the camera name, and the settings and health values are
+	in the **Configuration** and **Diagnostic** parts of the device page. For a new
+	camera, Bitrate, FPS, Take Photo, Wi-Fi Signal and RSSI are off until you turn
+	them on.
+- The bridge sends the entities and states again when Home Assistant starts. The
+	entities show as unavailable when the bridge stops.
+- **Alerts** are polled each 5 seconds, not each minute, when **Poll Interval** is
+	not set. Set a longer time for fewer calls to the Wyze cloud. A slow clip
+	download does not delay the events, and after an error the bridge waits up to
+	one minute.
+- The smoke alarm and the CO alarm have their own names in the alerts.
+- **Frozen picture with sound**: when a viewer waits for video for 20 seconds and
+	only the sound goes on, go2rtc connects to the camera again. The viewers stay
+	connected. This is for TUTK and RTSP cameras without a battery. The Gwell proxy
+	does the same after the **Gwell Stall Timeout** (30 seconds), for all Gwell
+	cameras. Before, the sound kept the old session open.
+- The bridge gives go2rtc and the Gwell proxy 3 seconds to close their camera
+	sessions when it stops.
+- The camera page shows why a reconnect failed, not only why the first connection
+	failed. For a Gwell camera it shows the reason from the Gwell proxy.
+- **Gwell cameras** get a message when the last viewer leaves, so the camera can
+	stop the video at once. This can help the battery of a doorbell. Not tested on a
+	camera yet.
+
+**Fixes**
+
+- **Security**: a reverse proxy on the same host as the bridge could pass requests
+	from outside to the internal addresses under `/internal/`, which need no login.
+	One of them gives a Gwell access token of the Wyze account. The bridge now
+	refuses these requests, and the token needs a key that changes at each start.
+	Block `/internal/` in your proxy too.
+- **Slow starts and stops on weak Wi-Fi** (V3, V4 and Bulb Cam): when a part of
+	the video never arrived, the bridge closed the connection and started again,
+	sometimes many times. It now continues with the next picture.
+- **The dashboard and the camera page** waited 20 seconds or more after a failed
+	start before they tried again, and **Restart Stream** was faster. The first new
+	try now comes after about 3 seconds.
+- **More than one Gwell camera** (OG, Doorbell Pro, Pan Duo and others): each
+	camera after the first started 23 seconds later. It now starts about 2 seconds
+	after the one before. Tested with an OG and a Doorbell Pro.
+- **ONVIF pan and tilt** on Gwell and Lake cameras, such as the Pan v4: a
+	relative move gave an error. The camera now turns one step, left and right or up
+	and down, not both in one move. Not tested on a camera yet.
+- **MQTT** kept the state `online` after some stops of the bridge.
+- **go2rtc** has 17 more fixes from the go2rtc project and its contributors. The
+	ones that you can notice: the time of a recording or stream goes on correctly
+	after the camera connects again, WebRTC sound has less delay, and a failed
+	WebRTC connection does not stay open. The full list with the authors is in the
+	[UPSTREAM.md of the fork](https://github.com/IDisposable/go2rtc/blob/edge/UPSTREAM.md).
+- **Battery Video Doorbell** (`ME_DB1`) had a picture but no sound. The bridge
+	took an audio stream that the doorbell announces but does not use. It now takes
+	the one with the sound. Thanks to @lemontyc, who found the cause and tested the
+	change on firmware 1.0.1.2388 (#162).
+
 ## 5.14.3
 
 The go2rtc fork pin moves from `399aba6` to `cd12d1f`.

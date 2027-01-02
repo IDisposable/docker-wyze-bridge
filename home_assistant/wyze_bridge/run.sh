@@ -201,7 +201,7 @@ export_jq MODEL_OVERRIDES ';' '
         (if .stacked_lenses != null then "stacked_lenses=\(.stacked_lenses)" else empty end),
         (if .lake_resolution then "lake_resolution=\(.lake_resolution)" else empty end),
         (if .lake_codec then "lake_codec=\(.lake_codec)" else empty end),
-        (("is_lake", "lake_sealed", "lake_wakeup", "is_battery") as $f
+        (("is_lake", "lake_sealed", "lake_wakeup", "is_battery", "is_doorbell") as $f
          | if .[$f] != null then "\($f)=\(.[$f])" else empty end)
       ] | join(","))'
 if [ -n "${MODEL_OVERRIDES:-}" ]; then

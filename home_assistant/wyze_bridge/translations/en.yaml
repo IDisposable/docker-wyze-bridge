@@ -342,7 +342,7 @@ configuration:
 
   webhooks:
     name: Webhooks
-    description: HTTP notifications on camera state changes.
+    description: HTTP notifications on camera state changes and camera events.
     fields:
       urls:
         name: URLs
@@ -352,13 +352,15 @@ configuration:
     name: Alerts
     description: >-
       Copy the motion and sound events of the Wyze cloud, with their
-      snapshots and clips, to local storage. They show in the WebUI.
+      snapshots and clips, to local storage. They show in the WebUI. Each
+      event also goes to MQTT and to the webhooks, when you use them.
     fields:
       interval:
         name: Poll Interval
         description: >-
           How often the bridge asks the Wyze cloud for new events, e.g.
-          1m or 5m. 0 disables alerts. Default 1m.
+          5s or 1m. A longer time makes fewer calls, and the events come
+          later. 0 disables alerts and their MQTT events. Default 5s.
       path:
         name: Directory
         description: Directory for the alert files. Default /media/alerts.
@@ -489,10 +491,10 @@ configuration:
           `stacked_lenses` splits a Gwell picture that has two lenses.
           `is_lake` streams over Wyze's Agora service and has priority over
           the other paths. `is_battery` adds a battery level sensor
-          and leaves the camera asleep until you play it. Not set,
-          `port_sweep`, `no_webrtc`,
-          `gwell_lenses`, `stacked_lenses`, `is_lake`, the `lake_` options and
-          `is_battery` keep the built-in value. See DEVELOPER.md, "Adding a
+          and leaves the camera asleep until you play it. `is_doorbell`
+          adds the ring event. Not set, `port_sweep`, `no_webrtc`,
+          `gwell_lenses`, `stacked_lenses`, `is_lake`, the `lake_` options,
+          `is_battery` and `is_doorbell` keep the built-in value. See DEVELOPER.md, "Adding a
           camera model".
         fields:
           model:
@@ -567,6 +569,11 @@ configuration:
               asleep until you play it. On for the Outdoor, Outdoor V2,
               Battery Cam Pro, Solar Cam Pan, Battery Video Doorbell,
               Doorbell Pro, Doorbell Duo and ME_BTC
+          is_doorbell:
+            name: Doorbell
+            description: >-
+              Show the doorbell sensor and the ring event in Home Assistant.
+              On for the Wyze doorbells
 
   go2rtc:
     name: go2rtc
