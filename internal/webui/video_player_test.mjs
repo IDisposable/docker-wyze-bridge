@@ -677,6 +677,50 @@ test('reconnect starts the stall backoff again and dials at once', () => {
     assert.ok(el.firstDialAt > 0);
 });
 
+test('a dial that failed in all modes is tried again soon, then less often', () => {
+    const el = new (definedElements.get('video-rtc'))();
+    el.oninit();
+    el.wsURL = 'ws://localhost/ws?src=cam';
+    const base = Object.getPrototypeOf(Object.getPrototypeOf(el));
+    const open = base.onopen;
+    base.onopen = function () { this.onmessage = {}; return ['mse', 'webrtc']; };
+    const realNow = Date.now;
+    let now = 1_000_000;
+    Date.now = () => now;
+    const fail = value => el.onmessage.watchdog({ type: 'error', value });
+    try {
+        el.mode = 'webrtc,mse,mjpeg';
+        el.onconnect();
+        el.onopen();
+        fail('mse: streams: no packets');
+        fail('webrtc/offer: streams: no packets');
+        // The MJPEG request still has a dial open.
+        assert.equal(el.stalled(now + 19_000), false);
+        assert.equal(el.stalled(now + 20_000), true);
+        fail('mjpeg: streams: codecs not matched');
+        assert.equal(el.stalled(now + 2_000), false);
+        assert.equal(el.stalled(now + 3_000), true);
+
+        now += 3_000;
+        const stallMs = el.stallMs;
+        el.restart();
+        assert.equal(el.stallMs, stallMs);
+        el.mode = 'mse';
+        base.onopen = function () { this.onmessage = {}; return ['mse']; };
+        el.onopen();
+        fail('mse: streams: no packets');
+        assert.equal(el.stalled(now + 5_000), false);
+        assert.equal(el.stalled(now + 6_000), true);
+
+        el.video.currentTime = 1.25;
+        assert.equal(el.stalled(now), false);
+        assert.equal(el.retryMs, 3_000);
+    } finally {
+        base.onopen = open;
+        Date.now = realNow;
+    }
+});
+
 test('a replaced stream restarts only a player with no socket', async () => {
     const el = new (definedElements.get('video-rtc'))();
     el.oninit();

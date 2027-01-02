@@ -62,7 +62,9 @@
 // still attached). A watchdog restarts a player whose picture stopped
 // moving, or whose dial go2rtc reported as failed, one restart at a
 // time, backing off for a camera that keeps failing (another house's,
-// say) so it isn't redialed every few seconds. A player still waiting
+// say) so it isn't redialed every few seconds. When each mode of the
+// player failed, no dial is open and the first new one comes after
+// DIAL_RETRY_MS. A player still waiting
 // for its first picture with no error is left alone for up to
 // DIAL_MAX_MS: a dozing V3 can take 40 seconds to answer, and
 // restarting it at 20 cancelled the dial that was about to work.
@@ -98,7 +100,8 @@ const STAGGER_MS = 400;        // gap between players starting
 const STALL_MS = 20000;        // no picture movement for this long → restart
 const STALL_MAX_MS = 300000;   // backoff ceiling for a camera that keeps failing
 const RESTART_GAP_MS = 1500;   // at most one restart this often, page-wide
-const CHECK_MS = 5000;         // how often the watchdog looks
+const CHECK_MS = 2000;         // how often the watchdog looks
+const DIAL_RETRY_MS = 3000;    // first wait after a dial that failed in all modes
 const DIAL_MAX_MS = 90000;     // longest wait for a first picture without an error
 const DECODE_MAX = 3;          // this many decode errors stop MSE
 const DECODE_WINDOW_MS = 60000; // ...when they come within this time
@@ -486,6 +489,7 @@ if (typeof customElements !== 'undefined' && !customElements.get('video-rtc')) {
                 this.buffered_ = true;
             }
             this.stallMs = STALL_MS;
+            this.retryMs = DIAL_RETRY_MS;
             this.firstDialAt = 0;
             this.markProgress();
             this.applyStraighten();
@@ -674,23 +678,31 @@ if (typeof customElements !== 'undefined' && !customElements.get('video-rtc')) {
                 this.played = false;
                 this.mediaAt = 0;
                 this.dialErrorAt = 0;
+                this.dialFailedAt = 0;
             }
             return started;
         }
 
         // onopen: also listen for go2rtc's error message, which is how a
-        // failed dial reaches the player.
+        // failed dial reaches the player. Its value starts with the mode:
+        // "mse: ..." or "webrtc/offer: ...".
         onopen() {
             const modes = super.onopen();
+            const open = new Set(modes);
+            if (this.mode.includes('mjpeg')) open.add('mjpeg'); // starts when the first mode fails
             this.onmessage['watchdog'] = msg => {
-                if (msg.type === 'error' && !this.dialErrorAt) this.dialErrorAt = Date.now();
+                if (msg.type !== 'error') return;
+                const now = Date.now();
+                if (!this.dialErrorAt) this.dialErrorAt = now;
+                open.delete(String(msg.value).split(/[/:]/)[0]);
+                if (!open.size && !this.dialFailedAt) this.dialFailedAt = now;
             };
             return modes;
         }
 
         // stalled reports a player that needs a restart: it played and
         // then its picture stopped for stallMs, or it never played and
-        // go2rtc said the dial failed stallMs ago, or it has waited
+        // the dial failed (in all modes retryMs ago, else stallMs ago), or it has waited
         // DIAL_MAX_MS since firstDialAt for a first picture. Players in
         // a background tab are left to video-rtc's own handling.
         stalled(now) {
@@ -706,9 +718,11 @@ if (typeof customElements !== 'undefined' && !customElements.get('video-rtc')) {
                 this.played = true;
                 this.firstDialAt = 0;
                 this.stallMs = STALL_MS; // healthy again: reset the backoff
+                this.retryMs = DIAL_RETRY_MS;
                 return false;
             }
             if (this.played) return now - this.lastMove >= this.stallMs;
+            if (this.dialFailedAt) return now - this.dialFailedAt >= this.retryMs;
             if (this.dialErrorAt) return now - this.dialErrorAt >= this.stallMs;
             const dialStart = this.firstDialAt || this.connectAt;
             return !!dialStart && now - dialStart >= DIAL_MAX_MS;
@@ -733,11 +747,12 @@ if (typeof customElements !== 'undefined' && !customElements.get('video-rtc')) {
                 clearTimeout(this.reconnectTID);
                 this.reconnectTID = 0;
             }
+            const backoff = this.dialFailedAt ? 'retryMs' : 'stallMs';
             this.firstDialAt = 0;
             this.ondisconnect();
             this.onconnect();
             this.markProgress();
-            if (!soft) this.stallMs = Math.min(this.stallMs * 2, STALL_MAX_MS);
+            if (!soft) this[backoff] = Math.min(this[backoff] * 2, STALL_MAX_MS);
         }
 
         // streamRestarted: the bridge replaced the stream. A WebRTC player
@@ -750,6 +765,7 @@ if (typeof customElements !== 'undefined' && !customElements.get('video-rtc')) {
         // reconnect restarts at once with the stall backoff at its start.
         reconnect() {
             this.stallMs = STALL_MS;
+            this.retryMs = DIAL_RETRY_MS;
             this.restart(true);
         }
     });

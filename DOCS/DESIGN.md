@@ -853,7 +853,8 @@ so a buffered player that hasn't moved for 750ms with at least 1s buffered skips
 `end - 5` lands just before the data its own keyframe-aligned trim left, so it waited, seeked again on the next append
 and sat on the spinner indefinitely), and runs a watchdog that restarts a visible player whose `currentTime` hasn't
 moved for 20s, one restart per 1.5s page-wide, doubling the wait for a player that keeps failing up to 5 min: go2rtc's
-video-rtc.js logs a failed dial and then waits on the socket forever.
+video-rtc.js logs a failed dial and then waits on the socket forever. When go2rtc reported an error for each mode of the
+player, the first wait is 3s (`DIAL_RETRY_MS`), and it doubles in the same way.
 An MSE player plays only the time for which it has video and sound. When the sound is 5 s behind the video in the first
 60 s of a connection, `video-stream.js` connects again with video only. It reads the time of the video from each
 fragment (`fragmentInfo`).
