@@ -8,6 +8,7 @@ import (
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
 	"github.com/rs/zerolog"
 )
 
@@ -31,6 +32,32 @@ func (f *fakeStates) GetHardwareState(cam wyzeapi.CameraInfo) (*wyzeapi.Hardware
 	return &wyzeapi.HardwareState{Charging: &charging, Card: "none"}, nil
 }
 
+type fakeCards struct{ reads []string }
+
+func (f *fakeCards) GetCard(_ context.Context, cam string) (wyzectl.Card, error) {
+	f.reads = append(f.reads, cam)
+	return wyzectl.Card{Status: 1, Capacity: 1000, Free: 250}, nil
+}
+
+func TestReadCards(t *testing.T) {
+	add := func(name, model string, state camera.State) *camera.Camera {
+		cam := camera.NewCamera(wyzeapi.CameraInfo{Name: name, Model: model}, "hd", true, false)
+		cam.State = state
+		return cam
+	}
+	live := add("v2", "WYZECP1_JEF", camera.StateStreaming)
+	cards := &fakeCards{}
+	readCards(context.Background(), cards, []*camera.Camera{
+		live, add("idle", "WYZECP1_JEF", camera.StateOffline), add("og", "GW_GC1", camera.StateStreaming),
+	}, zerolog.Nop())
+	if want := []string{"v2"}; !slices.Equal(cards.reads, want) {
+		t.Errorf("reads %v, want %v", cards.reads, want)
+	}
+	if info := live.GetInfo(); info.SDCard != "ready" || info.SDCardUsed == nil || *info.SDCardUsed != 75 {
+		t.Errorf("card = %q, %v", info.SDCard, info.SDCardUsed)
+	}
+}
+
 func TestReadHardware(t *testing.T) {
 	var cams []*camera.Camera
 	for _, c := range [][2]string{
@@ -38,14 +65,15 @@ func TestReadHardware(t *testing.T) {
 		{"alley", "ME_WCO3"},     // has a level
 		{"mains", "HL_PAN4"},     // card, no battery
 		{"outdoor", "WVOD1"},     // level in the device list
-		{"v3", "WYZE_CAKP2JFUS"}, // neither
+		{"v3", "WYZE_CAKP2JFUS"}, // card, P-id properties
+		{"v2", "WYZECP1_JEF"},    // neither
 	} {
 		cams = append(cams, camera.NewCamera(wyzeapi.CameraInfo{Name: c[0], Model: c[1]}, "hd", true, false))
 	}
 	api := &fakeStates{levels: map[string]int{"alley": 87}}
 	readHardware(context.Background(), api, cams, zerolog.Nop())
 
-	if want := []string{"bell", "bell/hardware", "alley", "alley/hardware", "mains/hardware"}; !slices.Equal(api.reads, want) {
+	if want := []string{"bell", "bell/hardware", "alley", "alley/hardware", "mains/hardware", "v3/hardware"}; !slices.Equal(api.reads, want) {
 		t.Errorf("reads %v, want %v", api.reads, want)
 	}
 	if got := cams[1].GetInfo().Battery; got == nil || *got != 87 {

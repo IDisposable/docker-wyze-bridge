@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
 )
 
 // State represents the current state of a camera.
@@ -59,6 +60,8 @@ type Camera struct {
 	// ever delivering video, and set for a Gwell camera when gwell-proxy
 	// is off.
 	forceWebRTC bool
+	// cloudCard is set after the cloud reported the microSD card.
+	cloudCard bool
 	// rtspURL is the camera's own RTSP server (RTSP_URL_<CAM>), nil for
 	// none. It wins over each other route; see usesRTSPLocked.
 	rtspURL    *url.URL
@@ -374,8 +377,27 @@ func (c *Camera) SetHardware(hw *wyzeapi.HardwareState) {
 		c.Info.Charging = hw.Charging
 	}
 	if hw.Card != "" {
-		c.Info.SDCard, c.Info.SDCardUsed = hw.Card, hw.CardUsedPercent()
+		c.cloudCard = true
+		used := hw.CardUsedPercent()
+		if hw.Card == "ready" && hw.CardTotal == nil {
+			used = c.Info.SDCardUsed // from SetSessionCard
+		}
+		c.Info.SDCard, c.Info.SDCardUsed = hw.Card, used
 	}
+}
+
+// SetSessionCard records the microSD card that the camera reported at the
+// login of its TUTK session. It returns false when the report has no known
+// state, or when the cloud, which is newer, has another state.
+func (c *Camera) SetSessionCard(card wyzectl.Card) bool {
+	state := card.State()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if state == "" || c.cloudCard && c.Info.SDCard != state {
+		return false
+	}
+	c.Info.SDCard, c.Info.SDCardUsed = state, card.UsedPercent()
+	return true
 }
 
 // UpdateInfo updates the camera info (e.g., after re-discovery with new IP).
@@ -386,7 +408,7 @@ func (c *Camera) UpdateInfo(info wyzeapi.CameraInfo) {
 		// The device list does not have the level of each camera.
 		info.Battery = c.Info.Battery
 	}
-	// Only a hardware read has these.
+	// Only a hardware read and the TUTK login have these.
 	info.Charging, info.SDCard, info.SDCardUsed = c.Info.Charging, c.Info.SDCard, c.Info.SDCardUsed
 	if time.Since(c.powerReadAt) < powerReadTTL {
 		info.Power = c.Info.Power

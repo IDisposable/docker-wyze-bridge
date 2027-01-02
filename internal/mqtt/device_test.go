@@ -86,6 +86,10 @@ func fullClient(t *testing.T) *Client {
 		c.camMgr.InjectCamera(cam.Name(), cam)
 		c.irRange.Store(cam.Name(), true)
 		c.nightTrigger.Store(cam.Name(), true)
+		if cam.UsesTUTK() {
+			c.card.Store(cam.Name(), true)
+			c.cardUsed.Store(cam.Name(), true)
+		}
 	}
 	return c
 }

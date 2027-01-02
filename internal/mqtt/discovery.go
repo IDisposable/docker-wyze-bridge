@@ -44,6 +44,9 @@ func (c *Client) PublishDiscovery(cam *camera.Camera) {
 	d.addStream(c.camMgr.Lenses(cam), info)
 	d.addSettings(paths, tutk)
 	d.addCloud(info)
+	_, card := c.card.Load(name)
+	_, space := c.cardUsed.Load(name)
+	d.addCard(info, card, space)
 	d.addDetections(c.events, info)
 	c.publishDetectionStates(name, info)
 	if info.HasGarageDoor() {
@@ -222,7 +225,7 @@ func (c *Client) reported(name string, paths camcmd.Paths) map[string]bool {
 
 // addCloud registers the entities that come from the Wyze cloud: the
 // notifications switch, the Wi-Fi sensors when the device list has them, the
-// battery level and charging state of a battery camera, and the microSD card.
+// battery level and charging state of a battery camera.
 func (d *haDevice) addCloud(info wyzeapi.CameraInfo) {
 	sensor := func(component, suffix, name string, cfg map[string]any) {
 		cfg["state_topic"], cfg["entity_category"] = d.topic(suffix), categoryDiagnostic
@@ -245,23 +248,6 @@ func (d *haDevice) addCloud(info wyzeapi.CameraInfo) {
 			"device_class": "battery_charging",
 		})
 	}
-	card, space := info.ReportsCard()
-	if card {
-		sensor("sensor", "sd_card", "SD Card", map[string]any{
-			"device_class": "enum",
-			"options":      wyzeapi.CardStates,
-			"icon":         "mdi:micro-sd",
-		})
-	}
-	if space {
-		sensor("sensor", "sd_card_used", "SD Card Used", map[string]any{
-			"unit_of_measurement": "%",
-			"state_class":         "measurement",
-			"icon":                "mdi:micro-sd",
-		})
-	} else if card {
-		d.remove("sensor", "sd_card_used")
-	}
 	if info.SignalStrength != nil {
 		sensor("sensor", "wifi", "Wi-Fi Signal", map[string]any{
 			"state_class":        "measurement",
@@ -276,6 +262,24 @@ func (d *haDevice) addCloud(info wyzeapi.CameraInfo) {
 			"state_class":         "measurement",
 			"enabled_by_default":  false,
 		})
+	}
+}
+
+// addCard registers the microSD card: of a devicemgmt camera by its model, of
+// another camera after it reported the card and the space.
+func (d *haDevice) addCard(info wyzeapi.CameraInfo, card, space bool) {
+	sensor := func(suffix, name string, cfg map[string]any) {
+		cfg["state_topic"], cfg["entity_category"], cfg["icon"] = d.topic(suffix), categoryDiagnostic, "mdi:micro-sd"
+		d.add("sensor", suffix, name, cfg)
+	}
+	modelCard, modelSpace := info.ReportsCard()
+	if modelCard || card {
+		sensor("sd_card", "SD Card", map[string]any{"device_class": "enum", "options": wyzeapi.CardStates})
+	}
+	if modelSpace || space {
+		sensor("sd_card_used", "SD Card Used", map[string]any{"unit_of_measurement": "%", "state_class": "measurement"})
+	} else if modelCard {
+		d.remove("sensor", "sd_card_used")
 	}
 }
 

@@ -126,7 +126,7 @@ func apiTopics() []apiTopic {
 		{path: "{cam}/power_source", summary: "Number of the power source", payload: integer()},
 		{path: "{cam}/sd_card", summary: "microSD card state", payload: words("ready", "none", "error", "formatting")},
 		{path: "{cam}/sd_card_used", summary: "microSD card use in percent", payload: integer(0, 100)},
-		{path: "{cam}/sd_card_total", summary: "microSD card size, unit not known", payload: integer()},
+		{path: "{cam}/sd_card_total", summary: "microSD card size: MiB on a TUTK camera, unit not known on the others", payload: integer()},
 		{path: "{cam}/res", summary: "Resolution code of the camera", payload: integer()},
 
 		{path: "{cam}/snapshot/take", summary: "Take a snapshot", payload: press, command: true},

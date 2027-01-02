@@ -54,7 +54,12 @@ current Go rewrite implementation plan.
 - For a devicemgmt model with cloud settings (each one with no `GW_` code, and
 	`GW_PANOG`, `GW_GC1`, `GW_OG2` and `GW_WBDC`) a second request reads the
 	settings every 5 min, and one more reads the hardware state (charging
-	and microSD card) of each devicemgmt model.
+	and microSD card) of each devicemgmt model. `WYZE_CAKP2JFUS`, `HL_CAM4`,
+	`HL_CAM3P`, `HL_CFL2` and `HL_BC` have the microSD card state there too.
+- A TUTK camera reports its microSD card, with the size and the free space, at
+	the login of its session. While it streams, the bridge reads that report each
+	minute from the go2rtc fork (`GET /api/wyze/card`), which asks the camera
+	nothing. The space is as old as the session.
 - If Wyze refuses one of these requests, the bridge reads the properties
 	in smaller parts to find the one that the camera does not have, and does
 	not ask for it again until the next restart.
@@ -169,9 +174,9 @@ property is set from the WebUI's camera controls
 | `{topic}/{cam}/battery` | integer (percent) | sensor | Battery cameras only (`WVOD1`, `HL_WCO2`, `AN_RSCW`, `ME_WCO3`, `ME_DB1`, `ME_BTC`, `GW_BE1`, `GW_DBD`, or `MODEL_OVERRIDES` `is_battery=true`). Device list `electricity`, and `battery-level` every 5 min on `AN_RSCW`, `ME_WCO3`, `ME_DB1` and `ME_BTC` |
 | `{topic}/{cam}/charging` | `on` / `off` | binary_sensor | `AN_RSCW`, `ME_WCO3`, `ME_DB1`, `ME_BTC`, `GW_DBD`: `battery` `charging-status`, every 5 min |
 | `{topic}/{cam}/power_source` | integer | none | The same cameras: `battery` `power-source`, every 5 min. `1` is the battery on `GW_DBD`; the meaning of the others is not known |
-| `{topic}/{cam}/sd_card` | `ready` / `none` / `error` / `formatting` | sensor | Devicemgmt models: `storage-status` or `sd-card-status`, every 5 min |
-| `{topic}/{cam}/sd_card_used` | integer (percent) | sensor | The devicemgmt models with `memory-card-management`: all but `GW_GC1`, `ME_BTC`, `HL_PAN4`, `HL_BCP`, `HL_BC2` and `HL_CAM4B`. Only while the card is `ready` |
-| `{topic}/{cam}/sd_card_total` | integer, unit not known | none | The same cameras as `sd_card_used` |
+| `{topic}/{cam}/sd_card` | `ready` / `none` / `error` / `formatting` | sensor | Devicemgmt models, `WYZE_CAKP2JFUS`, `HL_CAM4`, `HL_CAM3P`, `HL_CFL2` and `HL_BC`: `storage-status` or `sd-card-status`, every 5 min. Another TUTK camera: the report at its login |
+| `{topic}/{cam}/sd_card_used` | integer (percent) | sensor | The devicemgmt models with `memory-card-management`: all but `GW_GC1`, `ME_BTC`, `HL_PAN4`, `HL_BCP`, `HL_BC2` and `HL_CAM4B`. A TUTK camera that reports the space at its login. Only while the card is `ready` |
+| `{topic}/{cam}/sd_card_total` | integer, in MiB for a TUTK camera; the unit of the others is not known | none | The same cameras as `sd_card_used` |
 | `{topic}/{cam}/hor_flip` | `on` / `off` | switch | `on` is flipped. `param_info` 6; `1`=normal, `2`=flipped |
 | `{topic}/{cam}/ver_flip` | `on` / `off` | switch | `on` is flipped. `param_info` 7; `1`=normal, `2`=flipped. Both together rotate the picture by 180 degrees |
 | `{topic}/{cam}/alarm` | `on` / `off` | siren | Cloud `P1049` (`1` on, `2` off), read every 5 min. Devicemgmt models: siren `state` |
@@ -461,8 +466,8 @@ The switches have `payload_on=on` and `payload_off=off` if the notes do not say 
 | `wifi`, `rssi` | `sensor` | `{base}<key>` | none | diagnostic, only when the device list has the value |
 | `battery` | `sensor` | `{base}battery` | none | diagnostic, device_class=battery; battery cameras only |
 | `charging` | `binary_sensor` | `{base}charging` | none | diagnostic, device_class=battery_charging; the cameras of the `charging` topic |
-| `sd_card` | `sensor` | `{base}sd_card` | none | diagnostic, device_class=enum; devicemgmt models |
-| `sd_card_used` | `sensor` | `{base}sd_card_used` | none | diagnostic; the cameras of the `sd_card_used` topic |
+| `sd_card` | `sensor` | `{base}sd_card` | none | diagnostic, device_class=enum; devicemgmt models, and another camera after its first report |
+| `sd_card_used` | `sensor` | `{base}sd_card_used` | none | diagnostic; the cameras of the `sd_card_used` topic, a TUTK camera after its first report |
 | `spotlight` | `switch` | `{base}spotlight` | `{base}set/spotlight` | Not on a camera with no light (`ModelSpec.NoLight`, no light accessory) or with the garage door controller |
 | `garage_door` | `cover` | `{base}garage_door` | `{base}set/garage_door` | device_class=garage, no stop; only with the garage door controller. Without `GARAGE_ENABLED=true` it is a `binary_sensor`, device_class=garage_door |
 

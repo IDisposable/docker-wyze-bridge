@@ -59,7 +59,7 @@ type Client struct {
 	authUsername string
 	authPassword string
 
-	ir, night, light *support
+	ir, night, light, card *support
 
 	invert *Inverter // nil for no rules
 }
@@ -77,6 +77,7 @@ func NewClient(baseURL string, log zerolog.Logger) *Client {
 		ir:         &support{cams: map[string]supportState{}},
 		night:      &support{cams: map[string]supportState{}},
 		light:      &support{cams: map[string]supportState{}},
+		card:       &support{cams: map[string]supportState{}},
 	}
 }
 
@@ -695,6 +696,49 @@ func (c *Client) GetLight(ctx context.Context, cam string) (LightInfo, error) {
 	err := c.getJSON(ctx, cam, "light", &info)
 	c.light.note(cam, err)
 	return info, err
+}
+
+// Card is the microSD card as the camera reported it at the login of its
+// session. The sizes are in MiB.
+type Card struct {
+	Status   int `json:"status"`
+	Capacity int `json:"capacity"`
+	Free     int `json:"free"`
+}
+
+// State is "ready" or "none"; "" is a status that is not known.
+func (c Card) State() string {
+	switch c.Status {
+	case 1:
+		return "ready"
+	case 2:
+		return "none"
+	}
+	return ""
+}
+
+// UsedPercent is the used part of the card; nil is not known.
+func (c Card) UsedPercent() *int {
+	if c.State() != "ready" || c.Capacity <= 0 || c.Free < 0 || c.Free > c.Capacity {
+		return nil
+	}
+	percent := (c.Capacity - c.Free) * 100 / c.Capacity
+	return &percent
+}
+
+// ErrNoCard is returned for a camera that does not report its microSD card.
+var ErrNoCard = errors.New("wyzectl: camera does not report a microSD card")
+
+// GetCard returns what the camera said about its microSD card at the login.
+// go2rtc asks the camera nothing for it.
+func (c *Client) GetCard(ctx context.Context, cam string) (Card, error) {
+	var card Card
+	if c.card.skip(cam) {
+		return card, ErrNoCard
+	}
+	err := c.getJSON(ctx, cam, "card", &card)
+	c.card.note(cam, err)
+	return card, err
 }
 
 // SetBitrate sets the video bitrate in kbps, 1 to 65535. K10052.

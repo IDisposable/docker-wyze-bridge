@@ -21,6 +21,7 @@ type paramReader interface {
 	GetIRRange(ctx context.Context, cam string) (wyzectl.IRRange, error)
 	GetNightTrigger(ctx context.Context, cam string) (wyzectl.NightTrigger, error)
 	GetLight(ctx context.Context, cam string) (wyzectl.LightInfo, error)
+	GetCard(ctx context.Context, cam string) (wyzectl.Card, error)
 }
 
 // paramFormat turns a K10020 or K10050 value into the payload of the
@@ -98,6 +99,7 @@ func (c *Client) readParams(ctx context.Context, r paramReader, camName string) 
 	hasRange := c.readIRRange(ctx, r, camName)
 	c.readNightTrigger(ctx, r, camName)
 	c.readLight(ctx, r, camName)
+	c.readCard(ctx, r, camName)
 	c.publishValues(camName, camcmd.ParamValues(params))
 	published := make(map[string]bool, len(paramTopics))
 	for id, v := range params {
@@ -172,6 +174,50 @@ func (c *Client) readNightTrigger(ctx context.Context, r paramReader, camName st
 		}
 	}
 	c.publish(fmt.Sprintf("%s/%s/night_trigger", c.topic, camName), string(v), true)
+}
+
+// readCard publishes the microSD card that the camera reported at the login
+// of its session.
+func (c *Client) readCard(ctx context.Context, r paramReader, camName string) {
+	cam := c.camMgr.GetCamera(camName)
+	if cam == nil {
+		return
+	}
+	card, err := r.GetCard(ctx, camName)
+	if err != nil {
+		if !errors.Is(err, wyzectl.ErrNoCard) {
+			c.log.Debug().Err(err).Str("cam", camName).Msg("microSD card read failed")
+		}
+		return
+	}
+	if !cam.SetSessionCard(card) {
+		return
+	}
+	c.publishCard(cam)
+	if card.State() == "ready" && card.Capacity > 0 {
+		c.publish(fmt.Sprintf("%s/%s/sd_card_total", c.topic, camName), strconv.Itoa(card.Capacity), true)
+	}
+}
+
+// publishCard publishes the state and the used space of the card of cam, and
+// the Home Assistant sensor at the first report of each.
+func (c *Client) publishCard(cam *camera.Camera) {
+	info := cam.GetInfo()
+	if info.SDCard == "" {
+		return
+	}
+	_, known := c.card.LoadOrStore(cam.Name(), true)
+	if info.SDCardUsed != nil {
+		_, space := c.cardUsed.LoadOrStore(cam.Name(), true)
+		known = known && space
+	}
+	if fixed, _ := info.ReportsCard(); !known && !fixed {
+		c.PublishDiscovery(cam)
+	}
+	c.publish(fmt.Sprintf("%s/%s/sd_card", c.topic, cam.Name()), info.SDCard, true)
+	if info.SDCardUsed != nil {
+		c.publish(fmt.Sprintf("%s/%s/sd_card_used", c.topic, cam.Name()), strconv.Itoa(*info.SDCardUsed), true)
+	}
 }
 
 // rereadIR reads the settings again after an IR command: irled and

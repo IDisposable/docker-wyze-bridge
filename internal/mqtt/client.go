@@ -44,6 +44,8 @@ type Client struct {
 	polling      sync.Map
 	irRange      sync.Map // names of the cameras that reported far and near IR LEDs
 	nightTrigger sync.Map // names of the cameras that reported night_trigger
+	card         sync.Map // names of the cameras that reported a microSD card
+	cardUsed     sync.Map // names of the cameras that reported the used space of the card
 	cloudSets    sync.Map // camera name to the time of the last set (cloudstate.go)
 	publishHook  func(topic, payload string, retained bool)
 	sirenEnabled bool

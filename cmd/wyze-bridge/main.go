@@ -469,7 +469,10 @@ func main() {
 			)
 		})
 	} else {
-		go safe.Loop(ctx, "hardware poller", func(ctx context.Context) { runHardwarePoller(ctx, apiClient, camMgr, camLog) })
+		cards := wyzectl.NewClient(go2rtcAPI.BaseURL(), camLog)
+		cards.SetBasicAuth(go2rtcAPI.BasicAuthCreds())
+		cards.SetStreams(camMgr.ControlStream)
+		go safe.Loop(ctx, "hardware poller", func(ctx context.Context) { runHardwarePoller(ctx, apiClient, cards, camMgr, camLog) })
 	}
 
 	// Wait for shutdown

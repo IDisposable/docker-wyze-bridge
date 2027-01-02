@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
+	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
 	"github.com/rs/zerolog"
 )
 
@@ -19,10 +21,16 @@ type hardwareReader interface {
 	GetHardwareState(cam wyzeapi.CameraInfo) (*wyzeapi.HardwareState, error)
 }
 
+// cardReader reads what a camera said about its microSD card at the login of
+// its TUTK session. *wyzectl.Client has it.
+type cardReader interface {
+	GetCard(ctx context.Context, cam string) (wyzectl.Card, error)
+}
+
 // runHardwarePoller keeps the battery and the microSD card on the camera
-// page current when there is no MQTT client, whose cloud poller reads them
+// page current when there is no MQTT client, whose pollers read them
 // otherwise.
-func runHardwarePoller(ctx context.Context, api hardwareReader, camMgr *camera.Manager, log zerolog.Logger) {
+func runHardwarePoller(ctx context.Context, api hardwareReader, cards cardReader, camMgr *camera.Manager, log zerolog.Logger) {
 	wait := hardwarePollDelay
 	for {
 		select {
@@ -31,7 +39,23 @@ func runHardwarePoller(ctx context.Context, api hardwareReader, camMgr *camera.M
 		case <-time.After(wait):
 		}
 		wait = hardwarePollInterval
+		readCards(ctx, cards, camMgr.Cameras(), log)
 		readHardware(ctx, api, camMgr.Cameras(), log)
+	}
+}
+
+// readCards reads the microSD card of each TUTK camera with a live session.
+func readCards(ctx context.Context, cards cardReader, cams []*camera.Camera, log zerolog.Logger) {
+	for _, cam := range cams {
+		if !cam.UsesTUTK() || cam.GetState() != camera.StateStreaming {
+			continue
+		}
+		card, err := cards.GetCard(ctx, cam.Name())
+		if err == nil {
+			cam.SetSessionCard(card)
+		} else if !errors.Is(err, wyzectl.ErrNoCard) && !errors.Is(err, wyzectl.ErrCameraOffline) {
+			log.Debug().Err(err).Str("cam", cam.Name()).Msg("microSD card read failed")
+		}
 	}
 }
 

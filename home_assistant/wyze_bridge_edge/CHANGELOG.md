@@ -29,6 +29,11 @@ Edge builds are numbered `5.15.0-edgeYYYYMMDDHHMM`.
 	A doorbell also has a doorbell sensor and a **Ring** event. A sensor is on for
 	30 seconds. The webhook event is `camera_event`. The events come from the Wyze
 	cloud. Person, pet, vehicle and package can need a Wyze plan.
+- **microSD card** in Home Assistant, MQTT and on the camera page for the V3, V4
+	and other cameras with a direct local connection (TUTK): the state and the used
+	space. The size is in MQTT only (`sd_card_total`). The camera reports the space
+	when a stream starts, so the value can be old. A camera that reports no card
+	data gets no new sensor. Tested on a V3 and a V4.
 - **Spotlight brightness** on the Floodlight Pro, and on a V3 with the Floodlight
 	accessory. Not tested on a camera yet.
 - **House chime** on the Battery Video Doorbell: none, digital or mechanical, and

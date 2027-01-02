@@ -1271,7 +1271,7 @@ channels:
         $ref: '#/components/parameters/topic'
   camera_sd_card_total:
     address: '{topic}/{cam}/sd_card_total'
-    description: microSD card size, unit not known.
+    description: 'microSD card size: MiB on a TUTK camera, unit not known on the others.'
     messages:
       value:
         contentType: text/plain

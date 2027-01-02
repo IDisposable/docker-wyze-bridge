@@ -57,8 +57,22 @@ var (
 	propCardStatus  = deviceProp{"sd-card", "sd-card-status"}
 )
 
+// propListCards are the cameras with P-id properties that also have
+// memory-card-management. The V3 and V4 report the state and no space; the
+// others are not tested.
+var propListCards = map[string]cardProps{
+	"WYZE_CAKP2JFUS": cardState,
+	"HL_CAM4":        cardState,
+	"HL_CAM3P":       cardState,
+	"HL_CFL2":        cardState,
+	"HL_BC":          cardState,
+}
+
 func hardwareProps(model string) []deviceProp {
-	spec := deviceMgmtModels[model]
+	spec, ok := deviceMgmtModels[model]
+	if !ok {
+		spec.card = propListCards[model]
+	}
 	var props []deviceProp
 	if spec.battery != 0 {
 		props = append(props, propCharging, propPowerSource)
@@ -84,14 +98,14 @@ func (c CameraInfo) ReportsCharging() bool {
 	return slices.Contains(hardwareProps(c.Model), propCharging)
 }
 
-// ReportsCard says whether the camera's hardware state has Card, and with
-// its space.
+// ReportsCard says whether the hardware state of a devicemgmt camera has Card,
+// and with its space. Another camera has a card when it reported one.
 func (c CameraInfo) ReportsCard() (card, space bool) {
 	props := deviceMgmtModels[c.Model].card
 	return props != 0, props&cardSpace != 0
 }
 
-// GetHardwareState reads the HardwareState of a devicemgmt camera.
+// GetHardwareState reads the HardwareState of a camera with HasHardwareState.
 func (c *Client) GetHardwareState(cam CameraInfo) (*HardwareState, error) {
 	props := hardwareProps(cam.Model)
 	if len(props) == 0 {

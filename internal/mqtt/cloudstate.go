@@ -156,11 +156,9 @@ func (c *Client) pollHardware(reader cloudReader, cam *camera.Camera) error {
 		pub("charging", onOffWord(*hw.Charging))
 	}
 	if hw.Card != "" {
-		pub("sd_card", hw.Card)
+		c.publishCard(cam)
 	}
-	for topic, n := range map[string]*int{
-		"power_source": hw.PowerSource, "sd_card_total": hw.CardTotal, "sd_card_used": hw.CardUsedPercent(),
-	} {
+	for topic, n := range map[string]*int{"power_source": hw.PowerSource, "sd_card_total": hw.CardTotal} {
 		if n != nil {
 			pub(topic, strconv.Itoa(*n))
 		}

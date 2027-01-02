@@ -22,6 +22,16 @@ type fakeReader struct {
 	ir     wyzectl.IRRange
 	night  wyzectl.NightTrigger
 	light  *wyzectl.LightInfo
+	card   *wyzectl.Card
+}
+
+func (f *fakeReader) GetCard(context.Context, string) (wyzectl.Card, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.card == nil {
+		return wyzectl.Card{}, wyzectl.ErrNoCard
+	}
+	return *f.card, nil
 }
 
 func (f *fakeReader) GetLight(context.Context, string) (wyzectl.LightInfo, error) {
