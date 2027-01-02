@@ -136,6 +136,10 @@ func (c *Client) commandStream(cam string) (name string, own bool) {
 // a bug.
 var ErrCameraOffline = errors.New("the camera does not stream; start its stream first")
 
+// ErrNoPosition is returned for a command that needs the position in degrees
+// of a camera that does not report it, such as a Lake or Gwell camera.
+var ErrNoPosition = errors.New("this camera does not report its position")
+
 // ErrControlNotSupported is returned when the go2rtc build doesn't
 // expose the requested endpoint — either the fork isn't in use, or the
 // endpoint was removed. Different from ErrCameraOffline because the

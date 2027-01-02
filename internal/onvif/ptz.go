@@ -165,11 +165,19 @@ func (d *device) ptzOp(r *http.Request, op *node) (string, *soapFault) {
 			return "", faultInvalidArg("RelativeMove needs Translation/PanTilt")
 		}
 		err := mv.do(ctx, func(ctx context.Context) error {
+			x, y := attrFloat(pt, "x"), attrFloat(pt, "y")
 			pos, err := ctl.GetPTZPosition(ctx, cam)
+			if errors.Is(err, wyzectl.ErrNoPosition) {
+				dir, deg := translationToStep(x, y)
+				if dir == wyzectl.RotationStop {
+					return ctl.RotateByAction(ctx, cam, dir, 1)
+				}
+				return ctl.Step(ctx, cam, dir, deg)
+			}
 			if err != nil {
 				return err
 			}
-			x, y := swapXY(ctl.PTZSwap(ctx, cam), attrFloat(pt, "x"), attrFloat(pt, "y"))
+			x, y = swapXY(ctl.PTZSwap(ctx, cam), x, y)
 			v, h := relativeTarget(pos, x, y)
 			return ctl.SetPTZPosition(ctx, cam, v, h)
 		})
@@ -381,6 +389,25 @@ func relativeTarget(p wyzectl.PTZPosition, x, y float64) (uint8, uint16) {
 	h = math.Max(0, math.Min(wyzeHMax, math.Round(h)))
 	v = math.Max(0, math.Min(wyzeVMax, math.Round(v)))
 	return uint8(v), uint16(h)
+}
+
+// translationToStep maps a generic translation to a step on one axis, the one
+// that turns more degrees. gwell-proxy does not know when a step ends, so a
+// second one could cut it off.
+func translationToStep(x, y float64) (wyzectl.RotationDirection, int) {
+	h := int(math.Round(clamp2(x) / 2 * wyzeHMax))
+	v := int(math.Round(clamp2(y) / 2 * wyzeVMax))
+	switch {
+	case h == 0 && v == 0:
+		return wyzectl.RotationStop, 0
+	case max(h, -h) >= max(v, -v) && h > 0:
+		return wyzectl.RotationRight, h
+	case max(h, -h) >= max(v, -v):
+		return wyzectl.RotationLeft, -h
+	case v > 0:
+		return wyzectl.RotationUp, v
+	}
+	return wyzectl.RotationDown, -v
 }
 
 func clamp2(v float64) float64 { return math.Max(-2, math.Min(2, v)) }
