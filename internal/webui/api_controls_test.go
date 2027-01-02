@@ -89,7 +89,7 @@ func TestHandleAPICameraAction_Property(t *testing.T) {
 	})
 
 	w := postProperty(srv, `{"property":"motion_detection","value":"on"}`)
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"value":"1"`) {
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"value":"on"`) {
 		t.Fatalf("status = %d body=%s", w.Code, w.Body.String())
 	}
 	<-done
@@ -97,7 +97,7 @@ func TestHandleAPICameraAction_Property(t *testing.T) {
 		t.Errorf("cloud got %v", got)
 	}
 	mu.Lock()
-	if len(mirrored) != 1 || mirrored[0] != "kitchen:motion_detection=1" {
+	if len(mirrored) != 1 || mirrored[0] != "kitchen:motion_detection=on" {
 		t.Errorf("MQTT mirror got %v", mirrored)
 	}
 	mu.Unlock()
@@ -145,7 +145,7 @@ func TestHandleAPICameraAction_PropertyGoesLocal(t *testing.T) {
 	srv.SetGo2RTCAPI(go2rtcmgr.NewAPIClient(g2r.URL, zerolog.Nop()))
 	injectStreamingCamera(srv, "kitchen")
 
-	if w := postProperty(srv, `{"property":"hor_flip","value":"on"}`); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"value":"2"`) {
+	if w := postProperty(srv, `{"property":"hor_flip","value":"on"}`); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"value":"on"`) {
 		t.Fatalf("status = %d body=%s", w.Code, w.Body.String())
 	}
 	if got := cloud.propCalls(); len(got) != 0 {

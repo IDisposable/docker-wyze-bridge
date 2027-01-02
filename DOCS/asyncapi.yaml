@@ -1,0 +1,3842 @@
+# Made from the code. To write it again:
+# go test ./internal/mqtt -run TestAsyncAPI -update
+asyncapi: 3.0.0
+info:
+  description: 'The topics that the bridge publishes (send) and subscribes to (receive). A camera has only the topics of the functions that it has: {cam}/capabilities lists its controls. Each on / off command also takes true / false, 1 / 2 and 0. For hor_flip and ver_flip, 1 is the normal picture and 2 is the flipped picture.'
+  externalDocs:
+    url: https://github.com/IDisposable/docker-wyze-bridge/blob/main/DOCS/MQTT_SPEC.md
+  license:
+    name: AGPL-3.0
+  title: Docker Wyze Bridge MQTT
+  version: 2.0.0
+servers:
+  broker:
+    description: MQTT_HOST and MQTT_PORT of the bridge.
+    host: '{host}:1883'
+    protocol: mqtt
+    variables:
+      host:
+        default: homeassistant.local
+channels:
+  bridge_camera_count:
+    address: '{topic}/bridge/camera_count'
+    description: Number of cameras.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          type: integer
+    parameters:
+      topic:
+        $ref: '#/components/parameters/topic'
+  bridge_config_errors:
+    address: '{topic}/bridge/config_errors'
+    description: Number of configuration errors.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          type: integer
+    parameters:
+      topic:
+        $ref: '#/components/parameters/topic'
+  bridge_discover_set:
+    address: '{topic}/bridge/discover/set'
+    description: Read the camera list again.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          description: Any payload.
+          type: string
+    parameters:
+      topic:
+        $ref: '#/components/parameters/topic'
+  bridge_error_count:
+    address: '{topic}/bridge/error_count'
+    description: Number of cameras with an error.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          type: integer
+    parameters:
+      topic:
+        $ref: '#/components/parameters/topic'
+  bridge_go2rtc:
+    address: '{topic}/bridge/go2rtc'
+    description: Status of go2rtc. Not with GO2RTC_URL.
+    messages:
+      value:
+        contentType: application/json
+        payload:
+          properties:
+            healthy:
+              type: boolean
+            last_restart_at:
+              format: date-time
+              type:
+                - string
+                - "null"
+            last_restart_reason:
+              type: string
+            panics:
+              type: object
+            panics_by_name:
+              additionalProperties:
+                type: integer
+              type: object
+            problem:
+              type: string
+            restarts:
+              type: integer
+          required:
+            - healthy
+            - panics
+            - restarts
+          type: object
+    parameters:
+      topic:
+        $ref: '#/components/parameters/topic'
+  bridge_go2rtc_restart:
+    address: '{topic}/bridge/go2rtc/restart'
+    description: Restart go2rtc. Not with GO2RTC_URL.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          description: Any payload.
+          type: string
+    parameters:
+      topic:
+        $ref: '#/components/parameters/topic'
+  bridge_gwell_proxy:
+    address: '{topic}/bridge/gwell_proxy'
+    description: Status of gwell-proxy, when it runs.
+    messages:
+      value:
+        contentType: application/json
+        payload:
+          properties:
+            healthy:
+              type: boolean
+            last_restart_at:
+              format: date-time
+              type:
+                - string
+                - "null"
+            last_restart_reason:
+              type: string
+            panics:
+              type: object
+            panics_by_name:
+              additionalProperties:
+                type: integer
+              type: object
+            problem:
+              type: string
+            restarts:
+              type: integer
+          required:
+            - healthy
+            - panics
+            - restarts
+          type: object
+    parameters:
+      topic:
+        $ref: '#/components/parameters/topic'
+  bridge_gwell_proxy_restart:
+    address: '{topic}/bridge/gwell_proxy/restart'
+    description: Restart gwell-proxy.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          description: Any payload.
+          type: string
+    parameters:
+      topic:
+        $ref: '#/components/parameters/topic'
+  bridge_panics:
+    address: '{topic}/bridge/panics'
+    description: Panics that the bridge recovered from.
+    messages:
+      value:
+        contentType: application/json
+        payload:
+          properties:
+            by_name:
+              additionalProperties:
+                type: integer
+              type: object
+            count:
+              type: integer
+            last:
+              type: string
+            last_at:
+              format: date-time
+              type:
+                - string
+                - "null"
+          required:
+            - count
+          type: object
+    parameters:
+      topic:
+        $ref: '#/components/parameters/topic'
+  bridge_recordings_bytes_total:
+    address: '{topic}/bridge/recordings_bytes_total'
+    description: Size of the recordings in bytes.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          type: integer
+    parameters:
+      topic:
+        $ref: '#/components/parameters/topic'
+  bridge_state:
+    address: '{topic}/bridge/state'
+    description: Bridge state. The broker sends offline when the connection ends.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - online
+            - offline
+          type: string
+    parameters:
+      topic:
+        $ref: '#/components/parameters/topic'
+  bridge_streaming_count:
+    address: '{topic}/bridge/streaming_count'
+    description: Number of cameras that stream.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          type: integer
+    parameters:
+      topic:
+        $ref: '#/components/parameters/topic'
+  bridge_uptime_s:
+    address: '{topic}/bridge/uptime_s'
+    description: Seconds since the bridge started.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          type: integer
+    parameters:
+      topic:
+        $ref: '#/components/parameters/topic'
+  bridge_version:
+    address: '{topic}/bridge/version'
+    description: Versions.
+    messages:
+      value:
+        contentType: application/json
+        payload:
+          properties:
+            go2rtc_revision:
+              type: string
+            go2rtc_version:
+              type: string
+            version:
+              type: string
+          required:
+            - version
+          type: object
+    parameters:
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_alarm:
+    address: '{topic}/{cam}/alarm'
+    description: Siren.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_ambient_brightness:
+    address: '{topic}/{cam}/ambient_brightness'
+    description: Ambient brightness in %.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          maximum: 100
+          minimum: 1
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_ambient_light:
+    address: '{topic}/{cam}/ambient_light'
+    description: Ambient light.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_audio:
+    address: '{topic}/{cam}/audio'
+    description: Sound in the stream.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_battery:
+    address: '{topic}/{cam}/battery'
+    description: Battery level in percent.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          maximum: 100
+          minimum: 0
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_bitrate:
+    address: '{topic}/{cam}/bitrate'
+    description: Bitrate in kbps.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          maximum: 1000
+          minimum: 1
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_bulb:
+    address: '{topic}/{cam}/bulb'
+    description: Bulb.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_bulb_brightness:
+    address: '{topic}/{cam}/bulb_brightness'
+    description: Bulb brightness in %.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          maximum: 100
+          minimum: 1
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_bulb_color:
+    address: '{topic}/{cam}/bulb_color'
+    description: Bulb color.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          pattern: ^#[0-9a-f]{6}$
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_bulb_temperature:
+    address: '{topic}/{cam}/bulb_temperature'
+    description: Bulb white in K.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          maximum: 6500
+          minimum: 2700
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_camera_info:
+    address: '{topic}/{cam}/camera_info'
+    description: Camera data.
+    messages:
+      value:
+        contentType: application/json
+        payload:
+          properties:
+            fw_version:
+              type: string
+            ip:
+              type: string
+            mac:
+              type: string
+            model:
+              type: string
+          required:
+            - fw_version
+            - ip
+            - mac
+            - model
+          type: object
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_capabilities:
+    address: '{topic}/{cam}/capabilities'
+    description: The controls that the camera has.
+    messages:
+      value:
+        contentType: application/json
+        payload:
+          properties:
+            controls:
+              items:
+                properties:
+                  command_topic:
+                    type: string
+                  label:
+                    type: string
+                  max:
+                    type: integer
+                  min:
+                    type: integer
+                  property:
+                    type: string
+                  state_topic:
+                    type: string
+                  step:
+                    type: integer
+                  type:
+                    enum:
+                      - switch
+                      - select
+                      - number
+                      - color
+                      - command
+                    type: string
+                  unit:
+                    type: string
+                  values:
+                    items:
+                      type: string
+                    type: array
+                required:
+                  - command_topic
+                  - label
+                  - property
+                  - type
+                type: object
+              type: array
+            model:
+              type: string
+          required:
+            - controls
+            - model
+          type: object
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_charging:
+    address: '{topic}/{cam}/charging'
+    description: Whether the battery charges.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_chime_length:
+    address: '{topic}/{cam}/chime_length'
+    description: Digital chime length in s.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          maximum: 10
+          minimum: 1
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_chime_type:
+    address: '{topic}/{cam}/chime_type'
+    description: House chime.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - none
+            - digital
+            - mechanical
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_co:
+    address: '{topic}/{cam}/co'
+    description: 'CO Alarm: on for 30 s after an event.'
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_cruise_point:
+    address: '{topic}/{cam}/cruise_point'
+    description: Last waypoint that the camera moved to.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          maximum: 4
+          minimum: 1
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_cruise_points:
+    address: '{topic}/{cam}/cruise_points'
+    description: Waypoints in the camera.
+    messages:
+      value:
+        contentType: application/json
+        payload:
+          items:
+            properties:
+              horizontal:
+                type: integer
+              time:
+                type: integer
+              vertical:
+                type: integer
+            required:
+              - horizontal
+              - vertical
+            type: object
+          type: array
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_doorbell:
+    address: '{topic}/{cam}/doorbell'
+    description: 'Doorbell: on for 30 s after an event.'
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_event:
+    address: '{topic}/{cam}/event'
+    description: Event of the camera.
+    messages:
+      value:
+        contentType: application/json
+        payload:
+          properties:
+            event_type:
+              enum:
+                - automation
+                - other
+                - motion
+                - sound
+                - smoke
+                - co
+                - person
+                - pet
+                - vehicle
+                - package
+                - doorbell
+              type: string
+            id:
+              type: string
+            tags:
+              items:
+                type: string
+              type: array
+            time:
+              format: date-time
+              type: string
+          required:
+            - event_type
+            - id
+            - tags
+            - time
+          type: object
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_fps:
+    address: '{topic}/{cam}/fps'
+    description: FPS.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          maximum: 30
+          minimum: 1
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_garage_door:
+    address: '{topic}/{cam}/garage_door'
+    description: Garage door.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - open
+            - closed
+            - opening
+            - closing
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_hor_flip:
+    address: '{topic}/{cam}/hor_flip'
+    description: Flip horizontal.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_ir_range:
+    address: '{topic}/{cam}/ir_range'
+    description: IR range.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - far
+            - near
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_irled:
+    address: '{topic}/{cam}/irled'
+    description: IR LED.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_light_for:
+    address: '{topic}/{cam}/light_for'
+    description: Light on for in s.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          maximum: 900
+          minimum: 1
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_logo_watermark:
+    address: '{topic}/{cam}/logo_watermark'
+    description: Logo.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_motion:
+    address: '{topic}/{cam}/motion'
+    description: 'Motion: on for 30 s after an event.'
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_motion_detection:
+    address: '{topic}/{cam}/motion_detection'
+    description: Motion detection.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_motion_level:
+    address: '{topic}/{cam}/motion_level'
+    description: Motion sensitivity.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          maximum: 5
+          minimum: 1
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_motion_light:
+    address: '{topic}/{cam}/motion_light'
+    description: Light on at motion.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_motion_light_time:
+    address: '{topic}/{cam}/motion_light_time'
+    description: Light time at motion.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "15"
+            - "30"
+            - "60"
+            - "180"
+            - "300"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_motion_sensitivity:
+    address: '{topic}/{cam}/motion_sensitivity'
+    description: Motion sensitivity in %.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          maximum: 100
+          minimum: 1
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_motion_tagging:
+    address: '{topic}/{cam}/motion_tagging'
+    description: Motion tagging.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_motion_tracking:
+    address: '{topic}/{cam}/motion_tracking'
+    description: Motion tracking.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_net_mode:
+    address: '{topic}/{cam}/net_mode'
+    description: Network path.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - lan
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_night_trigger:
+    address: '{topic}/{cam}/night_trigger'
+    description: Auto turns on at.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - dusk
+            - dark
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_night_vision:
+    address: '{topic}/{cam}/night_vision'
+    description: Night vision.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - auto
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_notifications:
+    address: '{topic}/{cam}/notifications'
+    description: Notifications.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_package:
+    address: '{topic}/{cam}/package'
+    description: 'Package: on for 30 s after an event.'
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_pan_cruise:
+    address: '{topic}/{cam}/pan_cruise'
+    description: Pan cruise.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_pan_speed:
+    address: '{topic}/{cam}/pan_speed'
+    description: Motor speed.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          maximum: 3
+          minimum: 1
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_person:
+    address: '{topic}/{cam}/person'
+    description: 'Person: on for 30 s after an event.'
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_pet:
+    address: '{topic}/{cam}/pet'
+    description: 'Pet: on for 30 s after an event.'
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_power:
+    address: '{topic}/{cam}/power'
+    description: Power state of the camera.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_power_saving:
+    address: '{topic}/{cam}/power_saving'
+    description: Power saving.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_power_set:
+    address: '{topic}/{cam}/power/set'
+    description: Turn the camera on or off, or restart it.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+            - restart
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_power_source:
+    address: '{topic}/{cam}/power_source'
+    description: Number of the power source.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_property_get:
+    address: '{topic}/{cam}/{property}/get'
+    description: Read a property and publish it on its state topic. It can wake a battery camera.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          description: Any payload.
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      property:
+        $ref: '#/components/parameters/property'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_quality:
+    address: '{topic}/{cam}/quality'
+    description: Stream quality.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - hd
+            - sd
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_record_set:
+    address: '{topic}/{cam}/record/set'
+    description: Start or stop the recording.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_record_sound:
+    address: '{topic}/{cam}/record_sound'
+    description: Record sound.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_recording:
+    address: '{topic}/{cam}/recording'
+    description: Recording by the bridge.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_res:
+    address: '{topic}/{cam}/res'
+    description: Resolution code of the camera.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_ring:
+    address: '{topic}/{cam}/ring'
+    description: Press on the doorbell button.
+    messages:
+      value:
+        contentType: application/json
+        payload:
+          properties:
+            event_type:
+              enum:
+                - ring
+              type: string
+            id:
+              type: string
+            tags:
+              items:
+                type: string
+              type: array
+            time:
+              format: date-time
+              type: string
+          required:
+            - event_type
+            - id
+            - tags
+            - time
+          type: object
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_rotate:
+    address: '{topic}/{cam}/rotate'
+    description: Rotate 180°.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_rssi:
+    address: '{topic}/{cam}/rssi'
+    description: Wi-Fi signal in dBm.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_sd_card:
+    address: '{topic}/{cam}/sd_card'
+    description: microSD card state.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - ready
+            - none
+            - error
+            - formatting
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_sd_card_total:
+    address: '{topic}/{cam}/sd_card_total'
+    description: 'microSD card size: MiB on a TUTK camera, unit not known on the others.'
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_sd_card_used:
+    address: '{topic}/{cam}/sd_card_used'
+    description: microSD card use in percent.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          maximum: 100
+          minimum: 0
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_alarm:
+    address: '{topic}/{cam}/set/alarm'
+    description: Siren.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_ambient_brightness:
+    address: '{topic}/{cam}/set/ambient_brightness'
+    description: Ambient brightness in %.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          maximum: 100
+          minimum: 1
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_ambient_light:
+    address: '{topic}/{cam}/set/ambient_light'
+    description: Ambient light.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_audio:
+    address: '{topic}/{cam}/set/audio'
+    description: Turn the sound of the stream on or off.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_bitrate:
+    address: '{topic}/{cam}/set/bitrate'
+    description: Bitrate in kbps.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          maximum: 1000
+          minimum: 1
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_bulb:
+    address: '{topic}/{cam}/set/bulb'
+    description: Bulb.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_bulb_brightness:
+    address: '{topic}/{cam}/set/bulb_brightness'
+    description: Bulb brightness in %.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          maximum: 100
+          minimum: 1
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_bulb_color:
+    address: '{topic}/{cam}/set/bulb_color'
+    description: Bulb color.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          pattern: ^#[0-9a-f]{6}$
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_bulb_temperature:
+    address: '{topic}/{cam}/set/bulb_temperature'
+    description: Bulb white in K.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          maximum: 6500
+          minimum: 2700
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_chime_length:
+    address: '{topic}/{cam}/set/chime_length'
+    description: Digital chime length in s.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          maximum: 10
+          minimum: 1
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_chime_type:
+    address: '{topic}/{cam}/set/chime_type'
+    description: House chime.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - none
+            - digital
+            - mechanical
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_cruise_point:
+    address: '{topic}/{cam}/set/cruise_point'
+    description: Move to a waypoint.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          maximum: 4
+          minimum: 1
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_cruise_points:
+    address: '{topic}/{cam}/set/cruise_points'
+    description: Write the waypoints.
+    messages:
+      value:
+        contentType: application/json
+        payload:
+          items:
+            properties:
+              horizontal:
+                type: integer
+              time:
+                type: integer
+              vertical:
+                type: integer
+            required:
+              - horizontal
+              - vertical
+            type: object
+          type: array
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_fps:
+    address: '{topic}/{cam}/set/fps'
+    description: FPS.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          maximum: 30
+          minimum: 1
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_garage_door:
+    address: '{topic}/{cam}/set/garage_door'
+    description: Garage door.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - open
+            - close
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_hor_flip:
+    address: '{topic}/{cam}/set/hor_flip'
+    description: Flip horizontal.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_ir_range:
+    address: '{topic}/{cam}/set/ir_range'
+    description: IR range.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - far
+            - near
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_irled:
+    address: '{topic}/{cam}/set/irled'
+    description: IR LED.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_light_for:
+    address: '{topic}/{cam}/set/light_for'
+    description: Light on for in s.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          maximum: 900
+          minimum: 1
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_logo_watermark:
+    address: '{topic}/{cam}/set/logo_watermark'
+    description: Logo.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_motion_detection:
+    address: '{topic}/{cam}/set/motion_detection'
+    description: Motion detection.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_motion_level:
+    address: '{topic}/{cam}/set/motion_level'
+    description: Motion sensitivity.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          maximum: 5
+          minimum: 1
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_motion_light:
+    address: '{topic}/{cam}/set/motion_light'
+    description: Light on at motion.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_motion_light_time:
+    address: '{topic}/{cam}/set/motion_light_time'
+    description: Light time at motion.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "15"
+            - "30"
+            - "60"
+            - "180"
+            - "300"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_motion_sensitivity:
+    address: '{topic}/{cam}/set/motion_sensitivity'
+    description: Motion sensitivity in %.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          maximum: 100
+          minimum: 1
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_motion_tagging:
+    address: '{topic}/{cam}/set/motion_tagging'
+    description: Motion tagging.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_motion_tracking:
+    address: '{topic}/{cam}/set/motion_tracking'
+    description: Motion tracking.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_night_trigger:
+    address: '{topic}/{cam}/set/night_trigger'
+    description: Auto turns on at.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - dusk
+            - dark
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_night_vision:
+    address: '{topic}/{cam}/set/night_vision'
+    description: Night vision.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - auto
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_notifications:
+    address: '{topic}/{cam}/set/notifications'
+    description: Notifications.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_pan_cruise:
+    address: '{topic}/{cam}/set/pan_cruise'
+    description: Pan cruise.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_pan_speed:
+    address: '{topic}/{cam}/set/pan_speed'
+    description: Motor speed.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          maximum: 3
+          minimum: 1
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_power_saving:
+    address: '{topic}/{cam}/set/power_saving'
+    description: Power saving.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_ptz_position:
+    address: '{topic}/{cam}/set/ptz_position'
+    description: Move to a position.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          description: 'vertical,horizontal: 0 to 40 and 0 to 350.'
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_quality:
+    address: '{topic}/{cam}/set/quality'
+    description: Set the stream quality. The stream reconnects.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - hd
+            - sd
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_quick_reply:
+    address: '{topic}/{cam}/set/quick_reply'
+    description: Quick reply.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - help
+            - coming
+            - package
+            - recorded
+            - tone
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_record_sound:
+    address: '{topic}/{cam}/set/record_sound'
+    description: Record sound.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_reset_rotation:
+    address: '{topic}/{cam}/set/reset_rotation'
+    description: Move to the home position.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          description: Any payload.
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_ring_chime:
+    address: '{topic}/{cam}/set/ring_chime'
+    description: Ring as a chime, volume in %.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          maximum: 100
+          minimum: 1
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_rotary_action:
+    address: '{topic}/{cam}/set/rotary_action'
+    description: Turn with a speed.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          description: left, right, up or down, and a speed of 0 to 255 after a comma, such as left,50.
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_rotary_degree:
+    address: '{topic}/{cam}/set/rotary_degree'
+    description: Turn by an angle.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          description: horizontal,vertical in degrees, and a speed of 0 to 255 after a second comma.
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_rotary_step:
+    address: '{topic}/{cam}/set/rotary_step'
+    description: Turn by one step.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - left
+            - right
+            - up
+            - down
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_rotate:
+    address: '{topic}/{cam}/set/rotate'
+    description: Rotate 180°.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_siren_light:
+    address: '{topic}/{cam}/set/siren_light'
+    description: Flash with the siren.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_sound_detection:
+    address: '{topic}/{cam}/set/sound_detection'
+    description: Sound detection.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_sound_sensitivity:
+    address: '{topic}/{cam}/set/sound_sensitivity'
+    description: Sound sensitivity in %.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          maximum: 100
+          minimum: 1
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_speaker_volume:
+    address: '{topic}/{cam}/set/speaker_volume'
+    description: Speaker volume in %.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          maximum: 100
+          minimum: 0
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_spotlight:
+    address: '{topic}/{cam}/set/spotlight'
+    description: Spotlight.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_spotlight_brightness:
+    address: '{topic}/{cam}/set/spotlight_brightness'
+    description: Spotlight brightness in %.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          maximum: 100
+          minimum: 1
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_status_light:
+    address: '{topic}/{cam}/set/status_light'
+    description: Status light.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_take_photo:
+    address: '{topic}/{cam}/set/take_photo'
+    description: Save a photo on the microSD card.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          description: Any payload.
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_time_watermark:
+    address: '{topic}/{cam}/set/time_watermark'
+    description: Date and time.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_ver_flip:
+    address: '{topic}/{cam}/set/ver_flip'
+    description: Flip vertical.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_warning_interval:
+    address: '{topic}/{cam}/set/warning_interval'
+    description: Warning interval.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "10"
+            - "30"
+            - "60"
+            - once
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_warning_sound:
+    address: '{topic}/{cam}/set/warning_sound'
+    description: Warning sound at motion.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_warning_tone:
+    address: '{topic}/{cam}/set/warning_tone'
+    description: Warning type.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - voice
+            - tone
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_set_wdr:
+    address: '{topic}/{cam}/set/wdr'
+    description: Wide dynamic range.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_siren_light:
+    address: '{topic}/{cam}/siren_light'
+    description: Flash with the siren.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_smoke:
+    address: '{topic}/{cam}/smoke'
+    description: 'Smoke Alarm: on for 30 s after an event.'
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_snapshot_take:
+    address: '{topic}/{cam}/snapshot/take'
+    description: Take a snapshot.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          description: Any payload.
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_sound:
+    address: '{topic}/{cam}/sound'
+    description: 'Sound: on for 30 s after an event.'
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_sound_detection:
+    address: '{topic}/{cam}/sound_detection'
+    description: Sound detection.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_sound_sensitivity:
+    address: '{topic}/{cam}/sound_sensitivity'
+    description: Sound sensitivity in %.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          maximum: 100
+          minimum: 1
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_speaker_volume:
+    address: '{topic}/{cam}/speaker_volume'
+    description: Speaker volume in %.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          maximum: 100
+          minimum: 0
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_spotlight:
+    address: '{topic}/{cam}/spotlight'
+    description: Spotlight.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_spotlight_brightness:
+    address: '{topic}/{cam}/spotlight_brightness'
+    description: Spotlight brightness in %.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          maximum: 100
+          minimum: 1
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_state:
+    address: '{topic}/{cam}/state'
+    description: Stream state.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - connected
+            - disconnected
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_state_set:
+    address: '{topic}/{cam}/state/set'
+    description: Start or stop the stream.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - start
+            - stop
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_status_light:
+    address: '{topic}/{cam}/status_light'
+    description: Status light.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_stream_info:
+    address: '{topic}/{cam}/stream_info'
+    description: Stream addresses.
+    messages:
+      value:
+        contentType: application/json
+        payload:
+          properties:
+            hls_url:
+              type: string
+            rtsp_lens1_url:
+              type: string
+            rtsp_lens2_url:
+              type: string
+            rtsp_sub_url:
+              type: string
+            rtsp_url:
+              type: string
+            webrtc_url:
+              type: string
+          required:
+            - hls_url
+            - rtsp_url
+            - webrtc_url
+          type: object
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_stream_ok:
+    address: '{topic}/{cam}/stream_ok'
+    description: on while the stream is healthy. An idle stream is healthy.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_stream_restart:
+    address: '{topic}/{cam}/stream/restart'
+    description: Connect the stream again. The camera keeps running.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          description: Any payload.
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_thumbnail:
+    address: '{topic}/{cam}/thumbnail'
+    description: Last snapshot, a JPEG image. {cam}_lens1 and {cam}_lens2 are the lenses of a camera with two.
+    messages:
+      value:
+        contentType: image/jpeg
+        payload:
+          format: binary
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_time_watermark:
+    address: '{topic}/{cam}/time_watermark'
+    description: Date and time.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_vehicle:
+    address: '{topic}/{cam}/vehicle'
+    description: 'Vehicle: on for 30 s after an event.'
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_ver_flip:
+    address: '{topic}/{cam}/ver_flip'
+    description: Flip vertical.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_video:
+    address: '{topic}/{cam}/video'
+    description: Whether video arrives.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - unknown
+            - idle
+            - live
+            - no_video
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_video_attrs:
+    address: '{topic}/{cam}/video_attrs'
+    description: Last error and last video.
+    messages:
+      value:
+        contentType: application/json
+        payload:
+          properties:
+            last_error:
+              type: string
+            last_error_at:
+              format: date-time
+              type:
+                - string
+                - "null"
+            last_video:
+              format: date-time
+              type:
+                - string
+                - "null"
+          required:
+            - last_error
+            - last_error_at
+            - last_video
+          type: object
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_warning_interval:
+    address: '{topic}/{cam}/warning_interval'
+    description: Warning interval.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "10"
+            - "30"
+            - "60"
+            - once
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_warning_sound:
+    address: '{topic}/{cam}/warning_sound'
+    description: Warning sound at motion.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_warning_tone:
+    address: '{topic}/{cam}/warning_tone'
+    description: Warning type.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - voice
+            - tone
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_wdr:
+    address: '{topic}/{cam}/wdr'
+    description: Wide dynamic range.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          enum:
+            - "on"
+            - "off"
+          type: string
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+  camera_wifi:
+    address: '{topic}/{cam}/wifi'
+    description: Wi-Fi signal, unit not known.
+    messages:
+      value:
+        contentType: text/plain
+        payload:
+          type: integer
+    parameters:
+      cam:
+        $ref: '#/components/parameters/cam'
+      topic:
+        $ref: '#/components/parameters/topic'
+operations:
+  command_bridge_discover_set:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/bridge_discover_set'
+  command_bridge_go2rtc_restart:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/bridge_go2rtc_restart'
+  command_bridge_gwell_proxy_restart:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/bridge_gwell_proxy_restart'
+  command_camera_power_set:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_power_set'
+  command_camera_property_get:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_property_get'
+  command_camera_record_set:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_record_set'
+  command_camera_set_alarm:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_alarm'
+  command_camera_set_ambient_brightness:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_ambient_brightness'
+  command_camera_set_ambient_light:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_ambient_light'
+  command_camera_set_audio:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_audio'
+  command_camera_set_bitrate:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_bitrate'
+  command_camera_set_bulb:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_bulb'
+  command_camera_set_bulb_brightness:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_bulb_brightness'
+  command_camera_set_bulb_color:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_bulb_color'
+  command_camera_set_bulb_temperature:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_bulb_temperature'
+  command_camera_set_chime_length:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_chime_length'
+  command_camera_set_chime_type:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_chime_type'
+  command_camera_set_cruise_point:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_cruise_point'
+  command_camera_set_cruise_points:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_cruise_points'
+  command_camera_set_fps:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_fps'
+  command_camera_set_garage_door:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_garage_door'
+  command_camera_set_hor_flip:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_hor_flip'
+  command_camera_set_ir_range:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_ir_range'
+  command_camera_set_irled:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_irled'
+  command_camera_set_light_for:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_light_for'
+  command_camera_set_logo_watermark:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_logo_watermark'
+  command_camera_set_motion_detection:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_motion_detection'
+  command_camera_set_motion_level:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_motion_level'
+  command_camera_set_motion_light:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_motion_light'
+  command_camera_set_motion_light_time:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_motion_light_time'
+  command_camera_set_motion_sensitivity:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_motion_sensitivity'
+  command_camera_set_motion_tagging:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_motion_tagging'
+  command_camera_set_motion_tracking:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_motion_tracking'
+  command_camera_set_night_trigger:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_night_trigger'
+  command_camera_set_night_vision:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_night_vision'
+  command_camera_set_notifications:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_notifications'
+  command_camera_set_pan_cruise:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_pan_cruise'
+  command_camera_set_pan_speed:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_pan_speed'
+  command_camera_set_power_saving:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_power_saving'
+  command_camera_set_ptz_position:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_ptz_position'
+  command_camera_set_quality:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_quality'
+  command_camera_set_quick_reply:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_quick_reply'
+  command_camera_set_record_sound:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_record_sound'
+  command_camera_set_reset_rotation:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_reset_rotation'
+  command_camera_set_ring_chime:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_ring_chime'
+  command_camera_set_rotary_action:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_rotary_action'
+  command_camera_set_rotary_degree:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_rotary_degree'
+  command_camera_set_rotary_step:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_rotary_step'
+  command_camera_set_rotate:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_rotate'
+  command_camera_set_siren_light:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_siren_light'
+  command_camera_set_sound_detection:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_sound_detection'
+  command_camera_set_sound_sensitivity:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_sound_sensitivity'
+  command_camera_set_speaker_volume:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_speaker_volume'
+  command_camera_set_spotlight:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_spotlight'
+  command_camera_set_spotlight_brightness:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_spotlight_brightness'
+  command_camera_set_status_light:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_status_light'
+  command_camera_set_take_photo:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_take_photo'
+  command_camera_set_time_watermark:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_time_watermark'
+  command_camera_set_ver_flip:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_ver_flip'
+  command_camera_set_warning_interval:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_warning_interval'
+  command_camera_set_warning_sound:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_warning_sound'
+  command_camera_set_warning_tone:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_warning_tone'
+  command_camera_set_wdr:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_set_wdr'
+  command_camera_snapshot_take:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_snapshot_take'
+  command_camera_state_set:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_state_set'
+  command_camera_stream_restart:
+    action: receive
+    bindings:
+      mqtt:
+        qos: 1
+    channel:
+      $ref: '#/channels/camera_stream_restart'
+  publish_bridge_camera_count:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/bridge_camera_count'
+  publish_bridge_config_errors:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/bridge_config_errors'
+  publish_bridge_error_count:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/bridge_error_count'
+  publish_bridge_go2rtc:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/bridge_go2rtc'
+  publish_bridge_gwell_proxy:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/bridge_gwell_proxy'
+  publish_bridge_panics:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/bridge_panics'
+  publish_bridge_recordings_bytes_total:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/bridge_recordings_bytes_total'
+  publish_bridge_state:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/bridge_state'
+  publish_bridge_streaming_count:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/bridge_streaming_count'
+  publish_bridge_uptime_s:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/bridge_uptime_s'
+  publish_bridge_version:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/bridge_version'
+  publish_camera_alarm:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_alarm'
+  publish_camera_ambient_brightness:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_ambient_brightness'
+  publish_camera_ambient_light:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_ambient_light'
+  publish_camera_audio:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_audio'
+  publish_camera_battery:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_battery'
+  publish_camera_bitrate:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_bitrate'
+  publish_camera_bulb:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_bulb'
+  publish_camera_bulb_brightness:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_bulb_brightness'
+  publish_camera_bulb_color:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_bulb_color'
+  publish_camera_bulb_temperature:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_bulb_temperature'
+  publish_camera_camera_info:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_camera_info'
+  publish_camera_capabilities:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_capabilities'
+  publish_camera_charging:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_charging'
+  publish_camera_chime_length:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_chime_length'
+  publish_camera_chime_type:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_chime_type'
+  publish_camera_co:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_co'
+  publish_camera_cruise_point:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_cruise_point'
+  publish_camera_cruise_points:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_cruise_points'
+  publish_camera_doorbell:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_doorbell'
+  publish_camera_event:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: false
+    channel:
+      $ref: '#/channels/camera_event'
+  publish_camera_fps:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_fps'
+  publish_camera_garage_door:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_garage_door'
+  publish_camera_hor_flip:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_hor_flip'
+  publish_camera_ir_range:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_ir_range'
+  publish_camera_irled:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_irled'
+  publish_camera_light_for:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_light_for'
+  publish_camera_logo_watermark:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_logo_watermark'
+  publish_camera_motion:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_motion'
+  publish_camera_motion_detection:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_motion_detection'
+  publish_camera_motion_level:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_motion_level'
+  publish_camera_motion_light:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_motion_light'
+  publish_camera_motion_light_time:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_motion_light_time'
+  publish_camera_motion_sensitivity:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_motion_sensitivity'
+  publish_camera_motion_tagging:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_motion_tagging'
+  publish_camera_motion_tracking:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_motion_tracking'
+  publish_camera_net_mode:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_net_mode'
+  publish_camera_night_trigger:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_night_trigger'
+  publish_camera_night_vision:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_night_vision'
+  publish_camera_notifications:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_notifications'
+  publish_camera_package:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_package'
+  publish_camera_pan_cruise:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_pan_cruise'
+  publish_camera_pan_speed:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_pan_speed'
+  publish_camera_person:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_person'
+  publish_camera_pet:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_pet'
+  publish_camera_power:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_power'
+  publish_camera_power_saving:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_power_saving'
+  publish_camera_power_source:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_power_source'
+  publish_camera_quality:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_quality'
+  publish_camera_record_sound:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_record_sound'
+  publish_camera_recording:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_recording'
+  publish_camera_res:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_res'
+  publish_camera_ring:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: false
+    channel:
+      $ref: '#/channels/camera_ring'
+  publish_camera_rotate:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_rotate'
+  publish_camera_rssi:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_rssi'
+  publish_camera_sd_card:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_sd_card'
+  publish_camera_sd_card_total:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_sd_card_total'
+  publish_camera_sd_card_used:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_sd_card_used'
+  publish_camera_siren_light:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_siren_light'
+  publish_camera_smoke:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_smoke'
+  publish_camera_sound:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_sound'
+  publish_camera_sound_detection:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_sound_detection'
+  publish_camera_sound_sensitivity:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_sound_sensitivity'
+  publish_camera_speaker_volume:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_speaker_volume'
+  publish_camera_spotlight:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_spotlight'
+  publish_camera_spotlight_brightness:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_spotlight_brightness'
+  publish_camera_state:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_state'
+  publish_camera_status_light:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_status_light'
+  publish_camera_stream_info:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_stream_info'
+  publish_camera_stream_ok:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_stream_ok'
+  publish_camera_thumbnail:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_thumbnail'
+  publish_camera_time_watermark:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_time_watermark'
+  publish_camera_vehicle:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_vehicle'
+  publish_camera_ver_flip:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_ver_flip'
+  publish_camera_video:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_video'
+  publish_camera_video_attrs:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_video_attrs'
+  publish_camera_warning_interval:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_warning_interval'
+  publish_camera_warning_sound:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_warning_sound'
+  publish_camera_warning_tone:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_warning_tone'
+  publish_camera_wdr:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_wdr'
+  publish_camera_wifi:
+    action: send
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+    channel:
+      $ref: '#/channels/camera_wifi'
+components:
+  parameters:
+    cam:
+      description: Name of the camera in lowercase, with _ for a space.
+    property:
+      description: Name of a state topic of the camera, or param_info for all settings.
+    topic:
+      default: wyzebridge
+      description: MQTT_TOPIC of the bridge.

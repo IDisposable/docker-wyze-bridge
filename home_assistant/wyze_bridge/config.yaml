@@ -6,7 +6,7 @@ description: >-
 slug: wyze_bridge
 url: https://github.com/IDisposable/docker-wyze-bridge
 image: ghcr.io/idisposable/docker-wyze-bridge-homeassistant
-version: 5.14.3
+version: 5.15.0
 stage: stable
 arch:
   - amd64
@@ -16,6 +16,7 @@ boot: auto
 init: false
 hassio_api: true
 homeassistant_api: true
+homeassistant: 2024.11.0
 host_network: true
 ingress: true
 ingress_port: 5080
@@ -190,6 +191,7 @@ schema:
         lake_sealed: bool?
         lake_wakeup: bool?
         is_battery: bool?
+        is_doorbell: bool?
   go2rtc:
     api_port: port?
     api_username: str?

@@ -11,7 +11,7 @@ Four streaming paths, picked per-camera:
 - **Gwell P2P** (each `GW_` code, also one that is not registered): the `gwell-proxy` sidecar handles the
   LAN-direct UDP P2P and serves each camera as MPEG-TS on loopback HTTP, which go2rtc pulls.
   The P2P session runs only while there is a viewer.
-- **WebRTC (KVS)** (`AN_RDB1`, `HL_BC`, `LD_CFP`; also the fallback when TUTK or Gwell keeps
+- **WebRTC (KVS)** (`AN_RDB1`, `HL_BC`, `LD_CFP`, not tested: `AN_RSCW`; also the fallback when TUTK or Gwell keeps
   failing): go2rtc's native `#format=wyze` source pulls the Wyze KVS signaling URL + ICE servers from our loopback shim
   at `/internal/wyze/webrtc/<cam>` and dials Wyze's `wyze-mars-webcsrv.wyzecam.com` itself.
   **No sidecar.**
@@ -95,7 +95,7 @@ and state persistence.
 | `internal/snapshot/` | Interval + sunrise/sunset snapshot capture via go2rtc API, file pruning |
 | `internal/recording/` | Recording config generation for go2rtc, mp4 file pruning |
 | `internal/webhooks/` | HTTP POST notifications on camera state changes |
-| `internal/proc/` | Sidecar child setup: Pdeathsig, own process group, group kill (go2rtc, gwell-proxy) |
+| `internal/proc/` | Sidecar child setup: Pdeathsig, own process group, group stop: SIGTERM, then SIGKILL after 3 s (go2rtc, gwell-proxy) |
 | `internal/safe/` | Panic guards (`Go`, `Loop`, `Call`, `Recover`, `OnPanic`, `Handler`). Start every goroutine with `safe.Go` (or `go safe.Loop`); `TestNoBareGoStatements` enforces it (DESIGN.md 4.2.1) |
 | `internal/hacore/` | HA Core client via the Supervisor proxy (add-on only): websocket (entity registry, config entries) and REST config flows; `StreamCameras` makes a Generic Camera per camera when `HA_STREAM_CAMERAS` is on |
 | `internal/onvif/` | Optional ONVIF server: one device per camera at `/onvif/<cam>/` on one port (Device, Media, Media2, PTZ), WS-Discovery |

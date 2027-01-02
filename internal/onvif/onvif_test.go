@@ -28,6 +28,8 @@ type fakePTZ struct {
 	calls []string
 	pos   wyzectl.PTZPosition
 	swap  wyzectl.Swap
+	// posErr is the error of GetPTZPosition.
+	posErr error
 	// rotate replaces the reply of RotateByAction.
 	rotate func(dir wyzectl.RotationDirection) error
 }
@@ -69,7 +71,12 @@ func (f *fakePTZ) SetPTZPosition(_ context.Context, cam string, v uint8, h uint1
 }
 
 func (f *fakePTZ) GetPTZPosition(_ context.Context, cam string) (wyzectl.PTZPosition, error) {
-	return f.pos, nil
+	return f.pos, f.posErr
+}
+
+func (f *fakePTZ) Step(_ context.Context, cam string, dir wyzectl.RotationDirection, deg int) error {
+	f.record(fmt.Sprintf("step %s %d %d", cam, dir, deg))
+	return nil
 }
 
 func (f *fakePTZ) ResetRotation(_ context.Context, cam string) error {
@@ -438,6 +445,35 @@ func TestPTZ(t *testing.T) {
 	_, body = post(t, port, soapReq(nsPTZ, `<x:GetStatus><x:ProfileToken>main</x:ProfileToken></x:GetStatus>`, ""))
 	if !strings.Contains(body, `x="-0.0028" y="0.0000"`) {
 		t.Errorf("status: %s", body)
+	}
+}
+
+// A camera with no position turns one step on one axis.
+func TestRelativeMoveWithoutPosition(t *testing.T) {
+	s := newTestServer(t, testCams, "", "")
+	port := devURL(t, s, "garage")
+	ptz := &fakePTZ{posErr: wyzectl.ErrNoPosition}
+	s.SetPTZ(ptz)
+	for _, tt := range []struct{ x, y, want string }{
+		{"0.1", "0", fmt.Sprintf("step garage %d 18", wyzectl.RotationRight)},
+		{"-0.1", "0.1", fmt.Sprintf("step garage %d 18", wyzectl.RotationLeft)},
+		{"0", "0.1", fmt.Sprintf("step garage %d 9", wyzectl.RotationUp)},
+		{"0.1", "-0.5", fmt.Sprintf("step garage %d 45", wyzectl.RotationDown)},
+		{"-9", "0", fmt.Sprintf("step garage %d 359", wyzectl.RotationLeft)},
+		{"0", "0", fmt.Sprintf("rotate garage %d 1", wyzectl.RotationStop)},
+	} {
+		status, body := post(t, port, soapReq(nsPTZ, `<x:RelativeMove xmlns:tt="http://www.onvif.org/ver10/schema">`+
+			`<x:ProfileToken>main</x:ProfileToken><x:Translation><tt:PanTilt x="`+tt.x+`" y="`+tt.y+`"/></x:Translation>`+
+			`</x:RelativeMove>`, ""))
+		if got := ptz.last(); status != http.StatusOK || got != tt.want {
+			t.Errorf("%s, %s: %d %q, want %q: %s", tt.x, tt.y, status, got, tt.want, body)
+		}
+	}
+
+	ptz.posErr = wyzectl.ErrCameraOffline
+	if status, _ := post(t, port, soapReq(nsPTZ, `<x:RelativeMove xmlns:tt="http://www.onvif.org/ver10/schema">`+
+		`<x:Translation><tt:PanTilt x="0.1" y="0"/></x:Translation></x:RelativeMove>`, "")); status == http.StatusOK {
+		t.Error("no fault for a camera that does not stream")
 	}
 }
 

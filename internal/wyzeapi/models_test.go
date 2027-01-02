@@ -171,6 +171,7 @@ func TestCameraInfo_IsWebRTCStreamer(t *testing.T) {
 		{"battery doorbell is lake", "ME_DB1", "", false},
 		{"TUTK camera is not webrtc", "HL_CAM4", "10.0.0.5", false},
 		{"bulb cam is webrtc", "HL_BC", "10.0.0.8", true},
+		{"battery cam pro is webrtc", "AN_RSCW", "10.0.0.9", true},
 		{"pan v4 is lake", "HL_PAN4", "", false},
 	}
 	for _, tt := range tests {
@@ -255,7 +256,7 @@ func TestModelSpecFor_UnknownGwellCode(t *testing.T) {
 func TestModelBatteryDoorbell(t *testing.T) {
 	c := CameraInfo{Model: "ME_DB1"}
 	spec := ModelSpecFor("ME_DB1")
-	if !c.IsLakeStreamer() || !c.HasBattery() || !spec.LakeWakeup || spec.LakeSealed || spec.LakeResolution != "hd" || c.SendsHEVC() {
+	if !c.IsLakeStreamer() || !c.HasBattery() || !spec.LakeWakeup || spec.LakeSealed || spec.LakeResolution != "hd" || spec.LakeAudioUID != 3 || c.SendsHEVC() {
 		t.Errorf("ME_DB1 = %+v", spec)
 	}
 }
@@ -270,7 +271,7 @@ func TestApplyModelOverrides(t *testing.T) {
 
 	raw := strings.Join([]string{
 		"GW_NEW:name=Made-up Cam,is_gwell=true,is_gwell_p2p=true",
-		"GW_DUO:is_webrtc=false,is_gwell=true,is_gwell_p2p=true,is_doorbell=true", // is_doorbell has no effect
+		"GW_DUO:is_webrtc=false,is_gwell=true,is_gwell_p2p=true,is_doorbell=true",
 		"  ", // empty line tolerated
 		"BAD_FLAG:fancy=true",
 		"BAD_KV:name",

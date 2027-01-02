@@ -46,7 +46,7 @@ func (p Paths) Has(property string) bool {
 }
 
 func (s setting) hasLocal(info wyzeapi.CameraInfo) bool {
-	return s.local != nil && (s.models == nil || s.models(info.Model))
+	return s.local != nil && (s.cams == nil || s.cams(info))
 }
 
 // Groups are the tabs of the settings panel, in order.
@@ -113,6 +113,12 @@ var (
 	warningTones     = []Option{{Value: "voice", Label: "Voice"}, {Value: "tone", Label: "Tone"}}
 	warningIntervals = []Option{{Value: "10", Label: "10 s"}, {Value: "30", Label: "30 s"}, {Value: "60", Label: "1 min"},
 		{Value: "once", Label: "Once"}}
+
+	chimeTypes = []Option{
+		{Value: "none", Label: "None"},
+		{Value: "digital", Label: "Digital"},
+		{Value: "mechanical", Label: "Mechanical"},
+	}
 
 	quickReplies = []Option{
 		{Value: "help", Label: "Can I help you?"},
@@ -182,6 +188,8 @@ var Controls = []Control{
 	{Property: "power_saving", Label: "Power saving", Group: Device, Options: onOffOptions, Icon: "mdi:leaf"},
 	{Property: "quick_reply", Label: "Quick reply", Group: Device, Options: quickReplies, Icon: "mdi:message-reply-text", Press: true},
 	{Property: "ring_chime", Label: "Ring as a chime, volume", Group: Device, Min: 1, Max: 100, Unit: "%", Press: true},
+	{Property: "chime_type", Label: "House chime", Group: Device, Options: chimeTypes, Icon: "mdi:bell-cog"},
+	{Property: "chime_length", Label: "Digital chime length", Group: Device, Min: 1, Max: 10, Unit: "s", Icon: "mdi:timer-outline"},
 	{Property: "siren", Label: "Siren", Group: Device, Options: []Option{
 		{Value: "on", Label: "On", Confirm: "Sound the siren?"}, {Value: "off", Label: "Off"}}},
 	{Property: "garage_door", Label: "Garage door", Group: Device, Options: []Option{
@@ -208,12 +216,12 @@ func init() {
 			gwell: func(ctx context.Context, g Gwell, info wyzeapi.CameraInfo, v value) error {
 				return g.SetSetting(ctx, info.MAC, info.GwellLenses(), "motion_level", motionLevels-v.n)
 			}},
-		"motion_tracking": {parse: parseWord, models: panModels,
+		"motion_tracking": {parse: parseWord, cams: panCams,
 			local: func(ctx context.Context, l Local, cam string, v value) error {
 				return l.SetMotionTracking(ctx, cam, v.n == 1)
 			},
 			gwell: gwellSetting("motion_tracking")},
-		"pan_cruise": {parse: parseWord, models: panModels,
+		"pan_cruise": {parse: parseWord, cams: panCams,
 			local: func(ctx context.Context, l Local, cam string, v value) error {
 				return l.SetPanCruise(ctx, cam, v.n == 1)
 			},
@@ -223,15 +231,15 @@ func init() {
 				return g.SetSetting(ctx, info.MAC, info.GwellLenses(), "pan_speed", gwellSpeeds[v.n-1])
 			}},
 		"spotlight_brightness": {
-			parse:  parseNumber(1, 100),
-			models: integratedLight,
+			parse: parseNumber(1, 100),
+			cams:  localBrightness,
 			local: func(ctx context.Context, l Local, cam string, v value) error {
 				return l.SetLight(ctx, cam, wyzectl.LightInfo{Brightness: &v.n})
 			},
 		},
 		"siren_light": {
-			parse:  parseWord,
-			models: integratedLight,
+			parse: parseWord,
+			cams:  integratedLight,
 			local: func(ctx context.Context, l Local, cam string, v value) error {
 				on := v.n == 1
 				return l.SetLight(ctx, cam, wyzectl.LightInfo{FlashWithSiren: &on})
@@ -255,6 +263,8 @@ func init() {
 		"warning_tone":     {parse: parseOption(warningTones)},
 		"warning_interval": {parse: parseOption(warningIntervals)},
 		"ring_chime":       {parse: parseNumber(1, 100)},
+		"chime_type":       {parse: parseOption(chimeTypes)},
+		"chime_length":     {parse: parseNumber(1, 10)},
 		"quick_reply": {parse: parseOption(quickReplies),
 			gwell: func(ctx context.Context, g Gwell, info wyzeapi.CameraInfo, v value) error {
 				n := slices.Index(info.QuickReplies(), v.publish)
@@ -271,10 +281,10 @@ func init() {
 // gwellSpeeds is what a GW_PANOG takes for pan_speed 1 to 3.
 var gwellSpeeds = []int{1, 6, 10}
 
-func onOffSetting(name string, models func(string) bool) setting {
+func onOffSetting(name string, cams func(wyzeapi.CameraInfo) bool) setting {
 	return setting{
-		parse:  parseWord,
-		models: models,
+		parse: parseWord,
+		cams:  cams,
 		local: func(ctx context.Context, l Local, cam string, v value) error {
 			return l.SetSwitch(ctx, cam, name, v.n == 1)
 		},
@@ -284,8 +294,8 @@ func onOffSetting(name string, models func(string) bool) setting {
 
 func percentSetting(name string) setting {
 	return setting{
-		parse:  parseNumber(1, 100),
-		models: newAlarms,
+		parse: parseNumber(1, 100),
+		cams:  newAlarms,
 		local: func(ctx context.Context, l Local, cam string, v value) error {
 			return l.SetPercent(ctx, cam, name, v.n)
 		},
@@ -295,16 +305,23 @@ func percentSetting(name string) setting {
 	}
 }
 
-// newAlarms is false for the models with the old alarm commands, whose
+// newAlarms is false for the cameras with the old alarm commands, whose
 // sensitivity has another scale. go2rtc refuses them too.
-func newAlarms(model string) bool {
-	return !slices.Contains([]string{"WYZEDB3", "WVOD1", "HL_WCO2", "WYZEC1"}, model)
+func newAlarms(info wyzeapi.CameraInfo) bool {
+	return !slices.Contains([]string{"WYZEDB3", "WVOD1", "HL_WCO2", "WYZEC1"}, info.Model)
 }
 
-// integratedLight is the models whose light settings go over TUTK.
-func integratedLight(model string) bool { return model == "HL_CFL2" || model == "HL_BC" }
+// integratedLight is the cameras whose light settings go over TUTK.
+func integratedLight(info wyzeapi.CameraInfo) bool {
+	return info.Model == "HL_CFL2" || info.Model == "HL_BC"
+}
 
-func panModels(model string) bool { return wyzeapi.CameraInfo{Model: model}.IsPanCam() }
+// localBrightness is the cameras whose light level goes over TUTK.
+func localBrightness(info wyzeapi.CameraInfo) bool {
+	return integratedLight(info) || info.HasFloodlightKit()
+}
+
+func panCams(info wyzeapi.CameraInfo) bool { return info.IsPanCam() }
 
 // parseOption takes the value of one of options.
 func parseOption(options []Option) func(string) (value, bool) {

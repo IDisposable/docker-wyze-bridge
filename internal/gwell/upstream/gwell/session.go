@@ -130,6 +130,13 @@ type SessionConfig struct {
 	// detect probe, also when the answer comes sooner.
 	FullDetectWait bool
 
+	// Login, when set, is used in place of a handshake of its own. When the
+	// server does not take it, Run returns ErrLoginRefused.
+	Login *Login
+
+	// OnLogin, when set, gets the login of a handshake that worked.
+	OnLogin func(*Login)
+
 	// OnStreaming, when set, is called once when the session enters
 	// the streaming state (handshake done). Callers use it to release
 	// the shared handshake lock early.
@@ -139,6 +146,21 @@ type SessionConfig struct {
 // ErrNoDeviceList means the server did not send the account's device
 // list. It does so when a session opens soon after another one.
 var ErrNoDeviceList = errors.New("no devices from InitInfoResp")
+
+// ErrLoginRefused means that the server or the camera did not answer over
+// SessionConfig.Login.
+var ErrLoginRefused = errors.New("no answer over the shared login")
+
+// Login is the account's session at the P2P server. The server keeps one for
+// each account for about 20 s after a handshake: to a second handshake in that
+// time it sends only the messages of the first one. A Login lets the sessions
+// of more cameras use it.
+type Login struct {
+	cert      *CertifyResult
+	routingID uint64
+	devices   []DeviceInfo
+	sqnum     *atomic.Uint32
+}
 
 // ErrStreamStalled is returned by Run when the stream loop sees no media
 // for SessionConfig.StallTimeout, or when its only transport (the TCP
@@ -159,7 +181,7 @@ type Session struct {
 	// Session state (from CertifyResp)
 	certResult       *CertifyResult
 	routingSessionID uint64
-	sqnum            uint32
+	sqnum            *atomic.Uint32 // the next one; shared by the sessions of a Login
 
 	// Device info
 	devices   []DeviceInfo
@@ -199,6 +221,7 @@ type Session struct {
 	// Lifecycle
 	state      SessionState
 	closed     int32
+	called     atomic.Bool // the camera has a session, and hangUp can end it
 	detectOver atomic.Bool // the probe's answer ended the wait
 
 	// User data (userdata.go)
@@ -216,14 +239,19 @@ func NewSession(cfg SessionConfig) *Session {
 	if name == "" {
 		name = "cam"
 	}
-	return &Session{
+	s := &Session{
 		cfg:    cfg,
 		pwdKey: NewPasswordKey(),
 		prefix: fmt.Sprintf("[%s]", name),
-		sqnum:  1,
 
+		sqnum:    new(atomic.Uint32),
 		userData: make(chan []byte, userDataBacklog),
 	}
+	s.sqnum.Store(1)
+	if l := cfg.Login; l != nil {
+		s.certResult, s.routingSessionID, s.devices, s.sqnum = l.cert, l.routingID, l.devices, l.sqnum
+	}
+	return s
 }
 
 // DiscoveryResult holds the output from device discovery.
@@ -261,10 +289,37 @@ func DiscoverDevices(token *AccessToken) (*DiscoveryResult, error) {
 // SetStreamCallback is kept for compatibility but MediaWriter is preferred.
 func (s *Session) SetStreamCallback(cb func(data []byte, mediaType string)) {}
 
+// hangUpSends is how many times hangUp sends its message, hangUpGap apart.
+// Nobody reads an answer, and a UDP packet can get lost.
+const (
+	hangUpSends = 3
+	hangUpGap   = 50 * time.Millisecond
+)
+
+// hangUp tells the camera that the session is over. Without it the camera goes
+// on with the video until its own timeout.
+func (s *Session) hangUp() {
+	msg := BuildPassthroughHangUp(s.cfg.Token, s.routingSessionID, s.nextSqnum(),
+		s.targetDev.TID, s.linkID, s.certResult.SessionKey, s.pwdKey)
+	for i := range hangUpSends {
+		if i > 0 {
+			time.Sleep(hangUpGap)
+		}
+		if _, err := s.pc.WriteToUDP(msg, s.serverUDPAddr); err != nil {
+			log.Printf("%s hang-up: %v", s.prefix, err)
+			return
+		}
+	}
+	log.Printf("%s sent hang-up linkID=0x%08X", s.prefix, s.linkID)
+}
+
 // Close terminates the session.
 func (s *Session) Close() error {
 	if !atomic.CompareAndSwapInt32(&s.closed, 0, 1) {
 		return nil
+	}
+	if s.called.Load() {
+		s.hangUp()
 	}
 	s.state = StateClosed
 	if s.pc != nil {
@@ -284,9 +339,7 @@ func (s *Session) isClosed() bool {
 }
 
 func (s *Session) nextSqnum() uint32 {
-	v := s.sqnum
-	s.sqnum++
-	return v
+	return s.sqnum.Add(1) - 1
 }
 
 // Run executes the full P2P session lifecycle. Blocks until session ends or error.
@@ -298,6 +351,50 @@ func (s *Session) Run(deviceID string) error {
 		return fmt.Errorf("connect: %w", err)
 	}
 
+	if s.cfg.Login != nil {
+		log.Printf("%s using the login of another camera", s.prefix)
+		if err := s.selectDevice(); err != nil {
+			return fmt.Errorf("%w: %w", ErrLoginRefused, err)
+		}
+		if !s.join() {
+			return ErrLoginRefused
+		}
+		s.networkDetect()
+	} else if err := s.login(); err != nil {
+		return err
+	}
+
+	// Phase 6: CALLING
+	if err := s.calling(); err != nil {
+		return fmt.Errorf("calling: %w", err)
+	}
+
+	// Phase 7: MTP transport + KCP stream
+	return s.streamLoop()
+}
+
+// joinWait is the wait for an answer to each heartbeat of join.
+const joinWait = 500 * time.Millisecond
+
+// join tells the server the address of this session's socket with a
+// heartbeat, and says whether it answered. A call from an address that the
+// server does not know gets no answer.
+func (s *Session) join() bool {
+	buf := make([]byte, 8192)
+	for range 3 {
+		hb := BuildHeartbeat(s.cfg.Token, s.routingSessionID, s.nextSqnum(), s.certResult.SessionKey, s.pwdKey)
+		s.conn.SetWriteDeadline(time.Now().Add(joinWait))
+		s.conn.Write(hb)
+		s.conn.SetReadDeadline(time.Now().Add(joinWait))
+		if _, err := s.conn.Read(buf); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// login does the handshake of the account and subscribes.
+func (s *Session) login() error {
 	// Phase 2: CertifyReq → CertifyResp
 	if err := s.certify(); err != nil {
 		return fmt.Errorf("certify: %w", err)
@@ -313,20 +410,16 @@ func (s *Session) Run(deviceID string) error {
 	if err := s.initInfo(); err != nil {
 		return fmt.Errorf("initInfo: %w", err)
 	}
+	if s.cfg.OnLogin != nil && s.routingSessionID != 0 {
+		s.cfg.OnLogin(&Login{cert: s.certResult, routingID: s.routingSessionID, devices: s.devices, sqnum: s.sqnum})
+	}
 
 	// Phase 4: Network detect probe
 	s.networkDetect()
 
 	// Phase 5: Subscribe
 	s.subscribe()
-
-	// Phase 6: CALLING
-	if err := s.calling(); err != nil {
-		return fmt.Errorf("calling: %w", err)
-	}
-
-	// Phase 7: MTP transport + KCP stream
-	return s.streamLoop()
+	return nil
 }
 
 // connect discovers and connects to a P2P server.
@@ -389,6 +482,9 @@ func (s *Session) certify() error {
 	for attempt := 0; attempt < 3; attempt++ {
 		s.conn.SetReadDeadline(time.Now().Add(5 * time.Second))
 		n, err := s.conn.Read(buf)
+		if err == nil && n < FrameHeaderSize {
+			continue
+		}
 		if err != nil {
 			if attempt == 0 {
 				// Retry without outer mode-1 encryption
@@ -497,9 +593,13 @@ func (s *Session) initInfo() error {
 		return ErrNoDeviceList
 	}
 
-	// Select target device. A camera that is not in the list (offline) must
-	// fail here: falling back to devices[0] would publish another camera's
-	// video to this camera's stream.
+	return s.selectDevice()
+}
+
+// selectDevice finds the target in the device list. A camera that is not in
+// the list (offline) must fail here: falling back to devices[0] would publish
+// another camera's video to this camera's stream.
+func (s *Session) selectDevice() error {
 	if s.cfg.DeviceName == "" || s.cfg.Discovery {
 		s.targetDev = s.devices[0]
 	} else {
@@ -604,6 +704,13 @@ func (s *Session) subscribe() {
 	s.state = StateSubscribed
 }
 
+// sharedCallWait is the longest wait for the camera's answer to a call over a
+// shared login. It comes after about 0.3 s.
+var sharedCallWait = 6 * time.Second
+
+// mtpResLinkID is the place of the link ID in an MTP_RES_RESPONSE.
+const mtpResLinkID = 28
+
 // calling sends CALLING message and collects relay addresses from MTP_RES_RESPONSE.
 func (s *Session) calling() error {
 	token := s.cfg.Token
@@ -647,7 +754,11 @@ func (s *Session) calling() error {
 	var peerOuterIP net.IP
 	var peerLanAddr *net.UDPAddr
 
-	for i := 0; i < 20; i++ {
+	// On a shared login the server also sends the messages of the other
+	// cameras, again and again.
+	shared, answered := s.cfg.Login != nil, false
+	end := time.Now().Add(sharedCallWait)
+	for i := 0; i < 20 || (shared && time.Now().Before(end)); i++ {
 		s.conn.SetReadDeadline(time.Now().Add(3 * time.Second))
 		n, err := s.conn.Read(buf)
 		if err != nil {
@@ -691,6 +802,10 @@ func (s *Session) calling() error {
 
 		// MTP_RES_RESPONSE
 		if sub == 0xA3 && n >= 0x68 {
+			if shared && binary.LittleEndian.Uint32(decrypted[mtpResLinkID:]) != s.linkID {
+				continue // the answer of another camera
+			}
+			answered = true
 			peerOuterPort = binary.LittleEndian.Uint16(decrypted[0x58:0x5A])
 			peerOuterIP = net.IPv4(decrypted[0x60], decrypted[0x61], decrypted[0x62], decrypted[0x63])
 			peerSessionPort = binary.LittleEndian.Uint16(decrypted[0x5E:0x60])
@@ -722,6 +837,9 @@ func (s *Session) calling() error {
 		}
 	}
 
+	if shared && !answered {
+		return ErrLoginRefused
+	}
 	if callingRelayIP == nil && s.cfg.CameraLanIP == "" && len(s.relayAddrs) == 0 {
 		return fmt.Errorf("no CALLING response (no relay, no LAN)")
 	}
@@ -742,6 +860,7 @@ func (s *Session) calling() error {
 	s.pc = pc
 
 	s.serverUDPAddr, _ = net.ResolveUDPAddr("udp", s.serverAddr)
+	s.called.Store(s.serverUDPAddr != nil)
 
 	// Build camera address list
 	if s.cfg.CameraLanIP != "" {
@@ -844,7 +963,7 @@ func (s *Session) startRelayActivation(tcpRelayChan chan net.Conn) {
 				if round == 2 {
 					subType = 2
 				}
-				ssFrame := BuildSessionSocket(token, s.routingSessionID, s.sqnum,
+				ssFrame := BuildSessionSocket(token, s.routingSessionID, s.sqnum.Load(),
 					s.linkID, s.targetDev.TID, subType, nil, s.pwdKey)
 				s.pc.WriteToUDP(ssFrame, s.serverUDPAddr)
 				time.Sleep(400 * time.Millisecond)
@@ -882,7 +1001,7 @@ func (s *Session) startRelayActivation(tcpRelayChan chan net.Conn) {
 			if round == 2 {
 				subType = 2
 			}
-			ssFrame := BuildSessionSocket(token, s.routingSessionID, s.sqnum,
+			ssFrame := BuildSessionSocket(token, s.routingSessionID, s.sqnum.Load(),
 				s.linkID, s.targetDev.TID, subType, relayPortList, s.pwdKey)
 			for _, addr := range sessionSocketAddrs {
 				s.pc.WriteToUDP(ssFrame, addr)
@@ -1497,7 +1616,7 @@ func (s *Session) streamLoop() error {
 					modeFlags := binary.LittleEndian.Uint32(decrypted[24:28])
 					if modeFlags&1 == 0 {
 						ptPayloadLen := binary.LittleEndian.Uint16(decrypted[48:50])
-						if int(52+ptPayloadLen) <= n && ptPayloadLen > 0 {
+						if 52+int(ptPayloadLen) <= n && ptPayloadLen > 0 {
 							ptPayload := decrypted[52 : 52+ptPayloadLen]
 							if ptPayload[0] == 0xC0 && ptPayloadLen >= 6 {
 								var extractedKey []byte
@@ -1885,7 +2004,7 @@ func (s *Session) streamLoop() error {
 					modeFlags := binary.LittleEndian.Uint32(decrypted[24:28])
 					if modeFlags&1 == 0 {
 						ptPayloadLen := binary.LittleEndian.Uint16(decrypted[48:50])
-						if int(52+ptPayloadLen) <= n && ptPayloadLen > 0 {
+						if 52+int(ptPayloadLen) <= n && ptPayloadLen > 0 {
 							ptPayload := decrypted[52 : 52+ptPayloadLen]
 							if ptPayload[0] == 0xC0 && ptPayloadLen >= 6 {
 								copy(buf[:ptPayloadLen], ptPayload)

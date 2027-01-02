@@ -1,4 +1,5 @@
-// Package webhooks sends HTTP POST notifications on camera state changes.
+// Package webhooks sends HTTP POST notifications on camera state changes and
+// camera events.
 package webhooks
 
 import (
@@ -20,6 +21,7 @@ const (
 	EventCameraOffline = "camera_offline"
 	EventCameraError   = "camera_error"
 	EventSnapshotReady = "snapshot_ready"
+	EventCameraEvent   = "camera_event"
 )
 
 // Payload is the JSON body sent to webhook URLs.
@@ -123,6 +125,11 @@ func (c *Client) SendCameraError(ctx context.Context, camera string, data map[st
 // SendSnapshotReady sends a snapshot_ready event.
 func (c *Client) SendSnapshotReady(ctx context.Context, camera string) {
 	c.Send(ctx, EventSnapshotReady, camera, nil)
+}
+
+// SendCameraEvent sends a camera_event event: what the camera detected.
+func (c *Client) SendCameraEvent(ctx context.Context, camera string, data map[string]any) {
+	c.Send(ctx, EventCameraEvent, camera, data)
 }
 
 func (c *Client) post(ctx context.Context, url string, body []byte, event, camera string) {

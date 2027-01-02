@@ -21,7 +21,8 @@ func TestLensEntities(t *testing.T) {
 	mgr.InjectCamera("yard", cam)
 	c := NewClient(context.Background(), Config{Topic: "wyze", DiscoveryTopic: "ha"}, mgr, nil, "10.0.0.9", zerolog.Nop())
 	sent := map[string]string{}
-	c.publishHook = func(topic, payload string, _ bool) { sent[topic] = payload }
+	c.holdDiscovery.Store(false)
+	c.publishHook = byEntity("ha", func(topic, payload string, _ bool) { sent[topic] = payload })
 
 	c.PublishDiscovery(cam)
 	var disc struct {
@@ -32,7 +33,7 @@ func TestLensEntities(t *testing.T) {
 	if err := json.Unmarshal([]byte(sent["ha/camera/AABBCCDDEEFF_lens2/config"]), &disc); err != nil {
 		t.Fatalf("lens 2 discovery: %v", err)
 	}
-	if disc.Name != "Yard lens 2" || disc.UniqueID != "wyze_AABBCCDDEEFF_lens2" || disc.Topic != "wyze/yard_lens2/thumbnail" {
+	if disc.Name != "Lens 2" || disc.UniqueID != "wyze_AABBCCDDEEFF_lens2" || disc.Topic != "wyze/yard_lens2/thumbnail" {
 		t.Errorf("lens 2 discovery = %+v", disc)
 	}
 

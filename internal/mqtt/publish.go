@@ -28,11 +28,7 @@ func (c *Client) PublishCameraState(cam *camera.Camera) {
 	c.publish(fmt.Sprintf("%s/%s/net_mode", c.topic, name), "lan", true)
 	c.publish(fmt.Sprintf("%s/%s/quality", c.topic, name), cam.GetQuality(), true)
 
-	audioStr := "false"
-	if cam.GetAudioOn() {
-		audioStr = "true"
-	}
-	c.publish(fmt.Sprintf("%s/%s/audio", c.topic, name), audioStr, true)
+	c.publish(fmt.Sprintf("%s/%s/audio", c.topic, name), onOffWord(cam.GetAudioOn()), true)
 }
 
 // PublishCameraInfo publishes static camera information.

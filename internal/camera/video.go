@@ -13,11 +13,11 @@ import (
 
 // Video is what the bridge actually knows about frames arriving, as
 // opposed to State, which only says whether go2rtc accepted the stream.
-// go2rtc dials a camera lazily when a consumer pulls and never reports
-// a failed dial through its API, so a camera can sit at StateStreaming
-// for hours while every pull times out. Two signals close that gap:
-// the per-producer byte counters HealthCheck reads every 30s, and the
-// stream errors go2rtc prints to its log (RecordStreamError).
+// go2rtc dials a camera lazily when a consumer pulls, so a camera can sit
+// at StateStreaming for hours while every pull times out. Two signals
+// close that gap: the per-producer byte counters and dial error that
+// HealthCheck reads every 30s, and the stream errors go2rtc prints to its
+// log (RecordStreamError).
 type Video int
 
 const (
@@ -115,6 +115,54 @@ func (c *Camera) recordError(msg string, at time.Time) (old, cur Video) {
 	return old, c.video
 }
 
+// shownError is the last error for the user. gwell-proxy knows why there is no
+// video, so its reason stays in front of a later go2rtc error, until video
+// comes or the camera changes its protocol. Caller holds the lock.
+func (c *Camera) shownError() (string, time.Time) {
+	if c.gwellErrorAt.IsZero() {
+		return c.lastError, c.lastErrorAt
+	}
+	over := c.lastVideo.After(c.gwellErrorAt) || c.protocolChangedAt.After(c.gwellErrorAt)
+	if over && c.lastErrorAt.After(c.gwellErrorAt) {
+		return c.lastError, c.lastErrorAt
+	}
+	return c.gwellError, c.gwellErrorAt
+}
+
+// recordGwellError stores why gwell-proxy got no video. Returns the
+// transition.
+func (c *Camera) recordGwellError(reason string, at time.Time) (old, cur Video) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.gwellError, c.gwellErrorAt = reason, at
+	old = c.video
+	c.video = VideoNoVideo
+	return old, c.video
+}
+
+// RecordGwellError gives the camera with this MAC the reason that its Gwell
+// session gave no video. gwell-proxy connects again by itself.
+func (m *Manager) RecordGwellError(mac, reason string, at time.Time) {
+	for _, cam := range m.Cameras() {
+		if !strings.EqualFold(cam.GetInfo().MAC, mac) {
+			continue
+		}
+		if _, protocol := m.streamSourceFor(cam); protocol != "gwell" {
+			return
+		}
+		reason = "gwell: " + reason
+		old, cur := cam.recordGwellError(reason, at)
+		m.log.Warn().Str("cam", cam.Name()).Str("error", reason).Msg("gwell-proxy got no video")
+		if m.onStreamError != nil {
+			m.onStreamError(cam, reason)
+		}
+		if old != cur && m.onVideoChange != nil {
+			m.onVideoChange(cam, old, cur)
+		}
+		return
+	}
+}
+
 // AddPuller counts a browser socket for this stream opening (+1) or
 // closing (-1); see Camera.pullers.
 func (c *Camera) AddPuller(delta int) {
@@ -157,8 +205,8 @@ func (m *Manager) OnStreamRestart(fn func(cam *Camera, reason string)) {
 	m.onStreamRestart = fn
 }
 
-// OnStreamError registers a callback for go2rtc reporting an error on
-// a camera's stream, after the camera has recorded it.
+// OnStreamError registers a callback for go2rtc or gwell-proxy reporting an
+// error on a camera's stream, after the camera has recorded it.
 func (m *Manager) OnStreamError(fn func(cam *Camera, msg string)) {
 	m.onStreamError = fn
 }
@@ -180,7 +228,7 @@ func (m *Manager) observeVideo(cam *Camera, info *go2rtcmgr.StreamInfo, now time
 		// doesn't say (not dialed yet, or an older go2rtc) the producer
 		// total is the honest fallback rather than reading zero as dead.
 		if vb, known := info.VideoBytes(); known {
-			bytes, hasVideo = vb, info.HasVideoReceiver()
+			bytes, hasVideo = vb, connected && info.HasVideoReceiver()
 		} else {
 			bytes, hasVideo = info.ProducerBytes(), connected
 		}
@@ -594,6 +642,24 @@ func (m *Manager) RecordSnapshotError(ctx context.Context, name string, err erro
 		return
 	}
 	m.RecordStreamError(ctx, name, "snapshot: "+strings.TrimPrefix(answer.Body, "streams: "))
+}
+
+// noteDialError records the dial error that go2rtc shows for the stream.
+// The log has the errors of a viewer's dial, and this also finds the ones
+// of a reconnect. An error that the log reported first is not new.
+func (m *Manager) noteDialError(ctx context.Context, cam *Camera, info *go2rtcmgr.StreamInfo) {
+	msg, at := info.DialError()
+	if msg == "" {
+		return
+	}
+	cam.mu.RLock()
+	known := !at.After(cam.lastErrorAt)
+	cam.mu.RUnlock()
+	if known {
+		return
+	}
+	// A LAN recheck can take a second or two.
+	safe.Go(safe.Name{"stream error", cam.Name()}, func() { m.RecordStreamError(ctx, cam.Name(), msg) })
 }
 
 // RecordStreamError attributes a go2rtc stream error to a camera: it

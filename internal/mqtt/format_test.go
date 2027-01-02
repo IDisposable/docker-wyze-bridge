@@ -109,62 +109,6 @@ func TestBridgeStateTopic(t *testing.T) {
 	}
 }
 
-func TestDiscoveryTopic(t *testing.T) {
-	tests := []struct {
-		component, id, suffix, want string
-	}{
-		{"camera", "AABB", "", "homeassistant/camera/AABB/config"},
-		{"select", "AABB", "_quality", "homeassistant/select/AABB_quality/config"},
-		{"switch", "AABB", "_audio", "homeassistant/switch/AABB_audio/config"},
-		{"select", "AABB", "_night_vision", "homeassistant/select/AABB_night_vision/config"},
-	}
-	for _, tt := range tests {
-		got := DiscoveryTopic("homeassistant", tt.component, tt.id, tt.suffix)
-		if got != tt.want {
-			t.Errorf("DiscoveryTopic(%q, %q, %q) = %q, want %q", tt.component, tt.id, tt.suffix, got, tt.want)
-		}
-	}
-}
-
-func TestFormatDiscoveryCamera(t *testing.T) {
-	disc := FormatDiscoveryCamera("wyzebridge", "front_door", "Front Door", "AABBCCDDEEFF", "4.52.9")
-
-	if disc["unique_id"] != "wyze_AABBCCDDEEFF" {
-		t.Errorf("unique_id = %v", disc["unique_id"])
-	}
-	if disc["name"] != "Front Door" {
-		t.Errorf("name = %v", disc["name"])
-	}
-	if disc["topic"] != "wyzebridge/front_door/thumbnail" {
-		t.Errorf("topic = %v, want wyzebridge/front_door/thumbnail", disc["topic"])
-	}
-	if disc["availability_topic"] != "wyzebridge/front_door/state" {
-		t.Errorf("availability = %v", disc["availability_topic"])
-	}
-	if disc["payload_available"] != "connected" {
-		t.Errorf("available = %v", disc["payload_available"])
-	}
-
-	dev, ok := disc["device"].(map[string]any)
-	if !ok {
-		t.Fatal("device should be a map")
-	}
-	if dev["manufacturer"] != "Wyze" {
-		t.Errorf("manufacturer = %v", dev["manufacturer"])
-	}
-
-	// Verify JSON round-trip
-	data, err := json.Marshal(disc)
-	if err != nil {
-		t.Fatalf("marshal: %v", err)
-	}
-	var parsed map[string]any
-	json.Unmarshal(data, &parsed)
-	if parsed["unique_id"] != "wyze_AABBCCDDEEFF" {
-		t.Error("JSON round-trip failed")
-	}
-}
-
 func TestFormatStreamInfoJSON_EmptyIP(t *testing.T) {
 	got := FormatStreamInfoJSON("", "cam")
 	var parsed map[string]string

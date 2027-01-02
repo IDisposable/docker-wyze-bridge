@@ -41,6 +41,13 @@ func (c *Client) subscribeCommands() {
 		c.handleGetCommand(parts[len(parts)-3], parts[len(parts)-2])
 	})
 
+	// The birth topic is a setting of its own in Home Assistant, and does not
+	// follow the discovery prefix.
+	c.subscribe("homeassistant/status", c.handleBirth)
+	if c.dtopic != "homeassistant" {
+		c.subscribe(c.dtopic+"/status", c.handleBirth)
+	}
+
 	discoverTopic := fmt.Sprintf("%s/bridge/discover/set", c.topic)
 	c.subscribe(discoverTopic, c.handleDiscoverCommand)
 
@@ -102,11 +109,17 @@ func (c *Client) dispatchSet(camName, property, value string) {
 			})
 		}
 	case "audio":
-		on := value == "true"
+		on, ok := camcmd.ParseSwitch(value)
+		if !ok {
+			c.rejectPayload(camName, property, value)
+			return
+		}
 		c.runOrdered(camName, func() {
 			if err := c.camMgr.SetAudio(c.rootCtx, camName, on); err != nil {
 				c.log.Error().Err(err).Str("cam", camName).Msg("audio change failed")
+				return
 			}
+			c.publish(fmt.Sprintf("%s/%s/audio", c.topic, camName), onOffWord(cam.GetAudioOn()), true)
 		})
 	case "alarm", "siren":
 		if !c.sirenEnabled {
@@ -154,7 +167,7 @@ func (c *Client) handleStateCommand(_ paho.Client, msg paho.Message) {
 	switch payload {
 	case "start", "on", "1", "true":
 		safe.Go(safe.Name{"start", camName}, func() { c.camMgr.StartStream(c.rootCtx, camName) })
-	case "stop", "off", "0", "false":
+	case "stop", "off", "0", "2", "false":
 		safe.Go(safe.Name{"stop", camName}, func() { c.camMgr.StopStream(c.rootCtx, camName) })
 	default:
 		c.log.Warn().Str("cam", camName).Str("payload", payload).Msg("invalid MQTT state command payload")
@@ -182,7 +195,7 @@ func (c *Client) handlePowerCommand(_ paho.Client, msg paho.Message) {
 			c.cloudPower(cam, "on")
 			c.camMgr.StartStream(c.rootCtx, camName)
 		})
-	case "off", "stop", "0", "false":
+	case "off", "stop", "0", "2", "false":
 		c.runOrdered(camName, func() {
 			c.cloudPower(cam, "off")
 			c.camMgr.PowerOffStream(c.rootCtx, camName)
@@ -229,7 +242,7 @@ func (c *Client) handleRestartCommand(_ paho.Client, msg paho.Message) {
 
 // handleRecordCommand handles <topic>/<cam>/record/set commands.
 // Payload semantics match HA's switch component: "start" / "ON" / "1" /
-// "true" starts recording, anything else stops it. Both REST and
+// "true" starts recording, any other payload stops it. Both REST and
 // MQTT paths end up in recording.Manager.Start/Stop — idempotent.
 func (c *Client) handleRecordCommand(_ paho.Client, msg paho.Message) {
 	parts := strings.Split(msg.Topic(), "/")

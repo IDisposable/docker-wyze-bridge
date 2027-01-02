@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -11,12 +12,16 @@ import (
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzectl"
 )
 
-type fakePTZ struct{ moved, homed []string }
+type fakePTZ struct{ moved, stepped, homed []string }
 
 func (f *fakePTZ) PTZSwap(context.Context, string) wyzectl.Swap { return wyzectl.Swap{} }
 
 func (f *fakePTZ) RotateByAction(_ context.Context, cam string, _ wyzectl.RotationDirection, _ uint8) error {
 	f.moved = append(f.moved, cam)
+	return nil
+}
+func (f *fakePTZ) Step(_ context.Context, id string, dir wyzectl.RotationDirection, deg int) error {
+	f.stepped = append(f.stepped, fmt.Sprint(id, dir, deg))
 	return nil
 }
 func (f *fakePTZ) SetPTZPosition(context.Context, string, uint8, uint16) error { return nil }
@@ -65,14 +70,25 @@ func TestPTZRouter(t *testing.T) {
 	if len(tutk.moved) != 1 || tutk.moved[0] != "pan" || len(actor.actions) != 1 {
 		t.Errorf("tutk moved %v, lake actions %v", tutk.moved, actor.actions)
 	}
-	if err := r.SetPTZPosition(ctx, "lake", 1, 1); !errors.Is(err, lake.ErrNoPosition) {
+	if err := r.SetPTZPosition(ctx, "lake", 1, 1); !errors.Is(err, wyzectl.ErrNoPosition) {
 		t.Errorf("SetPTZPosition = %v, want ErrNoPosition", err)
 	}
 	if len(gwell.moved) != 1 || gwell.moved[0] != "GW_DUO_AABB" {
 		t.Errorf("gwell moved %v", gwell.moved)
 	}
-	if _, err := r.GetPTZPosition(ctx, "duo"); !errors.Is(err, lake.ErrNoPosition) {
+	if _, err := r.GetPTZPosition(ctx, "duo"); !errors.Is(err, wyzectl.ErrNoPosition) {
 		t.Errorf("GetPTZPosition = %v, want ErrNoPosition", err)
+	}
+	for _, cam := range []string{"lake", "pan", "duo"} {
+		if err := r.Step(ctx, cam, wyzectl.RotationLeft, 1); err != nil {
+			t.Errorf("step of %s: %v", cam, err)
+		}
+	}
+
+	if !slices.Equal(tutk.stepped, []string{fmt.Sprint("pan", wyzectl.RotationLeft, 1)}) ||
+		!slices.Equal(gwell.stepped, []string{fmt.Sprint("GW_DUO_AABB", wyzectl.RotationLeft, 1)}) ||
+		actor.actions[len(actor.actions)-1] != "camera-position::stop-move-position" {
+		t.Errorf("stepped: tutk %v, gwell %v, lake %v", tutk.stepped, gwell.stepped, actor.actions)
 	}
 	for _, cam := range []string{"lake", "pan", "duo"} {
 		if err := r.ResetRotation(ctx, cam); err != nil {

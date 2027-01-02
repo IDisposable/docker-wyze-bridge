@@ -44,7 +44,7 @@ func newDiscoveryTest(t *testing.T, err error) (*wyzeShimClient, *int) {
 		discoverDevices = old
 		reset()
 	})
-	return newWyzeShimClient(srv.URL), &n
+	return newWyzeShimClient(srv.URL, ""), &n
 }
 
 // The server refuses a video session that starts too soon after

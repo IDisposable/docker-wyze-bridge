@@ -2,7 +2,9 @@ package mqtt
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
@@ -48,7 +50,7 @@ func TestSettingsDiscovery(t *testing.T) {
 		c.RemoveDiscovery(mac)
 	}
 	for topic, payload := range got {
-		if payload != "" {
+		if payload != "" && strings.HasPrefix(topic, "homeassistant/") {
 			t.Errorf("%s stays after RemoveDiscovery", topic)
 		}
 	}
@@ -84,17 +86,23 @@ func TestSettingsAvailability(t *testing.T) {
 		"siren/lite_alarm":             bridge,
 		"switch/lite_pan_cruise":       bridge,
 	} {
-		var m map[string]any
+		var m struct {
+			Mode  string              `json:"availability_mode"`
+			Needs []map[string]string `json:"availability"`
+		}
 		if err := json.Unmarshal([]byte(got["homeassistant/"+topic+"/config"]), &m); err != nil {
 			t.Errorf("%s: %v", topic, err)
 			continue
 		}
-		on, off := "connected", "disconnected"
 		if want == bridge {
-			on, off = "online", "offline"
+			if m.Needs != nil {
+				t.Errorf("%s needs %v, want the bridge only", topic, m.Needs)
+			}
+			continue
 		}
-		if m["availability_topic"] != want || m["payload_available"] != on || m["payload_not_available"] != off {
-			t.Errorf("%s: %v %v %v, want %s", topic, m["availability_topic"], m["payload_available"], m["payload_not_available"], want)
+		stream := map[string]string{"topic": want, "payload_available": "connected", "payload_not_available": "disconnected"}
+		if len(m.Needs) != 2 || m.Mode != "all" || m.Needs[0]["topic"] != bridge || !maps.Equal(m.Needs[1], stream) {
+			t.Errorf("%s needs %s of %v, want %s too", topic, m.Mode, m.Needs, want)
 		}
 	}
 	// These cameras do not have these; an entity from before goes away.

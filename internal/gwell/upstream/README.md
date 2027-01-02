@@ -130,6 +130,20 @@ the package references nothing across module paths.
     OG). `calling` keeps it in `lanProbeAddr`, and `probeAndWait` sends a
     probe there. The session uses the address only when the camera answers.
     When rebasing, re-apply `mtpLanAddr` and the two uses of the field.
+13. **`gwell/session.go`: short packets.** `certify` ignores a reply that is
+    shorter than a frame header, and the length check of a passthrough packet
+    does not overflow 16 bits. Each one was a panic that ended the session.
+14. **`gwell/session.go`, `gwell/mtp.go`: hang-up.** `Session.Close` sends
+    `BuildPassthroughHangUp` to the P2P server before it closes the sockets,
+    three times in 100 ms, when `calling` got as far as the camera. Upstream
+    leaves with no message, and the camera sends video until its own timeout.
+    `Close` can run in another goroutine than the stream loop, so `sqnum` is
+    atomic. When rebasing, re-apply both and the `called` flag.
+15. **`gwell/session.go`: shared login.** With `SessionConfig.Login`, a
+    session uses the handshake of another camera (DOCS/DESIGN.md 4.4);
+    `OnLogin` gives the login. `Run` is split into `login` and
+    `selectDevice`, and `calling` ignores the `MTP_RES_RESPONSE` of another
+    camera. When rebasing, re-apply all of them.
 
 ## Updating
 

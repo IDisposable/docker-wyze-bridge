@@ -324,7 +324,7 @@ func Load() (*Config, error) {
 		SnapshotKeep:     envDuration("SNAPSHOT_KEEP", 0),
 		SnapshotCameras:  envList("SNAPSHOT_CAMERAS"),
 
-		AlertsInterval: envDuration("ALERTS_INTERVAL", time.Minute),
+		AlertsInterval: envDuration("ALERTS_INTERVAL", 5*time.Second),
 		AlertsPath:     env("ALERTS_PATH", "/media/alerts"),
 		AlertsKeep:     envDuration("ALERTS_KEEP", 7*24*time.Hour),
 		AlertsLookBack: envDuration("ALERTS_LOOK_BACK", 10*time.Minute),

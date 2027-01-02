@@ -46,6 +46,9 @@ type ModelSpec struct {
 	// HDProfile: the WebRTC profile go2rtc asks for at quality hd when
 	// WEBRTC_PROFILE is not set.
 	HDProfile string
+	// WebRTCWakeup: the cloud must wake the camera before it answers a
+	// WebRTC offer.
+	WebRTCWakeup bool
 	// NoWebRTC: Wyze has no WebRTC (KVS) route for the model, so
 	// failures of its own route do not promote it to WebRTC.
 	NoWebRTC bool
@@ -95,6 +98,8 @@ type ModelSpec struct {
 	QuickRepliesFrom string
 	// Battery: the camera can run on a battery and reports its level.
 	Battery bool
+	// Doorbell: the camera has a doorbell button.
+	Doorbell bool
 }
 
 // modelRegistry is the single source of truth for per-model routing.
@@ -111,11 +116,11 @@ var modelRegistry = map[string]ModelSpec{
 	// Lake cameras: 2k gives 3840x2160 on HL_PAN4. HL_BCP stays at
 	// 640x360 with 2k; 2.5k gives 2560x1440. HL_BCP sends video as uid 1
 	// and sound as uid 3; uid 1 has an audio stream too, with no packets.
-	// ME_WCO3 does the same.
+	// ME_WCO3 and ME_DB1 do the same.
 	"HL_PAN4": {Name: "Pan v4", IsLake: true, IsPan: true, LakeLight: "spotlight::on", LakeLightFrom: "4.70.0.920"},
 	"HL_BCP":  {Name: "Bulb Cam Pan", IsLake: true, IsPan: true, LakeResolution: "2.5k", LakeSealed: true, LakeAudioUID: 3, LakeSiren: "0", LakeLight: "floodlight::on"},
 	"ME_WCO3": {Name: "Solar Cam Pan", IsLake: true, IsPan: true, LakeAudioUID: 3, LakeWakeup: true, Battery: true, LakeSiren: "2.0.0.1708", LakeLight: "spotlight::on", LakeLightFrom: "2.0.0.1160"},
-	"ME_DB1":  {Name: "Battery Video Doorbell", IsLake: true, LakeResolution: "hd", LakeCodec: "h264", LakeWakeup: true, Battery: true, LakeSiren: "1.0.0.1708", QuickReplies: 3},
+	"ME_DB1":  {Name: "Battery Video Doorbell", IsLake: true, LakeResolution: "hd", LakeCodec: "h264", LakeAudioUID: 3, LakeWakeup: true, Battery: true, LakeSiren: "1.0.0.1708", QuickReplies: 3, Doorbell: true},
 	// Not tested on a camera.
 	"ME_BTC":   {Name: "Battery Cam Solar", IsLake: true, LakeSealed: true, LakeWakeup: true, Battery: true, LakeSiren: "0", LakeLight: "spotlight::on"},
 	"HL_CAM4B": {Name: "V4 Lite", IsLake: true, LakeSealed: true, LakeSiren: "0", LakeLight: "spotlight::on"},
@@ -125,19 +130,19 @@ var modelRegistry = map[string]ModelSpec{
 	// get_streams returns a mars-webcsrv URL. It sends 640x360 until a
 	// viewer asks for a higher profile; 2k gives 2304x1296.
 	"HL_BC":   {Name: "Bulb Cam", IsWebRTCStreamer: true, LocalLight: true, HDProfile: "2k"},
-	"WYZEDB3": {Name: "Doorbell", QuickReplies: 3},
-	"HL_DB2":  {Name: "Doorbell V2", QuickReplies: 3},
+	"WYZEDB3": {Name: "Doorbell", QuickReplies: 3, Doorbell: true},
+	"HL_DB2":  {Name: "Doorbell V2", QuickReplies: 3, Doorbell: true},
 	// Gwell cameras. ModelSpecFor gives a GW_ code with no row here the
 	// Gwell P2P route.
 	// Both routes work on GW_BE1 (FW 1.0.77). Gwell gives the full
 	// 1440x1440 picture and 16 kHz sound; WebRTC gives 1440x800, cut at the
 	// top and the bottom, and 8 kHz.
-	"GW_BE1":  {Name: "Doorbell Pro", IsGwell: true, IsGwellP2P: true, Battery: true, GwellLenses: 1, LensCurve: [2]float64{-0.7071, 0.5}, QuickReplies: 3, QuickRepliesFrom: "1.0.64"},
-	"AN_RDB1": {Name: "Doorbell Pro 2", IsGwell: true, IsWebRTCStreamer: true},
+	"GW_BE1":  {Name: "Doorbell Pro", IsGwell: true, IsGwellP2P: true, Battery: true, GwellLenses: 1, LensCurve: [2]float64{-0.7071, 0.5}, QuickReplies: 3, QuickRepliesFrom: "1.0.64", Doorbell: true},
+	"AN_RDB1": {Name: "Doorbell Pro 2", IsGwell: true, IsWebRTCStreamer: true, Doorbell: true},
 	// The Doorbell Duo connects over WebRTC but sends no media. Gwell gives
 	// the two lenses in one 1600x2280 picture: the street, then the doorstep,
 	// which is not as high.
-	"GW_DBD": {Name: "Doorbell Duo", IsGwell: true, IsGwellP2P: true, Battery: true, GwellLenses: 2, StackedLenses: 2, LensHeights: [2]int{1200, 1080}, QuickReplies: 5},
+	"GW_DBD": {Name: "Doorbell Duo", IsGwell: true, IsGwellP2P: true, Battery: true, GwellLenses: 2, StackedLenses: 2, LensHeights: [2]int{1200, 1080}, QuickReplies: 5, Doorbell: true},
 	// OG (FW 1.1.0.123) does not answer a WebRTC offer, and the cloud
 	// relay drops the session: LAN-direct only.
 	"GW_GC1":   {Name: "OG", IsGwell: true, IsGwellP2P: true, NoWebRTC: true, GwellLenses: 1},
@@ -153,8 +158,9 @@ var modelRegistry = map[string]ModelSpec{
 	"GW_DUO":  {Name: "Cam Pan Duo", IsGwell: true, IsGwellP2P: true, IsPan: true, GwellLenses: 2, StackedLenses: 2, GwellReset: true},
 	"WVOD1":   {Name: "Outdoor", Battery: true},
 	"HL_WCO2": {Name: "Outdoor V2", Battery: true},
-	"AN_RSCW": {Name: "Battery Cam Pro", Battery: true},
 	"LD_CFP":  {Name: "Floodlight Pro", IsWebRTCStreamer: true},
+	// Not tested on a camera.
+	"AN_RSCW": {Name: "Battery Cam Pro", IsWebRTCStreamer: true, WebRTCWakeup: true, Battery: true},
 }
 
 // ModelSpecFor returns the registry entry for a model code. A code that
@@ -190,7 +196,7 @@ func RegisterModel(model string, spec ModelSpec) {
 // Flag names (case-insensitive): name, is_gwell, is_gwell_p2p,
 // is_webrtc, is_pan, port_sweep, no_webrtc, gwell_lenses,
 // stacked_lenses, is_lake, lake_resolution, lake_codec, lake_sealed,
-// lake_wakeup, is_battery. Returns a slice of (model, err) for entries
+// lake_wakeup, is_battery, is_doorbell. Returns a slice of (model, err) for entries
 // that failed to parse so the caller can log them; the successful
 // entries are applied regardless.
 func ApplyModelOverrides(raw string) []ModelOverrideError {
@@ -233,8 +239,7 @@ func ApplyModelOverrides(raw string) []ModelOverrideError {
 			case "is_pan":
 				spec.IsPan = parseBoolFlag(v)
 			case "is_doorbell":
-				// No effect. Old settings have it, and an unknown flag
-				// refuses the entry.
+				spec.Doorbell = parseBoolFlag(v)
 			case "port_sweep":
 				spec.PortSweep = parseBoolFlag(v)
 			case "no_webrtc":
@@ -358,6 +363,12 @@ func (c CameraInfo) hasLightAccessory() bool {
 	return c.Dongle != "" && !c.HasGarageDongle()
 }
 
+// HasFloodlightKit says whether the camera is a V3 with the floodlight
+// accessory, whose brightness go2rtc sets.
+func (c CameraInfo) HasFloodlightKit() bool {
+	return c.Model == "WYZE_CAKP2JFUS" && c.Dongle == "HL_CFL"
+}
+
 // LightPID is the cloud property that shows the light: P1056 for a light
 // accessory, which goes before the camera's own light. "" is none: the
 // garage door controller has P1056.
@@ -435,6 +446,11 @@ func versionParts(version string) []int {
 // level means something.
 func (c CameraInfo) HasBattery() bool {
 	return ModelSpecFor(c.Model).Battery
+}
+
+// IsDoorbell says whether the camera has a doorbell button.
+func (c CameraInfo) IsDoorbell() bool {
+	return ModelSpecFor(c.Model).Doorbell
 }
 
 // ModelName returns the human-friendly model name, falling back to

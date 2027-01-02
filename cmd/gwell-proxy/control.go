@@ -22,9 +22,10 @@ var errControlOpenPanic = errors.New("control session open panicked")
 // once a video handshake starts. See DOCS/DESIGN.md 4.4.
 const (
 	ctlMaxAge = 60 * time.Second
-	// The server gives a session no device list when it opens too soon
-	// after the account's previous handshake: refused after 18.0 s, never
-	// refused after 22.5 s.
+	// The server answers a handshake only with the messages of the
+	// account's previous one when it comes too soon: refused after 18.0 s,
+	// never refused after 22.5 s. A video session in that time uses the
+	// previous login.
 	handshakeGap   = 23 * time.Second
 	ctlCloseGap    = 12 * time.Second
 	ctlOpenTimeout = 10 * time.Second
@@ -58,16 +59,37 @@ var errUnconfirmed = errors.New("write not confirmed by a read")
 // handshakeClock spaces handshakes of any kind on the account.
 type handshakeClock struct {
 	mu        sync.Mutex
-	last      time.Time // start of the latest handshake
-	lastClose time.Time // close of the latest control session
+	last      time.Time    // start of the latest handshake
+	lastClose time.Time    // close of the latest control session
+	login     *gwell.Login // of the latest handshake, when it was for video
+	loginAt   time.Time    // start of that handshake
 }
 
 var handshakes handshakeClock
 
+// started notes a handshake, which ends the login of the one before.
 func (c *handshakeClock) started(t time.Time) {
 	c.mu.Lock()
-	c.last = t
+	c.last, c.loginAt, c.login = t, t, nil
 	c.mu.Unlock()
+}
+
+func (c *handshakeClock) loggedIn(l *gwell.Login) {
+	c.mu.Lock()
+	c.login = l
+	c.mu.Unlock()
+}
+
+// share gives the login of the latest handshake, or nil when there is none
+// or a new handshake can start. Its use delays the next handshake too.
+func (c *handshakeClock) share(now time.Time) *gwell.Login {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.login == nil || now.Sub(c.loginAt) >= handshakeGap {
+		return nil
+	}
+	c.last = now
+	return c.login
 }
 
 func (c *handshakeClock) closed(t time.Time) {
@@ -112,6 +134,32 @@ func lockHandshake(name string, readyAt func() time.Time, done <-chan struct{}) 
 			return true
 		}
 		connectMu.Unlock()
+	}
+}
+
+// lockVideo takes connectMu for a video session. It gives the login to use,
+// or nil for a handshake. It returns false, without the lock, when done
+// closes first.
+func lockVideo(name string, done <-chan struct{}) (*gwell.Login, bool) {
+	for {
+		// A camera that connects now gives its login when it is done.
+		connectMu.Lock()
+		now := time.Now()
+		if l := handshakes.share(now); l != nil {
+			return l, true
+		}
+		wait := handshakes.videoReadyAt().Sub(now)
+		if wait <= 0 {
+			handshakes.started(now)
+			return nil, true
+		}
+		connectMu.Unlock()
+		log.Printf("[%s] waiting %s to space handshakes", name, wait.Round(time.Second))
+		select {
+		case <-done:
+			return nil, false
+		case <-time.After(wait):
+		}
 	}
 }
 

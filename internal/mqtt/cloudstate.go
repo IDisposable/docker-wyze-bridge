@@ -156,11 +156,9 @@ func (c *Client) pollHardware(reader cloudReader, cam *camera.Camera) error {
 		pub("charging", onOffWord(*hw.Charging))
 	}
 	if hw.Card != "" {
-		pub("sd_card", hw.Card)
+		c.publishCard(cam)
 	}
-	for topic, n := range map[string]*int{
-		"power_source": hw.PowerSource, "sd_card_total": hw.CardTotal, "sd_card_used": hw.CardUsedPercent(),
-	} {
+	for topic, n := range map[string]*int{"power_source": hw.PowerSource, "sd_card_total": hw.CardTotal} {
 		if n != nil {
 			pub(topic, strconv.Itoa(*n))
 		}
@@ -254,26 +252,21 @@ func (c *Client) pollCloud(reader cloudReader, cam *camera.Camera) error {
 // payloads the set handlers publish. Motion detection comes from the cloud
 // only for a camera with no TUTK session, as in publishCloudProps.
 func (c *Client) publishDeviceState(cam *camera.Camera, state *wyzeapi.DeviceState) {
-	pub := func(topic string, v *bool, on, off string) {
-		if v == nil {
-			return
+	pub := func(topic string, v *bool) {
+		if v != nil {
+			c.publish(fmt.Sprintf("%s/%s/%s", c.topic, cam.Name(), topic), onOffWord(*v), true)
 		}
-		payload := off
-		if *v {
-			payload = on
-		}
-		c.publish(fmt.Sprintf("%s/%s/%s", c.topic, cam.Name(), topic), payload, true)
 	}
-	pub("power", state.Power, "on", "off")
+	pub("power", state.Power)
 	if state.Power != nil {
 		cam.ReadPower(onOffWord(*state.Power))
 	}
-	pub("notifications", state.Notifications, "1", "2")
+	pub("notifications", state.Notifications)
 	if !cam.UsesTUTK() {
-		pub("motion_detection", state.Motion, "1", "2")
+		pub("motion_detection", state.Motion)
 	}
-	pub("alarm", state.Siren, "on", "off")
-	pub("spotlight", state.Light, "on", "off")
+	pub("alarm", state.Siren)
+	pub("spotlight", state.Light)
 	if state.Battery != nil {
 		cam.SetBattery(*state.Battery)
 		c.publish(fmt.Sprintf("%s/%s/battery", c.topic, cam.Name()), strconv.Itoa(*state.Battery), true)
@@ -301,18 +294,18 @@ func (c *Client) publishCloudProps(cam *camera.Camera, props map[string]string) 
 	pub := func(topic, payload string) {
 		c.publish(fmt.Sprintf("%s/%s/%s", c.topic, name, topic), payload, true)
 	}
-	if v, ok := zeroOffSwitch(props["P1"]); ok {
+	if v, ok := oneZeroProp(props["P1"]); ok {
 		pub("notifications", v)
 	}
 	if !cam.UsesTUTK() {
-		if v, ok := zeroOffSwitch(props[info.MotionPID()]); ok {
+		if v, ok := oneZeroProp(props[info.MotionPID()]); ok {
 			pub("motion_detection", v)
 		}
 	}
-	if v, ok := onOffWordProp(props["P1049"]); ok {
+	if v, ok := oneTwoProp(props["P1049"]); ok {
 		pub("alarm", v)
 	}
-	if v, ok := onOffWordProp(props[info.LightPID()]); ok {
+	if v, ok := oneTwoProp(props[info.LightPID()]); ok {
 		pub("spotlight", v)
 	}
 	c.publishSettingValues(name, info.PropSettings(props))
@@ -326,24 +319,12 @@ func (c *Client) publishCloudProps(cam *camera.Camera, props map[string]string) 
 	}
 }
 
-// zeroOffSwitch maps a cloud "1" / "0" to the switch payload "1" / "2".
-func zeroOffSwitch(v string) (string, bool) {
-	switch v {
-	case "1":
-		return "1", true
-	case "0":
-		return "2", true
-	}
-	return "", false
+// oneZeroProp maps a cloud "1" / "0" to "on" / "off".
+func oneZeroProp(v string) (string, bool) {
+	return onOffWord(v == "1"), v == "1" || v == "0"
 }
 
-// onOffWordProp maps a cloud "1" / "2" to "on" / "off".
-func onOffWordProp(v string) (string, bool) {
-	switch v {
-	case "1":
-		return "on", true
-	case "2":
-		return "off", true
-	}
-	return "", false
+// oneTwoProp maps a cloud "1" / "2" to "on" / "off".
+func oneTwoProp(v string) (string, bool) {
+	return onOffWord(v == "1"), v == "1" || v == "2"
 }

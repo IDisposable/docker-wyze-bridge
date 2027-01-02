@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -52,7 +53,7 @@ func TestGwellVerdict(t *testing.T) {
 		{"session just started", long, now, statusAt(cam{long, fresh}), ""},
 	}
 	for _, tt := range tests {
-		w := newGwellWatch(tt.started, nil)
+		w := newGwellWatch(tt.started, nil, nil)
 		if !tt.beat.IsZero() {
 			w.update(tt.st, tt.beat)
 		}
@@ -64,7 +65,7 @@ func TestGwellVerdict(t *testing.T) {
 }
 
 func TestGwellWatchReadsLines(t *testing.T) {
-	w := newGwellWatch(time.Now(), nil)
+	w := newGwellWatch(time.Now(), nil, nil)
 	w.read(strings.NewReader("not json\n{\"cameras\":{\"garage\":{\"bytes\":10,\"last_data_at\":\"2026-12-19T12:00:00Z\"}}}\n"), zerolog.Nop())
 	if w.beat.IsZero() {
 		t.Fatal("no beat after a good line")
@@ -88,7 +89,7 @@ func TestWatchGwellKills(t *testing.T) {
 	killed := make(chan string, 1)
 	var health proc.Tracker
 	health.Up()
-	go watchGwell(cmd, newGwellWatch(time.Now().Add(-2*gwellBeatTimeout), nil), 10*time.Millisecond, exited, killed, &health, zerolog.Nop())
+	go watchGwell(cmd, newGwellWatch(time.Now().Add(-2*gwellBeatTimeout), nil, nil), 10*time.Millisecond, exited, killed, &health, zerolog.Nop())
 
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
@@ -115,12 +116,31 @@ func TestRunGwellProxyOncePassesStatusFD(t *testing.T) {
 		t.Skip("needs /bin/sh")
 	}
 	bin := t.TempDir() + "/gwell-proxy"
-	script := "#!/bin/sh\ncase \"$*\" in *'--status-fd 3'*) ;; *) echo 'no --status-fd 3' >&2; exit 8;; esac\necho '{\"cameras\":{}}' >&3 || exit 9\nexit 0\n"
+	script := "#!/bin/sh\ncase \"$*\" in *'--status-fd 3'*) ;; *) echo 'no --status-fd 3' >&2; exit 8;; esac\n[ \"$GWELL_SHIM_KEY\" = k1 ] || exit 7\ncase \"$*\" in *k1*) exit 6;; esac\necho '{\"cameras\":{}}' >&3 || exit 9\nexit 0\n"
 	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	var health proc.Tracker
-	if err := runGwellProxyOnce(context.Background(), bin, nil, nil, &health, zerolog.Nop()); err != nil {
-		t.Errorf("err = %v, want the script to find fd 3", err)
+	if err := runGwellProxyOnce(context.Background(), bin, nil, nil, &health, gwellLink{shimKey: "k1"}, zerolog.Nop()); err != nil {
+		t.Errorf("err = %v, want the script to find fd 3 (9) and the key (7), not in the flags (6)", err)
+	}
+}
+
+// Each error goes to the camera once, though every later line repeats it.
+func TestGwellWatchReportsFailures(t *testing.T) {
+	var got []string
+	w := newGwellWatch(time.Now(), nil, func(mac, reason string, at time.Time) {
+		got = append(got, mac+" "+reason+" "+at.Format(time.TimeOnly))
+	})
+	line := func(reason, at string) string {
+		return `{"cameras":{"AA":{"last_error":"` + reason + `","last_error_at":"2027-01-01T` + at + `Z"}}}` + "\n"
+	}
+	w.read(strings.NewReader(
+		`{"cameras":{"AA":{"bytes":1}}}`+"\n"+
+			line("no answer", "12:00:00")+line("no answer", "12:00:00")+
+			line("no answer", "12:01:00")+line("stalled", "12:02:00")), zerolog.Nop())
+	want := []string{"AA no answer 12:00:00", "AA no answer 12:01:00", "AA stalled 12:02:00"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }

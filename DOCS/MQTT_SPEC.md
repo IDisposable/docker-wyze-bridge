@@ -4,6 +4,31 @@ This document defines the full MQTT topic surface for the Wyze Bridge, covering 
 published state (reporting) and subscribed commands (control). It is the reference
 for the Go implementation and for Home Assistant MQTT discovery.
 
+[asyncapi.yaml](asyncapi.yaml) has the same topics in the AsyncAPI 3.0 format, for programs.
+A test keeps it equal to the code.
+
+## Changes in 5.15.0
+
+Each on/off topic has the values `on` and `off`.
+A program that reads these topics needs a change:
+
+| State topic | Before | Now |
+|---|---|---|
+| `irled`, `status_light`, `motion_detection`, `motion_tagging`, `notifications` | `1` on, `2` off | `on` / `off` |
+| `hor_flip`, `ver_flip` | `2` flipped, `1` normal | `on` / `off` |
+| `audio` | `true` / `false` | `on` / `off` |
+| `recording`, `stream_ok` | `ON` / `OFF` | `on` / `off` |
+
+The commands did not change: see [Accepted on/off values](#accepted-onoff-values).
+After the update, a retained topic can keep its old value until the bridge reads the setting again (up to 5 minutes
+for a setting from the cloud, and until the next viewer for one from the camera).
+
+New topics: [`capabilities`](#capabilities), and for the events `event`, `ring`, `doorbell`, `motion`, `sound`,
+`smoke`, `co`, `person`, `pet`, `vehicle` and `package`.
+
+The Home Assistant discovery has one message for each device, not one for each entity:
+see [Discovery messages](#discovery-messages).
+
 ## Phasing and architecture constraints
 
 This spec includes the long-term target MQTT surface from the Python bridge and the
@@ -29,7 +54,12 @@ current Go rewrite implementation plan.
 - For a devicemgmt model with cloud settings (each one with no `GW_` code, and
 	`GW_PANOG`, `GW_GC1`, `GW_OG2` and `GW_WBDC`) a second request reads the
 	settings every 5 min, and one more reads the hardware state (charging
-	and microSD card) of each devicemgmt model.
+	and microSD card) of each devicemgmt model. `WYZE_CAKP2JFUS`, `HL_CAM4`,
+	`HL_CAM3P`, `HL_CFL2` and `HL_BC` have the microSD card state there too.
+- A TUTK camera reports its microSD card, with the size and the free space, at
+	the login of its session. While it streams, the bridge reads that report each
+	minute from the go2rtc fork (`GET /api/wyze/card`), which asks the camera
+	nothing. The space is as old as the session.
 - If Wyze refuses one of these requests, the bridge reads the properties
 	in smaller parts to find the one that the camera does not have, and does
 	not ask for it again until the next restart.
@@ -52,8 +82,15 @@ Legend used in this document:
 | Placeholder | Value |
 |---|---|
 | `{topic}` | `MQTT_TOPIC` env var, default `wyzebridge` |
-| `{dtopic}` | `MQTT_DISCOVERY` env var, default `homeassistant` |
-| `{cam}` | Camera URI name (lowercase, spaces → underscores) |
+| `{dtopic}` | `MQTT_DISCOVERY_TOPIC` env var, default `homeassistant` |
+| `{cam}` | Camera name in lowercase, with `_` for a space |
+
+### Accepted on/off values
+
+Each on/off command takes `on` / `off`, `true` / `false`, and `1` for on with `2` or `0` for off.
+Uppercase is permitted.
+`hor_flip` and `ver_flip` are different: `1` is the normal picture and `2` is the flipped one, as in the camera.
+The state topics have only `on` and `off`.
 
 ---
 
@@ -111,17 +148,24 @@ property is set from the WebUI's camera controls
 | `{topic}/{cam}/state` | `connected` / `disconnected` | availability | Core streaming state |
 | `{topic}/{cam}/power` | `on` / `off` | switch | The Wyze cloud `power_switch` from the device list (1 on, 0 off), published at each refresh that changes it (`REFRESH_INTERVAL`, or Rediscover). Without it, `on` while streaming. Devicemgmt models: `iot-power`, every 5 min (25 s with a cloud light); it wins over `power_switch` for 15 min after a read |
 | `{topic}/{cam}/quality` | `hd` / `sd` | select | Configurable via `set` |
-| `{topic}/{cam}/audio` | `true` / `false` | switch | |
+| `{topic}/{cam}/stream_ok` | `on` / `off` | binary_sensor | `on` while the camera streams, video is not `no_video`, and there is no fresh connect error |
+| `{topic}/{cam}/video` | `unknown` / `idle` / `live` / `no_video` | sensor | Whether video arrives. `idle` is a camera with no viewer |
+| `{topic}/{cam}/video_attrs` | JSON object | attributes of `video` | `{last_error, last_error_at, last_video}`. The times are RFC 3339 UTC or `null` |
+| `{topic}/{cam}/capabilities` | JSON object | none | The controls of the camera, see [Capabilities](#capabilities) |
+| `{topic}/{cam}/audio` | `on` / `off` | switch | |
 | `{topic}/{cam}/night_vision` | `auto` / `on` / `off` | select | `param_info` 2: `3`/`1`/`2`. Devicemgmt models: `night-shot` |
-| `{topic}/{cam}/net_mode` | `lan` / `p2p` | sensor | |
-| `{topic}/{cam}/irled` | `1` / `2` | switch | `param_info` 50; `1`=on, `2`=off. A camera with `ir_range`: `1` for near and far. Devicemgmt models: `infrared-mode` |
+| `{topic}/{cam}/net_mode` | `lan` | none | Always `lan` |
+| `{topic}/{cam}/irled` | `on` / `off` | switch | `param_info` 50; `1`=on, `2`=off. A camera with `ir_range`: `on` for near and far. Devicemgmt models: `infrared-mode` |
 | `{topic}/{cam}/ir_range` | `off` / `near` / `far` | select | K10620, for a camera that reports far and near IR LEDs |
 | `{topic}/{cam}/night_trigger` | `dusk` / `dark` | select | K10624, when automatic night vision switches on; for a camera that reports it. Devicemgmt models: `night-shot-condition` |
-| `{topic}/{cam}/status_light` | `1` / `2` | switch | `param_info` 1; `1`=on, `2`=off. Devicemgmt models: `indicator-light` |
-| `{topic}/{cam}/motion` | `1` / `2` | binary_sensor | `1`=motion, `2`=clear |
-| `{topic}/{cam}/motion_detection` | `1` / `2` | switch | `param_info` 13; `1`=on, `2`=off. A camera with no TUTK session: cloud `P1047` (`P1029` on `WVOD1`, `HL_WCO2`) every 5 min. Devicemgmt models: `motion-detect-recording` |
-| `{topic}/{cam}/notifications` | `1` / `2` | switch | Cloud `P1` (`1` on, `0` off), read every 5 min. Devicemgmt models: `push-switch` |
-| `{topic}/{cam}/motion_tagging` | `1` / `2` | switch | `param_info` 21; `1`=on, `2`=off. Devicemgmt models: `motion-tag` |
+| `{topic}/{cam}/status_light` | `on` / `off` | switch | `param_info` 1; `1`=on, `2`=off. Devicemgmt models: `indicator-light` |
+| `{topic}/{cam}/motion`, `sound`, `smoke`, `co`, `person`, `pet`, `vehicle`, `package` | `on` / `off` | binary_sensor | `on` for 30 s after an event of the Wyze event list, else `off`. Wyze gives no end of an event. Not with `ALERTS_INTERVAL=0` |
+| `{topic}/{cam}/doorbell` | `on` / `off` | binary_sensor | The same, for a press on a doorbell (`WYZEDB3`, `HL_DB2`, `ME_DB1`, `GW_BE1`, `GW_DBD`, `AN_RDB1`, or `MODEL_OVERRIDES` `is_doorbell=true`) |
+| `{topic}/{cam}/event` | JSON object | event | **Not retained.** `{event_type, id, time, tags}`. `event_type` is a topic name of the two rows above, `automation` or `other`. One message for each label of an event, so a motion event with a person gives two with the same `id` |
+| `{topic}/{cam}/ring` | JSON object | event | **Not retained.** The doorbell event again, with `event_type` `ring` |
+| `{topic}/{cam}/motion_detection` | `on` / `off` | switch | `param_info` 13; `1`=on, `2`=off. A camera with no TUTK session: cloud `P1047` (`P1029` on `WVOD1`, `HL_WCO2`) every 5 min. Devicemgmt models: `motion-detect-recording` |
+| `{topic}/{cam}/notifications` | `on` / `off` | switch | Cloud `P1` (`1` on, `0` off), read every 5 min. Devicemgmt models: `push-switch` |
+| `{topic}/{cam}/motion_tagging` | `on` / `off` | switch | `param_info` 21; `1`=on, `2`=off. Devicemgmt models: `motion-tag` |
 | `{topic}/{cam}/bitrate` | integer (kbps) | number | `param_info` 3; range 1 to 1000 |
 | `{topic}/{cam}/fps` | integer | number | `param_info` 5; range 1 to 30 |
 | `{topic}/{cam}/res` | integer (camera resolution code) | none | `param_info` 4, or K10050 `res` |
@@ -130,11 +174,11 @@ property is set from the WebUI's camera controls
 | `{topic}/{cam}/battery` | integer (percent) | sensor | Battery cameras only (`WVOD1`, `HL_WCO2`, `AN_RSCW`, `ME_WCO3`, `ME_DB1`, `ME_BTC`, `GW_BE1`, `GW_DBD`, or `MODEL_OVERRIDES` `is_battery=true`). Device list `electricity`, and `battery-level` every 5 min on `AN_RSCW`, `ME_WCO3`, `ME_DB1` and `ME_BTC` |
 | `{topic}/{cam}/charging` | `on` / `off` | binary_sensor | `AN_RSCW`, `ME_WCO3`, `ME_DB1`, `ME_BTC`, `GW_DBD`: `battery` `charging-status`, every 5 min |
 | `{topic}/{cam}/power_source` | integer | none | The same cameras: `battery` `power-source`, every 5 min. `1` is the battery on `GW_DBD`; the meaning of the others is not known |
-| `{topic}/{cam}/sd_card` | `ready` / `none` / `error` / `formatting` | sensor | Devicemgmt models: `storage-status` or `sd-card-status`, every 5 min |
-| `{topic}/{cam}/sd_card_used` | integer (percent) | sensor | The devicemgmt models with `memory-card-management`: all but `GW_GC1`, `ME_BTC`, `HL_PAN4`, `HL_BCP`, `HL_BC2` and `HL_CAM4B`. Only while the card is `ready` |
-| `{topic}/{cam}/sd_card_total` | integer, unit not known | none | The same cameras as `sd_card_used` |
-| `{topic}/{cam}/hor_flip` | `1` / `2` | switch | `param_info` 6; `1`=normal, `2`=flipped |
-| `{topic}/{cam}/ver_flip` | `1` / `2` | switch | `param_info` 7; `1`=normal, `2`=flipped. The Wyze app's Rotate 180 sets both to `2` |
+| `{topic}/{cam}/sd_card` | `ready` / `none` / `error` / `formatting` | sensor | Devicemgmt models, `WYZE_CAKP2JFUS`, `HL_CAM4`, `HL_CAM3P`, `HL_CFL2` and `HL_BC`: `storage-status` or `sd-card-status`, every 5 min. Another TUTK camera: the report at its login |
+| `{topic}/{cam}/sd_card_used` | integer (percent) | sensor | The devicemgmt models with `memory-card-management`: all but `GW_GC1`, `ME_BTC`, `HL_PAN4`, `HL_BCP`, `HL_BC2` and `HL_CAM4B`. A TUTK camera that reports the space at its login. Only while the card is `ready` |
+| `{topic}/{cam}/sd_card_total` | integer, in MiB for a TUTK camera; the unit of the others is not known | none | The same cameras as `sd_card_used` |
+| `{topic}/{cam}/hor_flip` | `on` / `off` | switch | `on` is flipped. `param_info` 6; `1`=normal, `2`=flipped |
+| `{topic}/{cam}/ver_flip` | `on` / `off` | switch | `on` is flipped. `param_info` 7; `1`=normal, `2`=flipped. Both together rotate the picture by 180 degrees |
 | `{topic}/{cam}/alarm` | `on` / `off` | siren | Cloud `P1049` (`1` on, `2` off), read every 5 min. Devicemgmt models: siren `state` |
 | `{topic}/{cam}/spotlight` | `on` / `off` | switch | Cloud `P1056` (`1` on, `2` off), read every 5 min. Not on a camera with the garage door controller (`HL_CGDC`). `HL_CAM4`: `P1063` (`1` on, `2` off), every 25s; a write to it does not switch the light. Devicemgmt models: `on` of the spotlight or the floodlight, every 25s without a battery |
 | `{topic}/{cam}/garage_door` | `open` / `closed` / `opening` / `closing` | cover, or binary_sensor without `GARAGE_ENABLED=true` | A camera with the garage door controller (`HL_CGDC`): cloud `P1056` (`1` open, `2` and `0` closed, as in wyzeapy), read every 25s. `opening` and `closing` come from a command, and for 30s after one the bridge does not publish the cloud value |
@@ -149,7 +193,7 @@ property is set from the WebUI's camera controls
 | `{topic}/{cam}/warning_tone` | `voice` / `tone` | select | The same models but `GW_DUO` and `GW_DBD`: `motion-warning-sound`, `0` or `1`. `HL_BC`, and `HL_CFL2` from firmware 4.53.6.0736, take the same property. `HL_CAM4`: `P1076`, the same numbers |
 | `{topic}/{cam}/warning_interval` | `10` / `30` / `60` seconds, or `once` | select | The shortest time between two sounds, on the models with `warning_tone`: `motion-warning-interval`, `0` to `3`. `HL_BC`, and `HL_CFL2` from firmware 4.53.6.0736, take the same property. `HL_CAM4`: `P1077`, the same numbers |
 | `{topic}/{cam}/rotate` | `on` / `off` | switch | Devicemgmt models: `rotate-angle` |
-| `{topic}/{cam}/spotlight_brightness` | 1 to 100 | number | `HL_CAM4`: `P1067`, 0 to 255 in the cloud. `HL_CFL2`, `HL_BC`: K10788. Devicemgmt models: `brightness` |
+| `{topic}/{cam}/spotlight_brightness` | 1 to 100 | number | `HL_CAM4`: `P1067`, 0 to 255 in the cloud. `HL_CFL2`, `HL_BC`: K10788. `WYZE_CAKP2JFUS` with the floodlight accessory (`HL_CFL`): K10720. Devicemgmt models: `brightness` |
 | `{topic}/{cam}/siren_light` | `on` / `off` | switch | The light flashes with the siren. K10788, or `flash-at-siren` / `flash-with-siren` |
 | `{topic}/{cam}/motion_light` | `on` / `off` | switch | Motion turns the light on. `AN_RSCW`, `GW_OG2`, `HL_PAN4`, `ME_BTC`, `ME_WCO3`, `LD_CFP`: `motion-activate-light-switch`. `HL_BCP`: `motion-trigger`. `HL_CAM4`: `P1069`, `1` on, `2` off |
 | `{topic}/{cam}/motion_light_time` | `15` / `30` / `60` / `180` / `300` seconds | select | How long the light stays on after motion. `GW_OG2`, `HL_BCP`, `HL_CAM4B`, `HL_PAN4`, `ME_BTC`, `ME_WCO3`: `lighting-time`. `LD_CFP`: `light-on-duration`. `HL_CAM4`: `P1070` |
@@ -159,10 +203,40 @@ property is set from the WebUI's camera controls
 | `{topic}/{cam}/bulb`, `bulb_brightness`, `bulb_temperature`, `bulb_color` | `on` / `off`, 1 to 100, 2700 to 6500 K, `#rrggbb` | one light | The lamp of `HL_BCP` and `HL_BC2` |
 | `{topic}/{cam}/speaker_volume` | 0 to 100 | number | Devicemgmt models: `camera` `volume` |
 | `{topic}/{cam}/power_saving` | `on` / `off` | switch | Devicemgmt models: `battery` `power-saving` |
-| `{topic}/{cam}/recording` | `ON` / `OFF` | switch | Bridge-managed recording |
+| `{topic}/{cam}/chime_type` | `none` / `digital` / `mechanical` | select | The chime of the house. `ME_DB1`: `chime` `chime-type` |
+| `{topic}/{cam}/chime_length` | 1 to 10 seconds | number | How long a digital chime sounds. `ME_DB1`: `chime` `ring-tone-length` |
+| `{topic}/{cam}/recording` | `on` / `off` | switch | Bridge-managed recording |
 | `{topic}/{cam}/camera_info` | JSON object | — | `{ip, model, fw_version, mac}` |
 | `{topic}/{cam}/stream_info` | JSON object | — | `{rtsp_url, webrtc_url, hls_url}`, `rtsp_sub_url` when the camera has a substream, and `rtsp_lens1_url` and `rtsp_lens2_url` when each lens has a stream |
 | `{topic}/{cam}/thumbnail` | binary JPEG | camera | From snapshot manager |
+
+### Capabilities
+
+`{topic}/{cam}/capabilities` lists the controls that the camera has, for a program that does not use the Home
+Assistant discovery. It is retained, and the bridge sends it with the discovery message:
+
+```json
+{
+  "model": "HL_CAM4",
+  "controls": [
+    {"property": "night_vision", "label": "Night vision", "type": "select", "values": ["auto", "on", "off"],
+     "state_topic": "wyzebridge/yard/night_vision", "command_topic": "wyzebridge/yard/set/night_vision"},
+    {"property": "motion_sensitivity", "label": "Motion sensitivity", "type": "number", "min": 1, "max": 100,
+     "unit": "%", "state_topic": "wyzebridge/yard/motion_sensitivity",
+     "command_topic": "wyzebridge/yard/set/motion_sensitivity"}
+  ]
+}
+```
+
+| `type` | Fields |
+|---|---|
+| `switch`, `select` | `values`: what the state topic has and the command topic takes |
+| `number` | `min` and `max`, and `step` when it is not 1 |
+| `color` | `#rrggbb` |
+| `command` | No `state_topic`. `values` or `min` and `max` say what it takes; without them it takes any payload |
+
+`garage_door` takes `open` and `close`, and its state topic also has `closed`, `opening` and `closing`.
+The siren and the garage door are in the list only when `SIREN_ENABLED` and `GARAGE_ENABLED` permit them.
 
 ### Pan-cam additional topics (IsPanCam)
 
@@ -186,20 +260,20 @@ A Lake pan camera and `GW_PANOG` have all but `cruise_points`, and `GW_DUO` only
 | Property | Accepted values | Action |
 |---|---|---|
 | `quality` | `hd` / `sd` | `camera.Manager.SetQuality` + reconnect |
-| `audio` | `true` / `false` | `camera.Manager.SetAudio`: a streaming TUTK camera reconnects, with `audio=false` in its URL when off |
+| `audio` | `on` / `off` | `camera.Manager.SetAudio`: a streaming TUTK camera reconnects, with `audio=false` in its URL when off |
 | `night_vision` | `auto` / `on` / `off` | Local K10042 |
-| `irled` | `on` / `off` / `1` / `2` | Local K10046. A camera with far and near IR LEDs: K10622, `on` is far, `off` turns off both |
+| `irled` | `on` / `off` | Local K10046. A camera with far and near IR LEDs: K10622, `on` is far, `off` turns off both |
 | `ir_range` | `off` / `near` / `far` | Local K10622. Fails on a camera that does not answer it |
 | `night_trigger` | `dusk` / `dark` | Local K10626. Fails on a camera that does not answer it |
-| `hor_flip` | `on` / `off` / `1` / `2` | Local K10052. `on` and `2` flip the image; `off` and `1` make it normal |
-| `ver_flip` | `on` / `off` / `1` / `2` | Local K10052. `on` and `2` flip the image; `off` and `1` make it normal |
+| `hor_flip` | `on` / `off` | Local K10052. `on` and `2` flip the image; `off` and `1` make it normal |
+| `ver_flip` | `on` / `off` | Local K10052. `on` and `2` flip the image; `off` and `1` make it normal |
 | `spotlight` | `on` / `off` | Local K10646, then cloud `P1056` (`HL_BC`: `floodlight_on` / `floodlight_off`). No cloud write with the garage door controller (`HL_CGDC`), where `P1056` is the door. `HL_CFL2` and `HL_BC`: local K10790 with `wake=control`, so go2rtc opens a commands-only session when no viewer holds one; for an `HL_BC` (WebRTC) it goes to the `<cam>_tutk` stream. The cloud command is still sent, but it does not move these lights. `HL_CAM4`: the same path with local K10822, and no cloud command; with a light accessory, cloud `P1056` only, for the accessory |
 | `alarm` | `on` / `off` | Local K10630, then cloud `siren_on` / `siren_off`. Needs `SIREN_ENABLED=true` |
 | `garage_door` | `open` / `close` | Cloud `garage_door_trigger`, a trigger that moves the door either way. The bridge reads the state first, and sends nothing when the door is there already or its state is not known. It refuses a second command for 30s, and a retained message. Needs `GARAGE_ENABLED=true`. Not tested |
-| `motion_detection` | `on` / `off` / `1` / `2` | Local K10202 or K10206 (by model), then cloud `P1047` and `P1001` (`1` / `0`); `WVOD1` and `HL_WCO2`: cloud `P1029` alone |
-| `notifications` | `on` / `off` / `1` / `2` | Cloud `P1` (`1` / `0`) |
-| `status_light` | `on` / `off` / `1` / `2` | Local K10032 |
-| `motion_tagging` | `on` / `off` / `1` / `2` | Local K10292 |
+| `motion_detection` | `on` / `off` | Local K10202 or K10206 (by model), then cloud `P1047` and `P1001` (`1` / `0`); `WVOD1` and `HL_WCO2`: cloud `P1029` alone |
+| `notifications` | `on` / `off` | Cloud `P1` (`1` / `0`) |
+| `status_light` | `on` / `off` | Local K10032 |
+| `motion_tagging` | `on` / `off` | Local K10292 |
 | `bitrate` | integer 1 to 1000 | Local K10052 |
 | `fps` | integer 1 to 30 | Local K10052 |
 | `time_watermark`, `logo_watermark`, `record_sound` | `on` / `off` | Local K10072, K10076, K10332 |
@@ -208,10 +282,10 @@ A Lake pan camera and `GW_PANOG` have all but `cruise_points`, and `GW_DUO` only
 | `motion_level` | integer 1 to 5, 5 the most sensitive | Gwell, `GW_BE1` only |
 | `wdr` | `on` / `off` | Gwell, `GW_BE1` only |
 | `rotate` | `on` / `off` | Cloud or Gwell only. A TUTK camera has `hor_flip` and `ver_flip` |
-| `spotlight_brightness` | integer 1 to 100 | `HL_CFL2` and `HL_BC`: local K10790. `HL_CAM4`: cloud `P1067`, 0 to 255; a write also turns the light on |
+| `spotlight_brightness` | integer 1 to 100 | `HL_CFL2` and `HL_BC`: local K10790. `WYZE_CAKP2JFUS` with the floodlight accessory: local K10722. `HL_CAM4`: cloud `P1067`, 0 to 255; a write also turns the light on |
 | `siren_light` | `on` / `off` | `HL_CFL2` and `HL_BC`: local K10790 |
 | `light_for` | integer 1 to 900 | Cloud, `AN_RSCW`, `HL_PAN4` and `ME_WCO3`: turn the spotlight on for this number of seconds |
-| `warning_sound`, `warning_tone`, `warning_interval`, `motion_light`, `motion_light_time`, `ambient_light`, `ambient_brightness`, `bulb`, `bulb_brightness`, `bulb_temperature`, `bulb_color`, `speaker_volume`, `power_saving` | as on the state topic | Cloud, devicemgmt models only. The three `warning_` settings also `HL_BC` and `HL_CFL2`, and the first five `HL_CAM4`, with `P1069`, `P1070` and `P1075` to `P1077` |
+| `warning_sound`, `warning_tone`, `warning_interval`, `motion_light`, `motion_light_time`, `ambient_light`, `ambient_brightness`, `bulb`, `bulb_brightness`, `bulb_temperature`, `bulb_color`, `speaker_volume`, `power_saving`, `chime_type`, `chime_length` | as on the state topic | Cloud, devicemgmt models only. The three `warning_` settings also `HL_BC` and `HL_CFL2`, and the first five `HL_CAM4`, with `P1069`, `P1070` and `P1075` to `P1077` |
 | `quick_reply` | `help` ("Can I help you?"), `coming` ("Be there shortly"), `package` ("Leave package at door"); `GW_DBD` also `recorded` ("You are currently being recorded") and `tone` | The doorbell says it. Cloud: `WYZEDB3`, `HL_DB2` and `ME_DB1`. `GW_DBD`, and `GW_BE1` from firmware 1.0.64: over the Gwell video session, so only while the stream runs. No state topic, and a retained message is ignored. Not tested |
 | `ring_chime` | integer 1 to 100, the volume | Cloud: the camera rings as a chime. `WYZE_CAKP2JFUS`, `HL_CAM4`, `HL_PAN3`, `HL_PAN4`, `HL_BCP`, `HL_CAM4B`, `ME_BTC`, `ME_DB1`, and each known `GW_` model but `GW_BE1`, `GW_DBD` and `GW_DUO`. No state topic, and a retained message is ignored. Not tested |
 
@@ -269,7 +343,7 @@ both on each firmware.
 | `{topic}/{cam}/power/set` | `on` / `off` / `restart` | `on`: cloud `power_on`, then start the stream. `off`: stop the stream, then cloud `power_off`. `restart`: cloud `restart` and reconnect |
 | `{topic}/{cam}/snapshot/take` | any | Trigger snapshot |
 | `{topic}/{cam}/stream/restart` | any | `camera.Manager.RestartStream`: drop and open the stream. The camera keeps running |
-| `{topic}/{cam}/record/set` | `start`/`ON`/`1`/`true` → start, else stop | Toggle bridge recording |
+| `{topic}/{cam}/record/set` | `start`, `on`, `1` or `true` starts it; each other payload stops it | Bridge recording |
 
 ### GET commands — `{topic}/{cam}/{property}/get`
 
@@ -293,9 +367,9 @@ Other properties have no readback and are ignored.
 
 | Topic | Payload | Action |
 |---|---|---|
-| `{topic}/{cam}/set/pan_cruise` | `on`/`off`/`1`/`2` | K11016SetCruise. Lake models: the Wyze cloud. `GW_PANOG` and `GW_DUO`: a Gwell control session, not tested on `GW_DUO` |
+| `{topic}/{cam}/set/pan_cruise` | `on`/`off` | K11016SetCruise. Lake models: the Wyze cloud. `GW_PANOG` and `GW_DUO`: a Gwell control session, not tested on `GW_DUO` |
 | `{topic}/{cam}/set/pan_speed` | 1 to 3 | Lake models: the Wyze cloud. `GW_PANOG`: a Gwell control session, not tested |
-| `{topic}/{cam}/set/motion_tracking` | `on`/`off`/`1`/`2` | K11022SetMotionTracking. Lake models: the Wyze cloud. `GW_PANOG`: a Gwell control session |
+| `{topic}/{cam}/set/motion_tracking` | `on`/`off` | K11022SetMotionTracking. Lake models: the Wyze cloud. `GW_PANOG`: a Gwell control session |
 | `{topic}/{cam}/set/rotary_degree` | `up`/`down`/`left`/`right` or `(x,y)` | K11000SetRotaryByDegree |
 | `{topic}/{cam}/set/rotary_action` | action string | K11002SetRotaryByAction |
 | `{topic}/{cam}/set/rotary_step` | `left`, `right`, `up` or `down` | One step of 15 degrees: K11006GetCurCruisePoint, then K11018SetPTZPosition |
@@ -320,47 +394,84 @@ no home waypoint, a Lake camera and a `GW_DUO` reset their position, and a
 
 ## Home Assistant MQTT Discovery entities
 
-All entities use availability from `{topic}/{cam}/state` (connected/disconnected) unless noted.
-`stream` and `power` use `{topic}/bridge/state` (online/offline).
-On a camera that does not stream over TUTK, so do the settings, the spotlight and an alarm that the cloud switches: they
-work with no stream.
-Such a camera gets no entity for a setting that it has no command for.
+### Discovery messages
+
+The bridge sends one retained message for each device, which needs Home Assistant 2024.11 or newer:
+
+| Topic | Device |
+|---|---|
+| `{dtopic}/device/wyze_{MAC}/config` | A camera |
+| `{dtopic}/device/wyze_bridge/config` | The bridge |
+
+The message has the device (`dev`), the origin (`o`: name, version and link of the bridge) and the entities (`cmps`).
+An entity has the key `<component>_<entity key>` and the `unique_id` `wyze_<MAC>_<entity key>`.
+When a camera loses a function, its entity has only `p`, and Home Assistant removes it.
+When a camera goes away, the bridge sends an empty message, and Home Assistant removes the device.
+
+The bridge sends the messages when it connects, when a camera comes or changes, and when Home Assistant starts.
+For the start, it subscribes to the birth message `homeassistant/status`, and to `{dtopic}/status` when the prefix is
+different. It waits up to 10 s after the birth message, so that not all devices send at the same time.
+
+**Update from 5.14 or older.** Those versions sent one message for each entity
+(`{dtopic}/<component>/<MAC>_<entity key>/config`).
+At the first connect, the bridge reads the retained discovery messages.
+For each old one of its own, it sends `{"migrate_discovery": true}`, then the device messages, and then it clears the
+old topics. Home Assistant keeps the entity IDs, the history and the changes of the user.
+The MQTT user needs read access to `{dtopic}/+/+/config`.
+A bridge with another `MQTT_TOPIC` at the same broker is not changed.
+
+### Names, categories and availability
+
+- The names have no camera name: Home Assistant puts the device name before them.
+- A setting has `entity_category: config`, and a health or hardware value has `diagnostic`. Home Assistant keeps both
+  out of the automatic dashboards and the voice assistants.
+- These entities are off when Home Assistant first registers them: `bitrate`, `fps`, `take_photo`, `wifi`, `rssi`, and
+  the restart and panic counters of the bridge. Entities that are already in use stay on.
+- Each entity needs `{topic}/bridge/state` `online`.
+- The camera, `quality`, `audio` and each control that needs the stream also need `{topic}/{cam}/state` `connected`.
+  On a camera that does not stream over TUTK, the settings, the spotlight and a siren that the cloud switches do not
+  need it: they work with no stream.
+- Such a camera gets no entity for a setting that it has no command for.
 
 ### All cameras
 
+The switches have `payload_on=on` and `payload_off=off` if the notes do not say other values.
+
 | Entity key | Component | State topic | Command topic | Notes |
 |---|---|---|---|---|
-| `snapshot` | `camera` | `{base}image` (thumbnail) | — | availability via `{base}state`, payloads `connected`/`stopped` |
+| none | `camera` | `{base}thumbnail` | none | It has the name of the camera |
+| `lens1`, `lens2` | `camera` | `{topic}/{cam}_lens1/thumbnail`, `_lens2` | none | A camera with two lenses, with `SPLIT_LENSES` |
 | `stream` | `switch` | `{base}state` | `{base}state/set` | `payload_on=start`, `state_on=connected`, `payload_off=stop`, `state_off=disconnected` |
-| `power` | `switch` | `{base}power` | `{base}power/set` | `payload_on=on`, `payload_off=off` |
-| `reboot` | `button` | — | `{base}power/set` | `payload_press=restart` |
-| `reconnect` | `button` | — | `{base}stream/restart` | `payload_press=PRESS` |
-| `update_snapshot` | `button` | — | `{base}update_snapshot/get` | |
-| `quality` | `select` | `{base}quality` | `{base}set/quality` | options: `hd`, `sd` |
-| `audio` | `switch` | `{base}audio` | `{base}set/audio` | `payload_on=true`, `payload_off=false` |
-| `night_vision` | `select` | `{base}night_vision` | `{base}set/night_vision` | options: `auto`, `on`, `off` |
-| `ir` | `switch` | `{base}irled` | `{base}set/irled` | `payload_on=1`, `payload_off=2` |
-| `ir_range` | `select` | `{base}ir_range` | `{base}set/ir_range` | options: `off`, `near`, `far`. Sent when the camera first reports far and near IR LEDs |
-| `night_trigger` | `select` | `{base}night_trigger` | `{base}set/night_trigger` | options: `dusk`, `dark`. Sent when the camera first reports it |
-| `status_light` | `switch` | `{base}status_light` | `{base}set/status_light` | `payload_on=1`, `payload_off=2` |
-| `alarm` | `siren` | `{base}alarm` | `{base}set/alarm` | `payload_on=1`, `payload_off=2` |
-| `motion` | `binary_sensor` | `{base}motion` | — | `payload_on=1`, `payload_off=2` |
-| `motion_detection` | `switch` | `{base}motion_detection` | `{base}set/motion_detection` | `payload_on=1`, `payload_off=2` |
-| `notifications` | `switch` | `{base}notifications` | `{base}set/notifications` | `payload_on=1`, `payload_off=2` |
-| `motion_tagging` | `switch` | `{base}motion_tagging` | `{base}set/motion_tagging` | `payload_on=1`, `payload_off=2` |
-| `bitrate` | `number` | `{base}bitrate` | `{base}set/bitrate` | min=1, max=1000, device_class=data_rate |
-| `fps` | `number` | `{base}fps` | `{base}set/fps` | min=1, max=30 |
-| `flip_horizontal` | `switch` | `{base}hor_flip` | `{base}set/hor_flip` | `payload_on=2`, `payload_off=1` |
-| `flip_vertical` | `switch` | `{base}ver_flip` | `{base}set/ver_flip` | `payload_on=2`, `payload_off=1` |
-| `res` | `sensor` | `{base}res` | — | diagnostic |
-| `signal` | `sensor` | `{base}wifi` | — | diagnostic |
-| `battery` | `sensor` | `{base}battery` | — | diagnostic, device_class=battery; battery cameras only |
-| `charging` | `binary_sensor` | `{base}charging` | — | diagnostic, device_class=battery_charging; the cameras of the `charging` topic |
-| `sd_card` | `sensor` | `{base}sd_card` | — | diagnostic, device_class=enum; devicemgmt models |
-| `sd_card_used` | `sensor` | `{base}sd_card_used` | — | diagnostic; the cameras of the `sd_card_used` topic |
+| `power` | `switch` | `{base}power` | `{base}power/set` | |
+| `recording` | `switch` | `{base}recording` | `{base}record/set` | Bridge-managed |
+| `reboot` | `button` | none | `{base}power/set` | config, device_class=restart, `payload_press=restart` |
+| `reconnect` | `button` | none | `{base}stream/restart` | config, `payload_press=PRESS` |
+| `snapshot` | `button` | none | `{base}snapshot/take` | `payload_press=take` |
+| `quality` | `select` | `{base}quality` | `{base}set/quality` | config, options: `hd`, `sd` |
+| `audio` | `switch` | `{base}audio` | `{base}set/audio` | config |
+| `stream_ok` | `binary_sensor` | `{base}stream_ok` | none | diagnostic, device_class=connectivity |
+| `video` | `sensor` | `{base}video` | none | diagnostic, device_class=enum, attributes from `{base}video_attrs` |
+| `night_vision` | `select` | `{base}night_vision` | `{base}set/night_vision` | config, options: `auto`, `on`, `off` |
+| `irled` | `switch` | `{base}irled` | `{base}set/irled` | config |
+| `ir_range` | `select` | `{base}ir_range` | `{base}set/ir_range` | config, options: `off`, `near`, `far`. Sent when the camera first reports far and near IR LEDs |
+| `night_trigger` | `select` | `{base}night_trigger` | `{base}set/night_trigger` | config, options: `dusk`, `dark`. A TUTK camera has it after it reports it |
+| `status_light`, `motion_detection`, `motion_tagging`, `hor_flip`, `ver_flip`, `notifications` | `switch` | `{base}<key>` | `{base}set/<key>` | config |
+| `alarm` | `siren` | `{base}alarm` | `{base}set/alarm` | Needs `SIREN_ENABLED=true` |
+| `motion`, `sound`, `smoke`, `co`, `person`, `pet`, `vehicle`, `package` | `binary_sensor` | `{base}<key>` | none | Removed with `ALERTS_INTERVAL=0`, as the next two rows |
+| `doorbell` | `binary_sensor` | `{base}doorbell` | none | Doorbells only |
+| `event`, `ring` | `event` | `{base}<key>` | none | `ring` is device_class=doorbell, doorbells only |
+| `bitrate` | `number` | `{base}bitrate` | `{base}set/bitrate` | config, min=1, max=1000. TUTK cameras only, as the next two rows |
+| `fps` | `number` | `{base}fps` | `{base}set/fps` | config, min=1, max=30 |
+| `take_photo` | `button` | none | `{base}set/take_photo` | |
+| `wifi`, `rssi` | `sensor` | `{base}<key>` | none | diagnostic, only when the device list has the value |
+| `battery` | `sensor` | `{base}battery` | none | diagnostic, device_class=battery; battery cameras only |
+| `charging` | `binary_sensor` | `{base}charging` | none | diagnostic, device_class=battery_charging; the cameras of the `charging` topic |
+| `sd_card` | `sensor` | `{base}sd_card` | none | diagnostic, device_class=enum; devicemgmt models, and another camera after its first report |
+| `sd_card_used` | `sensor` | `{base}sd_card_used` | none | diagnostic; the cameras of the `sd_card_used` topic, a TUTK camera after its first report |
 | `spotlight` | `switch` | `{base}spotlight` | `{base}set/spotlight` | Not on a camera with no light (`ModelSpec.NoLight`, no light accessory) or with the garage door controller |
 | `garage_door` | `cover` | `{base}garage_door` | `{base}set/garage_door` | device_class=garage, no stop; only with the garage door controller. Without `GARAGE_ENABLED=true` it is a `binary_sensor`, device_class=garage_door |
-| `recording` | `switch` | `{base}recording` | `{base}record/set` | Bridge-managed; `payload_on=start`, `state_on=ON` |
+
+`{base}` is `{topic}/{cam}/`.
 
 Each other setting of `camcmd.Controls` that the camera takes is a
 `switch` (`on` / `off`), a `select` or a `number`, with the property as the
@@ -375,10 +486,9 @@ entity key and `entity_category: config`. The four `bulb` topics are one
 | `pan_cruise` | `switch` | `{base}pan_cruise` | `{base}set/pan_cruise` |
 | `pan_speed` | `number` | `{base}pan_speed` | `{base}set/pan_speed` |
 | `motion_tracking` | `switch` | `{base}motion_tracking` | `{base}set/motion_tracking` |
-| `reset_rotation` | `button` | — | `{base}set/reset_rotation` |
-| `step_left`, `step_right`, `step_up`, `step_down` | `button` | — | `{base}set/rotary_step` |
+| `reset_rotation` | `button` | none | `{base}set/reset_rotation` |
+| `step_left`, `step_right`, `step_up`, `step_down` | `button` | none | `{base}set/rotary_step` |
 | `cruise_point` | `select` | `{base}cruise_point` | `{base}set/cruise_point` |
-| `pan_tilt` | `cover` | — | `{base}set/rotary_degree` + tilt |
 
 ---
 
@@ -510,6 +620,7 @@ Confidence rating per command family:
 | SET `time_watermark`, `logo_watermark`, `record_sound` | K10072, K10076, K10332 | HW-verified: V3 4.36.17.43, V4 4.52.17.26 | 1=on, 2=off |
 | SET `motion_sensitivity`, `sound_detection`, `sound_sensitivity` | K10206, K10256 | HW-verified: V3 4.36.17.43, V4 4.52.17.26 | `[state, sensitivity]`; 0 keeps the sensitivity |
 | SET `spotlight_brightness`, `siren_light` (`HL_CFL2`, `HL_BC`) | K10790 | Not tested with this bridge. The level read with K10788 agrees with the Wyze app on `HL_BC` 21.1.7.1256 (IDisposable/go2rtc#5) | JSON body. The camera counts the brightness from 0 to 255; go2rtc converts it to percent. `HL_CAM4` also counts from 0 to 255, and the bridge reads and writes it through the cloud |
+| GET / SET `spotlight_brightness` (`WYZE_CAKP2JFUS` with the floodlight accessory) | K10720 / K10722 | Not tested | JSON body. 1 to 100 percent is 18 to 255 on the accessory. go2rtc reads the accessory type first, and writes to a floodlight only |
 | SET `siren` (on/off) | K10630 | HW-verified: V3 | See safety note below |
 | CMD `take_photo` | K10058 | HW-verified: V3 | |
 | SET `pan_cruise` (on/off) | K11016 | Spec-only | Pan-cam only |
@@ -561,6 +672,6 @@ for reasonable command cadence.
 | Phase 2: HA discovery for Phase 2 controls | Implemented for TUTK-only controls, including status light, motion tagging, bitrate, and fps |
 | Phase 2: `SIREN_ENABLED` safety env | Implemented. Default false. |
 | Property state from live TUTK polling (`param_info`, `K10050`) | Implemented: 60s poll of live sessions, and `{cam}/{property}/get` |
-| Motion event parity (`{cam}/motion`) from camera alarm stream | Deferred |
+| Motion events (`{cam}/motion`, `event`, `ring`) | Implemented from the Wyze event list. No camera is known to send them over TUTK |
 | `res` from readback | Implemented, raw camera code |
 | `wifi` / `rssi` sensors | Implemented from the device list |

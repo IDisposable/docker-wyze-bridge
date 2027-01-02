@@ -2,7 +2,7 @@ package lake
 
 import (
 	"context"
-	"errors"
+
 	"fmt"
 	"sync"
 	"time"
@@ -21,10 +21,6 @@ const (
 	stepPerDeg   = 30 * time.Millisecond
 	maxStepSleep = 90 * stepPerDeg
 )
-
-// ErrNoPosition is a command that needs the camera's position in degrees. A
-// Lake camera does not report one.
-var ErrNoPosition = errors.New("this camera does not report its position")
 
 // Actor sends a command to a camera. *Session has it.
 type Actor interface {

@@ -47,7 +47,7 @@ func TestRegisterStream_LastChangeWins(t *testing.T) {
 
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
-	if got, want := rec.put["pet_cam"], cam.StreamURL(); got != want {
+	if got, want := rec.put["pet_cam"], cam.StreamURL()+stallParam; got != want {
 		t.Errorf("go2rtc has %q, want %q", got, want)
 	}
 }

@@ -31,6 +31,7 @@ After an add-on update, reload the Configuration page before you save: a page lo
 If the Mosquitto broker add-on is installed, MQTT is auto-configured — leave the **mqtt** section empty and the bridge
 picks up Mosquitto's host/credentials automatically.
 Home Assistant discovery messages are published so cameras appear as entities without further setup.
+This needs Home Assistant 2024.11 or newer.
 
 To know if a camera shows video, use its **Stream OK** binary sensor or its **Video** sensor (`unknown`, `idle`, `live`,
 `no_video`; the last go2rtc error is an attribute).

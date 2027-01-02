@@ -145,6 +145,7 @@ type ptzRouter struct {
 // for Lake and the MAC for Gwell.
 type liveMover interface {
 	RotateByAction(ctx context.Context, id string, dir wyzectl.RotationDirection, speed uint8) error
+	Step(ctx context.Context, id string, dir wyzectl.RotationDirection, deg int) error
 	Home(ctx context.Context, id string, info wyzeapi.CameraInfo) error
 }
 
@@ -173,6 +174,13 @@ func (p ptzRouter) RotateByAction(ctx context.Context, cam string, dir wyzectl.R
 	return p.tutk.RotateByAction(ctx, cam, dir, speed)
 }
 
+func (p ptzRouter) Step(ctx context.Context, cam string, dir wyzectl.RotationDirection, deg int) error {
+	if m, id, _ := p.live(cam); m != nil {
+		return m.Step(ctx, id, dir, deg)
+	}
+	return p.tutk.Step(ctx, cam, dir, deg)
+}
+
 func (p ptzRouter) PTZSwap(ctx context.Context, cam string) wyzectl.Swap {
 	if p.noPosition(cam) {
 		return wyzectl.Swap{}
@@ -182,14 +190,14 @@ func (p ptzRouter) PTZSwap(ctx context.Context, cam string) wyzectl.Swap {
 
 func (p ptzRouter) SetPTZPosition(ctx context.Context, cam string, vertical uint8, horizontal uint16) error {
 	if p.noPosition(cam) {
-		return lake.ErrNoPosition
+		return wyzectl.ErrNoPosition
 	}
 	return p.tutk.SetPTZPosition(ctx, cam, vertical, horizontal)
 }
 
 func (p ptzRouter) GetPTZPosition(ctx context.Context, cam string) (wyzectl.PTZPosition, error) {
 	if p.noPosition(cam) {
-		return wyzectl.PTZPosition{}, lake.ErrNoPosition
+		return wyzectl.PTZPosition{}, wyzectl.ErrNoPosition
 	}
 	return p.tutk.GetPTZPosition(ctx, cam)
 }

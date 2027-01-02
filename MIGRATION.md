@@ -60,6 +60,39 @@ image: idisposablegithub365/wyze-bridge:latest
 
 ## Breaking Changes
 
+### Changed: MQTT Values and Discovery (5.15.0)
+
+**Values.** Each on/off state topic now has `on` and `off`.
+Change each program that reads one of these topics directly.
+Home Assistant entities from MQTT discovery need no change.
+
+| State topic | Before | Now |
+|---|---|---|
+| `irled`, `status_light`, `motion_detection`, `motion_tagging`, `notifications` | `1` on, `2` off | `on` / `off` |
+| `hor_flip`, `ver_flip` | `2` flipped, `1` normal | `on` / `off` |
+| `audio` | `true` / `false` | `on` / `off` |
+| `recording`, `stream_ok` | `ON` / `OFF` | `on` / `off` |
+
+The commands take the old and the new values.
+The reply of `POST /api/cameras/{name}/property` has the new values too.
+
+**Home Assistant 2024.11 or newer** is necessary for MQTT discovery. Update Home Assistant before the bridge.
+
+**Discovery.** The bridge sends one discovery message for each device.
+At the first start, it moves the entities: they keep their IDs, their history and your changes.
+
+- The names have no camera name, because Home Assistant shows the device name.
+- Settings are in the **Configuration** part of the device page, and health values are in **Diagnostic**. Home Assistant
+  does not put these on automatic dashboards.
+- For a new camera, the Bitrate, FPS, Take Photo, Wi-Fi Signal and RSSI entities are off. Turn them on in Home
+  Assistant. Entities that you have now stay on.
+- If the broker has an access list, the MQTT user of the bridge needs read access to `homeassistant/+/+/config` and
+  `homeassistant/status`, and write access to `homeassistant/device/+/config`.
+
+**To go back to 5.14:** stop the bridge, delete the retained topics `homeassistant/device/wyze_<MAC>/config` and
+`homeassistant/device/wyze_bridge/config` (MQTT Explorer can do this), then start the old version.
+Home Assistant then makes the entities again, and your changes to them can be lost.
+
 ### Changed: Remote P2P
 
 A TUTK camera on a different network connects over the internet (5.9.0, `TUTK_REMOTE`).
@@ -247,20 +280,21 @@ The Python bridge does not support them. Each camera with a `GW_` ID (OG,
 OG 3X, Window Cam, Pan Duo, Doorbell Pro, Doorbell Duo) streams over the
 gwell-proxy sidecar, LAN-direct.
 
-### Not Supported
+### New: WebRTC Cameras
 
-Battery Cam Pro (`AN_RSCW`). Floodlight Pro (`LD_CFP`) streams over
+Floodlight Pro (`LD_CFP`), Bulb Cam (`HL_BC`), Doorbell Pro 2 (`AN_RDB1`)
+and Battery Cam Pro (`AN_RSCW`, not tested on a camera yet) stream over
 WebRTC.
 
 ## Known Issues
 
 ### V4 (`HL_CAM4`) TUTK timeout on newer firmware
 
-Wyze's early-2025 firmware update disabled TUTK on newer `HL_CAM4`
-units — cameras that previously worked stop connecting with
-`IOTC_ER_TIMEOUT` even while the Wyze app plays them fine.
+Some `HL_CAM4` cameras with firmware 4.52 or newer do not connect over
+TUTK (`IOTC_ER_TIMEOUT`), but they still play in the Wyze app. Others,
+also on 4.52.17.26, stream over TUTK.
 
-**4.5+ handles this automatically.** After
+**The bridge handles this automatically.** After
 `TUTK_FALLBACK_THRESHOLD` consecutive TUTK failures (default `5`)
 the bridge auto-promotes the camera to the WebRTC path (Wyze's
 mars-webcsrv backend). No config
@@ -279,9 +313,8 @@ If you want to pin a specific camera to WebRTC without waiting for
 the streak to hit the threshold, use
 `MODEL_OVERRIDES=HL_CAM4:is_webrtc=true` (HA: **Camera Model
 Registry → Model Overrides** → `model=HL_CAM4, is_webrtc=true`) —
-manual overrides win over the auto-promotion. Cameras on pre-4.52
-firmware that still speak TUTK never trip the streak and stay on
-the faster LAN-local path.
+manual overrides win over the auto-promotion. A camera that streams over
+TUTK stays on the LAN.
 
 Tracked in [#117](https://github.com/IDisposable/docker-wyze-bridge/issues/117),
 [#92](https://github.com/IDisposable/docker-wyze-bridge/issues/92),

@@ -40,11 +40,14 @@ type Camera struct {
 	Audio     Audio  // sound of the stream
 }
 
-// PTZ moves pan/tilt cameras. wyzectl.Client implements it.
+// PTZ moves pan/tilt cameras. wyzectl.Client implements it. A camera that
+// does not report its position gives wyzectl.ErrNoPosition.
 type PTZ interface {
 	RotateByAction(ctx context.Context, cam string, dir wyzectl.RotationDirection, speed uint8) error
 	SetPTZPosition(ctx context.Context, cam string, vertical uint8, horizontal uint16) error
 	GetPTZPosition(ctx context.Context, cam string) (wyzectl.PTZPosition, error)
+	// Step turns the camera about deg degrees in a direction of the picture.
+	Step(ctx context.Context, cam string, dir wyzectl.RotationDirection, deg int) error
 	ResetRotation(ctx context.Context, cam string) error
 	// PTZSwap has the axes whose positions run the other way in the picture.
 	// RotateByAction takes the directions of the picture.

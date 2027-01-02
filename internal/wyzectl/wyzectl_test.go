@@ -515,3 +515,36 @@ func TestClient_CruisePoints(t *testing.T) {
 		t.Errorf("set = %+v", set)
 	}
 }
+
+func TestGetCard(t *testing.T) {
+	ctx := context.Background()
+	srv, got := newRecorder(t, http.StatusOK, `{"status":1,"capacity":121866,"free":4131}`)
+	card, err := newClient(srv.URL).GetCard(ctx, "cam")
+	if err != nil || card.State() != "ready" || card.UsedPercent() == nil || *card.UsedPercent() != 96 {
+		t.Fatalf("card = %+v, %v", card, err)
+	}
+	if (*got)[0].method != "GET" || (*got)[0].path != "/api/wyze/card" || (*got)[0].src != "cam" {
+		t.Errorf("request = %+v", (*got)[0])
+	}
+
+	// A camera with no card report, and a go2rtc without the endpoint.
+	for _, tt := range []struct {
+		status int
+		body   string
+	}{
+		{http.StatusNotImplemented, "not supported"},
+		{http.StatusNotFound, "404 page not found"},
+	} {
+		srv, _ := newRecorder(t, tt.status, tt.body)
+		c := newClient(srv.URL)
+		_, _ = c.GetCard(ctx, "cam")
+		if _, err := c.GetCard(ctx, "cam"); !errors.Is(err, ErrNoCard) {
+			t.Errorf("status %d: second read = %v, want ErrNoCard", tt.status, err)
+		}
+	}
+	for _, card := range []Card{{Status: 2}, {Status: 1}, {Status: 1, Capacity: 10, Free: 20}, {Status: 7, Capacity: 10}} {
+		if p := card.UsedPercent(); p != nil {
+			t.Errorf("%+v: used %d%%, want none", card, *p)
+		}
+	}
+}

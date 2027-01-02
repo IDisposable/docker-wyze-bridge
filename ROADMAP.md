@@ -11,11 +11,12 @@ Each `GW_` model streams through gwell-proxy. `GW_BE1`, `GW_DUO`
 ([#177](https://github.com/IDisposable/docker-wyze-bridge/issues/177)),
 `GW_DBD` ([#170](https://github.com/IDisposable/docker-wyze-bridge/issues/170)),
 `GW_PANOG` ([#184](https://github.com/IDisposable/docker-wyze-bridge/issues/184)),
-`GW_OG2` ([#80](https://github.com/IDisposable/docker-wyze-bridge/issues/80))
+`GW_OG2` ([#80](https://github.com/IDisposable/docker-wyze-bridge/issues/80)),
+`GW_WC` ([#190](https://github.com/IDisposable/docker-wyze-bridge/issues/190))
 and `GW_GC1` work on hardware. The sound works on `GW_GC1`, `GW_BE1`, `GW_DBD`
 and `GW_DUO`. Left to do:
 
-- A hardware test of `GW_GC2`, `GW_WC`, `GW_GC1B` and `GW_WBDC`.
+- A hardware test of `GW_GC2`, `GW_GC1B` and `GW_WBDC`.
 - A test of a `GW_BE1` that runs only on its battery, and of one with no chime.
 - A test of the sound on the other models.
 
@@ -25,13 +26,21 @@ and `GW_DUO`. Left to do:
 ([#161](https://github.com/IDisposable/docker-wyze-bridge/pull/161)), `ME_WCO3`
 ([#141](https://github.com/IDisposable/docker-wyze-bridge/issues/141)) and
 `ME_DB1` ([#162](https://github.com/IDisposable/docker-wyze-bridge/issues/162))
-stream on hardware. The sound of `HL_BCP` and `ME_WCO3` works. The protocol is
-in [DOCS/LAKE_RESEARCH.md](DOCS/LAKE_RESEARCH.md). Left to do:
+stream on hardware. The sound of `HL_BCP`, `ME_WCO3` and `ME_DB1` works. The
+protocol is in [DOCS/LAKE_RESEARCH.md](DOCS/LAKE_RESEARCH.md). Left to do:
 
 - A hardware test of `ME_BTC`, `HL_CAM4B` and `HL_BC2`.
 - A test of the sound of `HL_PAN4` by ear: its track has packets.
-- A test of the sound of `ME_DB1`.
 - A test of home on `HL_PAN4` and `HL_BCP`.
+
+## WebRTC (KVS) cameras
+
+`LD_CFP` and `HL_BC` stream on hardware. Left to do:
+
+- A hardware test of `AN_RSCW`, which the bridge wakes before the stream. The
+  reporter of [#140](https://github.com/IDisposable/docker-wyze-bridge/issues/140)
+  has one.
+- A hardware test of `AN_RDB1`.
 
 ## Full-size H.264 substream
 
@@ -59,6 +68,19 @@ The controls are in the WebUI and in MQTT. Left to do:
 - A test of the quick reply on `GW_BE1`, `GW_DBD`, `ME_DB1`, `WYZEDB3` and
   `HL_DB2`.
 - A test of `ring_chime`. It is not known if each camera that takes it rings.
+- A test of the house chime setting on `ME_DB1`.
+
+## Events
+
+Motion, sound, person and doorbell events are in MQTT and the webhooks. Left
+to do:
+
+- A measurement of Wyze's delay. The `alert stored` log line has the age of
+  each event.
+
+## Light brightness
+
+- A test on `LD_CFP`. It works on a V3 with the floodlight accessory.
 
 ## Later
 

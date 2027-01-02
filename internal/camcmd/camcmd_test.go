@@ -161,23 +161,23 @@ func TestSetRoutes(t *testing.T) {
 		targetModel string
 	}{
 		{"night_vision", "auto", []string{"garage:night_vision=3"}, nil, "auto", ""},
-		{"irled", "on", []string{"garage:irled=true"}, nil, "1", ""},
+		{"irled", "on", []string{"garage:irled=true"}, nil, "on", ""},
 		{"ir_range", "Near", []string{"garage:ir_range=near"}, nil, "near", ""},
 		{"ir_range", "off", []string{"garage:ir_range=off"}, nil, "off", ""},
 		{"night_trigger", "Dusk", []string{"garage:night_trigger=dusk"}, nil, "dusk", ""},
-		{"hor_flip", "OFF", []string{"garage:hor_flip=false"}, nil, "1", ""},
-		{"hor_flip", "on", []string{"garage:hor_flip=true"}, nil, "2", ""},
-		{"ver_flip", "1", []string{"garage:ver_flip=false"}, nil, "1", ""},
-		{"ver_flip", "2", []string{"garage:ver_flip=true"}, nil, "2", ""},
-		{"motion_detection", "off", []string{"garage:motion_detection=false"}, []string{"P1047=0", "P1001=0"}, "2", ""},
-		{"motion_detection", "on", []string{"garage:motion_detection=true"}, []string{"P1029=1"}, "1", "WVOD1"},
-		{"motion_detection", "off", []string{"garage:motion_detection=false"}, []string{"P1029=0"}, "2", "HL_WCO2"},
-		{"notifications", "on", nil, []string{"P1=1"}, "1", ""},
+		{"hor_flip", "OFF", []string{"garage:hor_flip=false"}, nil, "off", ""},
+		{"hor_flip", "on", []string{"garage:hor_flip=true"}, nil, "on", ""},
+		{"ver_flip", "1", []string{"garage:ver_flip=false"}, nil, "off", ""},
+		{"ver_flip", "2", []string{"garage:ver_flip=true"}, nil, "on", ""},
+		{"motion_detection", "off", []string{"garage:motion_detection=false"}, []string{"P1047=0", "P1001=0"}, "off", ""},
+		{"motion_detection", "on", []string{"garage:motion_detection=true"}, []string{"P1029=1"}, "on", "WVOD1"},
+		{"motion_detection", "off", []string{"garage:motion_detection=false"}, []string{"P1029=0"}, "off", "HL_WCO2"},
+		{"notifications", "on", nil, []string{"P1=1"}, "on", ""},
 		{"spotlight", "on", []string{"garage:spotlight=true"}, []string{"P1056=1"}, "on", ""},
 		{"spotlight", "off", []string{"garage:spotlight=false"}, []string{"floodlight_off"}, "off", "HL_BC"},
 		{"siren", "on", []string{"garage:siren=true"}, []string{"siren_on"}, "on", ""},
-		{"status_light", "off", []string{"garage:status_light=false"}, nil, "2", ""},
-		{"motion_tagging", "on", []string{"garage:motion_tagging=true"}, nil, "1", ""},
+		{"status_light", "off", []string{"garage:status_light=false"}, nil, "off", ""},
+		{"motion_tagging", "on", []string{"garage:motion_tagging=true"}, nil, "on", ""},
 		{"bitrate", "1000", []string{"garage:bitrate=1000"}, nil, "1000", ""},
 		{"fps", "30", []string{"garage:fps=30"}, nil, "30", ""},
 	}
@@ -210,9 +210,9 @@ func TestSetDeviceSetting(t *testing.T) {
 		publish          string
 	}{
 		{"HL_PAN4", "night_vision", "auto", false, nil, []string{"night_vision=auto"}, "auto"},
-		{"HL_BCP", "irled", "off", false, nil, []string{"irled=off"}, "2"},
-		{"ME_WCO3", "status_light", "1", false, nil, []string{"status_light=on"}, "1"},
-		{"AN_RSCW", "motion_tagging", "on", true, []string{"cam:motion_tagging=true"}, []string{"motion_tagging=on"}, "1"},
+		{"HL_BCP", "irled", "off", false, nil, []string{"irled=off"}, "off"},
+		{"ME_WCO3", "status_light", "1", false, nil, []string{"status_light=on"}, "on"},
+		{"AN_RSCW", "motion_tagging", "on", true, []string{"cam:motion_tagging=true"}, []string{"motion_tagging=on"}, "on"},
 	} {
 		l, wake, cl := &fakeLocal{}, &fakeLocal{}, &fakeCloud{}
 		s := &Sender{Local: l, Wake: wake, Cloud: cl, Log: zerolog.Nop()}

@@ -192,25 +192,6 @@ func TestQualityValidation(t *testing.T) {
 	}
 }
 
-func TestAudioBoolParsing(t *testing.T) {
-	tests := []struct {
-		val  string
-		want bool
-	}{
-		{"true", true},
-		{"false", false},
-		{"1", false}, // strict string match
-		{"yes", false},
-		{"", false},
-	}
-	for _, tt := range tests {
-		got := tt.val == "true"
-		if got != tt.want {
-			t.Errorf("audio %q = %v, want %v", tt.val, got, tt.want)
-		}
-	}
-}
-
 func TestNightVisionPIDMapping(t *testing.T) {
 	pidVal := map[string]string{"auto": "3", "on": "1", "off": "2"}
 
@@ -257,5 +238,30 @@ func TestLWTPayload(t *testing.T) {
 	// LWT payload values
 	if "offline" != "offline" || "online" != "online" {
 		t.Error("payload constants wrong")
+	}
+}
+
+// Each command topic of a switch takes each form of on and off.
+func TestSwitchPayloads(t *testing.T) {
+	cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "v3", MAC: "AABB", Model: "WYZE_CAKP2JFUS"}, "hd", true, false)
+	ctl := &fakeControl{}
+	c := testClient(cam, ctl, false)
+	got := capture(c)
+	for _, tt := range []struct {
+		raw  string
+		want string
+	}{{"off", "off"}, {"on", "on"}, {"false", "off"}, {"true", "on"}, {"2", "off"}, {"1", "on"}, {"OFF", "off"}, {"ON", "on"}, {"0", "off"}, {"maybe", "off"}} {
+		c.dispatchSet("v3", "audio", tt.raw)
+		c.dispatchSet("v3", "status_light", tt.raw)
+		settle(t, c, "v3")
+		if on := cam.GetAudioOn(); onOffWord(on) != tt.want {
+			t.Errorf("audio %s: on %v, want %s", tt.raw, on, tt.want)
+		}
+		if v := got()["wyze/v3/audio"]; v != tt.want {
+			t.Errorf("audio %s: published %q, want %s", tt.raw, v, tt.want)
+		}
+		if v := got()["wyze/v3/status_light"]; v != tt.want {
+			t.Errorf("status_light %s: published %q, want %s", tt.raw, v, tt.want)
+		}
 	}
 }

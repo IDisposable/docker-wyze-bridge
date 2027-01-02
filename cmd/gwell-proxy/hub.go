@@ -195,6 +195,9 @@ func (h *hub) stopLocked() {
 
 // publish gives a frame to every reader.
 func (h *hub) publish(f frame) {
+	if !f.audio {
+		h.stats.lastVideo.Store(h.now().UnixNano())
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for r := range h.readers {

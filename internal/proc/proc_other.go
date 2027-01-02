@@ -12,6 +12,9 @@ func Configure(cmd *exec.Cmd) {
 	_ = cmd
 }
 
+// Stop kills the child.
+func Stop(cmd *exec.Cmd) error { return Kill(cmd) }
+
 // Kill kills the child.
 func Kill(cmd *exec.Cmd) error {
 	if cmd.Process == nil {

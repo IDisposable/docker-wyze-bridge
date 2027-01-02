@@ -4,11 +4,10 @@
 // reachable at CRYZE_API_URL serving /Camera/CameraList,
 // /Camera/DeviceInfo, and /Camera/CameraToken. We don't want a Python
 // sidecar; instead our Go bridge exposes the same three endpoints on
-// its own internal-only HTTP listener (see TODO: internal/webui/shim.go)
-// and this client talks to them.
+// its own HTTP listener (internal/webui/shim.go) and this client talks
+// to them, with a key that only the bridge and this process know.
 //
-// Wire format matches upstream byte-for-byte so the proxy main.go
-// above ports verbatim with just an import swap.
+// The JSON matches upstream byte-for-byte.
 package main
 
 import (
@@ -19,6 +18,8 @@ import (
 	"net/http"
 	"net/url"
 	"time"
+
+	"github.com/IDisposable/docker-wyze-bridge/internal/gwell/shimkey"
 )
 
 // errShimNotFound is a camera the bridge does not know.
@@ -26,6 +27,7 @@ var errShimNotFound = errors.New("camera not known to the bridge")
 
 type wyzeShimClient struct {
 	baseURL    string
+	key        string
 	httpClient *http.Client
 }
 
@@ -40,9 +42,10 @@ type shimAccessCredential struct {
 	AccessToken string `json:"accessToken"`
 }
 
-func newWyzeShimClient(baseURL string) *wyzeShimClient {
+func newWyzeShimClient(baseURL, key string) *wyzeShimClient {
 	return &wyzeShimClient{
 		baseURL:    baseURL,
+		key:        key,
 		httpClient: &http.Client{Timeout: 30 * time.Second},
 	}
 }
@@ -85,7 +88,12 @@ func (c *wyzeShimClient) GetCameraToken(deviceID string) (*shimAccessCredential,
 }
 
 func (c *wyzeShimClient) getJSON(path string, out any) error {
-	resp, err := c.httpClient.Get(c.baseURL + path)
+	req, err := http.NewRequest(http.MethodGet, c.baseURL+path, nil)
+	if err != nil {
+		return fmt.Errorf("shim GET %s: %w", path, err)
+	}
+	req.Header.Set(shimkey.Header, c.key)
+	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return fmt.Errorf("shim GET %s: %w", path, err)
 	}

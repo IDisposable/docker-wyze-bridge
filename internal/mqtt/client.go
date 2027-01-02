@@ -44,6 +44,8 @@ type Client struct {
 	polling      sync.Map
 	irRange      sync.Map // names of the cameras that reported far and near IR LEDs
 	nightTrigger sync.Map // names of the cameras that reported night_trigger
+	card         sync.Map // names of the cameras that reported a microSD card
+	cardUsed     sync.Map // names of the cameras that reported the used space of the card
 	cloudSets    sync.Map // camera name to the time of the last set (cloudstate.go)
 	publishHook  func(topic, payload string, retained bool)
 	sirenEnabled bool
@@ -67,6 +69,17 @@ type Client struct {
 	// camQueues holds one ordered command queue per camera (order.go).
 	queueMu   sync.Mutex
 	camQueues map[string]chan func()
+	// events is false when the bridge does not read the Wyze events. detected
+	// holds when each detection sensor that is on turns off, by topic.
+	events     bool
+	detectedMu sync.Mutex
+	detected   map[string]time.Time
+	// holdDiscovery keeps the discovery messages back until migrateDiscovery
+	// took the old ones away. oldDiscovery replaces the look at the broker in
+	// a test.
+	holdDiscovery atomic.Bool
+	migrateMu     sync.Mutex
+	oldDiscovery  func() []string
 	// status feeds the bridge/version and sidecar topics (bridge_status.go).
 	status bridgeStatus
 }
@@ -87,6 +100,8 @@ type Config struct {
 	// Substream says whether a camera has a <cam>_sub stream, for
 	// rtsp_sub_url in stream_info. nil is none.
 	Substream func(cam string) bool
+	// Events says that PublishDetection gets the events of the cameras.
+	Events bool
 }
 
 // NewClient creates a new MQTT client. ctx is the bridge's
@@ -107,12 +122,14 @@ func NewClient(ctx context.Context, cfg Config, camMgr *camera.Manager, api *wyz
 		rtspPort:   cfg.RTSPPort,
 		apiPort:    cfg.APIPort,
 		substream:  cfg.Substream,
+		events:     cfg.Events,
 		rootCtx:    ctx,
 		publishSem: make(chan struct{}, maxInflightPublishes),
 		retryEvery: connectRetryEvery,
 		status:     bridgeStatus{version: cfg.Version},
 	}
 	c.dial = c.connectOnce
+	c.holdDiscovery.Store(true)
 
 	opts := paho.NewClientOptions()
 	opts.AddBroker(fmt.Sprintf("tcp://%s:%d", cfg.Host, cfg.Port))
@@ -206,9 +223,12 @@ func (c *Client) retryConnect(last error) {
 	}
 }
 
-// Disconnect gracefully disconnects from the MQTT broker.
+// Disconnect gracefully disconnects from the MQTT broker. The broker does not
+// send the will after a clean disconnect, so this waits for the offline state.
 func (c *Client) Disconnect() {
-	c.publish(fmt.Sprintf("%s/bridge/state", c.topic), "offline", true)
+	if c.IsConnected() {
+		c.publishAndWait(c.topic+"/bridge/state", "offline", true)
+	}
 	c.paho.Disconnect(1000)
 }
 
@@ -250,10 +270,8 @@ func (c *Client) onConnect() {
 		c.PublishCameraInfo(cam)
 	}
 
-	// Publish HA discovery
-	c.PublishAllDiscovery()
-
 	c.PublishBridgeStatus()
+	c.migrateDiscovery()
 }
 
 func (c *Client) publish(topic, payload string, retained bool) {

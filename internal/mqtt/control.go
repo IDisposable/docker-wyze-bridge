@@ -325,17 +325,6 @@ func onOffWord(on bool) string {
 	return "off"
 }
 
-func parseOnOff(raw string) (bool, bool) {
-	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "1", "on", "true":
-		return true, true
-	case "0", "2", "off", "false":
-		return false, true
-	default:
-		return false, false
-	}
-}
-
 func parseRotaryAction(raw string) (wyzectl.RotationDirection, uint8, bool) {
 	parts := strings.Split(strings.ToLower(strings.TrimSpace(raw)), ",")
 	if len(parts) == 0 || parts[0] == "" {

@@ -19,9 +19,9 @@ func recordingClient() (*Client, map[string]string) {
 		topic:  "wyze",
 		dtopic: "homeassistant",
 		log:    zerolog.Nop(),
-		publishHook: func(topic, payload string, _ bool) {
+		publishHook: byEntity("homeassistant", func(topic, payload string, _ bool) {
 			published[topic] = payload
-		},
+		}),
 	}, published
 }
 
@@ -33,26 +33,26 @@ func TestPublishCloudProps(t *testing.T) {
 		want map[string]string
 	}{
 		{"TUTK keeps local motion", wyzeapi.CameraInfo{Name: "v3", Model: "WYZE_CAKP2JFUS"}, map[string]string{
-			"wyze/v3/notifications": "2", "wyze/v3/alarm": "off", "wyze/v3/spotlight": "on",
+			"wyze/v3/notifications": "off", "wyze/v3/alarm": "off", "wyze/v3/spotlight": "on",
 		}},
 		{"WebRTC takes cloud motion", wyzeapi.CameraInfo{Name: "door", Model: "AN_RDB1"}, map[string]string{
-			"wyze/door/notifications": "2", "wyze/door/motion_detection": "1", "wyze/door/alarm": "off", "wyze/door/spotlight": "on",
+			"wyze/door/notifications": "off", "wyze/door/motion_detection": "on", "wyze/door/alarm": "off", "wyze/door/spotlight": "on",
 		}},
 		{"Outdoor Cam motion is P1029", wyzeapi.CameraInfo{Name: "yard", Model: "WVOD1"}, map[string]string{
-			"wyze/yard/notifications": "2", "wyze/yard/alarm": "off", "wyze/yard/spotlight": "on",
+			"wyze/yard/notifications": "off", "wyze/yard/alarm": "off", "wyze/yard/spotlight": "on",
 		}},
 		{"V4 light is P1063", wyzeapi.CameraInfo{Name: "v4", Model: "HL_CAM4"}, map[string]string{
-			"wyze/v4/notifications": "2", "wyze/v4/alarm": "off", "wyze/v4/spotlight": "off",
+			"wyze/v4/notifications": "off", "wyze/v4/alarm": "off", "wyze/v4/spotlight": "off",
 		}},
 		{"V4 settings", wyzeapi.CameraInfo{Name: "gate", Model: "HL_CAM4"}, map[string]string{
-			"wyze/gate/notifications": "2", "wyze/gate/alarm": "off", "wyze/gate/spotlight": "off",
+			"wyze/gate/notifications": "off", "wyze/gate/alarm": "off", "wyze/gate/spotlight": "off",
 			"wyze/gate/motion_light": "on", "wyze/gate/motion_light_time": "15", "wyze/gate/warning_interval": "30",
 		}},
 		{"V4 light accessory is P1056", wyzeapi.CameraInfo{Name: "v4", Model: "HL_CAM4", Dongle: "HL_CAM3SS"}, map[string]string{
-			"wyze/v4/notifications": "2", "wyze/v4/alarm": "off", "wyze/v4/spotlight": "on",
+			"wyze/v4/notifications": "off", "wyze/v4/alarm": "off", "wyze/v4/spotlight": "on",
 		}},
 		{"garage dongle has no spotlight", wyzeapi.CameraInfo{Name: "garage", Model: "WYZE_CAKP2JFUS", Dongle: "HL_CGDC"}, map[string]string{
-			"wyze/garage/notifications": "2", "wyze/garage/alarm": "off", "wyze/garage/garage_door": "open",
+			"wyze/garage/notifications": "off", "wyze/garage/alarm": "off", "wyze/garage/garage_door": "open",
 		}},
 	}
 	for _, tt := range tests {
@@ -60,7 +60,7 @@ func TestPublishCloudProps(t *testing.T) {
 		cam := camera.NewCamera(tt.info, "hd", true, false)
 		if tt.info.Model == "WVOD1" {
 			cam.SetForceWebRTC(true)
-			tt.want["wyze/yard/motion_detection"] = "2"
+			tt.want["wyze/yard/motion_detection"] = "off"
 		}
 		read := maps.Clone(props)
 		if tt.name == "V4 settings" {
@@ -106,8 +106,7 @@ func TestGarageDoorState(t *testing.T) {
 func TestCloudDiscovery(t *testing.T) {
 	rssi, sig := -58, 3
 	c, got := recordingClient()
-	device := map[string]any{"identifiers": []string{"wyze_AABB"}}
-	c.publishCloudDiscovery("v3", "AABB", wyzeapi.CameraInfo{Nickname: "V3", Model: "WYZE_CAKP2JFUS", RSSI: &rssi, SignalStrength: &sig}, device)
+	c.PublishDiscovery(camera.NewCamera(wyzeapi.CameraInfo{Name: "v3", MAC: "AABB", Model: "WYZE_CAKP2JFUS", RSSI: &rssi, SignalStrength: &sig}, "hd", true, false))
 	for _, topic := range []string{
 		"homeassistant/switch/AABB_notifications/config",
 		"homeassistant/sensor/AABB_wifi/config",
@@ -119,7 +118,7 @@ func TestCloudDiscovery(t *testing.T) {
 	}
 
 	c, got = recordingClient()
-	c.publishCloudDiscovery("pan", "CCDD", wyzeapi.CameraInfo{Nickname: "Pan", Model: "HL_PAN4"}, device)
+	c.PublishDiscovery(camera.NewCamera(wyzeapi.CameraInfo{Name: "pan", MAC: "CCDD", Model: "HL_PAN4"}, "hd", true, false))
 	if got["homeassistant/switch/CCDD_notifications/config"] == "" {
 		t.Error("devicemgmt model: no notifications switch")
 	}
@@ -137,7 +136,7 @@ func TestPublishDeviceState(t *testing.T) {
 	cam := camera.NewCamera(wyzeapi.CameraInfo{Name: "sun", Model: "ME_WCO3"}, "hd", true, false)
 	c.publishDeviceState(cam, &wyzeapi.DeviceState{Power: &on, Notifications: &off, Motion: &on, Siren: &off, Battery: &level})
 	want := map[string]string{
-		"wyze/sun/power": "on", "wyze/sun/notifications": "2", "wyze/sun/motion_detection": "1",
+		"wyze/sun/power": "on", "wyze/sun/notifications": "off", "wyze/sun/motion_detection": "on",
 		"wyze/sun/alarm": "off", "wyze/sun/battery": "87",
 	}
 	if !maps.Equal(got, want) {

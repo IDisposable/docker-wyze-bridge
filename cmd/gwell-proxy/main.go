@@ -39,6 +39,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/IDisposable/docker-wyze-bridge/internal/gwell/shimkey"
 	"github.com/IDisposable/docker-wyze-bridge/internal/gwell/upstream/gwell"
 	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 )
@@ -46,6 +47,7 @@ import (
 const (
 	tokenRefreshInterval = 1 * time.Hour
 	cameraStagger        = 15 * time.Second
+	connectRest          = 500 * time.Millisecond
 	reconnectDelay       = 10 * time.Second
 	maxReconnectDelay    = 1 * time.Minute
 )
@@ -96,17 +98,15 @@ func (tc *tokenCache) isValid() bool {
 	return elapsed < ttl
 }
 
-// writeTracker sits in front of a session's sink. It records the last
-// write for the deadman switch, can tee every byte to a file for
-// offline analysis (--dump-h264 <dir>), and counts bytes for the
-// session-end summary and the status stream.
+// writeTracker sits in front of a session's sink. It can tee every byte
+// to a file for offline analysis (--dump-h264 <dir>), and counts bytes
+// for the session-end summary and the status stream.
 type writeTracker struct {
-	inner     io.Writer      // the session's media reader
-	dump      io.WriteCloser // nil when --dump-h264 isn't set
-	lastWrite atomic.Int64   // unix nano
-	bytesIn   atomic.Uint64  // raw bytes received from the P2P pipeline
-	bytesOut  atomic.Uint64  // bytes the sink accepted
-	stats     *camStats      // the camera's counters for the status stream
+	inner    io.Writer      // the session's media reader
+	dump     io.WriteCloser // nil when --dump-h264 isn't set
+	bytesIn  atomic.Uint64  // raw bytes received from the P2P pipeline
+	bytesOut atomic.Uint64  // bytes the sink accepted
+	stats    *camStats      // the camera's counters for the status stream
 }
 
 func (w *writeTracker) Write(p []byte) (int, error) {
@@ -119,21 +119,12 @@ func (w *writeTracker) Write(p []byte) (int, error) {
 
 	n, err := w.inner.Write(p)
 	if n > 0 {
-		w.lastWrite.Store(time.Now().UnixNano())
 		w.bytesOut.Add(uint64(n))
 		if w.stats != nil {
 			w.stats.add(n)
 		}
 	}
 	return n, err
-}
-
-func (w *writeTracker) lastWriteTime() time.Time {
-	ns := w.lastWrite.Load()
-	if ns == 0 {
-		return time.Time{}
-	}
-	return time.Unix(0, ns)
 }
 
 // Close releases the dump file if one was open. Safe to call repeatedly.
@@ -164,13 +155,13 @@ var (
 )
 
 func main() {
-	// The bridge passes every value as a flag; there is no env fallback.
+	// The bridge passes every value as a flag, except the shim key.
 	apiURL := flag.String("shim-url", "", "URL of the bridge's wyze-shim, e.g. http://127.0.0.1:5080/internal/wyze")
 	listen := flag.String("listen", "127.0.0.1:5081", "address of the HTTP server go2rtc pulls /stream/<cameraID> from")
 	linger := flag.Duration("linger", 45*time.Second, "keep a camera's P2P session this long after its last reader leaves")
 	readerTimeout := flag.Duration("reader-timeout", time.Minute, "end a reader that got no video for this long, so go2rtc sees the failure")
 	flag.StringVar(&opts.dumpDir, "dump-h264", "", "if set, write the media stream of each session (video, sound and packet headers, see media.go) to <dir>/<cam>-<unix-ms>.h264 for offline analysis")
-	flag.DurationVar(&opts.deadmanTimeout, "deadman-timeout", 30*time.Second, "max no-data interval before forcing reconnect")
+	flag.DurationVar(&opts.deadmanTimeout, "deadman-timeout", 30*time.Second, "max interval without video before forcing reconnect, also when sound arrives")
 	flag.DurationVar(&opts.stallTimeout, "stall-timeout", 0, "end a session when no media arrives for this long after streaming starts (0 = rely on -deadman-timeout only); a stalled relay never recovers, so a few seconds gives a fast reconnect")
 	flag.DurationVar(&opts.reconnectDelay, "reconnect-delay", reconnectDelay, "wait between a session end and the next attempt (doubles on consecutive failed handshakes, max 1m)")
 	statusFD := flag.Int("status-fd", 0, "if set, write a JSON status line with per-camera data counters to this inherited fd every 10s")
@@ -188,7 +179,7 @@ func main() {
 	log.Printf("[main] shim=%s listen=%s linger=%s deadman=%s stall=%s reconnect-delay=%s",
 		*apiURL, *listen, *linger, opts.deadmanTimeout, opts.stallTimeout, opts.reconnectDelay)
 
-	client := newWyzeShimClient(*apiURL)
+	client := newWyzeShimClient(*apiURL, os.Getenv(shimkey.Env))
 	controlBrk = newControlBroker(openControl(client))
 	p := &proxy{
 		ctl:    controlBrk,
@@ -341,7 +332,7 @@ func runCamera(client *wyzeShimClient, cameraID string, newSink func() io.Writer
 		// need a new token: minting one on every reconnect only adds a
 		// Wyze API round trip (and load) to each recovery.
 		var cred *shimAccessCredential
-		var err error
+		var err, tokenErr error
 		if lastStreamed && time.Since(lastMint) < tokenRefreshInterval {
 			err = errTokenFresh
 		} else {
@@ -354,6 +345,7 @@ func runCamera(client *wyzeShimClient, cameraID string, newSink func() io.Writer
 			// keep the current shared token
 		} else if err != nil {
 			log.Printf("[%s] Token fetch failed: %v, using shared token", cameraID, err)
+			tokenErr = fmt.Errorf("token: %w", err)
 		} else {
 			newToken, err := gwell.ParseAccessToken(cred.AccessID, cred.AccessToken)
 			if err != nil {
@@ -372,6 +364,11 @@ func runCamera(client *wyzeShimClient, cameraID string, newSink func() io.Writer
 			return
 		default:
 		}
+		if errors.Is(err, gwell.ErrLoginRefused) {
+			log.Printf("[%s] %v, doing a handshake", cameraID, err)
+			handshakes.loggedIn(nil)
+			continue
+		}
 		// A session that streamed and then stalled reconnects after the
 		// base delay: the relay path is gone, a new session is the only
 		// fix. Failed handshakes back off (x2, max 1m) so we do not hammer
@@ -385,6 +382,12 @@ func runCamera(client *wyzeShimClient, cameraID string, newSink func() io.Writer
 		log.Printf("[%s] session lasted %s (streamed=%v), next attempt in %s", cameraID, time.Since(started).Round(time.Second), streamed, delay)
 		if err != nil {
 			log.Printf("[%s] Stream error: %v", cameraID, err)
+			// A session with an old token fails later, and that error does not
+			// tell the cause.
+			if tokenErr != nil {
+				err = tokenErr
+			}
+			statsFor(cameraID).noteFailure(err, started, time.Now())
 		}
 		if err != nil && !streamed {
 			if derr := refreshDiscovery(client, cameraID, stop); derr != nil {
@@ -403,6 +406,9 @@ func runCamera(client *wyzeShimClient, cameraID string, newSink func() io.Writer
 		}
 	}
 }
+
+// sessionEnded starts the error of a session that ended by itself.
+const sessionEnded = "session ended: "
 
 // streamCamera runs a single streaming session for one camera, writing
 // its media stream to sink. It acquires connectMu to serialize the P2P
@@ -440,10 +446,12 @@ func streamCamera(client *wyzeShimClient, cameraID string, sink io.Writer, stop 
 	}
 
 	// === SERIALIZED SECTION ===
-	// Only one camera does the P2P handshake at a time, handshakeGap
-	// after the previous one, so sessions on the P2P server do not
-	// interfere. Release the lock as soon as this camera streams or its
-	// session ends, or after cameraStagger at the latest.
+	// Only one camera connects at a time, because the P2P server sends
+	// the answers for all cameras of the account to the newest caller. It
+	// uses the login of the previous camera, or does a handshake
+	// handshakeGap after the previous one. Release the lock as soon as
+	// this camera streams or its session ends, or after cameraStagger at
+	// the latest.
 	var unlockOnce sync.Once
 	unlock := func() {
 		unlockOnce.Do(func() {
@@ -452,12 +460,12 @@ func streamCamera(client *wyzeShimClient, cameraID string, sink io.Writer, stop 
 		})
 	}
 	log.Printf("[%s] Waiting for connect lock...", cameraID)
-	if !lockHandshake(cameraID, handshakes.videoReadyAt, stop) {
+	login, ok := lockVideo(cameraID, stop)
+	if !ok {
 		return false, nil
 	}
 	defer unlock()
 	log.Printf("[%s] Acquired connect lock, starting P2P session", cameraID)
-	handshakes.started(time.Now())
 	controlBrk.videoStarting()
 
 	token, serverAddr, devices := getSharedState()
@@ -471,13 +479,15 @@ func streamCamera(client *wyzeShimClient, cameraID string, sink io.Writer, stop 
 		MediaWriter:  tracker,
 		Devices:      devices,
 		StallTimeout: opts.stallTimeout,
+		Login:        login,
+		OnLogin:      handshakes.loggedIn,
 
 		FullDetectWait: tracker.stats.fullDetectWait.Load(),
 		OnStreaming: func() {
 			streamedFlag.Store(true)
 			livePTZ.attach(cameraID, sess)
-			// Give the P2P server a moment before the next handshake.
-			time.AfterFunc(2*time.Second, unlock)
+			// The next camera must not call before this one has its answers.
+			time.AfterFunc(connectRest, unlock)
 		},
 	})
 	defer func() {
@@ -507,22 +517,16 @@ func streamCamera(client *wyzeShimClient, cameraID string, sink io.Writer, stop 
 			if err == nil {
 				err = errors.New("stream loop exited")
 			}
-			return false, fmt.Errorf("session ended: %w", err)
+			return false, fmt.Errorf(sessionEnded+"%w", err)
 
 		case <-stop:
 			sess.Close()
 			return false, nil
 
 		case <-ticker.C:
-			// A session that never sent a frame is timed from its start,
-			// not from the wait for connectMu.
-			last := tracker.lastWriteTime()
-			if last.Before(started) {
-				last = started
-			}
-			if time.Since(last) > opts.deadmanTimeout {
+			if tracker.stats.withoutVideo(started, time.Now()) > opts.deadmanTimeout {
 				sess.Close()
-				return false, fmt.Errorf("deadman timeout: no stream data for %s", opts.deadmanTimeout)
+				return false, fmt.Errorf("deadman timeout: no video for %s", opts.deadmanTimeout)
 			}
 		}
 	}

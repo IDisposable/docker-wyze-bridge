@@ -63,7 +63,7 @@ func TestRegisterStreamRTSP(t *testing.T) {
 		return out
 	}
 	got := put()
-	if got["coop"] != "rtsp://u:p@192.0.2.5:554/stream0#backchannel=0" {
+	if got["coop"] != "rtsp://u:p@192.0.2.5:554/stream0#backchannel=0"+stallParam {
 		t.Errorf("coop = %q", got["coop"])
 	}
 	if got["coop_sub"] != "rtsp://u:p@192.0.2.5:554/stream1#backchannel=0" {
@@ -80,7 +80,7 @@ func TestRegisterStreamRTSP(t *testing.T) {
 	}
 
 	cam.SetQuality("sd")
-	if got := put()["coop"]; got != "rtsp://u:p@192.0.2.5:554/stream1#backchannel=0" {
+	if got := put()["coop"]; got != "rtsp://u:p@192.0.2.5:554/stream1#backchannel=0"+stallParam {
 		t.Errorf("sd = %q", got)
 	}
 	cam.SetAudioOn(false)

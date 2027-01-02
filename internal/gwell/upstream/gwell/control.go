@@ -116,7 +116,7 @@ func OpenControl(ctx context.Context, cfg ControlConfig) (*ControlSession, error
 		routingID = s.certResult.SessionID
 	}
 	_ = conn.SetReadDeadline(time.Time{})
-	cs := newControlSession(conn, routingID, cfg.Token.AccessID, s.certResult.SessionKey, s.pwdKey, s.devices, s.sqnum)
+	cs := newControlSession(conn, routingID, cfg.Token.AccessID, s.certResult.SessionKey, s.pwdKey, s.devices, s.sqnum.Load())
 	safe.Go("gwell control read", cs.readLoop, func() { _ = cs.conn.Close() })
 	return cs, nil
 }

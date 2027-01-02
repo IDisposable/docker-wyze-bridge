@@ -82,7 +82,8 @@ func TestPathsHas(t *testing.T) {
 		{"HL_BC", false, true, false, []string{"warning_sound", "warning_tone"}, []string{"ring_chime"}},
 		{"WYZEDB3", true, true, false, []string{"quick_reply"}, []string{"ring_chime"}},
 		{"WYZEDB3", true, false, false, nil, []string{"quick_reply"}},
-		{"ME_DB1", false, true, false, []string{"quick_reply", "ring_chime"}, nil},
+		{"ME_DB1", false, true, false, []string{"quick_reply", "ring_chime", "chime_type", "chime_length"}, nil},
+		{"LD_CFP", false, true, false, []string{"spotlight_brightness", "siren_light", "ambient_brightness"}, []string{"chime_type"}},
 		{"GW_DBD", false, true, true, []string{"quick_reply"}, []string{"ring_chime"}},
 		{"GW_DBD", false, true, false, nil, []string{"quick_reply"}},
 	} {
@@ -165,6 +166,13 @@ func TestReadValues(t *testing.T) {
 	want := map[string]string{"time_watermark": "on", "sound_detection": "off", "logo_watermark": "off", "motion_sensitivity": "51", "sound_sensitivity": "100"}
 	if !maps.Equal(got, want) {
 		t.Errorf("params %v, want %v", got, want)
+	}
+	kit := wyzeapi.CameraInfo{Model: "WYZE_CAKP2JFUS", Dongle: "HL_CFL"}
+	for dongle, want := range map[string]bool{"HL_CFL": true, "HL_CAM3SS": false, "HL_CGDC": false, "": false} {
+		kit.Dongle = dongle
+		if got := (Paths{Info: kit, TUTK: true, Cloud: true}).Has("spotlight_brightness"); got != want {
+			t.Errorf("V3 with %q: brightness %v", dongle, got)
+		}
 	}
 	on, n := false, 30
 	light := LightValues("HL_CFL2", wyzectl.LightInfo{On: &on, Brightness: &n})

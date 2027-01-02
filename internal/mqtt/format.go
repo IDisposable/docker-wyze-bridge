@@ -53,29 +53,3 @@ func CameraPropertyTopic(baseTopic, camName, property string) string {
 func BridgeStateTopic(baseTopic string) string {
 	return fmt.Sprintf("%s/bridge/state", baseTopic)
 }
-
-// DiscoveryTopic returns the HA discovery config topic.
-func DiscoveryTopic(dtopic, component, id, suffix string) string {
-	if suffix != "" {
-		return fmt.Sprintf("%s/%s/%s%s/config", dtopic, component, id, suffix)
-	}
-	return fmt.Sprintf("%s/%s/%s/config", dtopic, component, id)
-}
-
-// FormatDiscoveryCamera returns the HA discovery JSON for a camera entity.
-func FormatDiscoveryCamera(baseTopic, camName, nickname, mac, fwVer string) map[string]any {
-	return map[string]any{
-		"name":                  nickname,
-		"unique_id":             "wyze_" + mac,
-		"topic":                 fmt.Sprintf("%s/%s/thumbnail", baseTopic, camName),
-		"availability_topic":    fmt.Sprintf("%s/%s/state", baseTopic, camName),
-		"payload_available":     "connected",
-		"payload_not_available": "disconnected",
-		"device": map[string]any{
-			"identifiers":  []string{"wyze_" + mac},
-			"name":         nickname,
-			"manufacturer": "Wyze",
-			"sw_version":   fwVer,
-		},
-	}
-}

@@ -46,49 +46,47 @@ func TestSidecarPayload(t *testing.T) {
 }
 
 func TestBridgeStatusDiscovery(t *testing.T) {
-	c := &Client{topic: "wyzebridge", dtopic: "homeassistant"}
+	c := &Client{topic: "wyzebridge"}
 	c.AddSidecar("go2rtc", "go2rtc", &proc.Tracker{}, func() error { return nil }, false)
 	c.AddSidecar("gwell_proxy", "gwell-proxy", &proc.Tracker{}, nil, true)
-	device := map[string]any{"identifiers": []string{"wyze_bridge"}}
 
-	cfgs := c.bridgeStatusDiscovery(device)
+	d := c.bridgeDevice()
+	c.addBridgeStatus(d)
+	cfgs := d.entities
 	if len(cfgs) != 8 {
 		t.Fatalf("got %d configs, want 8: %v", len(cfgs), cfgs)
 	}
-	if p := cfgs["homeassistant/sensor/wyze_bridge_panics/config"]; p["state_topic"] != "wyzebridge/bridge/panics" || p["value_template"] != "{{ value_json.count }}" {
+	if p := cfgs["sensor_panics"]; p["state_topic"] != "wyzebridge/bridge/panics" || p["value_template"] != "{{ value_json.count }}" {
 		t.Errorf("bridge panics: %v", p)
 	}
-	if p := cfgs["homeassistant/sensor/wyze_bridge_gwell_proxy_panics/config"]; p["state_topic"] != "wyzebridge/bridge/gwell_proxy" || p["value_template"] != "{{ value_json.panics.count }}" {
+	if p := cfgs["sensor_gwell_proxy_panics"]; p["state_topic"] != "wyzebridge/bridge/gwell_proxy" || p["value_template"] != "{{ value_json.panics.count }}" {
 		t.Errorf("gwell-proxy panics: %v", p)
 	}
-	if _, ok := cfgs["homeassistant/sensor/wyze_bridge_go2rtc_panics/config"]; ok {
+	if _, ok := cfgs["sensor_go2rtc_panics"]; ok {
 		t.Error("panic counter for a sidecar that reports none")
 	}
-	btn := cfgs["homeassistant/button/wyze_bridge_go2rtc_restart/config"]
+	btn := cfgs["button_go2rtc_restart"]
 	if btn["command_topic"] != "wyzebridge/bridge/go2rtc/restart" || btn["device_class"] != "restart" {
 		t.Errorf("go2rtc restart button: %v", btn)
 	}
-	if _, ok := cfgs["homeassistant/button/wyze_bridge_gwell_proxy_restart/config"]; ok {
+	if _, ok := cfgs["button_gwell_proxy_restart"]; ok {
 		t.Error("restart button for a sidecar with no restart func")
 	}
-	ver := cfgs["homeassistant/sensor/wyze_bridge_version/config"]
+	ver := cfgs["sensor_version"]
 	if ver["state_topic"] != "wyzebridge/bridge/version" {
 		t.Errorf("version: %v", ver)
 	}
-	prob := cfgs["homeassistant/binary_sensor/wyze_bridge_gwell_proxy_problem/config"]
+	prob := cfgs["binary_sensor_gwell_proxy_problem"]
 	if prob["state_topic"] != "wyzebridge/bridge/gwell_proxy" || prob["device_class"] != "problem" {
 		t.Errorf("gwell problem: %v", prob)
 	}
-	rs := cfgs["homeassistant/sensor/wyze_bridge_go2rtc_restarts/config"]
+	rs := cfgs["sensor_go2rtc_restarts"]
 	if rs["state_topic"] != "wyzebridge/bridge/go2rtc" || rs["state_class"] != "total_increasing" {
 		t.Errorf("go2rtc restarts: %v", rs)
 	}
-	for topic, cfg := range cfgs {
+	for key, cfg := range cfgs {
 		if _, button := cfg["command_topic"]; !button && cfg["entity_category"] != "diagnostic" {
-			t.Errorf("%s: not diagnostic", topic)
-		}
-		if _, ok := cfg["device"]; !ok {
-			t.Errorf("%s: no device", topic)
+			t.Errorf("%s: not diagnostic", key)
 		}
 	}
 }
