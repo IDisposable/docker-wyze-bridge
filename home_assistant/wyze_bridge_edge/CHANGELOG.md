@@ -29,6 +29,11 @@ Edge builds are numbered `5.15.0-edgeYYYYMMDDHHMM`.
 	A doorbell also has a doorbell sensor and a **Ring** event. A sensor is on for
 	30 seconds. The webhook event is `camera_event`. The events come from the Wyze
 	cloud. Person, pet, vehicle and package can need a Wyze plan.
+- **microSD card** in Home Assistant, MQTT and on the camera page for the V3, V4
+	and other cameras with a direct local connection (TUTK): the state and the used
+	space. The size is in MQTT only (`sd_card_total`). The camera reports the space
+	when a stream starts, so the value can be old. A camera that reports no card
+	data gets no new sensor. Tested on a V3 and a V4.
 - **Spotlight brightness** on the Floodlight Pro, and on a V3 with the Floodlight
 	accessory. Not tested on a camera yet.
 - **House chime** on the Battery Video Doorbell: none, digital or mechanical, and
@@ -83,9 +88,7 @@ Edge builds are numbered `5.15.0-edgeYYYYMMDDHHMM`.
 - **go2rtc** has 17 more fixes from the go2rtc project and its contributors. The
 	ones that you can notice: the time of a recording or stream goes on correctly
 	after the camera connects again, WebRTC sound has less delay, and a failed
-	WebRTC connection does not stay open. A camera on the Wyze WebRTC path, such as
-	the Battery Cam Pro, can start faster; that one is not tested on a camera yet.
-	The full list with the authors is in the
+	WebRTC connection does not stay open. The full list with the authors is in the
 	[UPSTREAM.md of the fork](https://github.com/IDisposable/go2rtc/blob/edge/UPSTREAM.md).
 - **Battery Video Doorbell** (`ME_DB1`) had a picture but no sound. The bridge
 	took an audio stream that the doorbell announces but does not use. It now takes
