@@ -62,6 +62,9 @@ Edge builds are numbered `5.15.0-edgeYYYYMMDDHHMM`.
 	sessions when it stops.
 - The camera page shows why a reconnect failed, not only why the first connection
 	failed. For a Gwell camera it shows the reason from the Gwell proxy.
+- **Gwell cameras** get a message when the last viewer leaves, so the camera can
+	stop the video at once. This can help the battery of a doorbell. Not tested on a
+	camera yet.
 
 **Fixes**
 

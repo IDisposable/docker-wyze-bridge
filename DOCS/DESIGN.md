@@ -172,6 +172,10 @@ replies 204 for a valid MAC.
 go2rtc ends each viewer of a stream that it deletes (5.3), so gwell-proxy loses its reader at a Stop.
 `POST /stream/<MAC>/stop` tells it that no reader comes back: the P2P session ends with the last reader, with no linger.
 
+The end of each session, also one that gwell-proxy ends to connect again, sends a hang-up message to the camera through
+the P2P server (`Session.hangUp`). It names the link, so other viewers of the camera stay connected.
+Without the message, the camera sends video until its own timeout.
+
 **Media packets (`media.go`).** The decrypted media payloads of a session are one byte stream of packets.
 Each packet has a header of 28 bytes, little endian, the audio frames with their lengths, and one video picture in
 Annex B:

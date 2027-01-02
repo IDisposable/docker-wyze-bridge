@@ -305,6 +305,37 @@ func BuildPassthroughControl(token *AccessToken, routingSessionID uint64, sqnum 
 	return frame
 }
 
+// hangUpNormal is the reason that a viewer gives when it leaves.
+const hangUpNormal = 20002
+
+// BuildPassthroughHangUp builds the PASSTHROUGH_MSG (sub=0xB9) frame that ends
+// the camera's side of the link. Other links of the camera stay.
+//
+//	[24:28] 1, control with no reply
+//	[28:36] camera, [36:44] our ID
+//	[52]    0, hang up
+//	[56:60] link ID, [60:64] the same
+//	[64:68] reason
+func BuildPassthroughHangUp(token *AccessToken, routingSessionID uint64, sqnum uint32,
+	targetTID uint64, linkID uint32, sessionKey, pwdKey *RC5Key) []byte {
+	const totalSize = 76
+	frame := make([]byte, totalSize)
+	frame[0] = 0x7E
+	frame[1] = 0xB9
+	binary.LittleEndian.PutUint16(frame[2:4], totalSize)
+	binary.LittleEndian.PutUint64(frame[4:12], routingSessionID)
+	binary.LittleEndian.PutUint32(frame[12:16], sqnum)
+	binary.LittleEndian.PutUint32(frame[20:24], uint32(2<<16)|uint32(1<<18))
+	binary.LittleEndian.PutUint32(frame[24:28], 1)
+	binary.LittleEndian.PutUint64(frame[28:36], targetTID)
+	binary.LittleEndian.PutUint64(frame[36:44], token.AccessID)
+	binary.LittleEndian.PutUint32(frame[56:60], linkID)
+	binary.LittleEndian.PutUint32(frame[60:64], linkID)
+	binary.LittleEndian.PutUint32(frame[64:68], hangUpNormal)
+	EncryptFrameMode2(frame, sessionKey, pwdKey)
+	return frame
+}
+
 // BuildPassthroughData builds a GUTES PASSTHROUGH_MSG (sub=0xB9) DATA frame.
 func BuildPassthroughData(token *AccessToken, routingSessionID uint64, sqnum uint32,
 	targetTID uint64, msgID uint32, payload []byte, sessionKey, pwdKey *RC5Key) []byte {

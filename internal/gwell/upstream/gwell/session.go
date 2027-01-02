@@ -159,7 +159,7 @@ type Session struct {
 	// Session state (from CertifyResp)
 	certResult       *CertifyResult
 	routingSessionID uint64
-	sqnum            uint32
+	sqnum            atomic.Uint32 // the next one
 
 	// Device info
 	devices   []DeviceInfo
@@ -199,6 +199,7 @@ type Session struct {
 	// Lifecycle
 	state      SessionState
 	closed     int32
+	called     atomic.Bool // the camera has a session, and hangUp can end it
 	detectOver atomic.Bool // the probe's answer ended the wait
 
 	// User data (userdata.go)
@@ -216,14 +217,15 @@ func NewSession(cfg SessionConfig) *Session {
 	if name == "" {
 		name = "cam"
 	}
-	return &Session{
+	s := &Session{
 		cfg:    cfg,
 		pwdKey: NewPasswordKey(),
 		prefix: fmt.Sprintf("[%s]", name),
-		sqnum:  1,
 
 		userData: make(chan []byte, userDataBacklog),
 	}
+	s.sqnum.Store(1)
+	return s
 }
 
 // DiscoveryResult holds the output from device discovery.
@@ -261,10 +263,37 @@ func DiscoverDevices(token *AccessToken) (*DiscoveryResult, error) {
 // SetStreamCallback is kept for compatibility but MediaWriter is preferred.
 func (s *Session) SetStreamCallback(cb func(data []byte, mediaType string)) {}
 
+// hangUpSends is how many times hangUp sends its message, hangUpGap apart.
+// Nobody reads an answer, and a UDP packet can get lost.
+const (
+	hangUpSends = 3
+	hangUpGap   = 50 * time.Millisecond
+)
+
+// hangUp tells the camera that the session is over. Without it the camera goes
+// on with the video until its own timeout.
+func (s *Session) hangUp() {
+	msg := BuildPassthroughHangUp(s.cfg.Token, s.routingSessionID, s.nextSqnum(),
+		s.targetDev.TID, s.linkID, s.certResult.SessionKey, s.pwdKey)
+	for i := range hangUpSends {
+		if i > 0 {
+			time.Sleep(hangUpGap)
+		}
+		if _, err := s.pc.WriteToUDP(msg, s.serverUDPAddr); err != nil {
+			log.Printf("%s hang-up: %v", s.prefix, err)
+			return
+		}
+	}
+	log.Printf("%s sent hang-up linkID=0x%08X", s.prefix, s.linkID)
+}
+
 // Close terminates the session.
 func (s *Session) Close() error {
 	if !atomic.CompareAndSwapInt32(&s.closed, 0, 1) {
 		return nil
+	}
+	if s.called.Load() {
+		s.hangUp()
 	}
 	s.state = StateClosed
 	if s.pc != nil {
@@ -284,9 +313,7 @@ func (s *Session) isClosed() bool {
 }
 
 func (s *Session) nextSqnum() uint32 {
-	v := s.sqnum
-	s.sqnum++
-	return v
+	return s.sqnum.Add(1) - 1
 }
 
 // Run executes the full P2P session lifecycle. Blocks until session ends or error.
@@ -745,6 +772,7 @@ func (s *Session) calling() error {
 	s.pc = pc
 
 	s.serverUDPAddr, _ = net.ResolveUDPAddr("udp", s.serverAddr)
+	s.called.Store(s.serverUDPAddr != nil)
 
 	// Build camera address list
 	if s.cfg.CameraLanIP != "" {
@@ -847,7 +875,7 @@ func (s *Session) startRelayActivation(tcpRelayChan chan net.Conn) {
 				if round == 2 {
 					subType = 2
 				}
-				ssFrame := BuildSessionSocket(token, s.routingSessionID, s.sqnum,
+				ssFrame := BuildSessionSocket(token, s.routingSessionID, s.sqnum.Load(),
 					s.linkID, s.targetDev.TID, subType, nil, s.pwdKey)
 				s.pc.WriteToUDP(ssFrame, s.serverUDPAddr)
 				time.Sleep(400 * time.Millisecond)
@@ -885,7 +913,7 @@ func (s *Session) startRelayActivation(tcpRelayChan chan net.Conn) {
 			if round == 2 {
 				subType = 2
 			}
-			ssFrame := BuildSessionSocket(token, s.routingSessionID, s.sqnum,
+			ssFrame := BuildSessionSocket(token, s.routingSessionID, s.sqnum.Load(),
 				s.linkID, s.targetDev.TID, subType, relayPortList, s.pwdKey)
 			for _, addr := range sessionSocketAddrs {
 				s.pc.WriteToUDP(ssFrame, addr)
