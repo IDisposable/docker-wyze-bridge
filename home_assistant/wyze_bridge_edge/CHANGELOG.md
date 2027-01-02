@@ -1,17 +1,86 @@
 # Changelog
 
-## 5.14.4-edge
+## 5.15.0-edge
 
-Edge builds are numbered `5.14.4-edgeYYYYMMDDHHMM`.
+Edge builds are numbered `5.15.0-edgeYYYYMMDDHHMM`.
+
+**Before you update**
+
+- **Home Assistant 2024.11** or newer is necessary.
+- **MQTT values changed** to `on` and `off` on these state topics: `irled`,
+	`status_light`, `motion_detection`, `motion_tagging`, `notifications`,
+	`hor_flip`, `ver_flip`, `audio`, `recording` and `stream_ok`. Home Assistant
+	entities need no change. An automation or a program that reads the topics
+	does. The commands also take the old values. The
+	[migration guide](https://github.com/IDisposable/docker-wyze-bridge/blob/dev/MIGRATION.md#changed-mqtt-values-and-discovery-5150)
+	has the list, and the steps to go back to 5.14.
 
 **New**
 
+- **MQTT for other programs**: `<cam>/capabilities` lists the controls of a
+	camera with their values and topics, and
+	[asyncapi.yaml](https://github.com/IDisposable/docker-wyze-bridge/blob/dev/DOCS/asyncapi.yaml)
+	describes all topics in the AsyncAPI format.
 - **Battery Cam Pro** (`AN_RSCW`) streams over WebRTC. The bridge wakes the
 	camera when a viewer connects, but not while it is turned off. Not tested on a
+	camera yet.
+- **Events in MQTT and webhooks.** Each camera has sensors for motion, sound,
+	smoke alarm, CO alarm, person, pet, vehicle and package, and an event entity.
+	A doorbell also has a doorbell sensor and a **Ring** event. A sensor is on for
+	30 seconds. The webhook event is `camera_event`. The events come from the Wyze
+	cloud. Person, pet, vehicle and package can need a Wyze plan.
+- **Spotlight brightness** on the Floodlight Pro, and on a V3 with the Floodlight
+	accessory. Not tested on a camera yet.
+- **House chime** on the Battery Video Doorbell: none, digital or mechanical, and
+	how long a digital one sounds. Not tested on a camera yet.
+- **Power saving** on the Battery Cam Pro, Battery Cam Solar and Video Doorbell
+	Duo. Not tested on a camera yet.
+- `is_doorbell` in **Model Overrides**, for a doorbell that the bridge does not
+	know.
+
+**Changes**
+
+- **Home Assistant entities** come in one message for each device. The entities
+	move at the first start, and keep their IDs, history and your changes. Their
+	names no longer contain the camera name, and the settings and health values are
+	in the **Configuration** and **Diagnostic** parts of the device page. For a new
+	camera, Bitrate, FPS, Take Photo, Wi-Fi Signal and RSSI are off until you turn
+	them on.
+- The bridge sends the entities and states again when Home Assistant starts. The
+	entities show as unavailable when the bridge stops.
+- **Alerts** are polled each 5 seconds, not each minute, when **Poll Interval** is
+	not set. Set a longer time for fewer calls to the Wyze cloud. A slow clip
+	download does not delay the events, and after an error the bridge waits up to
+	one minute.
+- The smoke alarm and the CO alarm have their own names in the alerts.
+- **Frozen picture with sound**: when a viewer waits for video for 20 seconds and
+	only the sound goes on, go2rtc connects to the camera again. The viewers stay
+	connected. This is for TUTK and RTSP cameras without a battery. The Gwell proxy
+	does the same after the **Gwell Stall Timeout** (30 seconds), for all Gwell
+	cameras. Before, the sound kept the old session open.
+- The bridge gives go2rtc and the Gwell proxy 3 seconds to close their camera
+	sessions when it stops.
+- The camera page shows why a reconnect failed, not only why the first connection
+	failed. For a Gwell camera it shows the reason from the Gwell proxy.
+- **Gwell cameras** get a message when the last viewer leaves, so the camera can
+	stop the video at once. This can help the battery of a doorbell. Not tested on a
 	camera yet.
 
 **Fixes**
 
+- **Security**: a reverse proxy on the same host as the bridge could pass requests
+	from outside to the internal addresses under `/internal/`, which need no login.
+	One of them gives a Gwell access token of the Wyze account. The bridge now
+	refuses these requests, and the token needs a key that changes at each start.
+	Block `/internal/` in your proxy too.
+- **MQTT** kept the state `online` after some stops of the bridge.
+- **go2rtc** has 17 more fixes from the go2rtc project and its contributors. The
+	ones that you can notice: the time of a recording or stream goes on correctly
+	after the camera connects again, WebRTC sound has less delay, and a failed
+	WebRTC connection does not stay open. A camera on the Wyze WebRTC path, such as
+	the Battery Cam Pro, can start faster; that one is not tested on a camera yet.
+	The full list with the authors is in the
+	[UPSTREAM.md of the fork](https://github.com/IDisposable/go2rtc/blob/edge/UPSTREAM.md).
 - **Battery Video Doorbell** (`ME_DB1`) had a picture but no sound. The bridge
 	took an audio stream that the doorbell announces but does not use. It now takes
 	the one with the sound. Thanks to @lemontyc, who found the cause and tested the
