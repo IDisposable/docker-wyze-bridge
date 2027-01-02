@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 )
@@ -147,5 +148,52 @@ func TestManager_Discover_GwellFilter(t *testing.T) {
 	}
 	if got := models(true); len(got) != len(cameras) {
 		t.Errorf("GWELL_ENABLED=true: %v, want all", got)
+	}
+}
+
+// The reason of gwell-proxy is on the page until video comes, also when go2rtc
+// reports the same outage later, and it does not count as a failed dial.
+func TestRecordGwellError(t *testing.T) {
+	mgr, _ := newTestManager(t)
+	mgr.cfg.GwellEnabled = true
+	add := func(name, mac, model string) *Camera {
+		cam := NewCamera(wyzeapi.CameraInfo{Name: name, MAC: mac, Model: model}, "hd", true, false)
+		cam.SetState(StateStreaming)
+		mgr.cameras[name] = cam
+		return cam
+	}
+	og := add("og_cam", "AABBCCDDEE03", "GW_GC1")
+	v3 := add("v3_cam", "AABBCCDDEE04", "WYZE_CAKP2JFUS")
+	var errs, changes []string
+	mgr.OnStreamError(func(c *Camera, msg string) { errs = append(errs, c.Name()+": "+msg) })
+	mgr.OnVideoChange(func(c *Camera, old, cur Video) { changes = append(changes, c.Name()+":"+cur.String()) })
+
+	at := time.Now().Add(-time.Minute)
+	mgr.RecordGwellError("AABBCCDDEE03", "no answer", at)
+	mgr.RecordGwellError("AABBCCDDEE04", "not a Gwell camera", at)
+	mgr.RecordGwellError("AABBCCDDEE05", "not known", at)
+	if !slices.Equal(errs, []string{"og_cam: gwell: no answer"}) || !slices.Equal(changes, []string{"og_cam:no_video"}) {
+		t.Errorf("errs = %q, changes = %q", errs, changes)
+	}
+	if got := v3.Snapshot().LastError; got != "" {
+		t.Errorf("v3 error = %q", got)
+	}
+	snap := og.Snapshot()
+	if snap.LastError != "gwell: no answer" || !snap.LastErrorAt.Equal(at) || snap.ErrorCount != 0 {
+		t.Errorf("snapshot = %q at %v, %d errors", snap.LastError, snap.LastErrorAt, snap.ErrorCount)
+	}
+
+	mgr.RecordStreamError(context.Background(), "og_cam", "i/o timeout")
+	if got := og.Snapshot().LastError; got != "gwell: no answer" {
+		t.Errorf("same outage: error = %q", got)
+	}
+	if !og.freshConnectError(time.Now()) {
+		t.Error("the go2rtc error must still drive the retries")
+	}
+
+	og.observeFlow(true, 1, 1000, time.Now())
+	mgr.RecordStreamError(context.Background(), "og_cam", "EOF")
+	if got := og.StatusJSON()["last_error"]; got != "EOF" {
+		t.Errorf("after video: error = %q", got)
 	}
 }

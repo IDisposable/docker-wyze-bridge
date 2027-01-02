@@ -115,6 +115,54 @@ func (c *Camera) recordError(msg string, at time.Time) (old, cur Video) {
 	return old, c.video
 }
 
+// shownError is the last error for the user. gwell-proxy knows why there is no
+// video, so its reason stays in front of a later go2rtc error, until video
+// comes or the camera changes its protocol. Caller holds the lock.
+func (c *Camera) shownError() (string, time.Time) {
+	if c.gwellErrorAt.IsZero() {
+		return c.lastError, c.lastErrorAt
+	}
+	over := c.lastVideo.After(c.gwellErrorAt) || c.protocolChangedAt.After(c.gwellErrorAt)
+	if over && c.lastErrorAt.After(c.gwellErrorAt) {
+		return c.lastError, c.lastErrorAt
+	}
+	return c.gwellError, c.gwellErrorAt
+}
+
+// recordGwellError stores why gwell-proxy got no video. Returns the
+// transition.
+func (c *Camera) recordGwellError(reason string, at time.Time) (old, cur Video) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.gwellError, c.gwellErrorAt = reason, at
+	old = c.video
+	c.video = VideoNoVideo
+	return old, c.video
+}
+
+// RecordGwellError gives the camera with this MAC the reason that its Gwell
+// session gave no video. gwell-proxy connects again by itself.
+func (m *Manager) RecordGwellError(mac, reason string, at time.Time) {
+	for _, cam := range m.Cameras() {
+		if !strings.EqualFold(cam.GetInfo().MAC, mac) {
+			continue
+		}
+		if _, protocol := m.streamSourceFor(cam); protocol != "gwell" {
+			return
+		}
+		reason = "gwell: " + reason
+		old, cur := cam.recordGwellError(reason, at)
+		m.log.Warn().Str("cam", cam.Name()).Str("error", reason).Msg("gwell-proxy got no video")
+		if m.onStreamError != nil {
+			m.onStreamError(cam, reason)
+		}
+		if old != cur && m.onVideoChange != nil {
+			m.onVideoChange(cam, old, cur)
+		}
+		return
+	}
+}
+
 // AddPuller counts a browser socket for this stream opening (+1) or
 // closing (-1); see Camera.pullers.
 func (c *Camera) AddPuller(delta int) {
@@ -157,8 +205,8 @@ func (m *Manager) OnStreamRestart(fn func(cam *Camera, reason string)) {
 	m.onStreamRestart = fn
 }
 
-// OnStreamError registers a callback for go2rtc reporting an error on
-// a camera's stream, after the camera has recorded it.
+// OnStreamError registers a callback for go2rtc or gwell-proxy reporting an
+// error on a camera's stream, after the camera has recorded it.
 func (m *Manager) OnStreamError(fn func(cam *Camera, msg string)) {
 	m.onStreamError = fn
 }

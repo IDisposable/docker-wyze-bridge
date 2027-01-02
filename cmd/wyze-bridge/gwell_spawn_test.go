@@ -92,7 +92,7 @@ func TestRunGwellProxyOnceReportsLastLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	var health proc.Tracker
-	err := runGwellProxyOnce(context.Background(), bin, nil, nil, &health, zerolog.Nop())
+	err := runGwellProxyOnce(context.Background(), bin, nil, nil, &health, nil, zerolog.Nop())
 	if err == nil || !strings.Contains(err.Error(), "Initial discovery failed: no cameras") {
 		t.Errorf("err = %v, want the last output line", err)
 	}
@@ -114,7 +114,7 @@ func TestRunGwellProxyOnceRestart(t *testing.T) {
 	var health proc.Tracker
 	done := make(chan error, 1)
 	go func() {
-		done <- runGwellProxyOnce(context.Background(), bin, nil, restart, &health, zerolog.Nop())
+		done <- runGwellProxyOnce(context.Background(), bin, nil, restart, &health, nil, zerolog.Nop())
 	}()
 	select {
 	case err := <-done:

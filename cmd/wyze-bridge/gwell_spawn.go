@@ -35,8 +35,9 @@ import (
 // before a container rebuild).
 //
 // A receive on restart kills the running proxy and starts a new one
-// after gwellRestartMin.
-func spawnGwellProxy(ctx context.Context, cfg *config.Config, restart <-chan struct{}, health *proc.Tracker, log zerolog.Logger) {
+// after gwellRestartMin. failed gets the reason of each session that gave no
+// video.
+func spawnGwellProxy(ctx context.Context, cfg *config.Config, restart <-chan struct{}, health *proc.Tracker, failed gwellFailedFunc, log zerolog.Logger) {
 	bin := cfg.GwellBinary
 	if bin == "" {
 		if resolved, err := exec.LookPath("gwell-proxy"); err == nil {
@@ -66,7 +67,7 @@ func spawnGwellProxy(ctx context.Context, cfg *config.Config, restart <-chan str
 	var backoff time.Duration
 	for ctx.Err() == nil {
 		started := time.Now()
-		err := runGwellProxyOnce(ctx, bin, args, restart, health, log)
+		err := runGwellProxyOnce(ctx, bin, args, restart, health, failed, log)
 		if ctx.Err() != nil {
 			return
 		}
@@ -138,7 +139,7 @@ func nextGwellBackoff(prev, ran time.Duration) time.Duration {
 // the parent context cancels. Its output goes to the bridge log at
 // debug, except a crash dump, which goes at error. A non-nil error
 // carries the last line the proxy printed.
-func runGwellProxyOnce(ctx context.Context, bin string, baseArgs []string, restart <-chan struct{}, health *proc.Tracker, log zerolog.Logger) error {
+func runGwellProxyOnce(ctx context.Context, bin string, baseArgs []string, restart <-chan struct{}, health *proc.Tracker, failed gwellFailedFunc, log zerolog.Logger) error {
 	args := slices.Clone(baseArgs)
 
 	// Our own pipes rather than StdoutPipe/StderrPipe: Wait closes
@@ -200,7 +201,7 @@ func runGwellProxyOnce(ctx context.Context, bin string, baseArgs []string, resta
 	exited := make(chan struct{})
 	killed := make(chan string, 1)
 	if status != nil {
-		watch := newGwellWatch(time.Now(), health)
+		watch := newGwellWatch(time.Now(), health, failed)
 		safe.Go("gwell-proxy status", func() {
 			defer status.Close()
 			for safe.Call("gwell-proxy status read", func() { watch.read(status, log) }) {

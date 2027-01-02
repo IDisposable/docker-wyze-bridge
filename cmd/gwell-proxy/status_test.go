@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -114,4 +116,35 @@ func TestWithoutVideo(t *testing.T) {
 	now = now.Add(time.Minute)
 	started = now.Add(-5 * time.Second)
 	check("next session", 5*time.Second)
+}
+
+func TestNoteFailure(t *testing.T) {
+	resetStats()
+	t.Cleanup(resetStats)
+	start := time.Unix(1000, 0)
+	s := statsFor("PORCH")
+	reason := func() string { return snapshotStatus().Cameras["PORCH"].LastError }
+
+	s.noteFailure(nil, start, start.Add(time.Second))
+	if got := reason(); got != "" {
+		t.Errorf("no error: reason %q", got)
+	}
+	s.noteFailure(fmt.Errorf(sessionEnded+"%w", errors.New("no answer")), start, start.Add(time.Minute))
+	if c := snapshotStatus().Cameras["PORCH"]; c.LastError != "no answer" || !c.LastErrorAt.Equal(start.Add(time.Minute)) {
+		t.Errorf("failed session: %+v", c)
+	}
+
+	// Video heals it, and a session that gave video is no failure.
+	s.lastVideo.Store(start.Add(2 * time.Minute).UnixNano())
+	if got := reason(); got != "" {
+		t.Errorf("after video: reason %q", got)
+	}
+	s.noteFailure(errors.New("stalled"), start.Add(90*time.Second), start.Add(3*time.Minute))
+	if got := reason(); got != "" {
+		t.Errorf("session with video: reason %q", got)
+	}
+	s.noteFailure(errors.New(strings.Repeat("é", 500)), start.Add(4*time.Minute), start.Add(5*time.Minute))
+	if got := []rune(reason()); len(got) != maxReason+3 {
+		t.Errorf("long reason has %d characters", len(got))
+	}
 }

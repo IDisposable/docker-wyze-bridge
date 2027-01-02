@@ -61,7 +61,7 @@ Edge builds are numbered `5.15.0-edgeYYYYMMDDHHMM`.
 - The bridge gives go2rtc and the Gwell proxy 3 seconds to close their camera
 	sessions when it stops.
 - The camera page shows why a reconnect failed, not only why the first connection
-	failed.
+	failed. For a Gwell camera it shows the reason from the Gwell proxy.
 
 **Fixes**
 

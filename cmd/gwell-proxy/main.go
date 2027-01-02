@@ -330,7 +330,7 @@ func runCamera(client *wyzeShimClient, cameraID string, newSink func() io.Writer
 		// need a new token: minting one on every reconnect only adds a
 		// Wyze API round trip (and load) to each recovery.
 		var cred *shimAccessCredential
-		var err error
+		var err, tokenErr error
 		if lastStreamed && time.Since(lastMint) < tokenRefreshInterval {
 			err = errTokenFresh
 		} else {
@@ -343,6 +343,7 @@ func runCamera(client *wyzeShimClient, cameraID string, newSink func() io.Writer
 			// keep the current shared token
 		} else if err != nil {
 			log.Printf("[%s] Token fetch failed: %v, using shared token", cameraID, err)
+			tokenErr = fmt.Errorf("token: %w", err)
 		} else {
 			newToken, err := gwell.ParseAccessToken(cred.AccessID, cred.AccessToken)
 			if err != nil {
@@ -374,6 +375,12 @@ func runCamera(client *wyzeShimClient, cameraID string, newSink func() io.Writer
 		log.Printf("[%s] session lasted %s (streamed=%v), next attempt in %s", cameraID, time.Since(started).Round(time.Second), streamed, delay)
 		if err != nil {
 			log.Printf("[%s] Stream error: %v", cameraID, err)
+			// A session with an old token fails later, and that error does not
+			// tell the cause.
+			if tokenErr != nil {
+				err = tokenErr
+			}
+			statsFor(cameraID).noteFailure(err, started, time.Now())
 		}
 		if err != nil && !streamed {
 			if derr := refreshDiscovery(client, cameraID, stop); derr != nil {
@@ -392,6 +399,9 @@ func runCamera(client *wyzeShimClient, cameraID string, newSink func() io.Writer
 		}
 	}
 }
+
+// sessionEnded starts the error of a session that ended by itself.
+const sessionEnded = "session ended: "
 
 // streamCamera runs a single streaming session for one camera, writing
 // its media stream to sink. It acquires connectMu to serialize the P2P
@@ -496,7 +506,7 @@ func streamCamera(client *wyzeShimClient, cameraID string, sink io.Writer, stop 
 			if err == nil {
 				err = errors.New("stream loop exited")
 			}
-			return false, fmt.Errorf("session ended: %w", err)
+			return false, fmt.Errorf(sessionEnded+"%w", err)
 
 		case <-stop:
 			sess.Close()

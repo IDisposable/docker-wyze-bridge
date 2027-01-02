@@ -38,7 +38,12 @@ type gwellStatus struct {
 type gwellCamStatus struct {
 	LastDataAt  time.Time `json:"last_data_at"`
 	ActiveSince time.Time `json:"active_since"`
+	LastError   string    `json:"last_error"` // why the last session gave no video
+	LastErrorAt time.Time `json:"last_error_at"`
 }
+
+// gwellFailedFunc gets each new error of a camera, by its MAC.
+type gwellFailedFunc func(mac, reason string, at time.Time)
 
 // gwellWatch holds the last status line and when it came.
 type gwellWatch struct {
@@ -46,19 +51,29 @@ type gwellWatch struct {
 	started time.Time
 	beat    time.Time
 	last    gwellStatus
-	health  *proc.Tracker // gets the panic counts; nil in tests
+	health  *proc.Tracker   // gets the panic counts; nil in tests
+	failed  gwellFailedFunc // nil in tests
 }
 
-func newGwellWatch(started time.Time, health *proc.Tracker) *gwellWatch {
-	return &gwellWatch{started: started, health: health}
+func newGwellWatch(started time.Time, health *proc.Tracker, failed gwellFailedFunc) *gwellWatch {
+	return &gwellWatch{started: started, health: health, failed: failed}
 }
 
 func (w *gwellWatch) update(st gwellStatus, at time.Time) {
 	w.mu.Lock()
+	prev := w.last
 	w.beat, w.last = at, st
 	w.mu.Unlock()
 	if w.health != nil {
 		w.health.SetRunPanics(st.Panics, st.ByName)
+	}
+	if w.failed == nil {
+		return
+	}
+	for mac, c := range st.Cameras {
+		if c.LastError != "" && c.LastErrorAt.After(prev.Cameras[mac].LastErrorAt) {
+			w.failed(mac, c.LastError, c.LastErrorAt)
+		}
 	}
 }
 

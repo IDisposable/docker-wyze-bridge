@@ -599,6 +599,10 @@ exit error carries the last line it printed.
 Windows), and gwell-proxy writes one JSON line to it every 10s:
 `{"cameras":{"<id>":{"bytes":N,"last_data_at":"<RFC 3339>","active_since":"<RFC 3339>"}}}`, counted over all sessions of
 the run. `active_since` is the start of the camera's session loop and is absent while no reader wants the camera.
+`last_error` and `last_error_at` say why the last session gave no video, and are absent after video comes.
+The bridge gives each new one to `Manager.RecordGwellError`, which shows it on the camera page (`gwell: ...`).
+go2rtc sees only a stream with no video, so this reason stays in front of its error until video comes
+(`Camera.shownError`). It does not change the retries or the fallback to WebRTC, which use the go2rtc error.
 The bridge kills the proxy, and the normal restart follows, when no line comes for 1 min, or when every active camera
 that sent data in this run has had none for 5 min (timed from its session start when that is later).
 Idle cameras do not count, and one live camera keeps the proxy running: gwell-proxy reconnects each camera on its own

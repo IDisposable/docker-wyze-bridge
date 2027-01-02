@@ -121,6 +121,11 @@ type Camera struct {
 	lastError        string
 	lastErrorAt      time.Time
 	lastErrorRecheck time.Time
+	// gwellError is why gwell-proxy got no video. go2rtc sees only a stream
+	// with no video, and its own error drives the retries, so this one is
+	// apart. See shownError.
+	gwellError   string
+	gwellErrorAt time.Time
 	// dialFailures counts the dials go2rtc reported failing since
 	// video last flowed (recordError). Kept apart from ErrorCount,
 	// which drives the reconnect backoff and the chronic report for
@@ -612,8 +617,9 @@ type Snapshot struct {
 	// RTSP is Camera.UsesRTSP.
 	RTSP bool
 	// Video is whether frames are actually arriving (see video.go);
-	// LastVideo is when they last did, LastError the most recent go2rtc
-	// stream error and when it was reported. Zero values when unknown.
+	// LastVideo is when they last did, LastError the most recent stream
+	// error of go2rtc or gwell-proxy and when it was reported. Zero values
+	// when unknown.
 	Video       Video
 	LastVideo   time.Time
 	LastError   string
@@ -658,6 +664,7 @@ func (c *Camera) StreamOk() bool {
 func (c *Camera) Snapshot() Snapshot {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
+	lastError, lastErrorAt := c.shownError()
 	return Snapshot{
 		Info:          c.info(),
 		State:         c.State,
@@ -671,8 +678,8 @@ func (c *Camera) Snapshot() Snapshot {
 		RTSP:          c.usesRTSPLocked(),
 		Video:         c.video,
 		LastVideo:     c.lastVideo,
-		LastError:     c.lastError,
-		LastErrorAt:   c.lastErrorAt,
+		LastError:     lastError,
+		LastErrorAt:   lastErrorAt,
 		LanSource:     c.lanSource,
 		LanVerifiedAt: c.lanVerifiedAt,
 		LanMisses:     c.lanMisses,
@@ -686,6 +693,7 @@ func (c *Camera) Snapshot() Snapshot {
 func (c *Camera) StatusJSON() map[string]any {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
+	lastError, lastErrorAt := c.shownError()
 	return map[string]any{
 		"name":          c.Info.Name,
 		"nickname":      c.Info.Nickname,
@@ -704,8 +712,8 @@ func (c *Camera) StatusJSON() map[string]any {
 		"error_count":   c.ErrorCount + c.dialFailures,
 		"video":         c.video.String(),
 		"last_video":    c.lastVideo,
-		"last_error":    c.lastError,
-		"last_error_at": c.lastErrorAt,
+		"last_error":    lastError,
+		"last_error_at": lastErrorAt,
 		// Whether the bridge believes the camera is working, as
 		// opposed to what state alone claims. See Camera.streamOk.
 		"stream_ok": c.streamOk(),
