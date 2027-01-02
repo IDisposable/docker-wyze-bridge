@@ -404,6 +404,14 @@ the video packets in order before the track gets them.
 **Access.** The shim answers only loopback clients and refuses a request
 with an `Origin` header, which a browser sends.
 
+**Access to all shims (`internal/webui/shim.go`).** The `/internal/wyze/` routes have no login and answer with
+credentials. `requireLoopback` wants a loopback peer, a loopback `Host`, and no header of a reverse proxy, because a
+proxy on the same host connects from loopback too. Other requests get 404.
+The `Camera/` routes, which give gwell-proxy the camera list and a Gwell token of the account, also need a key
+(`requireShimKey`). The bridge makes it at each start and gives it to gwell-proxy in `GWELL_SHIM_KEY`.
+The WebRTC and Lake routes have no key: their URL is a go2rtc source, and a user can type it for a test.
+A proxy that changes `Host` and adds no header reaches them, so a public proxy must block `/internal/`.
+
 ---
 
 ## 5. Component Design

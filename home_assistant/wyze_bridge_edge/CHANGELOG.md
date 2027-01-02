@@ -68,6 +68,11 @@ Edge builds are numbered `5.15.0-edgeYYYYMMDDHHMM`.
 
 **Fixes**
 
+- **Security**: a reverse proxy on the same host as the bridge could pass requests
+	from outside to the internal addresses under `/internal/`, which need no login.
+	One of them gives a Gwell access token of the Wyze account. The bridge now
+	refuses these requests, and the token needs a key that changes at each start.
+	Block `/internal/` in your proxy too.
 - **MQTT** kept the state `online` after some stops of the bridge.
 - **go2rtc** has 17 more fixes from the go2rtc project and its contributors. The
 	ones that you can notice: the time of a recording or stream goes on correctly

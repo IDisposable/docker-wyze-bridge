@@ -116,13 +116,13 @@ func TestRunGwellProxyOncePassesStatusFD(t *testing.T) {
 		t.Skip("needs /bin/sh")
 	}
 	bin := t.TempDir() + "/gwell-proxy"
-	script := "#!/bin/sh\ncase \"$*\" in *'--status-fd 3'*) ;; *) echo 'no --status-fd 3' >&2; exit 8;; esac\necho '{\"cameras\":{}}' >&3 || exit 9\nexit 0\n"
+	script := "#!/bin/sh\ncase \"$*\" in *'--status-fd 3'*) ;; *) echo 'no --status-fd 3' >&2; exit 8;; esac\n[ \"$GWELL_SHIM_KEY\" = k1 ] || exit 7\ncase \"$*\" in *k1*) exit 6;; esac\necho '{\"cameras\":{}}' >&3 || exit 9\nexit 0\n"
 	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	var health proc.Tracker
-	if err := runGwellProxyOnce(context.Background(), bin, nil, nil, &health, nil, zerolog.Nop()); err != nil {
-		t.Errorf("err = %v, want the script to find fd 3", err)
+	if err := runGwellProxyOnce(context.Background(), bin, nil, nil, &health, gwellLink{shimKey: "k1"}, zerolog.Nop()); err != nil {
+		t.Errorf("err = %v, want the script to find fd 3 (9) and the key (7), not in the flags (6)", err)
 	}
 }
 

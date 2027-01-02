@@ -2,12 +2,14 @@ package webui
 
 import (
 	"context"
+	"crypto/subtle"
 	"net"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
+	"github.com/IDisposable/docker-wyze-bridge/internal/gwell/shimkey"
 )
 
 // MarsTokenMinter mints Gwell-specific credentials for a camera by
@@ -30,8 +32,8 @@ func (s *Server) SetMarsMinter(m MarsTokenMinter) {
 // Shim endpoints live under /internal/wyze/Camera/* and re-expose our
 // bridge's state in the shape the gwell-proxy subprocess expects
 // (matches wlatic/hacky-wyze-gwell's Python wyze-api wire format so
-// the upstream proxy can be ported verbatim). They are loopback-only;
-// registerShimRoutes wraps every handler in requireLoopback.
+// the upstream proxy can be ported verbatim). registerRoutes wraps every
+// handler in requireShimKey.
 
 // handleShimCameraList returns the list of Gwell camera IDs the bridge
 // currently knows about. Uses the camera MAC as the canonical Wyze
@@ -154,22 +156,53 @@ func (s *Server) findGwellCameraByMAC(mac string) *camera.Camera {
 	return nil
 }
 
-// requireLoopback rejects any request not originating from 127.0.0.1
-// or ::1. The bridge uses host_network in HA / shared network in bare
-// Docker, so a reachable /internal path would expose Mars-scoped
-// credentials to anything on the LAN. Check is done on r.RemoteAddr
-// which http.Server populates from the TCP peer — no way to spoof
-// through our own proxies since those rewrite to 127.0.0.1 themselves.
+// proxyHeaders are the headers that a reverse proxy adds.
+var proxyHeaders = []string{"X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-Ip", "Forwarded", "Via"}
+
+// requireLoopback answers 404 to each request that did not start on this host.
+// The answers hold credentials, and these routes have no login. The peer
+// address alone is not enough: a reverse proxy on this host connects from
+// loopback too.
 func requireLoopback(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		host, _, err := net.SplitHostPort(r.RemoteAddr)
-		if err != nil {
-			host = r.RemoteAddr
-		}
-		if host != "127.0.0.1" && host != "::1" {
+		if !isLoopbackHost(r.RemoteAddr) || !isLoopbackHost(r.Host) {
 			http.NotFound(w, r)
 			return
+		}
+		for _, name := range proxyHeaders {
+			if r.Header.Get(name) != "" {
+				http.NotFound(w, r)
+				return
+			}
 		}
 		h(w, r)
 	}
 }
+
+// isLoopbackHost says whether host, with or without a port, is this host.
+func isLoopbackHost(hostport string) bool {
+	host, _, err := net.SplitHostPort(hostport)
+	if err != nil {
+		host = strings.Trim(hostport, "[]")
+	}
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+// requireShimKey is requireLoopback for the routes of gwell-proxy, and needs
+// the key too. A proxy that adds no header passes requireLoopback.
+func (s *Server) requireShimKey(h http.HandlerFunc) http.HandlerFunc {
+	return requireLoopback(func(w http.ResponseWriter, r *http.Request) {
+		if subtle.ConstantTimeCompare([]byte(r.Header.Get(shimkey.Header)), []byte(s.shimKey)) != 1 {
+			writeJSONError(w, http.StatusForbidden, "only gwell-proxy can use this")
+			return
+		}
+		h(w, r)
+	})
+}
+
+// ShimKey is the key of this run for gwell-proxy.
+func (s *Server) ShimKey() string { return s.shimKey }

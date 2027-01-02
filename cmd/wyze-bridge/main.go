@@ -320,7 +320,7 @@ func main() {
 	}
 
 	// Spawn gwell-proxy now that the shim it reads is listening.
-	gwellProxy := startGwellProxyIfEnabled(ctx, cfg, camMgr.RecordGwellError)
+	gwellProxy := startGwellProxyIfEnabled(ctx, cfg, gwellLink{shimKey: webServer.ShimKey(), failed: camMgr.RecordGwellError})
 	if gwellProxy != nil {
 		webServer.SetGwellPanics(func() webui.PanicSummary {
 			return webui.PanicSummary{Stats: gwellProxy.health.Status().Panics, ByName: gwellProxy.health.PanicsByName()}
@@ -547,7 +547,7 @@ func (h *gwellProxyHandle) Restart() error {
 // startGwellProxyIfEnabled starts gwell-proxy when GWELL_ENABLED is on.
 // It is idle until go2rtc pulls a Gwell P2P camera from it, so an OG
 // found after start-up needs no restart.
-func startGwellProxyIfEnabled(ctx context.Context, cfg *config.Config, failed gwellFailedFunc) *gwellProxyHandle {
+func startGwellProxyIfEnabled(ctx context.Context, cfg *config.Config, link gwellLink) *gwellProxyHandle {
 	if !cfg.GwellEnabled {
 		log.Info().Msg("GWELL_ENABLED=false; GW_ cameras will be skipped")
 		return nil
@@ -564,7 +564,7 @@ func startGwellProxyIfEnabled(ctx context.Context, cfg *config.Config, failed gw
 	safe.Go("gwell-proxy supervisor", func() {
 		defer close(handle.done)
 		safe.Loop(proxyCtx, "gwell-proxy supervisor", func(ctx context.Context) {
-			spawnGwellProxy(ctx, cfg, handle.restart, &handle.health, failed, gwellLog)
+			spawnGwellProxy(ctx, cfg, handle.restart, &handle.health, link, gwellLog)
 		})
 	})
 	return handle

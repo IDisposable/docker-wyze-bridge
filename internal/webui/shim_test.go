@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/IDisposable/docker-wyze-bridge/internal/camera"
+	"github.com/IDisposable/docker-wyze-bridge/internal/gwell/shimkey"
 	"github.com/IDisposable/docker-wyze-bridge/internal/lanresolve"
 	"github.com/IDisposable/docker-wyze-bridge/internal/wyzeapi"
 )
@@ -253,6 +254,65 @@ func TestShim_RequireLoopback_RejectsNonLoopback(t *testing.T) {
 	wrapped(w, req)
 	if w.Code != http.StatusNotFound {
 		t.Errorf("LAN caller got %d, want 404 (loopback-only)", w.Code)
+	}
+}
+
+// A reverse proxy on this host connects from loopback too.
+func TestShim_RequireLoopback_RejectsProxies(t *testing.T) {
+	h := requireLoopback(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	for _, tc := range []struct {
+		name, remote, host, header string
+		want                       int
+	}{
+		{"go2rtc", "127.0.0.1:5", "127.0.0.1:5080", "", http.StatusOK},
+		{"IPv6", "[::1]:5", "[::1]:5080", "", http.StatusOK},
+		{"localhost", "127.0.0.1:5", "localhost", "", http.StatusOK},
+		{"proxy that keeps the host", "127.0.0.1:5", "cams.example.com", "", http.StatusNotFound},
+		{"proxy with a header", "127.0.0.1:5", "127.0.0.1:5080", "X-Forwarded-For", http.StatusNotFound},
+		{"LAN address as host", "127.0.0.1:5", "192.168.1.2:5080", "", http.StatusNotFound},
+		{"LAN client", "192.168.1.5:5", "127.0.0.1:5080", "", http.StatusNotFound},
+	} {
+		req := httptest.NewRequest("GET", "/", nil)
+		req.RemoteAddr, req.Host = tc.remote, tc.host
+		if tc.header != "" {
+			req.Header.Set(tc.header, "203.0.113.9")
+		}
+		w := httptest.NewRecorder()
+		h(w, req)
+		if w.Code != tc.want {
+			t.Errorf("%s: %d, want %d", tc.name, w.Code, tc.want)
+		}
+	}
+}
+
+// Every route of gwell-proxy needs the key, also from loopback.
+func TestShim_NeedsKey(t *testing.T) {
+	srv, _ := testServer(t)
+	mux := http.NewServeMux()
+	srv.registerRoutes(mux)
+	if srv.ShimKey() == "" {
+		t.Fatal("no key")
+	}
+	get := func(path, key string) int {
+		req := newShimReq("GET", path)
+		req.Host = "127.0.0.1:5080"
+		if key != "" {
+			req.Header.Set(shimkey.Header, key)
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		return w.Code
+	}
+	for _, route := range []string{"CameraList", "DeviceInfo", "CameraToken"} {
+		path := "/internal/wyze/Camera/" + route
+		for _, key := range []string{"", "wrong"} {
+			if got := get(path, key); got != http.StatusForbidden {
+				t.Errorf("%s with key %q: %d, want 403", route, key, got)
+			}
+		}
+		if got := get(path, srv.ShimKey()); got == http.StatusForbidden || got == http.StatusNotFound {
+			t.Errorf("%s with the key: %d", route, got)
+		}
 	}
 }
 

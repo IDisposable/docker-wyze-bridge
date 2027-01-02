@@ -1465,6 +1465,11 @@ client that can reach port 1984 can use the go2rtc API and native UI
 with no credentials. Set `STREAM_AUTH`, or both go2rtc API variables,
 or do not publish port 1984.
 
+With a reverse proxy in front of port 5080, block the path `/internal/`.
+go2rtc and the Gwell proxy use it with no login, from the same host only.
+The bridge refuses requests that come through most proxies, but not
+through one that changes the `Host` header and adds no header.
+
 ## Ports
 
 | Port | Purpose |

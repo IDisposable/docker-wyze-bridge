@@ -4,6 +4,7 @@ package webui
 import (
 	"bufio"
 	"context"
+	"crypto/rand"
 	"embed"
 	"fmt"
 	"io/fs"
@@ -77,6 +78,7 @@ type Server struct {
 	alerts    *alerts.Manager
 	sseHub    *SSEHub
 	auth      *AuthMiddleware
+	shimKey   string // requireShimKey
 	srv       *http.Server
 	version   string
 	startTime time.Time
@@ -231,6 +233,7 @@ func NewServer(opts Options) *Server {
 		openLake:    openLake,
 		lakeRemote:  opts.LakeRemote,
 		authPhoneID: opts.AuthPhoneID,
+		shimKey:     rand.Text(),
 	}
 	if s.lakeRemote == nil {
 		s.lakeRemote = lake.NewRemote(nil)
@@ -450,11 +453,11 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/cams.m3u8", s.auth.Wrap(s.handleStreamsM3U8))
 	mux.HandleFunc("/stream/", s.auth.Wrap(s.handleStreamM3U8))
 
-	// wyze-shim for the gwell-proxy sidecar. Loopback-only so Mars
-	// credentials can't leak to the LAN. See internal/webui/shim.go.
-	mux.HandleFunc("/internal/wyze/Camera/CameraList", requireLoopback(s.handleShimCameraList))
-	mux.HandleFunc("/internal/wyze/Camera/DeviceInfo", requireLoopback(s.handleShimDeviceInfo))
-	mux.HandleFunc("/internal/wyze/Camera/CameraToken", requireLoopback(s.handleShimCameraToken))
+	// wyze-shim for the gwell-proxy sidecar. It gives out Mars credentials,
+	// so it needs the key of this run. See internal/webui/shim.go.
+	mux.HandleFunc("/internal/wyze/Camera/CameraList", s.requireShimKey(s.handleShimCameraList))
+	mux.HandleFunc("/internal/wyze/Camera/DeviceInfo", s.requireShimKey(s.handleShimDeviceInfo))
+	mux.HandleFunc("/internal/wyze/Camera/CameraToken", s.requireShimKey(s.handleShimCameraToken))
 	// /internal/wyze/webrtc/<streamID> is a one-shot bootstrap that
 	// go2rtc's native `#format=wyze` handler fetches when about to
 	// dial Wyze's KVS signaling server. Loopback-only — the response

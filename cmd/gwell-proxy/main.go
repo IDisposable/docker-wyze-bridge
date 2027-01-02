@@ -39,6 +39,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/IDisposable/docker-wyze-bridge/internal/gwell/shimkey"
 	"github.com/IDisposable/docker-wyze-bridge/internal/gwell/upstream/gwell"
 	"github.com/IDisposable/docker-wyze-bridge/internal/safe"
 )
@@ -153,7 +154,7 @@ var (
 )
 
 func main() {
-	// The bridge passes every value as a flag; there is no env fallback.
+	// The bridge passes every value as a flag, except the shim key.
 	apiURL := flag.String("shim-url", "", "URL of the bridge's wyze-shim, e.g. http://127.0.0.1:5080/internal/wyze")
 	listen := flag.String("listen", "127.0.0.1:5081", "address of the HTTP server go2rtc pulls /stream/<cameraID> from")
 	linger := flag.Duration("linger", 45*time.Second, "keep a camera's P2P session this long after its last reader leaves")
@@ -177,7 +178,7 @@ func main() {
 	log.Printf("[main] shim=%s listen=%s linger=%s deadman=%s stall=%s reconnect-delay=%s",
 		*apiURL, *listen, *linger, opts.deadmanTimeout, opts.stallTimeout, opts.reconnectDelay)
 
-	client := newWyzeShimClient(*apiURL)
+	client := newWyzeShimClient(*apiURL, os.Getenv(shimkey.Env))
 	controlBrk = newControlBroker(openControl(client))
 	p := &proxy{
 		ctl:    controlBrk,
